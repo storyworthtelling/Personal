@@ -3271,3 +3271,52 @@ by `DashWaits.Find`) and observes it, never fire-and-forget.
   `RepoGuards.Tests` **453 tests, 1 failed, 452 passed** (`Assert.DoesNotMatch() Failure`, the `{e}`).
 - **Green:** `Watch.Tests` 1292 passed, `RepoGuards.Tests` 453 passed; `Watch/Dash.Wear` and `FocusPhone/Post.Android`
   build with 0 errors (`MessageClient.RemoveListenerAsync` read from the binding by compiling against it).
+
+## Recorded in the fix round
+
+- **"Unknown" means not in the watch's own contacts.** The platform binds Dash's call screening only for a number the
+  watch's contacts don't hold (B8), so a contact kept only on the phone (not synced to the account the watch reads) is
+  silenced on a first call like a stranger. Added to the setup steps for the device test plan (W-10.1.1), beside B8's:
+  - On the watch: check that the phone's contacts are on the watch (Settings › Accounts, or the Contacts app there), by
+    calling the watch from a contact saved on the phone and seeing it ring on the first call.
+- **Waits added, chosen and not measured:** `JustEndedCall.SightingLag` 10 s, `ElsewhereLongest` 4 h,
+  `DashReplies.BridgeCallWait` 15 s and `FetchWait` 15 s; the after-call record keeps a call under way for at most a day.
+- **Contract additions, still `v` 1** (nothing of release B has shipped): `began` on the call ask, `undone` on `dash/undo`,
+  `may-have-gone` among the send outcomes.
+- **Two disk writes run on the main thread,** as B8's call screening already did: the after-call record from the
+  receiver and People waiting, each a `Commit` of one short line. They are writes, not waits.
+
+## Decisions for the owner
+
+- **"Unknown number"** is the word for anyone the phone's book can't name, everywhere a name shows (a row, a title, a
+  group's members and senders, the tile, TalkBack, "Unknown number filed"). A mail line keeps its sender's address when
+  the book has no name, unless the address is spelt in digits.
+- **An undo with no answer is said to stand** ("Your phone didn’t answer the undo."), though Post may have taken it back
+  and its answer been lost; the row returns at People waiting's next ask if it was.
+- **"May have gone" can't be sent again from the wrist:** trying again is answered from Post's book, so the owner
+  checks the phone; new words are a new send.
+- **`build-post.yml` wakes only on the watch's files Codex.Tests reads,** not Pulp's, Constitution's or the workflows',
+  since each would rebuild and reinstall Post; `test-focusphone.yml` runs those guards on every branch push. And the
+  suite's three repository-wide sweeps (every `.cs`, every `.csproj`, every `area_settings.xml`) still wake neither.
+
+## Not done, not verified
+
+- **Nothing in the fix round has met a watch or a phone.** Unverified, beyond B1–B8's list: that `RINGING` comes before
+  `OFFHOOK` for an incoming call on this phone and within `SightingLag` of the log's `DATE`; a type-7 row's `DATE` against
+  the watch's off-hook moment; `MessageClient.RemoveListenerAsync` finishing in the bound; and the 15 s bridge waits
+  against a real Google Messages session.
+
+## Fix round verification
+
+- `Watch.Tests` **1292 passed**, 0 failed (1240 before the round). `Tools/FaceStudio.Tests` 38 passed.
+  `FocusPhone/Codex.Tests` **3487 passed** (3450 before). `RepoGuards.Tests` **453 passed** (452 before).
+  `Storyworthtelling.Updates.Tests` 194 passed. `Tools/LogLoopReader.Tests` 117 passed.
+- **Compiled here** (`-p:AndroidSdkDirectory=/opt/android-sdk-min -p:AndroidUseApkSigner=false`): `Watch/Dash.Wear` and
+  `Watch/Point.Installer`, each 0 warnings and 0 errors; `FocusPhone/Post.Android` 0 errors (65 warnings, as before) and
+  `FocusPhone/Flyleaf.Android` 0 errors (35 warnings), neither naming a file the round touched.
+- The reviewer's probe, re-run: `(a)` names "Unknown number" on the wire, `(b)` finds the ten-minute call taken on the
+  watch, `(f)` keeps the owed delete; `(c)` still reads `Offered`, as it judges with the old two-argument rule, which has
+  no sighting to go on; with one, `JustEndedCallTests.TheCallBeforeThisOneIsReadAgain` reads `TooOld`.
+- `leakscan --ci` over the round's diff (from 72a9c58d): "no personal-data shapes in the added lines".
+- `CLAUDE.md`'s Watch section now describes release B (Dash, the contracts and their paths, Post's listener, relay and
+  send road, the owner's rulings, the tile, the buzz and the screening, the tests and build, what isn't verified).

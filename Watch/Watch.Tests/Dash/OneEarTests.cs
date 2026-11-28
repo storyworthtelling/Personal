@@ -56,13 +56,14 @@ public class OneEarTests
         var steps = new Steps { Removing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
         var ear = new OneEar(steps.Add, steps.Remove, Wait);
         await ear.Open();
-        _ = ear.Close();
+        var closing = ear.Close();
 
         var opening = ear.Open();
         Assert.False(opening.IsCompleted);
         Assert.Equal(["add", "remove"], steps.Done);
 
         steps.Removing.SetResult();
+        await closing;
         await opening;
 
         Assert.Equal(["add", "remove", "add"], steps.Done);
@@ -74,10 +75,11 @@ public class OneEarTests
         var steps = new Steps { Removing = new TaskCompletionSource() };
         var ear = new OneEar(steps.Add, steps.Remove, TimeSpan.FromMilliseconds(50));
         await ear.Open();
-        _ = ear.Close();
+        var closing = ear.Close();
 
         await ear.Open().WaitAsync(TimeSpan.FromSeconds(5));
 
+        Assert.False(closing.IsCompleted);
         Assert.Equal(["add", "remove", "add"], steps.Done);
     }
 
