@@ -66,6 +66,15 @@ public static class WatchTokens
 
         /// <summary>A ring's empty track; never words.</summary>
         public static Oklch Faint { get; } = new(0.417, 0.016, 238.9);
+
+        /// <summary>
+        /// The card under a row or someone else's message (mock: CARD, hsl 210 10% 11%), as the system's own cards are
+        /// drawn (WD §2): the one grey ground on the watch.
+        /// </summary>
+        public static Oklch Card { get; } = new(0.225, 0.007, 248.1);
+
+        /// <summary>A pill's words on light glass (mock: hsl 0 0% 4%); on dark glass a pill takes the ink (WatchContrast).</summary>
+        public static Oklch OnGlass { get; } = new(0.146, 0, 0);
     }
 
     /// <summary>How much light a part of a glass shape carries (mock: <c>waveLine</c>, <c>edgeMarks</c>), as alpha 0–1.</summary>
@@ -79,6 +88,15 @@ public static class WatchTokens
 
         /// <summary>A glyph with nothing behind it (mock: Tile: nobody waiting).</summary>
         public const double Quiet = 0.35;
+
+        /// <summary>The owner's own message, in the app's quieter glass (mock: A conversation, the day colour at 0.35).</summary>
+        public const double Mine = 0.35;
+
+        /// <summary>The tile's second name, fading (mock: Tile: People waiting, the grey at 0.7).</summary>
+        public const double Earlier = 0.7;
+
+        /// <summary>The tile's third name, fainter still (mock: the grey at 0.4).</summary>
+        public const double Earliest = 0.4;
     }
 
     /// <summary>
@@ -159,6 +177,22 @@ public static class WatchTokens
 
         /// <summary>The date's size, as a fraction of the face's radius (mock: 0.08 R).</summary>
         public const double DateSize = 0.08;
+    }
+
+    /// <summary>
+    /// An app's launcher icon (WD §3; glyph studies: "the glyph sits on a black disc like a Wear OS icon"): the ground's
+    /// black disc, a thin rim, and the glyph glowing in its own colour. FaceStudio draws Dash's from these (P14 B4).
+    /// </summary>
+    public static class Icon
+    {
+        /// <summary>The disc's thin rim (glyph studies: hsl 210 10% 20%).</summary>
+        public static Oklch Rim { get; } = new(0.318, 0.012, 248.2);
+
+        /// <summary>The rim's width, as a fraction of the icon's side.</summary>
+        public const double RimStroke = 0.01;
+
+        /// <summary>The glow's light where it leaves the glyph's edge, fading to nothing over the kit's glow.</summary>
+        public const double GlowAlpha = 0.5;
     }
 
     /// <summary>Motion durations in milliseconds (WD §8). Reduced motion and always-on remove all of it.</summary>

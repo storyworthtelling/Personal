@@ -74,4 +74,28 @@ public class CallNoteTests
     {
         Assert.Null(CallNote.FromShare(shared, When));
     }
+
+    // The watch shows a note as a note, not as a call (P14 B1): a note is a call under its own source id.
+    [Fact]
+    public void ANoteIsKnownByItsSourceId()
+    {
+        var note = CallNote.For("+15550102233", "Agreed he would come Tuesday.", When);
+        var call = new TimelineItem(TimelineItemKind.Call, note.ContactKey, When, "Missed call", true, "call:7");
+
+        Assert.Equal("note:", CallNote.SourcePrefix);
+        Assert.True(CallNote.IsNote(note));
+        Assert.False(CallNote.IsNote(call));
+        Assert.False(CallNote.IsNote(note with { Kind = TimelineItemKind.Message }));
+    }
+
+    // P14 B7: a note written on the watch is the note the phone would have asked for, so the phone stops asking.
+    [Fact]
+    public void ANoteSettlesThePhonesOfferForItsNumber()
+    {
+        var note = CallNote.For("2125550101", "Pick up at four.", When);
+
+        Assert.True(CallNote.Settles(note, "+1 212-555-0101"));
+        Assert.False(CallNote.Settles(note, "+1 212-555-0102"));
+        Assert.False(CallNote.Settles(new TimelineItem(TimelineItemKind.Call, "2125550101", When, "Incoming call (01:00)", true, "41"), "+1 212-555-0101"));
+    }
 }
