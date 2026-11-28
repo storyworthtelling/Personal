@@ -716,6 +716,19 @@ public class WatchInvariantsTests
     }
 
     [Fact]
+    public void TheWristsEarIsChangedOneStepAtATime()
+    {
+        // The fix round (finding 12): the ear is added and removed through OneEar, each change after the one before, and
+        // the removal is awaited and bounded rather than fired and forgotten.
+        var link = Code(Dash("PostLink.cs"));
+
+        Assert.Contains("new OneEar(", link, StringComparison.Ordinal);
+        Assert.Contains("AddListenerAsync(this)", link, StringComparison.Ordinal);
+        Assert.Matches(@"BoundedAsync\([^\n]*RemoveListenerAsync\(this\)", link);
+        Assert.DoesNotContain(".RemoveListener(this)", link, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DashWaitsOffTheMainThread()
     {
         // Every ask and tell a screen makes runs on the pool, and only its answer comes back to the screen.

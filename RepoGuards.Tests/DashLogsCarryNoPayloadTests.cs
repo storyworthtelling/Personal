@@ -261,6 +261,17 @@ public partial class DashLogsCarryNoPayloadTests
         Assert.DoesNotContain("item.SourceId}", code);
     }
 
+    [Fact]
+    public void AGroupTextsFailureNamesItsTypeOnly()
+    {
+        // The fix round (finding 12): an MMS's failure can carry the numbers it went to, so logcat is given its type, as
+        // the delete commit's line is (B2's follow-up).
+        var code = Code(Read("FocusPhone/Post.Android/TextCourier.cs"));
+
+        Assert.DoesNotMatch(@"Log\.\w+\([^;]*\{e\}", code);
+        Assert.Contains("Group MMS send failed: {e.GetType().Name}", code, StringComparison.Ordinal);
+    }
+
     private static string Code(string source) => Regex.Replace(source, @"///.*|//.*", string.Empty);
 
     private static string Read(string relative) =>

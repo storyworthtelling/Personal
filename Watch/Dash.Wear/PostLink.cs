@@ -28,7 +28,7 @@ internal sealed class PostLink : Java.Lang.Object, MessageClient.IOnMessageRecei
 {
     private readonly object gate = new();
     private readonly List<Waiting> waiting = [];
-    private Task? listening;
+    private OneEar? ear;
 
     private PostLink()
     {
@@ -140,14 +140,15 @@ internal sealed class PostLink : Java.Lang.Object, MessageClient.IOnMessageRecei
     }
 
     // The wrist listens only while it waits for an answer: the first ask to wait adds the listener, the last to finish
-    // removes it. The registration is what the ask waits on before it is sent.
+    // removes it, each change after the one before (OneEar, the fix round), so a removal that lands late never takes away
+    // the ear a new ask waits on. The registration is what the ask waits on before it is sent.
     private Task Listen(Context context, Waiting waiter)
     {
         lock (gate)
         {
             waiting.Add(waiter);
-            return listening ??= WearableClass.GetMessageClient(context.ApplicationContext ?? context).AddListenerAsync(this);
         }
+        return Ear(context).Open();
     }
 
     private void Unlisten(Context context, Waiting waiter)
@@ -155,12 +156,19 @@ internal sealed class PostLink : Java.Lang.Object, MessageClient.IOnMessageRecei
         lock (gate)
         {
             waiting.Remove(waiter);
-            if (listening is null || waiting.Count > 0)
-            {
-                return;
-            }
-            listening = null;
-            WearableClass.GetMessageClient(context.ApplicationContext ?? context).RemoveListener(this);
+        }
+        Observe(Ear(context).Close());
+    }
+
+    private OneEar Ear(Context context)
+    {
+        lock (gate)
+        {
+            var client = WearableClass.GetMessageClient(context.ApplicationContext ?? context);
+            return ear ??= new OneEar(
+                () => client.AddListenerAsync(this),
+                () => BoundedAsync(client.RemoveListenerAsync(this), DashWaits.Find),
+                DashWaits.Find);
         }
     }
 

@@ -139,7 +139,8 @@ internal sealed class TextCourier : ITextRoutes
         catch (Exception e)
         {
             action.Failed($"{e.GetType().Name}: {e.Message}");
-            Android.Util.Log.Warn("Post", $"Group MMS send failed: {e}");
+            // Its type only: an MMS's failure can carry the numbers it went to (as the delete commit's line, B2's follow-up).
+            Android.Util.Log.Warn("Post", $"Group MMS send failed: {e.GetType().Name}");
             PostDiagnostics.LogWarning("Mms", "Sending a group text failed", e);
             throw;
         }

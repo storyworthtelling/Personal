@@ -3250,3 +3250,24 @@ line. No catch is empty.
 - **On the way:** 1287 with 1 failed, B8's `TheCallScreenLetsOnlyARepeatCallerRing`, which asks for `SetSilenceCall(true)`;
   a first draft passed the verdict as a variable, and the builder is set as before.
 - **Green:** `Watch.Tests` 1287 passed, `RepoGuards.Tests` 452 passed; `Watch/Dash.Wear` builds with 0 warnings and 0 errors.
+
+## Finding 12 · a group text's failure in logcat, and the wrist's ear
+
+Verified by reading: `TextCourier.SendMms` wrote the whole exception to logcat (`$"Group MMS send failed: {e}"`), whose
+words can carry the numbers it went to; and `PostLink.Unlisten` fired `RemoveListener` and forgot it, so an ask that came
+straight after could add the ear while the removal was still in flight, and the late removal took the new ear away: the
+answer then never reached the wrist.
+
+**Fix:** logcat is given the exception's type alone, as B2's follow-up gave the delete commit's line. The ear is changed
+through `Watch.Domain/Dash/OneEar` (pure): added for the first ask that waits and removed after the last, each change made
+only once the one before has settled or outlived its wait; `PostLink` awaits the removal (`RemoveListenerAsync`, bounded
+by `DashWaits.Find`) and observes it, never fire-and-forget.
+
+- **Tests first:** `Watch.Tests` `OneEarTests` (`TheEarIsAddedForTheFirstAskAndRemovedAfterTheLast`,
+  `ALateRemovalNeverTakesTheNextEar`, the race; `AStuckRemovalHoldsTheEarOnlyForItsWait`, `AnAddThatFailsIsTheAsksToSay`)
+  and `WatchInvariantsTests.TheWristsEarIsChangedOneStepAtATime`; `RepoGuards.Tests`
+  `DashLogsCarryNoPayloadTests.AGroupTextsFailureNamesItsTypeOnly`.
+- **Red:** `Watch.Tests` **1292 tests, 5 failed, 1287 passed** (`NotImplementedException` 4, `Sub-string not found` 1).
+  `RepoGuards.Tests` **453 tests, 1 failed, 452 passed** (`Assert.DoesNotMatch() Failure`, the `{e}`).
+- **Green:** `Watch.Tests` 1292 passed, `RepoGuards.Tests` 453 passed; `Watch/Dash.Wear` and `FocusPhone/Post.Android`
+  build with 0 errors (`MessageClient.RemoveListenerAsync` read from the binding by compiling against it).
