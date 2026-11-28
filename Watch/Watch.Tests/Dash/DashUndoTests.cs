@@ -116,8 +116,9 @@ public class DashUndoTests
         Assert.Equal(WristActState.Undoing, act.State);
         Assert.False(act.CanUndo);
         Assert.Null(act.Prompt);
+        Assert.Equal(DashWords.Undoing, act.Line);
 
-        act.UndoTold(null);
+        act.UndoAnswered(new DashUndone(act.Id, DashUndoOutcome.TakenBack), null);
 
         Assert.Equal(WristActState.TakenBack, act.State);
         Assert.True(act.Finished);
@@ -202,7 +203,7 @@ public class DashUndoTests
         var act = Landed();
         act.Undo(TimeSpan.FromSeconds(2));
 
-        act.UndoTold(DashTrouble.NoPhone);
+        act.UndoAnswered(null, DashTrouble.NoPhone);
 
         Assert.Equal(WristActState.UndoLost, act.State);
         Assert.Equal("The undo didn’t reach your phone.", act.Line);
@@ -253,8 +254,53 @@ public class DashUndoTests
         var act = Filing();
 
         Assert.Null(act.Undo(TimeSpan.Zero));
-        act.UndoTold(null);
+        act.UndoAnswered(new DashUndone(act.Id, DashUndoOutcome.TakenBack), null);
 
         Assert.Equal(WristActState.Undoing, act.State);
+    }
+
+    // ---- the fix round: taken back only once the phone says so (finding 5) ----
+
+    [Fact]
+    public void AnUndoThePhoneDidNotAnswerLeavesTheActStanding()
+    {
+        var act = Landed();
+        act.Undo(TimeSpan.FromSeconds(2));
+
+        act.UndoAnswered(null, DashTrouble.NoAnswer);
+
+        Assert.Equal(WristActState.UndoLost, act.State);
+        Assert.Equal(DashWords.UndoUnanswered, act.Line);
+        Assert.Equal("Lee filed", act.Heading);
+        Assert.True(act.Leaves);
+        Assert.False(act.Finished);
+    }
+
+    [Fact]
+    public void AnUndoThePhoneCallsTooLateLeavesTheActStanding()
+    {
+        var act = Landed();
+        act.Undo(TimeSpan.FromSeconds(5));
+
+        act.UndoAnswered(new DashUndone(act.Id, DashUndoOutcome.Stands), null);
+
+        Assert.Equal(WristActState.TooLate, act.State);
+        Assert.Equal(DashWords.TooLateToUndo, act.Line);
+        Assert.Equal("Lee filed", act.Heading);
+        Assert.True(act.Leaves);
+        Assert.False(act.Finished);
+        Assert.False(act.CanUndo);
+    }
+
+    [Fact]
+    public void AnotherActsAnswerIsNoAnswer()
+    {
+        var act = Landed();
+        act.Undo(TimeSpan.FromSeconds(2));
+
+        act.UndoAnswered(new DashUndone("act-00000000000000000000000000000000", DashUndoOutcome.TakenBack), null);
+
+        Assert.Equal(WristActState.UndoLost, act.State);
+        Assert.Equal(DashWords.UndoUnanswered, act.Line);
     }
 }

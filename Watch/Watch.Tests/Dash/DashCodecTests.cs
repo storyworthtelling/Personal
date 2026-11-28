@@ -170,6 +170,25 @@ public class DashCodecTests
     }
 
     [Fact]
+    public void AnUndoIsAnswered()
+    {
+        // The fix round (finding 5): the act's own name and whether Post took it back or it stands; nothing else.
+        var answered = (DashUndone)Messages["undo stood"];
+        using var document = JsonDocument.Parse(DashCodec.Encode(answered));
+
+        Assert.Equal(["v", "kind", "act", "outcome"], document.RootElement.EnumerateObject().Select(property => property.Name));
+        Assert.Equal("undone", document.RootElement.GetProperty("kind").GetString());
+        Assert.Equal(answered, DashCodec.Decode(WatchIdentity.DashUndoPath, DashCodec.Encode(answered)).Message);
+    }
+
+    [Fact]
+    public void TheUndoWordsAreFrozen()
+    {
+        Assert.Equal("undone", DashCodec.UndoneKind);
+        Assert.Equal(["taken-back", "stands"], Enum.GetValues<DashUndoOutcome>().Select(DashCodec.Word));
+    }
+
+    [Fact]
     public void ANoteCarriesTheMomentItWasWritten()
     {
         // So a note told again after a lost answer is kept once: Post names it by this moment.
@@ -390,6 +409,11 @@ public class DashCodecTests
         { "/dash/call-note", "{\"v\":1,\"kind\":\"ask\",\"ended\":\"1\"}" },
         { "/dash/call-note", "{\"v\":1,\"kind\":\"ask\",\"ended\":-1}" },
         { "/dash/call-note", "{\"v\":1,\"kind\":\"ask\",\"ended\":1000,\"began\":2000}" },
+        // The fix round: an undo's answer is the act's name and a known outcome.
+        { "/dash/undo", "{\"v\":1,\"kind\":\"undone\",\"act\":\"act-3\",\"outcome\":\"maybe\"}" },
+        { "/dash/undo", "{\"v\":1,\"kind\":\"undone\",\"outcome\":\"stands\"}" },
+        { "/dash/undo", "{\"v\":1,\"kind\":\"undone\",\"act\":\"Act 3\",\"outcome\":\"stands\"}" },
+        { "/dash/undo", "{\"v\":1,\"kind\":\"undone\",\"act\":\"act-3\"}" },
         { "/dash/call-note", "{\"v\":1,\"kind\":\"ask\",\"ended\":1000,\"began\":\"1\"}" },
         { "/dash/call-note", "{\"v\":1,\"kind\":\"call\"}" },
         { "/dash/call-note", "{\"v\":1,\"kind\":\"call\",\"ended\":1,\"name\":\"Robin\"}" },

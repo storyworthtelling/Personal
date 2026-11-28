@@ -142,6 +142,25 @@ public sealed record DashUndo(string Act) : DashMessage
     public override string Path => WatchIdentity.DashUndoPath;
 }
 
+/// <summary>Where an act stands once Post has heard its undo (the fix round, finding 5).</summary>
+public enum DashUndoOutcome
+{
+    /// <summary>Post took it back (or the act, arriving after its undo, will never be done): as it was.</summary>
+    TakenBack,
+
+    /// <summary>Too late, or nothing an undo takes back: the act stands.</summary>
+    Stands,
+}
+
+/// <summary>
+/// Post's answer to an undo, on the same path (the fix round, finding 5): the act's own name and where it stands, once
+/// Post has carried the undo out. The wrist says an act was taken back only when this says so.
+/// </summary>
+public sealed record DashUndone(string Act, DashUndoOutcome Outcome) : DashMessage
+{
+    public override string Path => WatchIdentity.DashUndoPath;
+}
+
 // ---- dash/read ----
 
 /// <summary>A correspondence read on the watch, through the newest message the watch showed (<paramref name="Through"/>).</summary>

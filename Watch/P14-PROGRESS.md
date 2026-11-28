@@ -3107,3 +3107,35 @@ process that remembers the last idle no longer takes a lone idle for a call's en
 - **On the way:** 1262 with 1 failed, `DashWaitsOffTheMainThread`: the ask sat on its own line inside a helper the screen
   ran on the pool, and the guard reads a screen line by line; the ask moved to `CallCarrier`, and the two guards read it there.
 - **Green:** `Watch.Tests` 1262 passed; `RepoGuards.Tests` 452 passed; `Watch/Dash.Wear` builds with 0 warnings and 0 errors.
+
+## Finding 5 · the wrist said an act was taken back before Post had
+
+Verified by reading: an undo was told, not answered (B5's decision), and `WristAct.UndoTold(null)` (the undo handed
+over) moved the act to `TakenBack`, so an undo Post heard after its hold had closed left the wrist believing the
+correspondence was back while Post logged `TooLate` and the act stood.
+
+**Fix:** `dash/undo` gains Post's answer, `{v, kind: undone, act, outcome}` with `outcome` `taken-back` or `stands`
+(`DashUndone`, `DashUndoOutcome`; versioned as every Dash message is, `v` 1, a newer one refused first: nothing of
+release B has shipped, so the contract stays at 1). Post answers once the undo is carried out, from its book
+(`DashInbox.Undone`, `DashActs.IsTakenBack`): taken back now, heard again, or kept from happening by an undo that came
+first; otherwise it stands (too late, or a send). The wrist asks rather than tells (`DashExchange` matches the answer by
+the act's name, within the ordinary 20 s), says "Taking it back." while it waits, and takes the act back only on
+`taken-back` (`WristAct.UndoAnswered`); `stands` is the new `TooLate` state, "It was too late to undo."; no answer is
+"Your phone didn’t answer the undo."; an undo that never reached the phone keeps B5's line. Each of those leaves the row
+off People waiting, as the act stands.
+
+- **Tests first:** `Watch.Tests` `DashCodecTests.AnUndoIsAnswered`, `TheUndoWordsAreFrozen`, four malformed rows and two
+  fixtures (`undone`, `undo stood`); `DashExchangeTests.AnUndoIsAnsweredByItsAct` (the undo row left
+  `ATellWaitsForNothing` and joined `WhatTheWristSendsIsNoAnswer`); `DashUndoTests` (B5's three `UndoTold` tests now give
+  an answer or a trouble, and `AnUndoThePhoneDidNotAnswerLeavesTheActStanding`, `AnUndoThePhoneCallsTooLateLeavesTheActStanding`,
+  `AnotherActsAnswerIsNoAnswer`); `DashWordsTests.AnUndoSaysWhereItStands` and the sentence list;
+  `WatchInvariantsTests.AnUndoIsToldEvenWhenTheScreenHasGone` asking the carrier for the answer. `Codex.Tests`
+  `DashInboxTests` (`AnUndoInsideTheWindowIsAnsweredTakenBack`, `ALateUndoIsAnsweredThatTheActStands`,
+  `AnUndoHeardTwiceIsStillTakenBack`, `AnUndoHeardBeforeItsActIsAnsweredTakenBack`, `ASendIsNeverTakenBack`) and
+  `DashRelayGuardTests.AnUndoIsAnsweredOnceItIsCarriedOut`.
+- **Red:** `Watch.Tests` **1277 tests, 17 failed, 1260 passed** (`NotImplementedException` 5, `ArgumentException: DashUndone
+  is not a Dash message` 5, `Strings differ` 3, `Assert.All()` 2, `Assert.NotEqual()` 1, `Sub-string not found` 1).
+  `FocusPhone/Codex.Tests` **3471 tests, 6 failed, 3465 passed** (`NotImplementedException` 5; "The listener doesn’t answer
+  an undo after taking it back.").
+- **Green:** `Watch.Tests` 1277 passed, `Codex.Tests` 3471 passed, `RepoGuards.Tests` 452 passed; `Watch/Dash.Wear` and
+  `FocusPhone/Post.Android` build with 0 errors.

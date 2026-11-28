@@ -72,6 +72,15 @@ public static class DashWords
     /// <summary>The act stands: the undo never reached the phone.</summary>
     public const string UndoLost = "The undo didn’t reach your phone.";
 
+    /// <summary>While the undo waits for the phone to say it took the act back (the fix round).</summary>
+    public const string Undoing = "Taking it back.";
+
+    /// <summary>The phone said the undo came too late: the act stands.</summary>
+    public const string TooLateToUndo = "It was too late to undo.";
+
+    /// <summary>The undo reached the phone, but no answer came back: the wrist claims nothing, and the act stands.</summary>
+    public const string UndoUnanswered = "Your phone didn’t answer the undo.";
+
     /// <summary>A photo, asked for.</summary>
     public const string OpeningPhoto = "Opening the photo.";
 

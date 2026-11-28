@@ -64,6 +64,17 @@ public class DashExchangeTests
     }
 
     [Fact]
+    public void AnUndoIsAnsweredByItsAct()
+    {
+        // The fix round (finding 5): the wrist waits for Post to say whether the act was taken back.
+        var asked = DashExchange.Awaits(new DashUndo("act-3"));
+
+        Assert.Equal(asked, DashExchange.Answers(Messages["undone"]));
+        Assert.NotEqual(asked, DashExchange.Answers(Messages["undo stood"]));
+        Assert.Equal(DashWaits.Answer, DashExchange.WaitFor(new DashUndo("act-3")));
+    }
+
+    [Fact]
     public void ANewTextIsAnsweredByItsId()
     {
         var asked = DashExchange.Awaits(Messages["new text to a contact"]);
@@ -98,7 +109,6 @@ public class DashExchangeTests
     [InlineData("read")]
     [InlineData("file a correspondence")]
     [InlineData("delete a message")]
-    [InlineData("undo")]
     [InlineData("note on a call")]
     [InlineData("arrived")]
     public void ATellWaitsForNothing(string name) => Assert.Null(DashExchange.Awaits(Messages[name]));
@@ -112,6 +122,7 @@ public class DashExchangeTests
     [InlineData("reply")]
     [InlineData("new text to a contact")]
     [InlineData("read")]
+    [InlineData("undo")]
     [InlineData("call ask")]
     [InlineData("note on a call")]
     [InlineData("arrived")]

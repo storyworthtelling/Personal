@@ -32,6 +32,9 @@ public enum WristActState
 
     /// <summary>The undo never reached the phone: the act stands, and the quiet line says so.</summary>
     UndoLost,
+
+    /// <summary>The phone said the undo came too late: the act stands, and the quiet line says so (the fix round).</summary>
+    TooLate,
 }
 
 /// <summary>
@@ -40,8 +43,9 @@ public enum WristActState
 /// name for it and with the window the wrist is showing, so Post holds it at least that long (B1, B2), and the Undo ring
 /// opens. An undo inside the window takes back exactly that act, once; an undo tapped before the phone has the act waits
 /// for it, so it never arrives first; when the ring empties the act is final. Nothing is claimed that did not happen: an
-/// act that never reached the phone left the correspondence where it was, and an undo that never reached it left the act
-/// standing, each said as a quiet line (WD §6). The ring's tap and the phone's answers come on different threads, so
+/// act that never reached the phone left the correspondence where it was, and an undo is taken back only once Post
+/// answers that it was (the fix round); one that never reached it, one Post called too late, or one Post never answered
+/// left the act standing, each said as a quiet line (WD §6). The ring's tap and the phone's answers come on different threads, so
 /// every change is locked.
 /// </summary>
 public sealed class WristAct
@@ -116,7 +120,7 @@ public sealed class WristAct
     public bool Finished => State is WristActState.TakenBack or WristActState.Final;
 
     /// <summary>Whether the correspondence has left People waiting: the act went, or is going, and was not taken back.</summary>
-    public bool Leaves => State is WristActState.Telling or WristActState.Open or WristActState.Final or WristActState.UndoLost;
+    public bool Leaves => State is WristActState.Telling or WristActState.Open or WristActState.Final or WristActState.UndoLost or WristActState.TooLate;
 
     /// <summary>"Lee filed" (mock), or only the name when the act never reached the phone.</summary>
     public string Heading =>
@@ -137,7 +141,11 @@ public sealed class WristAct
                 return state switch
                 {
                     WristActState.Failed => DashWords.For(trouble ?? DashTrouble.NoPhone),
-                    WristActState.UndoLost => DashWords.UndoLost,
+                    WristActState.Undoing when undoSent => DashWords.Undoing,
+                    WristActState.UndoLost when trouble is DashTrouble.NoPhone => DashWords.UndoLost,
+                    WristActState.UndoLost when trouble is DashTrouble.NoAnswer => DashWords.UndoUnanswered,
+                    WristActState.UndoLost => DashWords.For(trouble ?? DashTrouble.NoAnswer),
+                    WristActState.TooLate => DashWords.TooLateToUndo,
                     _ => null,
                 };
             }
@@ -209,8 +217,12 @@ public sealed class WristAct
         }
     }
 
-    /// <summary>How handing the undo to the phone went (null: it has it).</summary>
-    public void UndoTold(DashTrouble? said)
+    /// <summary>
+    /// How the undo went (the fix round, finding 5): Post's answer, or what stood in the way of one. The act is taken back
+    /// only when Post says so; Post saying it stands, an answer for another act, or none at all leaves the act standing,
+    /// and the quiet line says which, so nothing is claimed that the phone didn't say.
+    /// </summary>
+    public void UndoAnswered(DashUndone? answer, DashTrouble? trouble)
     {
         lock (gate)
         {
@@ -218,13 +230,13 @@ public sealed class WristAct
             {
                 return;
             }
-            if (said is null)
+            if (answer is { } said && said.Act == Id)
             {
-                state = WristActState.TakenBack;
+                state = said.Outcome == DashUndoOutcome.TakenBack ? WristActState.TakenBack : WristActState.TooLate;
                 return;
             }
             state = WristActState.UndoLost;
-            trouble = said;
+            this.trouble = answer is null ? trouble ?? DashTrouble.NoAnswer : DashTrouble.NoAnswer;
         }
     }
 

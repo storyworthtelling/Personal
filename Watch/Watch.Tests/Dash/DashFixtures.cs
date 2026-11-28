@@ -63,6 +63,9 @@ internal static class DashFixtures
         ["delete a correspondence"] = new DashDelete("act-3", GroupKey, [], TimeSpan.FromSeconds(6)),
         ["delete a message"] = new DashDelete("act-4", null, [TextId], TimeSpan.FromMinutes(2)),
         ["undo"] = new DashUndo("act-3"),
+        // The fix round (finding 5): Post answers an undo, so the wrist says it was taken back only once the phone has.
+        ["undone"] = new DashUndone("act-3", DashUndoOutcome.TakenBack),
+        ["undo stood"] = new DashUndone("act-4", DashUndoOutcome.Stands),
         ["read"] = new DashRead(LeeKey, T0),
         ["note on a call"] = new DashCallNote(CallId, null, "Robin can take Juniper on Thursday.") { At = T0.AddMinutes(2) },
         ["note on a number"] = new DashCallNote(null, "+1 212-555-0103", "Call back about the dentist."),

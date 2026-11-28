@@ -324,6 +324,60 @@ public class DashInboxTests
         Assert.Empty(acts.Owed());
     }
 
+    // ---- the fix round: an undo is answered once it is carried out (finding 5) ----
+
+    private static DashUndone Answered(string act, DashActs acts, DashConditions when)
+    {
+        var undo = new DashUndo(act);
+        var turn = Assert.IsType<DashUndoTurn>(DashInbox.Turn(undo, NoRelay, NoRolodex, acts, when));
+        Assert.Equal(undo, turn.Undo);
+        return DashInbox.Undone(turn, acts);
+    }
+
+    [Fact]
+    public void AnUndoInsideTheWindowIsAnsweredTakenBack()
+    {
+        var acts = new DashActs();
+        DashInbox.Turn(new DashFile("act-1", KeyOf(Lee), [], Six), () => Relay(Text(Lee, -2)), NoRolodex, acts, Now);
+
+        Assert.Equal(new DashUndone("act-1", DashUndoOutcome.TakenBack), Answered("act-1", acts, Now with { Now = T0.AddSeconds(3) }));
+    }
+
+    [Fact]
+    public void ALateUndoIsAnsweredThatTheActStands()
+    {
+        var acts = new DashActs();
+        DashInbox.Turn(new DashDelete("act-1", KeyOf(Lee), [], Six), () => Relay(Text(Lee, -2)), NoRolodex, acts, Now);
+
+        Assert.Equal(new DashUndone("act-1", DashUndoOutcome.Stands), Answered("act-1", acts, Now with { Now = T0.AddMinutes(5) }));
+    }
+
+    [Fact]
+    public void AnUndoHeardTwiceIsStillTakenBack()
+    {
+        var acts = new DashActs();
+        DashInbox.Turn(new DashFile("act-1", KeyOf(Lee), [], Six), () => Relay(Text(Lee, -2)), NoRolodex, acts, Now);
+        Answered("act-1", acts, Now);
+
+        Assert.Equal(new DashUndone("act-1", DashUndoOutcome.TakenBack), Answered("act-1", acts, Now));
+    }
+
+    [Fact]
+    public void AnUndoHeardBeforeItsActIsAnsweredTakenBack()
+    {
+        // The act that follows is never done, so as far as the wrist can tell, it was taken back.
+        Assert.Equal(new DashUndone("act-1", DashUndoOutcome.TakenBack), Answered("act-1", new DashActs(), Now));
+    }
+
+    [Fact]
+    public void ASendIsNeverTakenBack()
+    {
+        var acts = new DashActs();
+        acts.Sending("send-1", T0);
+
+        Assert.Equal(new DashUndone("send-1", DashUndoOutcome.Stands), Answered("send-1", acts, Now));
+    }
+
     // ---- dash/read, dash/call-note ----
 
     [Fact]

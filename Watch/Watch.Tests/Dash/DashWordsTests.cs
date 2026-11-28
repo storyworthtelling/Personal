@@ -14,6 +14,7 @@ public class DashWordsTests
         new[]
             {
                 DashWords.Finding, DashWords.Opening, DashWords.Sending, DashWords.TooLong, DashWords.UndoLost, DashWords.OpeningPhoto,
+                DashWords.Undoing, DashWords.TooLateToUndo, DashWords.UndoUnanswered,
                 DashWords.OpeningContacts, DashWords.NoContacts, DashWords.NoOneByThatName, DashWords.Keeping, DashWords.NoteTooLong,
                 DashWords.FindingMail, DashWords.NoMail, DashWords.NobodyWaiting, DashWords.Waiting(["Lee"]),
                 DashWords.Waiting(["Lee", "Robin", "Juniper’s school"]),
@@ -152,6 +153,15 @@ public class DashWordsTests
         Assert.Equal("6 min, just now", DashWords.CallLine(TimeSpan.FromMinutes(6), "just now"));
         Assert.Equal("Add a note", DashWords.AddANote);
         Assert.Equal("Not now", DashWords.NotNow);
+    }
+
+    [Fact]
+    public void AnUndoSaysWhereItStands()
+    {
+        // The fix round (finding 5): taken back is the screen going; anything else says the act stands, and why.
+        Assert.Equal("Taking it back.", DashWords.Undoing);
+        Assert.Equal("It was too late to undo.", DashWords.TooLateToUndo);
+        Assert.Equal("Your phone didn’t answer the undo.", DashWords.UndoUnanswered);
     }
 
     [Fact]

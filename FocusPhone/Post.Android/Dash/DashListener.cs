@@ -137,6 +137,8 @@ internal static class DashCarrier
                 break;
             case DashUndoTurn undo:
                 TakeBack(context, undo.Plan);
+                // Answered once it is carried out (the fix round): the wrist says it was taken back only when Post says so.
+                await ReplyAsync(context, node, DashInbox.Undone(undo, acts), deadline);
                 break;
             case DashReadTurn read:
                 Mark(context, read.Plan);

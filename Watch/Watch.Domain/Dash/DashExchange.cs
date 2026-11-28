@@ -37,8 +37,9 @@ public static class DashWaits
 /// The wrist's half of Dash's exchange (W-5.1.1, W-5.1.2). Post answers on the path it was asked on, once, to the node
 /// that asked, and nothing else (B2): so the wrist matches each answer to the ask it is waiting for, People waiting by
 /// its path, a conversation by its key, a send by the wrist's own name for it, a photo by its attachment id (B5), a page
-/// of the Rolodex by its number (B6), the call that just ended by its moment (B7). A read,
-/// a file, a delete, an undo and a note are told, and nothing answers them.
+/// of the Rolodex by its number (B6), the call that just ended by its moment (B7), an undo by its act's name (the fix
+/// round, so the wrist says an act was taken back only once Post has). A read, a file, a delete and a note are told, and
+/// nothing answers them.
 /// </summary>
 public static class DashExchange
 {
@@ -51,6 +52,7 @@ public static class DashExchange
         DashPhotoAsk ask => new DashTicket(ask.Path, ask.Id),
         DashRolodexAsk ask => new DashTicket(ask.Path, PageOf(ask.Page)),
         DashCallAsk ask => new DashTicket(ask.Path, MomentOf(ask.Ended)),
+        DashUndo undo => new DashTicket(undo.Path, undo.Act),
         _ => null,
     };
 
@@ -63,6 +65,7 @@ public static class DashExchange
         DashPhoto photo => new DashTicket(photo.Path, photo.Id),
         DashRolodex rolodex => new DashTicket(rolodex.Path, PageOf(rolodex.Page)),
         DashCall call => new DashTicket(call.Path, MomentOf(call.Ended)),
+        DashUndone undone => new DashTicket(undone.Path, undone.Act),
         _ => null,
     };
 

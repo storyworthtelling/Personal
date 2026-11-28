@@ -771,7 +771,8 @@ public class WatchInvariantsTests
         Assert.Contains("Task.Run(() => ActCarrier.ActAsync(", act, StringComparison.Ordinal);
         Assert.Contains("Task.Run(() => ActCarrier.UndoAsync(", act, StringComparison.Ordinal);
         Assert.Contains(".Told(await PostLink.Shared.TellAsync(", carrier, StringComparison.Ordinal);
-        Assert.Contains(".UndoTold(await PostLink.Shared.TellAsync(", carrier, StringComparison.Ordinal);
+        Assert.Contains(".UndoAnswered(", carrier, StringComparison.Ordinal);
+        Assert.Contains("PostLink.Shared.AskAsync(context, undo)", carrier, StringComparison.Ordinal);
         Assert.DoesNotContain("Activity", carrier, StringComparison.Ordinal);
         Assert.DoesNotContain("IsFinishing", carrier, StringComparison.Ordinal);
     }

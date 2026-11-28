@@ -111,6 +111,15 @@ public sealed class DashActs
         }
     }
 
+    /// <summary>Whether an undo took the act back, or kept it from ever being done: never a send.</summary>
+    public bool IsTakenBack(string act)
+    {
+        lock (gate)
+        {
+            return acts.Any(record => record.Act == act && record.Kind != DashActKind.Send && record.Taken);
+        }
+    }
+
     /// <summary>The deletes not taken back and not yet carried out at the source, oldest first.</summary>
     public IReadOnlyList<DashActRecord> Owed()
     {

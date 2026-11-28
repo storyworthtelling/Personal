@@ -124,6 +124,18 @@ public class DashRelayGuardTests
     // ---- Post's listener (B2) ----
 
     [Fact]
+    public void AnUndoIsAnsweredOnceItIsCarriedOut()
+    {
+        // The fix round (finding 5): the wrist says an act was taken back only when Post says so, after Post took it back.
+        var listener = Code($"{Post}/Dash/DashListener.cs");
+        var takeBack = listener.IndexOf("TakeBack(context, undo.Plan)", StringComparison.Ordinal);
+        var answer = listener.IndexOf("DashInbox.Undone(undo, acts)", StringComparison.Ordinal);
+
+        Assert.True(takeBack >= 0, "The listener doesn’t take an undo back.");
+        Assert.True(answer > takeBack, "The listener doesn’t answer an undo after taking it back.");
+    }
+
+    [Fact]
     public void PostRegistersItsListenerByName()
     {
         var listeners = PostSources().Where(source => source.Text.Contains("Name = WatchIdentity.DashListenerName", StringComparison.Ordinal)).ToList();

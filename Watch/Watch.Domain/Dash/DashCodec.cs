@@ -37,6 +37,7 @@ public static class DashCodec
     public const string RolodexKind = "rolodex";
     public const string CallKind = "call";
     public const string ArrivedKind = "arrived";
+    public const string UndoneKind = "undone";
 
     // Wire words, frozen: the fields.
     public const string PeopleField = "people";
@@ -80,6 +81,7 @@ public static class DashCodec
     private static readonly string[] MessageTypeWords = ["text", "call", "voicemail", "note"];
     private static readonly string[] AttachmentTypeWords = ["photo", "video", "file"];
     private static readonly string[] SendOutcomeWords = ["sent", "no-route", "nowhere", "failed"];
+    private static readonly string[] UndoOutcomeWords = ["taken-back", "stands"];
 
     // The latest instant a DateTimeOffset holds, in Unix milliseconds.
     private const long LastInstant = 253_402_300_799_999;
@@ -133,6 +135,11 @@ public static class DashCodec
                 case DashUndo undo:
                     writer.WriteString(KindField, UndoKind);
                     writer.WriteString(ActField, undo.Act);
+                    break;
+                case DashUndone undone:
+                    writer.WriteString(KindField, UndoneKind);
+                    writer.WriteString(ActField, undone.Act);
+                    writer.WriteString(OutcomeField, Word(undone.Outcome));
                     break;
                 case DashRead read:
                     writer.WriteString(KindField, ReadKind);
@@ -243,6 +250,9 @@ public static class DashCodec
 
     /// <summary>A send outcome's wire word.</summary>
     public static string Word(DashSendOutcome outcome) => SendOutcomeWords[(int)outcome];
+
+    /// <summary>An undo outcome's wire word.</summary>
+    public static string Word(DashUndoOutcome outcome) => UndoOutcomeWords[(int)outcome];
 
     // ---- writing ----
 
@@ -392,6 +402,9 @@ public static class DashCodec
         (WatchIdentity.DashFilePath, FileKind) => ReadAct(root) is { } act ? new DashFile(act.Id, act.Key, act.Messages, act.Window) : null,
         (WatchIdentity.DashDeletePath, DeleteKind) => ReadAct(root) is { } act ? new DashDelete(act.Id, act.Key, act.Messages, act.Window) : null,
         (WatchIdentity.DashUndoPath, UndoKind) => Id(root, ActField, DashIds.IsAct, out var undone) ? new DashUndo(undone) : null,
+        (WatchIdentity.DashUndoPath, UndoneKind) => Id(root, ActField, DashIds.IsAct, out var act) && Word(root, OutcomeField, UndoOutcomeWords, out var stood)
+            ? new DashUndone(act, (DashUndoOutcome)stood)
+            : null,
         (WatchIdentity.DashReadPath, ReadKind) => ReadRead(root),
         (WatchIdentity.DashCallNotePath, NoteKind) => ReadNote(root),
         (WatchIdentity.DashCallNotePath, AskKind) => ReadCallAsk(root),

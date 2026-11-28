@@ -23,7 +23,7 @@ public sealed record DashSendTurn(DashSend Send, DashSendPlan Plan) : DashTurn(W
 public sealed record DashActTurn(string Path, string Act, DashActKind Kind, DashActPlan Plan) : DashTurn(Path);
 
 /// <summary>An undo: unfile what a filing took, or let what a delete held go from the buffer.</summary>
-public sealed record DashUndoTurn(DashUndoPlan Plan) : DashTurn(WatchIdentity.DashUndoPath);
+public sealed record DashUndoTurn(DashUndo Undo, DashUndoPlan Plan) : DashTurn(WatchIdentity.DashUndoPath);
 
 /// <summary>A read: stamp the thread read in the store the Mailbox reads.</summary>
 public sealed record DashReadTurn(DashReadPlan Plan) : DashTurn(WatchIdentity.DashReadPath);
@@ -71,7 +71,7 @@ public static class DashInbox
             case DashDelete delete:
                 return new DashActTurn(message.Path, delete.Id, DashActKind.Delete, relay().Delete(delete, conditions.Now, conditions.PhoneWindow, acts));
             case DashUndo undo:
-                return new DashUndoTurn(DashRelay.Undo(undo, conditions.Now, acts));
+                return new DashUndoTurn(undo, DashRelay.Undo(undo, conditions.Now, acts));
             case DashRead read:
                 return new DashReadTurn(relay().Read(read));
             case DashRolodexAsk ask:
@@ -104,6 +104,14 @@ public static class DashInbox
         acts.Sent(send.Id, outcome);
         return new DashSent(send.Id, outcome);
     }
+
+    /// <summary>
+    /// Post's answer to an undo, once it is carried out (the fix round, finding 5), read from the book: taken back when the
+    /// book says the act is (now, heard again, or kept from ever happening by an undo that came first); otherwise the act
+    /// stands (too late, or a send, which is never undone).
+    /// </summary>
+    public static DashUndone Undone(DashUndoTurn turn, DashActs acts) =>
+        new(turn.Undo.Act, acts.IsTakenBack(turn.Undo.Act) ? DashUndoOutcome.TakenBack : DashUndoOutcome.Stands);
 
     /// <summary>The photo was fetched and shrunk (or not): the answer, or nothing.</summary>
     public static DashTurn Photo(DashPhotoTurn turn, byte[]? jpeg) =>
