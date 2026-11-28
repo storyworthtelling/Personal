@@ -39,6 +39,7 @@ public sealed class PeopleActivity : Activity
     private bool drawn;
     private IReadOnlyList<PersonRow> shown = [];
     private bool askingCall;
+    private bool resumed;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -82,8 +83,15 @@ public sealed class PeopleActivity : Activity
     protected override void OnResume()
     {
         base.OnResume();
+        resumed = true;
         Ask();
         OfferTheNote();
+    }
+
+    protected override void OnPause()
+    {
+        resumed = false;
+        base.OnPause();
     }
 
     // The one permission Dash asks for (B7): without it the platform never says the watch's call state went idle, and no
@@ -121,30 +129,50 @@ public sealed class PeopleActivity : Activity
 
     // After a call the watch's Phone app carried (W-5.1.5): Post says which call ended then, on the pool, and After the call
     // is offered once, for a call Post named. One Post has no record of is let go; one the phone could not be asked about
-    // is asked about again when People waiting comes back, within the offer's half hour.
+    // is asked about again when People waiting comes back, within the offer's half hour. The end is kept across a restart,
+    // and an answer that lands while this screen is away waits for it to be in front again (the fix round).
     private void OfferTheNote()
     {
-        if (askingCall || AfterCall.Shared.Due(DateTimeOffset.UtcNow) is not { } end)
+        if (AfterCallStore.Due(this, DateTimeOffset.UtcNow) is not { } end)
+        {
+            return;
+        }
+        if (AfterCallStore.AnswerFor(this, end) is { } held)
+        {
+            Offer(end, held);
+            return;
+        }
+        if (askingCall)
         {
             return;
         }
         askingCall = true;
         var context = ApplicationContext!;
-        Screens.WhenAnswered(this, Task.Run(() => PostLink.Shared.AskAsync(context, new DashCallAsk(end.Ended) { Began = end.Began })), reply => Offer(end, reply));
+        Screens.WhenAnswered(this, Task.Run(() => CallCarrier.AskAsync(context, end)), reply =>
+        {
+            askingCall = false;
+            if (reply.Answer is DashCall call)
+            {
+                Offer(end, call);
+            }
+        });
     }
 
-    private void Offer(CallEnd end, DashReply reply)
+    private void Offer(CallEnd end, DashCall call)
     {
-        askingCall = false;
-        if (reply.Answer is not DashCall call)
+        if (call.Call is null)
         {
+            // Post has no record of the call: there is nothing for a note to go on.
+            AfterCallStore.Settle(this, end);
             return;
         }
-        AfterCall.Shared.Settle(end);
-        if (call.Call is not null)
+        if (!resumed)
         {
-            StartActivity(AfterCallActivity.For(this, call, end));
+            // Android refuses a screen started from one that isn't in front; the answer waits for the next time it is.
+            return;
         }
+        AfterCallStore.Settle(this, end);
+        StartActivity(AfterCallActivity.For(this, call, end));
     }
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)

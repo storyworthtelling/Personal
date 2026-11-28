@@ -15,7 +15,8 @@ namespace Dash.Wear;
 /// calls the same way.
 ///
 /// <para>It reads the state alone, never the number the extras can carry for an app that also reads the call log, and
-/// hands it to <see cref="AfterCall"/>, which keeps the end in memory. It does no work of its own: Android does not let
+/// hands it to <see cref="AfterCallStore"/>, which keeps the end across a restart as moments alone (the fix round). It
+/// does no work of its own: Android does not let
 /// an app open a screen from the background, so the note is offered when Dash is next opened (People waiting asks Post
 /// which call it was then). Nothing buzzes and nothing is posted.</para>
 /// </summary>
@@ -25,11 +26,12 @@ public sealed class CallEndReceiver : BroadcastReceiver
 {
     public override void OnReceive(Context? context, Intent? intent)
     {
-        if (intent?.Action != TelephonyManager.ActionPhoneStateChanged || StateOf(intent.GetStringExtra(TelephonyManager.ExtraState)) is not { } state)
+        if (context is null || intent?.Action != TelephonyManager.ActionPhoneStateChanged
+            || StateOf(intent.GetStringExtra(TelephonyManager.ExtraState)) is not { } state)
         {
             return;
         }
-        if (AfterCall.Shared.Heard(state, DateTimeOffset.UtcNow) is not null)
+        if (AfterCallStore.Heard(context, state, DateTimeOffset.UtcNow) is not null)
         {
             DashLog.Info("DASH a call ended; the note waits for Dash to open");
         }

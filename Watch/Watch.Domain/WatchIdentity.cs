@@ -181,6 +181,14 @@ public static class WatchIdentity
     /// <summary>The platform keystore's name for the key that seals a caller; it never leaves the keystore.</summary>
     public const string DashCallerSealAlias = "dash-caller-seal";
 
+    /// <summary>
+    /// What Dash keeps of a call's end across a restart (the fix round): the last call state and moments, for the note's
+    /// half hour. Never who: Post's answer, which names the caller, is held in memory only.
+    /// </summary>
+    public const string DashAfterCallPreferences = "dash-after-call";
+
+    public const string DashAfterCallKey = "call";
+
     // ---- the installer's registered names ----
 
     public const string UpdateListenerName = "com.storyworthtelling.focusphone.launcher.point.UpdateListenerService";

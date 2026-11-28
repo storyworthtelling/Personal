@@ -451,7 +451,7 @@ public class WatchInvariantsTests
         Assert.Contains("[BroadcastReceiver(Name = WatchIdentity.DashCallReceiverName, Exported = true)]", receiver, StringComparison.Ordinal);
         Assert.Contains("TelephonyManager.ActionPhoneStateChanged", receiver, StringComparison.Ordinal);
         Assert.Contains("TelephonyManager.ExtraState", receiver, StringComparison.Ordinal);
-        Assert.Contains("AfterCall.Shared.Heard(", receiver, StringComparison.Ordinal);
+        Assert.Contains("AfterCallStore.Heard(", receiver, StringComparison.Ordinal);
         foreach (var work in new[] { "AskAsync", "TellAsync", "StartActivity", "GoAsync", "Task.Run" })
         {
             Assert.DoesNotContain(work, receiver, StringComparison.Ordinal);
@@ -492,10 +492,11 @@ public class WatchInvariantsTests
         var people = Code(Dash("PeopleActivity.cs"));
         var after = Code(Dash("AfterCallActivity.cs"));
 
-        foreach (var call in new[] { "AfterCall.Shared.Due(", "new DashCallAsk(end.Ended) { Began = end.Began }", "AfterCallActivity.For(", "AfterCall.Shared.Settle(", "RequestPermissions(", "Manifest.Permission.ReadPhoneState" })
+        foreach (var call in new[] { "AfterCallStore.Due(", "CallCarrier.AskAsync(", "AfterCallActivity.For(", "AfterCallStore.Settle(", "RequestPermissions(", "Manifest.Permission.ReadPhoneState" })
         {
             Assert.Contains(call, people, StringComparison.Ordinal);
         }
+        Assert.Contains("new DashCallAsk(end.Ended) { Began = end.Began }", Code(Dash("CallCarrier.cs")), StringComparison.Ordinal);
         foreach (var call in new[]
         {
             "DashWords.AddANote", "DashWords.NotNow", "DashWords.CallWith(", "DashWords.CallLine(", "AfterCall.LengthOf(", "WhenWords.Relative(",
@@ -861,7 +862,7 @@ public class WatchInvariantsTests
     {
         // The brief: the watch holds the Rolodex in memory only for the session. Nothing in Dash writes anything down, and
         // a Rolodex screen rebuilt keeps only the owner's own search, never a contact.
-        var code = string.Join("\n", DashSources().Where(path => Path.GetFileName(path) != "CallScreen.cs").Select(Code));
+        var code = string.Join("\n", DashSources().Where(path => Path.GetFileName(path) is not ("CallScreen.cs" or "AfterCallStore.cs")).Select(Code));
         foreach (var store in new[] { "GetSharedPreferences", "OpenFileOutput", "FilesDir", "CacheDir", "File.Write", "Sqlite", "PersistableBundle" })
         {
             Assert.DoesNotContain(store, code, StringComparison.Ordinal);
@@ -883,6 +884,37 @@ public class WatchInvariantsTests
         var saving = Regex.Match(rolodex, @"protected override void OnSaveInstanceState\(Bundle outState\)\s*\{(?<body>[\s\S]*?)\n    \}");
         Assert.True(saving.Success, "The Rolodex screen keeps nothing across a rebuild.");
         Assert.Equal(["DashExtras.Query"], Regex.Matches(saving.Groups["body"].Value, @"DashExtras\.\w+").Select(match => match.Value));
+    }
+
+    [Fact]
+    public void TheCallsEndIsKeptForItsHalfHour()
+    {
+        // The fix round (finding 4): the receiver's process can die before Dash is next opened, so the call's end is kept
+        // across a restart: the second thing Dash writes down, a state word and moments, never who. Post's answer, which
+        // names the caller, is held in memory only, and an answer that lands while People waiting is away waits for it.
+        Assert.Equal("dash-after-call", WatchIdentity.DashAfterCallPreferences);
+        Assert.Equal("call", WatchIdentity.DashAfterCallKey);
+
+        var store = Code(Dash("AfterCallStore.cs"));
+        Assert.Single(Regex.Matches(store, @"GetSharedPreferences\("));
+        foreach (var call in new[]
+        {
+            "GetSharedPreferences(WatchIdentity.DashAfterCallPreferences, FileCreationMode.Private)", "AfterCall.From(", ".Record(", ".Commit()",
+        })
+        {
+            Assert.Contains(call, store, StringComparison.Ordinal);
+        }
+        foreach (var store2 in new[] { "OpenFileOutput", "FilesDir", "CacheDir", "File.Write", "Sqlite", "PersistableBundle", ".Apply()" })
+        {
+            Assert.DoesNotContain(store2, store, StringComparison.Ordinal);
+        }
+
+        var people = Code(Dash("PeopleActivity.cs"));
+        foreach (var call in new[] { "AfterCallStore.AnswerFor(", "if (!resumed)" })
+        {
+            Assert.Contains(call, people, StringComparison.Ordinal);
+        }
+        Assert.Contains("AfterCallStore.Answered(", Code(Dash("CallCarrier.cs")), StringComparison.Ordinal);
     }
 
     [Fact]

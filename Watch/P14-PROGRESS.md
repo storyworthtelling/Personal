@@ -3079,3 +3079,31 @@ sends it (`Began = end.Began`).
   fields, `Collections differ`; the guard, `Sub-string not found`). `FocusPhone/Codex.Tests` **3465 tests, 10 failed,
   3455 passed**: `NotImplementedException` 7, `Strings differ` 2 (the relay found no call), `Sub-string not found` 1.
 - **Green:** `Watch.Tests` 1246 passed, `Codex.Tests` 3465 passed; `FocusPhone/Post.Android` builds, 0 errors.
+
+## Finding 4 · the wrist's after-call offer lived in memory only
+
+Verified by reading: `AfterCall.Shared` held the end, the off-hook moment and the last state in the process alone, and
+the receiver's process can die between the call and the next time Dash opens; and `PeopleActivity.Offer` settled the
+offer before `StartActivity`, so an answer that landed while People waiting was paused (not destroyed) was settled and
+its screen refused by Android's background-start rule, losing the note for good.
+
+**Fix:** `AfterCall.Record(now)` / `AfterCall.From(record, now)` keep the last call state, the off-hook moment (for at most
+a day) and the waiting end (for its 30 minutes) as one line of a state word and moments, `v1` first; a record that won't
+read is nothing. `AfterCallStore` (the head) reads it once a process and writes every change through with `Commit()`,
+under `dash-after-call` / `call` (`WatchIdentity`, frozen literals): the second thing Dash writes down, never a number or a
+name. Post's answer, which names the caller, is held in memory only (`AfterCall.Answered` / `AnswerFor`), asked and kept on
+the pool (`CallCarrier.AskAsync`), so one that lands after the screen has gone is there at the next open; People waiting
+opens After the call, and settles it, only while it is in front (`resumed`), else the answer waits. A side effect: a
+process that remembers the last idle no longer takes a lone idle for a call's end.
+
+- **Tests first:** `Watch.Tests` `AfterCallTests` (`TheOfferCrossesARestart`, `ACallUnderWayCrossesARestart`,
+  `AnIdleWatchStaysIdleAcrossARestart`, `AnOfferPastItsHalfHourIsNotKept`, `ACallUnderWayForADayIsForgotten`,
+  `ADamagedRecordRemembersNothing` ×7, `TheRecordIsWordsAndMomentsOnly`, `AnAnswerWaitsForTheScreen`,
+  `AnAnswerForAnOlderCallIsNotHeld`, `AnAnswerIsNeverWrittenDown`; B7's `TheSharedOneIsOne` went with `Shared`) and
+  `WatchInvariantsTests.TheCallsEndIsKeptForItsHalfHour`, with `DashHearsACallEndAndNothingElse` and
+  `DashOffersTheNoteAfterACall` asking for the store, and `TheWristHoldsTheRolodexInMemoryOnly` allowing its one record.
+- **Red:** `Watch.Tests` **1262 tests, 19 failed, 1243 passed**: `AfterCallTests` 16 (`NotImplementedException`),
+  `WatchInvariantsTests` 3 (`Strings differ`, "…AfterCallStore.cs isn’t there.", `Sub-string not found`).
+- **On the way:** 1262 with 1 failed, `DashWaitsOffTheMainThread`: the ask sat on its own line inside a helper the screen
+  ran on the pool, and the guard reads a screen line by line; the ask moved to `CallCarrier`, and the two guards read it there.
+- **Green:** `Watch.Tests` 1262 passed; `RepoGuards.Tests` 452 passed; `Watch/Dash.Wear` builds with 0 warnings and 0 errors.

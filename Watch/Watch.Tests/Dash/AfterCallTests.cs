@@ -128,10 +128,132 @@ public class AfterCallTests
         Assert.Null(AfterCall.LengthOf((DashCall)Messages["call with no name"], new CallEnd(T0, null)));
     }
 
+    // ---- the fix round: the offer crosses a restart, and an answer waits for the screen (finding 4) ----
+
+    private static AfterCall Again(AfterCall watch, DateTimeOffset at) => AfterCall.From(watch.Record(at), at);
+
     [Fact]
-    public void TheSharedOneIsOne()
+    public void TheOfferCrossesARestart()
     {
-        // The receiver and People waiting are told about the same calls.
-        Assert.Same(AfterCall.Shared, AfterCall.Shared);
+        // The receiver's process goes between the call and the next time Dash opens: the end is still waiting.
+        var watch = Heard((CallState.OffHook, 0), (CallState.Idle, 360));
+
+        Assert.Equal(new CallEnd(T0.AddSeconds(360), T0), Again(watch, T0.AddSeconds(400)).Due(T0.AddSeconds(400)));
+    }
+
+    [Fact]
+    public void ACallUnderWayCrossesARestart()
+    {
+        // The process went during a long call: the one that hears it end still knows when it began.
+        var watch = Heard((CallState.Ringing, 0), (CallState.OffHook, 5));
+
+        var end = Again(watch, T0.AddMinutes(20)).Heard(CallState.Idle, T0.AddMinutes(30));
+
+        Assert.Equal(new CallEnd(T0.AddMinutes(30), T0.AddSeconds(5)), end);
+    }
+
+    [Fact]
+    public void AnIdleWatchStaysIdleAcrossARestart()
+    {
+        // A process that heard nothing takes a lone idle for an end; one that remembers the last idle does not.
+        var watch = Heard((CallState.OffHook, 0), (CallState.Idle, 60));
+        watch.Settle(watch.Due(T0.AddSeconds(60))!);
+
+        var again = Again(watch, T0.AddSeconds(90));
+
+        Assert.Null(again.Heard(CallState.Idle, T0.AddMinutes(5)));
+        Assert.Null(again.Due(T0.AddMinutes(5)));
+    }
+
+    [Fact]
+    public void AnOfferPastItsHalfHourIsNotKept()
+    {
+        var watch = Heard((CallState.OffHook, 0), (CallState.Idle, 60));
+        var record = watch.Record(T0.AddMinutes(32));
+
+        Assert.Null(AfterCall.From(record, T0.AddMinutes(32)).Due(T0.AddMinutes(32)));
+        Assert.DoesNotContain(T0.AddSeconds(60).ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture), record);
+    }
+
+    [Fact]
+    public void ACallUnderWayForADayIsForgotten()
+    {
+        var watch = Heard((CallState.OffHook, 0));
+
+        var end = Again(watch, T0.AddHours(25)).Heard(CallState.Idle, T0.AddHours(25));
+
+        Assert.Equal(new CallEnd(T0.AddHours(25), null), end);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("garbled")]
+    [InlineData("v2\toff-hook\t1795000000000\t-\t-")]
+    [InlineData("v1\tsideways\t-\t-\t-")]
+    [InlineData("v1\tidle\tsoon\t-\t-")]
+    [InlineData("v1\tidle\t-\t-")]
+    public void ADamagedRecordRemembersNothing(string? record)
+    {
+        var watch = AfterCall.From(record, T0);
+
+        Assert.Null(watch.Due(T0));
+        Assert.Equal(new CallEnd(T0.AddSeconds(5), null), watch.Heard(CallState.Idle, T0.AddSeconds(5)));
+    }
+
+    [Fact]
+    public void TheRecordIsWordsAndMomentsOnly()
+    {
+        var watch = Heard((CallState.OffHook, 0), (CallState.Idle, 360));
+        var end = watch.Due(T0.AddSeconds(360))!;
+        watch.Answered(end, (DashCall)Messages["call"]);
+
+        var record = watch.Record(T0.AddSeconds(400));
+
+        Assert.Matches(@"^v1\t(idle|ringing|off-hook|-)(\t(\d+|-)){3}$", record);
+        Assert.DoesNotContain("Robin", record, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnAnswerWaitsForTheScreen()
+    {
+        // Post's answer can land while People waiting is away; it is held for the next time the screen is in front.
+        var watch = Heard((CallState.OffHook, 0), (CallState.Idle, 360));
+        var end = watch.Due(T0.AddSeconds(360))!;
+        var call = (DashCall)Messages["call"];
+
+        watch.Answered(end, call);
+        Assert.Equal(call, watch.AnswerFor(end));
+
+        watch.Settle(end);
+        Assert.Null(watch.AnswerFor(end));
+    }
+
+    [Fact]
+    public void AnAnswerForAnOlderCallIsNotHeld()
+    {
+        var watch = Heard((CallState.OffHook, 0), (CallState.Idle, 60));
+        var first = watch.Due(T0.AddSeconds(60))!;
+        watch.Heard(CallState.OffHook, T0.AddSeconds(100));
+        var second = watch.Heard(CallState.Idle, T0.AddSeconds(200))!;
+
+        watch.Answered(first, (DashCall)Messages["call"]);
+
+        Assert.Null(watch.AnswerFor(first));
+        Assert.Null(watch.AnswerFor(second));
+    }
+
+    [Fact]
+    public void AnAnswerIsNeverWrittenDown()
+    {
+        // It names the caller, so it lives in memory only; after a restart the wrist asks Post again.
+        var watch = Heard((CallState.OffHook, 0), (CallState.Idle, 360));
+        var end = watch.Due(T0.AddSeconds(360))!;
+        watch.Answered(end, (DashCall)Messages["call"]);
+
+        var again = Again(watch, T0.AddSeconds(400));
+
+        Assert.Equal(end, again.Due(T0.AddSeconds(400)));
+        Assert.Null(again.AnswerFor(end));
     }
 }
