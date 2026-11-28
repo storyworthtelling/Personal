@@ -9,6 +9,7 @@ using Constitution.Domain.Voice;
 using Constitution.Domain.Meals.Pipeline;
 using Constitution.Domain.Notices;
 using Constitution.Domain.Workouts.Pipeline;
+using Constitution.Infrastructure.Meals;
 using Constitution.Infrastructure.Workouts;
 using Constitution.Waiting;
 using Constitution.WeeklyMeals;
