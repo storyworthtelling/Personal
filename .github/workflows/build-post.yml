@@ -28,6 +28,8 @@ on:
       - 'Storyworthtelling.Pipeline/**'
       # Post answers the watch through Watch.Domain's Dash codecs (P14 W-4.1.1); a codec change must rebuild Post.
       - 'Watch/Watch.Domain/**'
+      # Codex.Tests reads Dash's capability on the watch, where Post finds the wrist (WorkflowReadsTests).
+      - 'Watch/Dash.Wear/Resources/values/wear.xml'
       - '.github/actions/dotnet/**'
       - '.github/workflows/build-post.yml'
 

@@ -3206,3 +3206,29 @@ send is let go then.
 - **Red:** `FocusPhone/Codex.Tests` **3483 tests, 6 failed, 3477 passed** (`NotImplementedException` 5;
   `ASendStillGoingIsNeverLetGo`'s send trimmed by the old rule, `Values differ`).
 - **Green:** `Codex.Tests` 3483 passed; the probe now reads `owed after 64 sends: 1`.
+
+## Finding 9 · the FocusPhone workflows didn't wake on what their tests read
+
+Verified by reading: `DashRelayGuardTests.PostAsksForTheWristByItsCapability` reads `Watch/Dash.Wear/Resources/values/wear.xml`,
+and neither `test-focusphone.yml` nor `build-post.yml` named it; a scan of Codex.Tests found fourteen more paths outside
+FocusPhone/ it reads by content (Pulp's and Constitution's frozen ids, contracts and key actions, the fonts, IconStudio's
+tokens, the workflows) that `test-focusphone.yml` didn't wake on either. `affected-tests.py`'s READS covers only the
+`Storyworthtelling.*.Tests` suites, so there was nothing to extend; the guard lives beside the tests, as the watch's does.
+
+**Fix:** `Codex.Tests/Guard/WorkflowReadsTests` scans the suite's own sources for what they read from the repository's
+root (`RepoRoot()` and its parts, a repository-relative literal, `EnumerateRepoFiles`) and holds `test-focusphone.yml` to
+every named file and folder, and `build-post.yml` to the watch's (Post's other half). The three repository-wide sweeps
+(`**/*.cs`, `**/*.csproj`, `**/area_settings.xml`, in `FrozenInvariantsTests`) are the one listed exception: waking the
+suite on every C# change anywhere would run it on nearly every push. `test-focusphone.yml` gained the fourteen paths
+(`.github/**` among them), `build-post.yml` gained `wear.xml`.
+
+- **Tests first:** `WorkflowReadsTests` (`TheScanSeesWhatTheTestsRead`, `TheFocusPhoneTestsWakeOnEverythingTheyRead`,
+  `PostsBuildWakesOnTheWatchFilesItsTestsRead`, `TheRepositoryWideSweepsAreTheKnownOnes`).
+- **Red:** `FocusPhone/Codex.Tests` **3487 tests, 2 failed, 3485 passed**: the two workflow guards, naming fifteen paths and
+  `wear.xml`. (A first draft read its own literals and the sweeps as reads: 3486 with 2 failed, listing `**/*.cs` and
+  `Watch`; it now skips itself and lists the sweeps apart.)
+- **Green:** `Codex.Tests` 3487 passed; `Storyworthtelling.Updates.Tests` 194 passed (`CiHygieneTests` agrees with the new
+  filters); `Watch.Tests` 1286 passed.
+- **For the owner:** `build-post.yml` was not given Pulp's, Constitution's or the workflows' paths, since it publishes:
+  each would rebuild and reinstall Post on the phones for a change that can't alter it. The branch push's
+  `test-focusphone.yml` still runs those guards before anything reaches main.

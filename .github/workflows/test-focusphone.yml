@@ -26,6 +26,18 @@ on:
       - 'Storyworthtelling.Pipeline/**'
       # Post's relay to Dash answers in Watch.Domain's codecs (P14 W-4.1.1), through Codex.Infrastructure.
       - 'Watch/Watch.Domain/**'
+      # What Codex.Tests reads by content outside FocusPhone (WorkflowReadsTests, the P14 B fix round): Dash's capability
+      # on the watch, Pulp's and Constitution's frozen ids, contracts and key actions, the fonts, IconStudio's tokens and
+      # the workflows. The guards' repository-wide sweeps (every .cs and .csproj) are the one exception, listed there.
+      - 'Watch/Dash.Wear/Resources/values/wear.xml'
+      - 'Pulp/Pulp.Android/**'
+      - 'Pulp/Pulp.Domain/**'
+      - 'Constitution/Constitution.Android/**'
+      - 'Constitution/Constitution.Domain/**'
+      - 'Constitution/Constitution.Infrastructure/SleepNumber/SleepIqClient.cs'
+      - 'Fonts/**'
+      - 'Tools/IconStudio/Tokens.cs'
+      - '.github/**'
       - '.github/actions/dotnet/**'
       - '.github/workflows/test-focusphone.yml'
 
