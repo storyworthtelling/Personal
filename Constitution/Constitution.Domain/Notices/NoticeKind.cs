@@ -52,4 +52,10 @@ public enum NoticeKind
     /// failures that stop a feature until the owner mends them.
     /// </summary>
     HouseholdFileUnreadable,
+
+    /// <summary>
+    /// A weekly run (the workout week or the meal pass) stopped on a fault, so that time nothing was planned or sent by it. The cause
+    /// key says which run (<see cref="RunFailureCauses"/>), and the next run that finishes clears it. Problem.
+    /// </summary>
+    RunFailed,
 }

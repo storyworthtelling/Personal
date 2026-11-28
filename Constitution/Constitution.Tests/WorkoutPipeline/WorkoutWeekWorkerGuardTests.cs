@@ -43,24 +43,19 @@ public class WorkoutWeekWorkerGuardTests
     }
 
     [Fact]
-    public void TheWorkerUsesTheSharedScheduleAndDebounce()
+    public void TheWorkerUsesTheSharedSchedule()
     {
         var source = Source("WorkoutWeekWorker.cs");
 
         Assert.Contains("WorkoutWeekSchedule.DelayUntilNext(", source, StringComparison.Ordinal);
-        Assert.Contains("WorkoutWeekDebounce.ShouldRun(", source, StringComparison.Ordinal);
         Assert.DoesNotContain("FromHours(6", source, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void TheMainThreadNeverWaitsOnTheNetwork()
+    public void TheWorkerHasNoOpenPath()
     {
-        var source = Source("WorkoutWeekWorker.cs");
-
-        // DoWork runs on WorkManager's own thread and may block; the open path must hand off to the pool.
-        Assert.Contains("Task.Run(", source, StringComparison.Ordinal);
-        var open = source[source.IndexOf("RunOnOpen", StringComparison.Ordinal)..];
-        Assert.DoesNotContain(".GetAwaiter().GetResult()", open, StringComparison.Ordinal);
+        // Delivery runs on the schedule and on the Deliver now button, never on app open (owner's ruling).
+        Assert.DoesNotContain("RunOnOpen", Source("WorkoutWeekWorker.cs"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -84,12 +79,12 @@ public class WorkoutWeekWorkerGuardTests
     }
 
     [Fact]
-    public void TheActivitySchedulesAndRunsOnOpen()
+    public void TheActivitySchedulesButNeverRunsOnOpen()
     {
         var activity = Source("ConstitutionActivity.cs");
 
         Assert.Contains("WorkoutWeekWorker.Schedule(this)", activity, StringComparison.Ordinal);
-        Assert.Contains("WorkoutWeekWorker.RunOnOpen(this)", activity, StringComparison.Ordinal);
+        Assert.DoesNotContain("WorkoutWeekWorker.RunOnOpen", activity, StringComparison.Ordinal);
     }
 
     [Fact]

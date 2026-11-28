@@ -42,11 +42,11 @@ public class DigestReachabilityTests
     }
 
     [Fact]
-    public void TheActivitySchedulesItAndRunsItOnOpen()
+    public void TheActivitySchedulesItButNeverRunsItOnOpen()
     {
         var activity = Head("ConstitutionActivity.cs");
         Assert.Contains("DigestWorker.Schedule(this)", activity, StringComparison.Ordinal);
-        Assert.Contains("DigestWorker.RunOnOpen(this)", activity, StringComparison.Ordinal);
+        Assert.DoesNotContain("DigestWorker.RunOnOpen", activity, StringComparison.Ordinal);
     }
 
     [Fact]

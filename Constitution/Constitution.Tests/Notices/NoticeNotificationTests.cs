@@ -18,7 +18,7 @@ public class NoticeNotificationTests
     [
         NoticeKind.ReMarkableDelivery, NoticeKind.HealthConnectRevoked, NoticeKind.BedOffline,
         NoticeKind.ScanToCheck, NoticeKind.BoxUnderTen,
-        NoticeKind.WeekNotPlanned, NoticeKind.HouseholdFileUnreadable,
+        NoticeKind.WeekNotPlanned, NoticeKind.HouseholdFileUnreadable, NoticeKind.RunFailed,
     ];
 
     [Fact]

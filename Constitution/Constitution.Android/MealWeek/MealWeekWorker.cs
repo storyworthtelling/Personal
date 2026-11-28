@@ -48,12 +48,14 @@ public class MealWeekWorker : Worker
         {
             // WorkManager calls this on its own background thread, so waiting here blocks nothing the owner sees.
             MealWeekServices.PassAsync(context, MealPassTrigger.Scheduled, CancellationToken.None).GetAwaiter().GetResult().ThrowIfFaulted();
+            Waiting.RunFailures.Finished(Constitution.Domain.Notices.RunFailureCauses.Meals);
             return Result.InvokeSuccess();
         }
         catch (Exception e)
         {
             // The type name is the whole report; the next hour tries again on its own.
             new MealsLog(context).Outcome($"meal week worker failed: {e.GetType().Name}");
+            Waiting.RunFailures.Failed(e, Constitution.Domain.Notices.RunFailureCauses.Meals);
             HeadDiagnostics.Current?.Quiet(LogSources.Worker, "MealWeekWorker failed", e);
             return Result.InvokeFailure();
         }
@@ -89,25 +91,4 @@ public class MealWeekWorker : Worker
         return (PeriodicWorkRequest)request;
     }
 
-    /// <summary>
-    /// The pass on app open. Off the main thread: it may read calendars and the tablet. There is no in-memory debounce here: the stamp the pass keeps is the debounce,
-    /// so an open after a day that planned (or found this phone is not the planner) is the three local reads and nothing else, and an open after a plan that could
-    /// not settle tries again at once, for whoever has just set something up.
-    /// </summary>
-    public static void RunOnOpen(Context context)
-    {
-        var application = context.ApplicationContext!;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                (await MealWeekServices.PassAsync(application, MealPassTrigger.Opened, CancellationToken.None)).ThrowIfFaulted();
-            }
-            catch (Exception e)
-            {
-                new MealsLog(application).Outcome($"meal week worker failed: {e.GetType().Name}");
-                HeadDiagnostics.Current?.Quiet(LogSources.Worker, "MealWeekWorker failed", e);
-            }
-        });
-    }
 }

@@ -69,21 +69,4 @@ public class DigestWorker : Worker
         WorkManager.GetInstance(context).EnqueueUniquePeriodicWork(ConstitutionIdentity.DigestWorkName, ExistingPeriodicWorkPolicy.Keep!, (PeriodicWorkRequest)request);
     }
 
-    /// <summary>The pass on app open, off the main thread. The stamp is the debounce: an open after the week's digest went is one small read.</summary>
-    public static void RunOnOpen(Context context)
-    {
-        var application = context.ApplicationContext!;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await DigestServices.TryRunAsync(application, CancellationToken.None);
-            }
-            catch (Exception e)
-            {
-                new BodyLog(application).Outcome($"digest worker failed: {e.GetType().Name}");
-                HeadDiagnostics.Current?.Quiet(LogSources.Worker, "DigestWorker failed", e);
-            }
-        });
-    }
 }
