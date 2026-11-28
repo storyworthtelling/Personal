@@ -40,8 +40,25 @@ public static class DeliverNowWords
             return (Line(planned: true), false);
         }
 
-        return documents.Any(document => document.Verdict == DocumentVerdict.Kept)
-            ? ("The week is planned. A page already on the tablet was left as it is.", false)
-            : ("The week is planned. No new pages went to the tablet.", false);
+        if (documents.Any(document => document.Verdict == DocumentVerdict.Kept))
+        {
+            return ("The week is planned. A page already on the tablet was left as it is.", false);
+        }
+
+        var reasons = new[]
+        {
+            (DocumentVerdict.Unchanged, "already recorded as sent"),
+            (DocumentVerdict.TooLate, "past their start"),
+            (DocumentVerdict.NotOnCalendar, "not on the calendar"),
+            (DocumentVerdict.Withdrawn, "taken off"),
+        }
+        .Select(reason => (Count: documents.Count(document => document.Verdict == reason.Item1), Words: reason.Item2))
+        .Where(reason => reason.Count > 0)
+        .Select(reason => $"{reason.Count} {reason.Words}")
+        .ToList();
+
+        return reasons.Count == 0
+            ? ("The week is planned. No new pages went to the tablet: the week has no sessions to print.", false)
+            : ($"The week is planned. No new pages went to the tablet: {string.Join(", ", reasons)}.", false);
     }
 }

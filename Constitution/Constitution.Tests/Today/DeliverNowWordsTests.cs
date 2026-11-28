@@ -64,15 +64,17 @@ public class DeliverNowWordsTests
     [Fact]
     public void APlannedWeekThatSentNothingDoesNotSayItSentAnything()
     {
-        foreach (var verdict in new[] { DocumentVerdict.Unchanged, DocumentVerdict.TooLate, DocumentVerdict.NotOnCalendar, DocumentVerdict.Withdrawn })
-        {
-            var (text, problem) = DeliverNowWords.Line([Doc(verdict)]);
+        var (text, problem) = DeliverNowWords.Line(
+            [Doc(DocumentVerdict.Unchanged), Doc(DocumentVerdict.Unchanged), Doc(DocumentVerdict.NotOnCalendar), Doc(DocumentVerdict.TooLate), Doc(DocumentVerdict.Withdrawn)]);
 
-            Assert.Equal("The week is planned. No new pages went to the tablet.", text);
-            Assert.False(problem);
-        }
+        Assert.Equal(
+            "The week is planned. No new pages went to the tablet: 2 already recorded as sent, 1 past their start, 1 not on the calendar, 1 taken off.",
+            text);
+        Assert.False(problem);
 
-        Assert.Equal("The week is planned. No new pages went to the tablet.", DeliverNowWords.Line([]).Text);
+        Assert.Equal(
+            "The week is planned. No new pages went to the tablet: the week has no sessions to print.",
+            DeliverNowWords.Line([]).Text);
     }
 
     [Fact]
