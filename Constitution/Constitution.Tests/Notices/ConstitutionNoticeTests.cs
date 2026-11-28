@@ -32,6 +32,7 @@ public class ConstitutionNoticeTests
         (NoticeKind.NoPenMarks, FoldRole.Caution),
         (NoticeKind.WeekNotPlanned, FoldRole.Problem),
         (NoticeKind.HouseholdFileUnreadable, FoldRole.Problem),
+        (NoticeKind.RunFailed, FoldRole.Problem),
     ];
 
     // ---- EachKindHasItsRole -------------------------------------------------------------------

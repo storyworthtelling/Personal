@@ -43,6 +43,7 @@ public static class NoticeNotifications
         new(NoticeKind.BoxUnderTen, 4105, ReferenceRole, "The recipe box needs more cards", "Scan a card; weekly meal sheets start once there are enough."),
         new(NoticeKind.WeekNotPlanned, 4106, ProblemRole, "This week couldn’t be planned", "A calendar or record couldn’t be read. Constitution looks again at the next run."),
         new(NoticeKind.HouseholdFileUnreadable, 4107, ProblemRole, "The household file won’t open", "Check the vault passphrase in Settings."),
+        new(NoticeKind.RunFailed, 4108, ProblemRole, "This week’s run didn’t finish", "Constitution tries again at the next run."),
     ];
 
     /// <summary>The kinds that post, in table order.</summary>

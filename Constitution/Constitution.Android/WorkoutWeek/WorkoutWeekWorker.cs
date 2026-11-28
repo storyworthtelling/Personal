@@ -48,12 +48,14 @@ public class WorkoutWeekWorker : Worker
         {
             // WorkManager calls this on its own background thread, so waiting here blocks nothing the owner sees.
             Remember(WorkoutWeekServices.RunAsync(context, CancellationToken.None).GetAwaiter().GetResult());
+            Waiting.RunFailures.Finished(Constitution.Domain.Notices.RunFailureCauses.Workout);
             return Result.InvokeSuccess();
         }
         catch (Exception e)
         {
             // The type name is the whole report; the next morning tries again on its own.
             new BodyLog(context).Outcome($"workout week worker failed: {e.GetType().Name}");
+            Waiting.RunFailures.Failed(e, Constitution.Domain.Notices.RunFailureCauses.Workout);
             HeadDiagnostics.Current?.Quiet(LogSources.Worker, "WorkoutWeekWorker failed", e);
             return Result.InvokeFailure();
         }
@@ -87,21 +89,27 @@ public class WorkoutWeekWorker : Worker
     {
         var last = Interlocked.Read(ref lastPlannedTicks);
         DateTimeOffset? lastPlanned = last == 0 ? null : new DateTimeOffset(last, TimeSpan.Zero);
+        var application = context.ApplicationContext!;
         if (!WorkoutWeekDebounce.ShouldRun(WorkoutWeekTrigger.Opened, lastPlanned, DateTimeOffset.UtcNow))
         {
+            // Said, so an open that did nothing on purpose is not mistaken for one that never fired.
+            new BodyLog(application).Outcome("workout week on open: skipped, planned");
             return;
         }
 
-        var application = context.ApplicationContext!;
+        Waiting.NoticePoster.Attach(application);
+        new BodyLog(application).Outcome("workout week on open: ran");
         _ = Task.Run(async () =>
         {
             try
             {
                 Remember(await WorkoutWeekServices.RunAsync(application, CancellationToken.None));
+                Waiting.RunFailures.Finished(Constitution.Domain.Notices.RunFailureCauses.Workout);
             }
             catch (Exception e)
             {
                 new BodyLog(application).Outcome($"workout week worker failed: {e.GetType().Name}");
+                Waiting.RunFailures.Failed(e, Constitution.Domain.Notices.RunFailureCauses.Workout);
                 HeadDiagnostics.Current?.Quiet(LogSources.Worker, "WorkoutWeekWorker failed", e);
             }
         });

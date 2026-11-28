@@ -122,6 +122,11 @@ public sealed class WaitingPageModel
                 "Constitution couldn’t read a calendar or record it needs, so it hasn’t planned the week, written to a calendar or sent a page. It looks again at the next run.",
                 null,
                 NoChips),
+            NoticeKind.RunFailed => (
+                "This week’s run didn’t finish",
+                "Constitution stopped partway, so it didn’t send everything it should have to the tablet. It tries again at the next run.",
+                null,
+                NoChips),
             NoticeKind.HouseholdFileUnreadable => (
                 "The household file won’t open",
                 HouseholdNoticeCause.Explain(notice.CauseKey),

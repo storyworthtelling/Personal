@@ -48,12 +48,14 @@ public class MealWeekWorker : Worker
         {
             // WorkManager calls this on its own background thread, so waiting here blocks nothing the owner sees.
             MealWeekServices.PassAsync(context, MealPassTrigger.Scheduled, CancellationToken.None).GetAwaiter().GetResult().ThrowIfFaulted();
+            Waiting.RunFailures.Finished(Constitution.Domain.Notices.RunFailureCauses.Meals);
             return Result.InvokeSuccess();
         }
         catch (Exception e)
         {
             // The type name is the whole report; the next hour tries again on its own.
             new MealsLog(context).Outcome($"meal week worker failed: {e.GetType().Name}");
+            Waiting.RunFailures.Failed(e, Constitution.Domain.Notices.RunFailureCauses.Meals);
             HeadDiagnostics.Current?.Quiet(LogSources.Worker, "MealWeekWorker failed", e);
             return Result.InvokeFailure();
         }
@@ -97,15 +99,20 @@ public class MealWeekWorker : Worker
     public static void RunOnOpen(Context context)
     {
         var application = context.ApplicationContext!;
+        Waiting.NoticePoster.Attach(application);
         _ = Task.Run(async () =>
         {
             try
             {
-                (await MealWeekServices.PassAsync(application, MealPassTrigger.Opened, CancellationToken.None)).ThrowIfFaulted();
+                var pass = await MealWeekServices.PassAsync(application, MealPassTrigger.Opened, CancellationToken.None);
+                pass.ThrowIfFaulted();
+                new MealsLog(application).Outcome(pass.NothingRan ? "meal pass on open: nothing due" : "meal pass on open: ran");
+                Waiting.RunFailures.Finished(Constitution.Domain.Notices.RunFailureCauses.Meals);
             }
             catch (Exception e)
             {
                 new MealsLog(application).Outcome($"meal week worker failed: {e.GetType().Name}");
+                Waiting.RunFailures.Failed(e, Constitution.Domain.Notices.RunFailureCauses.Meals);
                 HeadDiagnostics.Current?.Quiet(LogSources.Worker, "MealWeekWorker failed", e);
             }
         });
