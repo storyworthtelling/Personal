@@ -95,7 +95,9 @@ internal static class SmsNotifications
                 .SetContentIntent(pending)!
                 .SetGroup(GroupKey)!
                 .Build();
-            manager.Notify(threadKey.GetHashCode(), notification);
+            // Tagged by thread, under one id, so a thread's notification is replaced rather than
+            // stacked, and the Mailbox can find and cancel it when the thread leaves the desk.
+            manager.Notify(threadKey, Codex.Domain.Post.TextNotices.ThreadNotificationId, notification);
         }
         else
         {
@@ -134,6 +136,40 @@ internal static class SmsNotifications
         catch (Exception e)
         {
             PostDiagnostics.LogWarning(Source, "Could not buzz for an arriving text", e);
+        }
+    }
+
+    /// <summary>
+    /// Cancels the text notifications whose thread the Mailbox no longer holds (<see cref="TextNotices.Dealt"/>),
+    /// so the bookmark on Flyleaf's shelf stays lit only while there is something on the desk. Reads only
+    /// Post's own notifications; a failure is logged and leaves them as they are.
+    /// </summary>
+    public static void ReconcileWithMailbox(Context context, IReadOnlySet<string> mailboxKeys)
+    {
+        try
+        {
+            if (context.GetSystemService(Context.NotificationService) is not Android.App.NotificationManager manager)
+            {
+                return;
+            }
+            var posted = new List<Codex.Domain.Post.PostedText>();
+            foreach (var active in manager.GetActiveNotifications() ?? [])
+            {
+                if (active.Notification?.ChannelId != ChannelId)
+                {
+                    continue;
+                }
+                posted.Add(new Codex.Domain.Post.PostedText(
+                    active.Tag, active.Id, DateTimeOffset.FromUnixTimeMilliseconds(active.PostTime)));
+            }
+            foreach (var dealt in Codex.Domain.Post.TextNotices.Dealt(posted, mailboxKeys, DateTimeOffset.UtcNow))
+            {
+                manager.Cancel(dealt.Tag, dealt.Id);
+            }
+        }
+        catch (Exception e)
+        {
+            PostDiagnostics.LogWarning(Source, "Could not clear the text notifications for threads no longer on the desk", e);
         }
     }
 
