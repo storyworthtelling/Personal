@@ -364,6 +364,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         {
             var live = ReadLiveTail();
             var (page, rows, marketing) = ReadPageAndBuild(live, [], null, titleSeed);
+            // A text notification is only worth showing while its thread is still on the desk.
+            SmsNotifications.ReconcileWithMailbox(Host, MailboxKeys(rows, marketing));
             Host.RunOnUiThread(() =>
             {
                 if (generation != loadGeneration)
@@ -511,6 +513,27 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
             .Select(thread => BuildRow(thread, titleSeed, groupNames))
             .ToList();
         return (page, rows, marketingRows);
+    }
+
+    // Every key a text notification could have been posted under for a thread on the desk: the row's own
+    // (resolved) key and, for each item, its raw contact key and its group key. Erring wide only keeps a
+    // notification that should go, never drops one that should stay.
+    private static HashSet<string> MailboxKeys(IEnumerable<ThreadRow> rows, IEnumerable<ThreadRow> marketingRows)
+    {
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in rows.Concat(marketingRows))
+        {
+            keys.Add(row.ContactKey);
+            foreach (var item in row.Items)
+            {
+                keys.Add(item.ContactKey);
+                if (item.GroupId is { } groupId)
+                {
+                    keys.Add(TimelineMerger.GroupThreadKey(groupId));
+                }
+            }
+        }
+        return keys;
     }
 
     private ThreadRow BuildRow(ContactThread thread, Dictionary<string, string> titleSeed, GroupNames groupNames)
