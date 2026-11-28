@@ -50,13 +50,16 @@ public static class Conversation
         return bubbles;
     }
 
-    /// <summary>The replies sent here that the conversation does not yet carry as the owner's own text.</summary>
+    /// <summary>
+    /// The replies sent here that the conversation does not yet carry as the owner's own text: Post's copy is the words cut
+    /// to the wire's limit (<see cref="DashText.Cut"/>), so a long reply is known by the same cut (the fix round).
+    /// </summary>
     public static IReadOnlyList<SentHere> StillOwed(DashThread thread, IReadOnlyList<SentHere> sentHere) =>
         sentHere
             .Where(sent => !thread.Messages.Any(message =>
                 !message.Incoming
                 && message.At >= sent.At - ClockSlack
-                && string.Equals(message.Text.Trim(), sent.Words.Trim(), StringComparison.Ordinal)))
+                && string.Equals(message.Text.Trim(), DashText.Cut(sent.Words.Trim(), DashLimits.MessageText), StringComparison.Ordinal)))
             .ToList();
 
     /// <summary>The read the wrist tells Post once it has drawn the conversation, or none when there is nothing in it.</summary>

@@ -3172,3 +3172,18 @@ nothing else, since a second copy is worse than "it may have gone". A photo's fe
   old rule (an unfinished send answered `Failed` after a restart); it now expects `MayHaveGone`.
 - **Green:** `Watch.Tests` 1281 passed, `Codex.Tests` 3475 passed, `RepoGuards.Tests` 452 passed; `FocusPhone/Post.Android`
   and `Watch/Dash.Wear` build with 0 errors.
+
+## Finding 7 · a long reply showed twice
+
+Verified by reading: Post cuts a message's words to 640 characters with an ellipsis (`DashRelay.Cut`, `MessageText`), and
+`Conversation.StillOwed` matched the reply sent here to Post's copy by its whole words, so a reply longer than 640 (the
+wrist takes up to 4,000) was never matched and showed twice.
+
+**Fix:** the cut is one rule for both ends, `Watch.Domain/Dash/DashText.Cut` (moved from `DashRelay`, which now calls
+it), and the wrist matches its reply to Post's copy by that cut at `DashLimits.MessageText`.
+
+- **Tests first:** `Watch.Tests` `ConversationTests.ALongReplyIsKnownByThePhonesCut` (Post's copy written out by hand, so
+  the red run tested the match, not the cut) and `DashTextTests` (4); `Codex.Tests` `DashRelayTests.TheRelayCutsAsTheWristDoes` ×3.
+- **Red:** `Watch.Tests` **1286 tests, 5 failed, 1281 passed** (`NotImplementedException` 4; the long reply still owed 1).
+  `FocusPhone/Codex.Tests` **3478 tests, 3 failed, 3475 passed** (`NotImplementedException`).
+- **Green:** `Watch.Tests` 1286 passed, `Codex.Tests` 3478 passed.

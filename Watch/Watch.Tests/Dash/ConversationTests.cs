@@ -121,6 +121,20 @@ public class ConversationTests
     }
 
     [Fact]
+    public void ALongReplyIsKnownByThePhonesCut()
+    {
+        // The fix round (finding 7): Post cuts a message's words to 640 characters with an ellipsis, so a longer reply sent
+        // here is matched to Post's copy by the same cut, and shows once.
+        var words = string.Join(" ", Enumerable.Repeat("Bring the oranges and the folding chairs.", 20));
+        var copy = words[..(DashLimits.MessageText - 1)].TrimEnd() + "…";
+        var sent = new SentHere("send-1", words, T0);
+        var arrived = Lee with { Messages = [.. Lee.Messages, new DashThreadMessage("m0000000000000007", T0.AddSeconds(20), false, DashMessageType.Text, copy, null, [])] };
+
+        Assert.True(words.Length > DashLimits.MessageText);
+        Assert.Empty(Conversation.StillOwed(arrived, [sent]));
+    }
+
+    [Fact]
     public void AnIncomingTextIsNeverTheOneSentHere()
     {
         var sent = new SentHere("send-1", "On my way.", T0);

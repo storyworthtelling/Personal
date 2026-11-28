@@ -942,6 +942,15 @@ public class DashRelayTests
         Assert.Equal(T0.AddMinutes(1), first.TimestampUtc);
     }
 
+    // ---- one cut for both ends (the fix round, finding 7) ----
+
+    [Theory]
+    [InlineData("On my way.", 640)]
+    [InlineData("On my way.", 7)]
+    [InlineData("Running late, I’ll be at the field by four, save me a seat by the bench.", 40)]
+    public void TheRelayCutsAsTheWristDoes(string words, int longest) =>
+        Assert.Equal(DashText.Cut(words, longest), DashRelay.Cut(words, longest));
+
     // ---- no number on the wrist (the owner's ruling; the fix round, finding 1) ----
 
     // Two people nobody's book names: the phone names each by their number.

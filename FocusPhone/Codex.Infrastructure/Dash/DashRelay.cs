@@ -425,21 +425,9 @@ public sealed partial class DashRelay
 
     internal static string OneLine(string text) => Spaces().Replace(text, " ").Trim();
 
-    // At most the longest, cut at a whole character with an ellipsis to say so.
-    internal static string Cut(string text, int longest)
-    {
-        if (text.Length <= longest)
-        {
-            return text;
-        }
-        // Never half a surrogate pair: an emoji is cut whole or kept whole.
-        var end = longest - 1;
-        if (end > 0 && char.IsHighSurrogate(text[end - 1]))
-        {
-            end--;
-        }
-        return text[..end].TrimEnd() + "…";
-    }
+    // At most the longest, cut at a whole character with an ellipsis to say so: the wrist's own cut, so it knows its long
+    // reply in Post's copy (the fix round).
+    internal static string Cut(string text, int longest) => DashText.Cut(text, longest);
 
     private static DashSendPlan Route(IReadOnlyList<string> recipients, string? conversation, bool bridgeConnected, bool canSendSms)
     {
