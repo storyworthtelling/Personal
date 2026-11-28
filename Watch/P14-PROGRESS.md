@@ -3020,3 +3020,33 @@ None of these is written into a committed test plan yet (W-10.1.1 is release F's
   policy was not touched, so `FocusPhone/Flyleaf.Android` was not rebuilt.
 - **Release B's build chunks are done** (W-5.1.8 retired). Left for the release's review and fix round: everything under
   "Not verified" in B1–B8.
+
+# Release B fix round
+
+An independent review of PR #402 (head 72a9c58d, green) found twelve issues. Each was verified first (the reviewer's
+probe, re-run here on 28 Nov 2026, reproduced findings 1, 2, 3 and 8 as described), then fixed tests first. Every figure
+below is from a real run on 28 Nov 2026; each red run was taken with the tests written and the new code present only as
+stubs (methods threw `NotImplementedException`, new constants were empty strings or zero, new enum members existed so the
+tests compiled).
+
+## Finding 1 · numbers reached the wrist as names
+
+Verified: `DashSnapshots.Relay` names a key through `ContactNameResolver.DisplayName`, which returns the key itself when
+the book has no name, so a text from a number nobody saved crossed as `"name":"2125550199"` (the probe's wire), on People
+waiting, the conversation's title, a group's members and senders, and so the tile and TalkBack.
+
+**Fix:** every name the relay hands the wrist goes through one rule. `DashRelay.WristName` keeps a name only when
+`RolodexRelay.IsAName` says it is a name of its own (a letter, no `@`, no run of seven digits however spelt, B6's rule,
+now with its number half `HoldsANumber` shared); anything else is `DashWords.Unnamed`, "Unknown number" (no digit,
+sentence case). A conversation's title is the Mailbox's own `ThreadTitles.ForRow` over those names; a group whose name
+learned from Google Messages is its numbers is named by its people instead. A mail line keeps its sender's address when
+the book has no name (an address is no number) unless the address is spelt in digits. B7's caller already had the rule.
+
+- **Tests first:** `Codex.Tests` `DashRelayTests.NoNameOnTheWristIsANumber` (the guard over every name the relay emits:
+  People waiting's names, every conversation's title, members and senders, the mail lines' senders and the call's
+  caller, for people no book names), `SomeoneTheBookCannotNameIsSaidInWords`, `AGroupNamedByItsNumbersIsNamedByItsPeople`,
+  `AMailIsFromItsAddressButNeverANumber` ×2; `Watch.Tests` `DashWordsTests.SomeoneUnnamedIsAWordNotANumber`.
+- **Red:** `Watch.Tests` **1241 tests, 1 failed, 1240 passed** (`Strings differ`, the stub's empty word).
+  `FocusPhone/Codex.Tests` **3455 tests, 4 failed, 3451 passed**: the four relay tests (`Filter matched in collection`
+  for the guard, `Strings differ` ×3); the address row passed, since an address already crossed.
+- **Green:** `Watch.Tests` 1241 passed, `Codex.Tests` 3455 passed, `RepoGuards.Tests` 452 passed.

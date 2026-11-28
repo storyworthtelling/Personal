@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Codex.Domain.Post;
 using Codex.Domain.Timeline;
 using Codex.Infrastructure.Dash;
@@ -918,5 +919,88 @@ public class DashRelayTests
 
         Assert.Equal((first.SourceId, first.TimestampUtc), (again.SourceId, again.TimestampUtc));
         Assert.Equal(T0.AddMinutes(1), first.TimestampUtc);
+    }
+
+    // ---- no number on the wrist (the owner's ruling; the fix round, finding 1) ----
+
+    // Two people nobody's book names: the phone names each by their number.
+    private const string Stranger = "2125550198";
+    private const string Unlisted = "2125550199";
+    private static readonly string StrangersGroup = TimelineMerger.GroupThreadKey("mms:31");
+
+    // A run of seven digits or more, however it is spelt, is a number.
+    private static bool HoldsANumber(string words) =>
+        Regex.IsMatch(Regex.Replace(words, @"[\s().+\-]", string.Empty), @"\d{7}");
+
+    private static TimelineItem StrangersText(string who, int minute, string words = "Who’s bringing the cones?") =>
+        Text(who, minute, words) with
+        {
+            GroupId = "mms:31",
+            Participants = [Lee, Stranger, Unlisted],
+            ParticipantAddresses = ["+12125550101", "+12125550198", "+12125550199"],
+        };
+
+    [Fact]
+    public void NoNameOnTheWristIsANumber()
+    {
+        // Every name the relay hands the wrist, for people the phone's book can't name: on People waiting (and so the tile
+        // and TalkBack), a conversation's title, a group's members and senders, a mail line's sender and a call's caller.
+        var relay = new DashRelay(Snapshot(
+            [
+                Text(Stranger, -6, "Is this still your number?"),
+                StrangersText(Stranger, -5), StrangersText(Unlisted, -4),
+                Call(Unlisted, -3),
+                Mail("2125550197@example.com", -2, MailClass.Human),
+                Logged(Stranger, beganAgo: 370, connected: 360, id: "77"),
+            ],
+            groups: GroupNames.Empty.Learn(StrangersGroup, "+1 212-555-0198, +1 212-555-0199")));
+
+        var people = relay.People().People;
+        var names = people.Select(person => person.Name).ToList();
+        foreach (var thread in people.Select(person => relay.Thread(person.Key)!))
+        {
+            names.Add(thread.Title);
+            names.AddRange(thread.Members);
+            names.AddRange(thread.Messages.Select(message => message.From).OfType<string>());
+        }
+        names.AddRange(relay.Mail().Mail.Select(line => line.From));
+        names.AddRange(new[] { relay.CallAt(new DashCallAsk(T0)).Name }.OfType<string>());
+
+        Assert.True(names.Count >= 10, $"Only {names.Count} names were read.");
+        Assert.DoesNotContain(names, HoldsANumber);
+        Assert.Contains(DashWords.Unnamed, names);
+    }
+
+    [Fact]
+    public void SomeoneTheBookCannotNameIsSaidInWords()
+    {
+        var relay = Relay(Text(Stranger, -2, "Is this still your number?"));
+
+        var person = Assert.Single(relay.People().People);
+        Assert.Equal(DashWords.Unnamed, person.Name);
+        Assert.Equal(DashWords.Unnamed, relay.Thread(person.Key)!.Title);
+    }
+
+    [Fact]
+    public void AGroupNamedByItsNumbersIsNamedByItsPeople()
+    {
+        // Google Messages names a group nobody named by its numbers; the wrist names it by its people instead.
+        var relay = new DashRelay(Snapshot([StrangersText(Stranger, -5), StrangersText(Lee, -4)],
+            groups: GroupNames.Empty.Learn(StrangersGroup, "+1 212-555-0198, +1 212-555-0199")));
+
+        var thread = relay.Thread(KeyOf(StrangersGroup))!;
+        Assert.Equal($"Lee, {DashWords.Unnamed}, {DashWords.Unnamed}", thread.Title);
+        Assert.Equal(["Lee", DashWords.Unnamed, DashWords.Unnamed], thread.Members);
+        Assert.Equal(DashWords.Unnamed, thread.Messages[0].From);
+    }
+
+    [Theory]
+    [InlineData("sam.k@example.com", "sam.k@example.com")]
+    [InlineData("2125550197@example.com", DashWords.Unnamed)]
+    public void AMailIsFromItsAddressButNeverANumber(string from, string shown)
+    {
+        var line = Assert.Single(Relay(Mail(from, -2, MailClass.Human)).Mail().Mail);
+
+        Assert.Equal(shown, line.From);
     }
 }

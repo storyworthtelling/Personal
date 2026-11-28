@@ -155,6 +155,16 @@ public class DashWordsTests
     }
 
     [Fact]
+    public void SomeoneUnnamedIsAWordNotANumber()
+    {
+        // The owner's ruling (the fix round, finding 1): the phone names someone its book has no name for by their number,
+        // which never reaches the wrist, the tile or TalkBack; Post says this word in its place.
+        Assert.Equal("Unknown number", DashWords.Unnamed);
+        Assert.DoesNotContain(DashWords.Unnamed, char.IsAsciiDigit);
+        Assert.Equal("Unknown number is waiting.", DashWords.Waiting([DashWords.Unnamed]));
+    }
+
+    [Fact]
     public void ACallerPostCannotNameIsACall()
     {
         // Post sends a name or nothing, never a number, so a caller its book doesn't know is just a call.

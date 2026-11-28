@@ -90,23 +90,23 @@ public sealed class RolodexRelay
         return DashRelay.Cut(DashRelay.OneLine(kept.ToString()), DashLimits.Name);
     }
 
-    // A name of its own: some letter in it, no address, and no number however it is written. The relay asks the same of a
-    // caller's name (B7), since the phone names someone it has no name for by their number.
-    internal static bool IsAName(string name)
-    {
-        if (!name.Any(char.IsLetter) || name.Contains('@', StringComparison.Ordinal))
-        {
-            return false;
-        }
+    // A name of its own: some letter in it, no address, and no number however it is written. The relay asks the same of
+    // every name it hands the wrist (B7's caller, and since the fix round every name), since the phone names someone it
+    // has no name for by their number.
+    internal static bool IsAName(string name) =>
+        name.Any(char.IsLetter) && !name.Contains('@', StringComparison.Ordinal) && !HoldsANumber(name);
 
+    // A run of seven digits or more, with the separators people put between them: a number however it is written.
+    internal static bool HoldsANumber(string words)
+    {
         var digits = 0;
-        foreach (var character in name)
+        foreach (var character in words)
         {
             if (char.IsAsciiDigit(character))
             {
                 if (++digits >= NumberRun)
                 {
-                    return false;
+                    return true;
                 }
             }
             else if (character is not (' ' or '-' or '.' or '(' or ')' or '+'))
@@ -114,6 +114,6 @@ public sealed class RolodexRelay
                 digits = 0;
             }
         }
-        return true;
+        return false;
     }
 }

@@ -100,9 +100,7 @@ public sealed partial class DashRelay
             return null;
         }
 
-        var members = thread.IsGroup
-            ? thread.Participants.Take(DashLimits.Members).Select(member => Cut(snapshot.NameOf(member), DashLimits.Name)).ToList()
-            : [];
+        var members = thread.IsGroup ? thread.Participants.Take(DashLimits.Members).Select(WristName).ToList() : [];
         var shown = new DashThread(key, Title(thread), thread.IsGroup, members,
             items.TakeLast(DashLimits.Messages).Select(item => Message(thread, item)).ToList());
         while (shown.Messages.Count > 1 && DashCodec.Encode(shown).Length > DashLimits.MaxBytes)
@@ -122,7 +120,7 @@ public sealed partial class DashRelay
             .Take(DashLimits.MailLines)
             .Select(item => new DashMailLine(
                 DashIds.Message(item.SourceId),
-                Cut(snapshot.NameOf(item.ContactKey), DashLimits.Name),
+                SenderOf(item.ContactKey),
                 Cut(OneLine(item.Subject ?? string.Empty), DashLimits.Subject),
                 item.TimestampUtc))
             .ToList());
@@ -338,7 +336,35 @@ public sealed partial class DashRelay
             thread.IsGroup);
     }
 
-    private string Title(ContactThread thread) => Cut(ThreadTitles.ForRow(thread, snapshot.GroupNames, snapshot.NameOf), DashLimits.Name);
+    // The row's title by the Mailbox's own rule, with every person in it named as the wrist may name them. A group's name
+    // learned from Google Messages can be its members' numbers: then the group is named by its people, as an unnamed one is.
+    private string Title(ContactThread thread)
+    {
+        var title = Cut(OneLine(ThreadTitles.ForRow(thread, snapshot.GroupNames, WristName)), DashLimits.Name);
+        if (RolodexRelay.IsAName(title))
+        {
+            return title;
+        }
+        return thread.IsGroup ? Cut(OneLine(ThreadTitles.ForRow(thread, GroupNames.Empty, WristName)), DashLimits.Name) : DashWords.Unnamed;
+    }
+
+    // The owner's ruling: no number reaches the wrist, its tile or TalkBack as a name. The phone names someone its book has
+    // no name of their own for by their number (or address), so such a name is said in a plain word instead (the fix round).
+    private string WristName(string key)
+    {
+        var name = Cut(OneLine(snapshot.NameOf(key)), DashLimits.Name);
+        return RolodexRelay.IsAName(name) ? name : DashWords.Unnamed;
+    }
+
+    // A mail line's sender: their name, or, when the book has none, the address they wrote from, which is no number; an
+    // address spelt in digits (a phone's mail gateway) is one, and is said in the plain word.
+    private string SenderOf(string key)
+    {
+        var name = Cut(OneLine(snapshot.NameOf(key)), DashLimits.Name);
+        return RolodexRelay.IsAName(name) || (name.Any(char.IsLetter) && name.Contains('@', StringComparison.Ordinal) && !RolodexRelay.HoldsANumber(name))
+            ? name
+            : DashWords.Unnamed;
+    }
 
     private DashThreadMessage Message(ContactThread thread, TimelineItem item) =>
         new(DashIds.Message(item.SourceId),
@@ -346,7 +372,7 @@ public sealed partial class DashRelay
             item.Incoming,
             TypeOf(item),
             Cut(OwnWords(item), DashLimits.MessageText),
-            thread.IsGroup && item.Incoming ? Cut(snapshot.NameOf(item.ContactKey), DashLimits.Name) : null,
+            thread.IsGroup && item.Incoming ? WristName(item.ContactKey) : null,
             item.Attachments.Take(DashLimits.Attachments)
                 .Select(attachment => new DashAttachment(DashIds.Attachment(item.SourceId, attachment.Id), TypeOf(attachment)))
                 .ToList());

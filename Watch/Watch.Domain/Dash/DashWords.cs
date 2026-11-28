@@ -140,6 +140,12 @@ public static class DashWords
     /// <summary>A mail line whose mail has no subject.</summary>
     public const string NoSubject = "No subject";
 
+    /// <summary>
+    /// Who someone is when the phone's book has no name of their own for them (the owner's ruling, the fix round): Post
+    /// says this in their place, since the phone would name them by their number, and no number reaches the wrist.
+    /// </summary>
+    public const string Unnamed = "Unknown number";
+
     /// <summary>After the call's name (mock: "Call with Robin"); a caller the phone's book has no name for is a call.</summary>
     public static string CallWith(string? name) => name is null ? "A call" : $"Call with {name}";
 
