@@ -1,3 +1,6 @@
+using Constitution.Domain.Workouts.Pipeline;
+using Storyworthtelling.Time;
+
 namespace Constitution.Domain.Today;
 
 /// <summary>
@@ -16,4 +19,29 @@ public static class DeliverNowWords
     public static string Line(bool planned) => planned
         ? "The week is planned and sent to the tablet."
         : "The week wasn’t planned. The Waiting page says why.";
+
+    /// <summary>
+    /// The line for a week that was planned, said from what became of each page rather than from the plan alone: a planned week can send
+    /// nothing (every page already there, the slot begun, the session off the calendar) or fail to (the tablet refused). A page that did not
+    /// reach the tablet is a problem even when another did.
+    /// </summary>
+    public static (string Text, bool Problem) Line(IReadOnlyList<DocumentOutcome> documents)
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+
+        var failed = documents.Count(document => document.Verdict is DocumentVerdict.NotDelivered or DocumentVerdict.NotBuilt);
+        if (failed > 0)
+        {
+            return ($"The week is planned, but {Quantities.Count(failed, "page")} didn’t reach the tablet. It tries again at the next run.", true);
+        }
+
+        if (documents.Any(document => document.Verdict is DocumentVerdict.Delivered or DocumentVerdict.Replaced))
+        {
+            return (Line(planned: true), false);
+        }
+
+        return documents.Any(document => document.Verdict == DocumentVerdict.Kept)
+            ? ("The week is planned. A page already on the tablet was left as it is.", false)
+            : ("The week is planned. No new pages went to the tablet.", false);
+    }
 }

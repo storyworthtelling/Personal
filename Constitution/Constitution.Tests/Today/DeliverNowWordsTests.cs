@@ -1,4 +1,5 @@
 using Constitution.Domain.Today;
+using Constitution.Domain.Workouts.Pipeline;
 
 namespace Constitution.Tests.Today;
 
@@ -46,6 +47,58 @@ public class DeliverNowWordsTests
     public void TheNotPlannedLinePointsAtTheWaitingPage()
     {
         Assert.Equal("The week wasn’t planned. The Waiting page says why.", DeliverNowWords.Line(planned: false));
+    }
+
+    private static DocumentOutcome Doc(DocumentVerdict verdict) =>
+        new("Workout", "Sam", new DateOnly(2026, 11, 30), verdict);
+
+    [Fact]
+    public void APlannedWeekWithAPageTheTabletTookSaysItWasSent()
+    {
+        var (text, problem) = DeliverNowWords.Line([Doc(DocumentVerdict.Delivered), Doc(DocumentVerdict.Unchanged)]);
+
+        Assert.Equal("The week is planned and sent to the tablet.", text);
+        Assert.False(problem);
+    }
+
+    [Fact]
+    public void APlannedWeekThatSentNothingDoesNotSayItSentAnything()
+    {
+        foreach (var verdict in new[] { DocumentVerdict.Unchanged, DocumentVerdict.TooLate, DocumentVerdict.NotOnCalendar, DocumentVerdict.Withdrawn })
+        {
+            var (text, problem) = DeliverNowWords.Line([Doc(verdict)]);
+
+            Assert.Equal("The week is planned. No new pages went to the tablet.", text);
+            Assert.False(problem);
+        }
+
+        Assert.Equal("The week is planned. No new pages went to the tablet.", DeliverNowWords.Line([]).Text);
+    }
+
+    [Fact]
+    public void APageLeftAloneOnTheTabletIsSaid()
+    {
+        var (text, problem) = DeliverNowWords.Line([Doc(DocumentVerdict.Kept)]);
+
+        Assert.Equal("The week is planned. A page already on the tablet was left as it is.", text);
+        Assert.False(problem);
+    }
+
+    [Fact]
+    public void APageThatDidNotReachTheTabletIsAProblemEvenWhenAnotherDid()
+    {
+        var (text, problem) = DeliverNowWords.Line([Doc(DocumentVerdict.Delivered), Doc(DocumentVerdict.NotDelivered), Doc(DocumentVerdict.NotBuilt)]);
+
+        Assert.Equal("The week is planned, but 2 pages didn’t reach the tablet. It tries again at the next run.", text);
+        Assert.True(problem);
+    }
+
+    [Fact]
+    public void OnePageThatDidNotReachTheTabletAgreesWithItsNoun()
+    {
+        var (text, _) = DeliverNowWords.Line([Doc(DocumentVerdict.NotDelivered)]);
+
+        Assert.Equal("The week is planned, but 1 page didn’t reach the tablet. It tries again at the next run.", text);
     }
 
     [Fact]
