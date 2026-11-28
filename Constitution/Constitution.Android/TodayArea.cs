@@ -211,10 +211,13 @@ public sealed class TodayArea(Activity host)
             RunFailures.Finished(RunFailureCauses.Workout);
         }
 
+        (string Text, bool Problem)? mealNote;
         try
         {
-            (await MealWeekServices.PassAsync(app, MealPassTrigger.Scheduled, CancellationToken.None)).ThrowIfFaulted();
+            var meals = await MealWeekServices.PassAsync(app, MealPassTrigger.Scheduled, CancellationToken.None);
+            meals.ThrowIfFaulted();
             RunFailures.Finished(RunFailureCauses.Meals);
+            mealNote = MealDeliverNote.Describe(meals);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -223,13 +226,17 @@ public sealed class TodayArea(Activity host)
             return (PlainError.Describe(e), true);
         }
 
-        return workout switch
+        var workoutNote = workout switch
         {
             GateResult<WorkoutWeekOutcome>.Ran { Outcome: WorkoutWeekOutcome.Planned planned } => DeliverNowWords.Line(planned.Report.Documents, planned.Report.DeliveredFor.Count),
             GateResult<WorkoutWeekOutcome>.Ran => (DeliverNowWords.Line(planned: false), false),
             GateResult<WorkoutWeekOutcome>.Busy busy => (busy.Sentence, false),
             _ => throw new InvalidOperationException("The run gate gave an answer Deliver now does not know."),
         };
+
+        return mealNote is { } meal
+            ? ($"{workoutNote.Item1} {meal.Text}", workoutNote.Item2 || meal.Problem)
+            : workoutNote;
     }
 
     // The top line (today's or a rest day's) in the owner's voice, by the suite's one rule through the shared seat
