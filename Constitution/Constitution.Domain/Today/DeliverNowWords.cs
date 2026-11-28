@@ -25,9 +25,14 @@ public static class DeliverNowWords
     /// nothing (every page already there, the slot begun, the session off the calendar) or fail to (the tablet refused). A page that did not
     /// reach the tablet is a problem even when another did.
     /// </summary>
-    public static (string Text, bool Problem) Line(IReadOnlyList<DocumentOutcome> documents)
+    public static (string Text, bool Problem) Line(IReadOnlyList<DocumentOutcome> documents, int deliversFor = 1)
     {
         ArgumentNullException.ThrowIfNull(documents);
+
+        if (deliversFor == 0)
+        {
+            return ("The week is planned, but this phone isn’t set to deliver for anyone. Choose who in Settings, under Household.", true);
+        }
 
         var failed = documents.Count(document => document.Verdict is DocumentVerdict.NotDelivered or DocumentVerdict.NotBuilt);
         if (failed > 0)
@@ -58,7 +63,7 @@ public static class DeliverNowWords
         .ToList();
 
         return reasons.Count == 0
-            ? ("The week is planned. No new pages went to the tablet: the week has no sessions to print.", false)
+            ? ("The week is planned. No page was made because there is no session today.", false)
             : ($"The week is planned. No new pages went to the tablet: {string.Join(", ", reasons)}.", false);
     }
 }

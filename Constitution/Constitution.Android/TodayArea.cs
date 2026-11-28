@@ -225,7 +225,7 @@ public sealed class TodayArea(Activity host)
 
         return workout switch
         {
-            GateResult<WorkoutWeekOutcome>.Ran { Outcome: WorkoutWeekOutcome.Planned planned } => DeliverNowWords.Line(planned.Report.Documents),
+            GateResult<WorkoutWeekOutcome>.Ran { Outcome: WorkoutWeekOutcome.Planned planned } => DeliverNowWords.Line(planned.Report.Documents, planned.Report.DeliveredFor.Count),
             GateResult<WorkoutWeekOutcome>.Ran => (DeliverNowWords.Line(planned: false), false),
             GateResult<WorkoutWeekOutcome>.Busy busy => (busy.Sentence, false),
             _ => throw new InvalidOperationException("The run gate gave an answer Deliver now does not know."),

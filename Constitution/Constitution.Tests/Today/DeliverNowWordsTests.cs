@@ -73,8 +73,17 @@ public class DeliverNowWordsTests
         Assert.False(problem);
 
         Assert.Equal(
-            "The week is planned. No new pages went to the tablet: the week has no sessions to print.",
-            DeliverNowWords.Line([]).Text);
+            "The week is planned. No page was made because there is no session today.",
+            DeliverNowWords.Line([], deliversFor: 1).Text);
+    }
+
+    [Fact]
+    public void WithNoOneToDeliverForTheLineSaysToChooseWhoThisPhoneDeliversFor()
+    {
+        var (text, problem) = DeliverNowWords.Line([], deliversFor: 0);
+
+        Assert.Equal("The week is planned, but this phone isn’t set to deliver for anyone. Choose who in Settings, under Household.", text);
+        Assert.True(problem);
     }
 
     [Fact]

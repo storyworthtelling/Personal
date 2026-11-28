@@ -76,7 +76,11 @@ public sealed record WorkoutWeekReport(
     IReadOnlyList<DayNote> DayNotes,
     IReadOnlyList<string> PeopleWithUnreadableCalendars,
     PlacementRun Placement,
-    IReadOnlyList<DocumentOutcome> Documents);
+    IReadOnlyList<DocumentOutcome> Documents)
+{
+    /// <summary>The adults whose pages this phone puts on its tablet; empty when none is set, in which case no page is ever made.</summary>
+    public IReadOnlyList<string> DeliveredFor { get; init; } = [];
+}
 
 /// <summary>The typed result of one run: it planned the week, or it planned nothing and says why.</summary>
 public abstract record WorkoutWeekOutcome

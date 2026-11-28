@@ -178,7 +178,10 @@ public sealed class WorkoutWeekRun(WorkoutWeekSeams seams)
             travelled.Notes,
             busy.Where(item => !item.IsComplete).Select(item => item.Person).ToList(),
             placement,
-            documents)));
+            documents)
+        {
+            DeliveredFor = deliverFor,
+        }));
     }
 
     // The base plan is re-derived on every run, so what the owner did to it on the Workouts tab is applied to it here, before
