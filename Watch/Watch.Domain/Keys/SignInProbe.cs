@@ -17,6 +17,12 @@ public enum ProbeStep
 
     /// <summary>The same token through Play services' GoogleAuthUtil.</summary>
     GoogleAuth,
+
+    /// <summary>The phone's handover (B3): an ask to Score on <see cref="WatchIdentity.GoogleKeysPath"/>, and its answer.</summary>
+    Phone,
+
+    /// <summary>What Wave's token source would use, the watch's own account first (<see cref="WatchTokenSource"/>).</summary>
+    Verdict,
 }
 
 /// <summary>What one step of the check found.</summary>
@@ -60,6 +66,44 @@ public enum ProbeOutcome
 
     /// <summary>The step had nothing to work on: no account to ask for.</summary>
     Skipped,
+
+    /// <summary>The phone has no token until the owner signs in again there.</summary>
+    SignIn,
+
+    /// <summary>No phone carrying Score was in reach.</summary>
+    NoPhone,
+
+    /// <summary>The phone was asked and did not answer within the wait.</summary>
+    NoAnswer,
+
+    /// <summary>The verdict: the watch's own account's token.</summary>
+    FromWatch,
+
+    /// <summary>The verdict: the phone's handed token.</summary>
+    FromPhone,
+
+    /// <summary>The verdict: no token from either.</summary>
+    Neither,
+}
+
+/// <summary>The sign-in check's last two steps, as outcomes: the phone's answer and the token source's verdict.</summary>
+public static class SignInVerdict
+{
+    public static ProbeOutcome Of(TokenFrom from) => from switch
+    {
+        TokenFrom.Watch => ProbeOutcome.FromWatch,
+        TokenFrom.Phone => ProbeOutcome.FromPhone,
+        _ => ProbeOutcome.Neither,
+    };
+
+    /// <summary>The phone's answer to the check's ask, or, with none, whether a phone was found to ask.</summary>
+    public static ProbeOutcome OfPhone(KeyMessage? answer, bool phoneFound) => answer switch
+    {
+        TokenHandoff => ProbeOutcome.Issued,
+        TokenNone { Why: TokenRefusal.SignIn } => ProbeOutcome.SignIn,
+        TokenNone => ProbeOutcome.Failed,
+        _ => phoneFound ? ProbeOutcome.NoAnswer : ProbeOutcome.NoPhone,
+    };
 }
 
 /// <summary>The few refusals Google names in an auth error's text, as fixed words, so the check can say which without the text.</summary>

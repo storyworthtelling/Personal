@@ -57,7 +57,10 @@ public class WaveWordsTests
                 var sentence = WaveWords.Probe(step, outcome, 2);
                 Assert.Equal(WatchTextVerdict.Fits, WatchText.Check(sentence));
                 Assert.DoesNotContain("'", sentence, StringComparison.Ordinal);
-                Assert.DoesNotContain("Wave", sentence, StringComparison.Ordinal);
+                if (step != ProbeStep.Verdict)
+                {
+                    Assert.DoesNotContain("Wave", sentence, StringComparison.Ordinal);
+                }
             }
         }
     }
@@ -67,5 +70,17 @@ public class WaveWordsTests
     {
         Assert.Equal("This watch shows 1 Google account.", WaveWords.Probe(ProbeStep.Accounts, ProbeOutcome.Found, 1));
         Assert.Equal("This watch shows 3 Google accounts.", WaveWords.Probe(ProbeStep.Accounts, ProbeOutcome.Found, 3));
+    }
+
+    [Fact]
+    public void ThePhonesStepAndTheVerdictAreSaid()
+    {
+        Assert.Equal("Your phone handed over a token.", WaveWords.Probe(ProbeStep.Phone, ProbeOutcome.Issued));
+        Assert.Equal("Your phone needs you to sign in again.", WaveWords.Probe(ProbeStep.Phone, ProbeOutcome.SignIn));
+        Assert.Equal("No phone with your music is in reach.", WaveWords.Probe(ProbeStep.Phone, ProbeOutcome.NoPhone));
+        Assert.Equal("Your phone didn’t answer.", WaveWords.Probe(ProbeStep.Phone, ProbeOutcome.NoAnswer));
+        Assert.Equal("Wave would use this watch’s own token.", WaveWords.Probe(ProbeStep.Verdict, ProbeOutcome.FromWatch));
+        Assert.Equal("Wave would use the token from your phone.", WaveWords.Probe(ProbeStep.Verdict, ProbeOutcome.FromPhone));
+        Assert.Equal("Wave would have no token.", WaveWords.Probe(ProbeStep.Verdict, ProbeOutcome.Neither));
     }
 }

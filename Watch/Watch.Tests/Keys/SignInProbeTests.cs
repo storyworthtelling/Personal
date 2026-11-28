@@ -40,6 +40,41 @@ public class SignInProbeTests
     }
 
     [Fact]
+    public void TheStepsRunInTheirOrder()
+    {
+        Assert.Equal(
+            [ProbeStep.Accounts, ProbeStep.Picker, ProbeStep.AccountManager, ProbeStep.Consent, ProbeStep.GoogleAuth, ProbeStep.Phone, ProbeStep.Verdict],
+            Enum.GetValues<ProbeStep>());
+    }
+
+    [Fact]
+    public void TheVerdictSaysWhereTheTokenCameFrom()
+    {
+        Assert.Equal(ProbeOutcome.FromWatch, SignInVerdict.Of(TokenFrom.Watch));
+        Assert.Equal(ProbeOutcome.FromPhone, SignInVerdict.Of(TokenFrom.Phone));
+        Assert.Equal(ProbeOutcome.Neither, SignInVerdict.Of(TokenFrom.None));
+        Assert.Equal("KEYS probe Verdict: FromPhone", KeyLogLines.Probe(ProbeStep.Verdict, SignInVerdict.Of(TokenFrom.Phone)));
+    }
+
+    [Theory]
+    [InlineData(null, ProbeOutcome.NoAnswer)]
+    [InlineData(TokenRefusal.SignIn, ProbeOutcome.SignIn)]
+    [InlineData(TokenRefusal.Failed, ProbeOutcome.Failed)]
+    public void ThePhonesAnswerIsAnOutcome(TokenRefusal? why, ProbeOutcome outcome)
+    {
+        KeyMessage? answer = why is { } refusal ? new TokenNone(TokenScope.DriveReadOnly, refusal) : null;
+
+        Assert.Equal(outcome, SignInVerdict.OfPhone(answer, phoneFound: true));
+    }
+
+    [Fact]
+    public void AHandedTokenIsIssuedAndNoPhoneIsNoPhone()
+    {
+        Assert.Equal(ProbeOutcome.Issued, SignInVerdict.OfPhone(Handoff(TimeSpan.FromMinutes(40)), phoneFound: true));
+        Assert.Equal(ProbeOutcome.NoPhone, SignInVerdict.OfPhone(null, phoneFound: false));
+    }
+
+    [Fact]
     public void NoProbeLineCarriesAToken()
     {
         var lines = Enum.GetValues<ProbeStep>().SelectMany(step =>

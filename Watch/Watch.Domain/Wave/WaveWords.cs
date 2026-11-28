@@ -6,7 +6,7 @@ namespace Watch.Domain.Wave;
 /// <summary>
 /// Wave's fixed words (WD §6, A37; P14 C1): one short sentence at most, never an exclamation, no app named (A48), so the
 /// phone is "your phone". The quiet line's three are the mockups' own; no service is ever named (A73). The sign-in check's
-/// sentences are a diagnostic screen's, which no mockup draws.
+/// sentences are a diagnostic screen's, which no mockup draws; its verdict alone names Wave, the app the check is for.
 /// </summary>
 public static class WaveWords
 {
@@ -45,6 +45,13 @@ public static class WaveWords
         (ProbeStep.Picker, ProbeOutcome.PickerShown) => "The account picker opened.",
         (ProbeStep.Picker, ProbeOutcome.Chosen) => "You chose an account.",
         (ProbeStep.Picker, ProbeOutcome.Cancelled) => "You left the picker without choosing.",
+        (ProbeStep.Phone, ProbeOutcome.Issued) => "Your phone handed over a token.",
+        (ProbeStep.Phone, ProbeOutcome.SignIn) => "Your phone needs you to sign in again.",
+        (ProbeStep.Phone, ProbeOutcome.NoPhone) => "No phone with your music is in reach.",
+        (ProbeStep.Phone, ProbeOutcome.NoAnswer) => "Your phone didn’t answer.",
+        (ProbeStep.Verdict, ProbeOutcome.FromWatch) => "Wave would use this watch’s own token.",
+        (ProbeStep.Verdict, ProbeOutcome.FromPhone) => "Wave would use the token from your phone.",
+        (ProbeStep.Verdict, _) => "Wave would have no token.",
         (_, ProbeOutcome.Issued) => $"{Way(step)} gave a token.",
         (_, ProbeOutcome.NotAToken) => $"{Way(step)} gave something that isn’t a token.",
         (_, ProbeOutcome.ConsentNeeded) => $"{Way(step)} wants your OK first.",
@@ -63,6 +70,7 @@ public static class WaveWords
         ProbeStep.GoogleAuth => "Play services",
         ProbeStep.Consent => "The consent screen",
         ProbeStep.Picker => "The account picker",
+        ProbeStep.Phone => "Your phone",
         _ => "This watch",
     };
 }
