@@ -156,6 +156,13 @@ public class DashWordsTests
     }
 
     [Fact]
+    public void ATextThatMayHaveGoneSaysSo()
+    {
+        // The fix round (finding 6): plain words, and the owner looks on the phone before sending it again.
+        Assert.Equal("The text may have gone, so check your phone first.", DashWords.For(DashSendOutcome.MayHaveGone));
+    }
+
+    [Fact]
     public void AnUndoSaysWhereItStands()
     {
         // The fix round (finding 5): taken back is the screen going; anything else says the act stands, and why.

@@ -130,7 +130,7 @@ internal static class DashCarrier
                 await ReplyAsync(context, node, answer.Reply, deadline);
                 break;
             case DashSendTurn send:
-                await ReplyAsync(context, node, Send(context, send, acts, conditions), deadline);
+                await ReplyAsync(context, node, Send(context, send, acts, conditions, deadline), deadline);
                 break;
             case DashActTurn act:
                 Carry(context, act, conditions.Now);
@@ -156,11 +156,12 @@ internal static class DashCarrier
     }
 
     // The phone's own road. The book says it is being sent before it goes, so a send heard again is never sent twice.
-    private static DashSent Send(Context context, DashSendTurn send, DashActs acts, DashConditions conditions)
+    private static DashSent Send(Context context, DashSendTurn send, DashActs acts, DashConditions conditions, RunDeadline deadline)
     {
         DashBook.Save(context);
+        // Each bridge call inside the gate is bounded by the turn (the fix round), so one hang can't block the wrist.
         var delivery = TextCourier.Deliver(
-            context, send.Plan.Recipients, send.Plan.ConversationId, send.Send.Text, TextSending.FromWrist(), conditions.CanSendSms);
+            context, send.Plan.Recipients, send.Plan.ConversationId, send.Send.Text, TextSending.FromWrist(), conditions.CanSendSms, deadline);
         var sent = DashInbox.Delivered(send.Send, delivery, acts);
         DashBook.Save(context);
         HeadLog.Info(Tag, DashLogLines.Send(sent.Outcome));
@@ -233,7 +234,14 @@ internal static class DashCarrier
         byte[]? shrunk = null;
         try
         {
-            shrunk = DashPhotos.Shrink(AttachmentCache.Bytes(context, photo.Plan.Item, photo.Plan.Attachment));
+            // The fetch (the bridge's download, or the phone's MMS store) is waited for at most its share of the turn (the
+            // fix round), so a download that hangs can't hold the gate; one that finishes later is let go.
+            var fetched = await BoundedAsync(Task.Run(() => AttachmentCache.Bytes(context, photo.Plan.Item, photo.Plan.Attachment)), deadline.Cut(DateTimeOffset.UtcNow, DashReplies.FetchWait));
+            shrunk = DashPhotos.Shrink(fetched);
+        }
+        catch (TimeoutException)
+        {
+            HeadLog.Warn(Tag, "DASH a photo for the wrist took too long to fetch");
         }
         catch (Exception e) when (e is InvalidOperationException or IOException or Java.Lang.Exception)
         {

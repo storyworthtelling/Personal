@@ -150,7 +150,7 @@ public class DashInboxTests
 
         var again = Assert.IsType<DashAnswer>(DashInbox.Turn(send, NoRelay, NoRolodex, acts, Now));
 
-        Assert.Equal(new DashSent("send-1", DashSendOutcome.Failed), again.Reply);
+        Assert.Equal(new DashSent("send-1", DashSendOutcome.MayHaveGone), again.Reply);
     }
 
     [Theory]
@@ -191,6 +191,16 @@ public class DashInboxTests
         var delivery = new TextDelivery(path, bridgeTried, failed ? new InvalidOperationException("refused") : null);
 
         Assert.Equal(expected, DashInbox.OutcomeOf(delivery));
+    }
+
+    [Fact]
+    public void ABridgeThatDidNotSayMayHaveSentIt()
+    {
+        // The fix round (findings 6 and 11): the bridge took the words and didn't answer within the wrist's turn.
+        var delivery = new TextDelivery(TextSendPath.Bridge, BridgeTried: true) { Unsettled = true };
+
+        Assert.False(delivery.Went);
+        Assert.Equal(DashSendOutcome.MayHaveGone, DashInbox.OutcomeOf(delivery));
     }
 
     // ---- dash/file, dash/delete, dash/undo ----

@@ -124,6 +124,22 @@ public class DashRelayGuardTests
     // ---- Post's listener (B2) ----
 
     [Fact]
+    public void EveryBridgeCallInsideTheGateIsBounded()
+    {
+        // The fix round (finding 11): the wrist's send hands the courier its turn, and the courier waits for each bridge
+        // call (finding or starting the conversation, sending into it) at most its share; a photo's fetch is waited for
+        // the same way. A call that outlives its wait goes on alone, and the gate is free.
+        var listener = Code($"{Post}/Dash/DashListener.cs");
+        var courier = Code($"{Post}/TextCourier.cs");
+
+        Assert.Contains("TextSending.FromWrist(), conditions.CanSendSms, deadline)", listener, StringComparison.Ordinal);
+        Assert.Matches(@"BoundedAsync\(Task\.Run\(\(\) => AttachmentCache\.Bytes\([^\n]*\)\), deadline\.Cut\(DateTimeOffset\.UtcNow, DashReplies\.FetchWait\)\)", listener);
+        Assert.Contains("Bounded(() => bridge.FindOrStartConversation(recipients)", courier, StringComparison.Ordinal);
+        Assert.Contains("Bounded(() => bridge.TrySend(conversationId, text)", courier, StringComparison.Ordinal);
+        Assert.Contains("DashReplies.BridgeCallWait", courier, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnUndoIsAnsweredOnceItIsCarriedOut()
     {
         // The fix round (finding 5): the wrist says an act was taken back only when Post says so, after Post took it back.

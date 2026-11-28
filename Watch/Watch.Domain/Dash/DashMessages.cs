@@ -111,6 +111,12 @@ public enum DashSendOutcome
 
     /// <summary>The route Post chose refused it.</summary>
     Failed,
+
+    /// <summary>
+    /// Post began it and can't say whether it went: its process went mid-send, or the bridge took it and didn't answer in
+    /// time (the fix round). Tried again under the same name, it is answered the same from Post's book, never sent twice.
+    /// </summary>
+    MayHaveGone,
 }
 
 /// <summary>Post's answer to a send.</summary>

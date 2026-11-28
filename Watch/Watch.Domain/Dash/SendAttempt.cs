@@ -13,8 +13,9 @@ public enum SendCheck
 /// a group; Post works out who and how, B1's <c>ReplyTarget</c>), or a new text to one contact of the Rolodex (B6), whose
 /// <see cref="Key"/> is then the contact's id and whose number Post finds on the phone. The watch names each send
 /// (<see cref="Id"/>), and Post keeps every send in its book under that name and answers it again from there (B2), so a
-/// send asked again under the same name is never sent twice. Hence <see cref="Again"/>: with no answer the same name goes again, since the
-/// text may already have gone; once Post has answered, trying again is a new send.
+/// send asked again under the same name is never sent twice. Hence <see cref="Again"/>: with no answer, or Post's "may
+/// have gone", the same name goes again, since the text may already have gone; once Post has answered otherwise, trying
+/// again is a new send.
 /// </summary>
 public sealed record SendAttempt(string Id, string Key, string Text)
 {
@@ -59,8 +60,13 @@ public sealed record SendAttempt(string Id, string Key, string Text)
         return trimmed.Length > DashLimits.SendText ? SendCheck.TooLong : SendCheck.Fits;
     }
 
-    /// <summary>The send to make when the owner tries again after <paramref name="answered"/> (null: no answer came).</summary>
-    public SendAttempt Again(DashSendOutcome? answered, Guid name) => answered is null ? this : this with { Id = NameOf(name) };
+    /// <summary>
+    /// The send to make when the owner tries again after <paramref name="answered"/> (null: no answer came). With no answer,
+    /// or one saying it may have gone (the fix round), the same name goes again, which Post answers from its book without
+    /// sending it twice; after any other answer it is a new send.
+    /// </summary>
+    public SendAttempt Again(DashSendOutcome? answered, Guid name) =>
+        answered is null or DashSendOutcome.MayHaveGone ? this : this with { Id = NameOf(name) };
 
     // "send-" and 32 lowercase hex digits: one of the watch's own ids (DashIds.IsAct).
     private static string NameOf(Guid name) => Prefix + name.ToString("N");

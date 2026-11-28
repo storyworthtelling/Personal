@@ -79,15 +79,16 @@ public class DashActsTests
     }
 
     [Fact]
-    public void ASendThatNeverFinishedIsAnsweredFailed()
+    public void ASendThatNeverFinishedMayHaveGone()
     {
         // The process went while the send was being carried out: Post cannot tell whether it went, and never sends it
-        // twice, so a repeat is told it failed and the owner decides.
+        // twice, so a repeat is told it may have gone (the fix round, finding 6), which the wrist tries again under the
+        // same name, and the owner looks on the phone.
         var acts = new DashActs();
 
         acts.Sending("send-1", T0);
 
-        Assert.Equal(DashSendOutcome.Failed, acts.SendAnswer("send-1"));
+        Assert.Equal(DashSendOutcome.MayHaveGone, acts.SendAnswer("send-1"));
     }
 
     [Fact]

@@ -3139,3 +3139,36 @@ off People waiting, as the act stands.
   an undo after taking it back.").
 - **Green:** `Watch.Tests` 1277 passed, `Codex.Tests` 3471 passed, `RepoGuards.Tests` 452 passed; `Watch/Dash.Wear` and
   `FocusPhone/Post.Android` build with 0 errors.
+
+## Findings 6 and 11 · a send lost mid-way, and the bridge's calls inside the gate
+
+Verified by reading: a send recorded in the book and never finished (the process died while carrying it out) was
+answered `failed` when heard again, and the wrist made any answered send a new one, so trying again after "The text
+didn’t go." could send a second copy of a text that had gone. And the wrist's send and photo ran Google Messages' bridge
+calls (`FindOrStartConversation`, `TrySend`, `DownloadMedia`, synchronous calls into Go) inside the one-at-a-time gate with
+no bound: one that never returned held the gate, and every later message from the wrist was `Busy`.
+
+**Fix (finding 6):** a new send outcome, `may-have-gone` (`DashSendOutcome.MayHaveGone`): Post answers it for a send it
+began and can't say finished (`DashActs.SendAnswer`), and for a bridge send that didn't answer in time; the wrist says
+"The text may have gone, so check your phone first." and tries again under the same name (`SendAttempt.Again`), which
+Post answers from its book without sending. **Fix (finding 11):** the wrist's send hands `TextCourier.Deliver` its turn;
+each bridge call is then waited for at most `DashReplies.BridgeCallWait` (15 s, cut to what is left of the turn) on the
+pool, the call going on alone past it (a later failure logged by its shape). A conversation not found in time falls to the
+phone's own route (nothing was sent); a send not answered in time is `TextDelivery.Unsettled`, and `TextCascade` tries
+nothing else, since a second copy is worse than "it may have gone". A photo's fetch is bounded by `DashReplies.FetchWait`
+(15 s), so fetch and answer fit the wrist's 30 s. The Mailbox's own sends are unbounded, as before.
+
+- **Tests first:** `Watch.Tests` `SendAttemptTests.ATextThatMayHaveGoneKeepsItsName`, `DashWordsTests.ATextThatMayHaveGoneSaysSo`
+  (and every sentence rule over it), the fixture `may have gone`, and `TheTypeWordsAreFrozen` with the fifth word.
+  `Codex.Tests` `TextCascadeTests.ABridgeThatDidNotAnswerMayHaveSentIt`, `DashInboxTests.ABridgeThatDidNotSayMayHaveSentIt`,
+  `DashRepliesTests.EveryBridgeCallIsBoundedInsideTheTurn`, `DashRelayGuardTests.EveryBridgeCallInsideTheGateIsBounded`, and
+  B2's `ASendThatNeverFinishedIsAnsweredFailed` turned round as `ASendThatNeverFinishedMayHaveGone`, with
+  `ASendHeardWhileItIsCarriedOutIsNotSentAgain` now expecting `may-have-gone`.
+- **Red:** `Watch.Tests` **1281 tests, 10 failed, 1271 passed** (`ArgumentOutOfRangeException: Not an outcome Post sends` 6,
+  `IndexOutOfRangeException` 2, `Values differ` 1, `Exception thrown during comparison` 1). `FocusPhone/Codex.Tests` **3475
+  tests, 9 failed, 3466 passed** (`IndexOutOfRangeException` 3, the book codec meeting the new outcome; `Values differ` 3;
+  the stub cascade let the `TimeoutException` through 1; `Assert.False()` 1; `Sub-string not found` 1).
+- **On the way:** `Codex.Tests` 3475 with 1 failed, B2's `DashActsCodecTests.TheBookComesBackAfterARestart`, which held the
+  old rule (an unfinished send answered `Failed` after a restart); it now expects `MayHaveGone`.
+- **Green:** `Watch.Tests` 1281 passed, `Codex.Tests` 3475 passed, `RepoGuards.Tests` 452 passed; `FocusPhone/Post.Android`
+  and `Watch/Dash.Wear` build with 0 errors.

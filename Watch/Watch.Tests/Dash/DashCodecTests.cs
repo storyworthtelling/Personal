@@ -665,6 +665,6 @@ public class DashCodecTests
     {
         Assert.Equal(["text", "call", "voicemail", "note"], Enum.GetValues<DashMessageType>().Select(DashCodec.Word));
         Assert.Equal(["photo", "video", "file"], Enum.GetValues<DashAttachmentType>().Select(DashCodec.Word));
-        Assert.Equal(["sent", "no-route", "nowhere", "failed"], Enum.GetValues<DashSendOutcome>().Select(DashCodec.Word));
+        Assert.Equal(["sent", "no-route", "nowhere", "failed", "may-have-gone"], Enum.GetValues<DashSendOutcome>().Select(DashCodec.Word));
     }
 }

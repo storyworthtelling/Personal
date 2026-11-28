@@ -58,6 +58,8 @@ internal static class DashFixtures
         ["new text"] = new DashSend("send-2", null, ["+1 212-555-0101", "+12125550102"], "On my way."),
         ["sent"] = new DashSent("send-1", DashSendOutcome.Sent),
         ["no route"] = new DashSent("send-2", DashSendOutcome.NoRoute),
+        // The fix round (finding 6): a send Post began and can't say finished; trying again keeps its name.
+        ["may have gone"] = new DashSent("send-4", DashSendOutcome.MayHaveGone),
         ["file a correspondence"] = new DashFile("act-1", LeeKey, [], TimeSpan.FromSeconds(6)),
         ["file messages"] = new DashFile("act-2", null, [TextId, CallId], TimeSpan.FromSeconds(30)),
         ["delete a correspondence"] = new DashDelete("act-3", GroupKey, [], TimeSpan.FromSeconds(6)),

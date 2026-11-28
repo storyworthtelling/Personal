@@ -19,6 +19,7 @@ public class TextCascadeTests
     {
         public string? Started { get; init; } = "conversation-new";
         public bool BridgeTakes { get; init; } = true;
+        public bool BridgeHangs { get; init; }
         public Exception? TextFails { get; init; }
         public Exception? MmsFails { get; init; }
         public List<string> Calls { get; } = [];
@@ -32,7 +33,7 @@ public class TextCascadeTests
         public bool TrySend(string conversationId, string text)
         {
             Calls.Add($"bridge {conversationId}");
-            return BridgeTakes;
+            return BridgeHangs ? throw new TimeoutException("The bridge didn’t answer in time.") : BridgeTakes;
         }
 
         public bool TrySendMedia(string conversationId, MmsOutboundPart media)
@@ -68,6 +69,20 @@ public class TextCascadeTests
         var delivery = TextCascade.Text(routes, Lee, "conversation-7", "On my way.", bridgeConnected: true, canSendSms: true);
 
         Assert.Equal((TextSendPath.Bridge, true, true), (delivery.Path, delivery.BridgeTried, delivery.Went));
+        Assert.Equal(["bridge conversation-7"], routes.Calls);
+    }
+
+    [Fact]
+    public void ABridgeThatDidNotAnswerMayHaveSentIt()
+    {
+        // The fix round (findings 6 and 11): a bridge send waited for and not answered in time may still go, so nothing
+        // else is tried: a second copy of the text is worse than "it may have gone".
+        var routes = new Routes { BridgeHangs = true };
+
+        var delivery = TextCascade.Text(routes, Lee, "conversation-7", "On my way.", bridgeConnected: true, canSendSms: true);
+
+        Assert.Equal((TextSendPath.Bridge, true, true, false), (delivery.Path, delivery.BridgeTried, delivery.Unsettled, delivery.Went));
+        Assert.Null(delivery.Failure);
         Assert.Equal(["bridge conversation-7"], routes.Calls);
     }
 

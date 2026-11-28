@@ -80,7 +80,7 @@ public static class DashCodec
     // Wire words, frozen, in each enum's order.
     private static readonly string[] MessageTypeWords = ["text", "call", "voicemail", "note"];
     private static readonly string[] AttachmentTypeWords = ["photo", "video", "file"];
-    private static readonly string[] SendOutcomeWords = ["sent", "no-route", "nowhere", "failed"];
+    private static readonly string[] SendOutcomeWords = ["sent", "no-route", "nowhere", "failed", "may-have-gone"];
     private static readonly string[] UndoOutcomeWords = ["taken-back", "stands"];
 
     // The latest instant a DateTimeOffset holds, in Unix milliseconds.

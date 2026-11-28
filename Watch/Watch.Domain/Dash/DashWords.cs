@@ -213,6 +213,7 @@ public static class DashWords
         DashSendOutcome.NoRoute => "Your phone can’t send a text right now.",
         DashSendOutcome.Nowhere => "There’s nobody to send this to.",
         DashSendOutcome.Failed => "The text didn’t go.",
+        DashSendOutcome.MayHaveGone => "The text may have gone, so check your phone first.",
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Not an outcome Post sends."),
     };
 

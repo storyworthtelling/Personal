@@ -122,10 +122,11 @@ public static class DashInbox
     /// <summary>
     /// What the wrist is told: sent when a route took it (an MMS once the platform has it, as the phone's own send);
     /// no route when nothing could carry it and the bridge was not even up; failed when the route the phone chose
-    /// refused it.
+    /// refused it; may have gone when the bridge took it and didn't say in time (the fix round).
     /// </summary>
     public static DashSendOutcome OutcomeOf(TextDelivery delivery) =>
-        delivery.Went ? DashSendOutcome.Sent
+        delivery.Unsettled ? DashSendOutcome.MayHaveGone
+        : delivery.Went ? DashSendOutcome.Sent
         : delivery.Path == TextSendPath.Unavailable && !delivery.BridgeTried ? DashSendOutcome.NoRoute
         : DashSendOutcome.Failed;
 

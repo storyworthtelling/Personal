@@ -1,7 +1,9 @@
 using Android.Content;
 using Codex.Domain.Post;
+using Codex.Infrastructure.Dash;
 using Codex.Ui;
 using Storyworthtelling.Diagnostics;
+using Watch.Domain.Updates;
 
 namespace Post;
 
@@ -33,17 +35,21 @@ internal sealed record TextSending(KeyAction Text, Func<KeyAction> Group)
 /// </summary>
 internal sealed class TextCourier : ITextRoutes
 {
+    private const string Tag = "Sms"; // not copy: a log tag
+
     private readonly Context context;
     private readonly GmBridgeClient bridge;
     private readonly KeyAction sending;
     private readonly Func<KeyAction> groupSending;
+    private readonly RunDeadline? within;
 
-    private TextCourier(Context context, KeyAction sending, Func<KeyAction> groupSending)
+    private TextCourier(Context context, KeyAction sending, Func<KeyAction> groupSending, RunDeadline? within = null)
     {
         this.context = context;
         bridge = GmBridgeClient.Shared(context);
         this.sending = sending;
         this.groupSending = groupSending;
+        this.within = within;
     }
 
     /// <summary>Whether Post may send a plain text through the phone (SEND_SMS, granted by Flyleaf's policy).</summary>
@@ -51,11 +57,17 @@ internal sealed class TextCourier : ITextRoutes
         AndroidX.Core.Content.ContextCompat.CheckSelfPermission(context, Android.Manifest.Permission.SendSms)
             == Android.Content.PM.Permission.Granted;
 
-    /// <summary>Sends <paramref name="text"/> to <paramref name="recipients"/> by the phone's one road.</summary>
+    /// <summary>
+    /// Sends <paramref name="text"/> to <paramref name="recipients"/> by the phone's one road. With <paramref name="within"/>
+    /// (the wrist's turn, inside Dash's one-at-a-time gate: the P14 B fix round), each bridge call is waited for at most
+    /// <see cref="DashReplies.BridgeCallWait"/>, cut to what is left: a conversation not found in time falls to the phone's
+    /// own route, and a send not answered in time may have gone (<see cref="TextDelivery.Unsettled"/>).
+    /// </summary>
     public static TextDelivery Deliver(
-        Context context, IReadOnlyList<string> recipients, string? conversationId, string text, TextSending watch, bool canSendSms)
+        Context context, IReadOnlyList<string> recipients, string? conversationId, string text, TextSending watch, bool canSendSms,
+        RunDeadline? within = null)
     {
-        var courier = new TextCourier(context, watch.Text, watch.Group);
+        var courier = new TextCourier(context, watch.Text, watch.Group, within);
         var delivery = TextCascade.Text(courier, recipients, conversationId, text, courier.bridge.IsConnected, canSendSms);
         switch (delivery)
         {
@@ -85,9 +97,26 @@ internal sealed class TextCourier : ITextRoutes
         return TextCascade.Media(courier, recipients, conversationId, media, courier.bridge.IsConnected);
     }
 
-    public string? FindOrStartConversation(IReadOnlyList<string> recipients) => bridge.FindOrStartConversation(recipients);
+    public string? FindOrStartConversation(IReadOnlyList<string> recipients)
+    {
+        if (within is not { } deadline)
+        {
+            return bridge.FindOrStartConversation(recipients);
+        }
+        try
+        {
+            return Bounded(() => bridge.FindOrStartConversation(recipients), deadline);
+        }
+        catch (TimeoutException)
+        {
+            // Nothing was sent: the phone's own route takes it.
+            HeadLog.Warn(Tag, "The bridge didn’t find the conversation in time; the phone’s own route takes the text");
+            return null;
+        }
+    }
 
-    public bool TrySend(string conversationId, string text) => bridge.TrySend(conversationId, text);
+    public bool TrySend(string conversationId, string text) =>
+        within is { } deadline ? Bounded(() => bridge.TrySend(conversationId, text), deadline) : bridge.TrySend(conversationId, text);
 
     public bool TrySendMedia(string conversationId, MmsOutboundPart media) =>
         bridge.TrySendMedia(conversationId, media.Data, media.FileName, media.MimeType);
@@ -114,5 +143,23 @@ internal sealed class TextCourier : ITextRoutes
             PostDiagnostics.LogWarning("Mms", "Sending a group text failed", e);
             throw;
         }
+    }
+
+    // A bridge call waited for at most its share of what is left of the turn: Google Messages' bridge is Go, and a call into
+    // it that never returns would hold the gate every message from the wrist waits behind. The call goes on alone past the
+    // wait; what it does after that is logged by its shape. The bridge's own calls catch and log their failures.
+    private static T Bounded<T>(Func<T> call, RunDeadline deadline)
+    {
+        var running = Task.Run(call);
+        if (running.Wait(deadline.Cut(DateTimeOffset.UtcNow, DashReplies.BridgeCallWait)))
+        {
+            return running.Result;
+        }
+        running.ContinueWith(
+            static abandoned => HeadLog.Quiet(Tag, "A bridge call the wrist stopped waiting for later failed", abandoned.Exception!.GetBaseException()),
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+        throw new TimeoutException("Google Messages’ bridge didn’t answer within the wrist’s turn.");
     }
 }

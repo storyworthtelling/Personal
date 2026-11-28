@@ -25,6 +25,15 @@ public sealed class DashReplies
     /// <summary>How often the bridge is looked at while a send waits for it.</summary>
     public static readonly TimeSpan BridgePoll = TimeSpan.FromMilliseconds(500);
 
+    /// <summary>
+    /// How long one call into Google Messages' bridge is waited for inside the one-at-a-time gate (the fix round): finding
+    /// or starting a conversation, or sending into it. The call goes on past it; the gate does not wait.
+    /// </summary>
+    public static readonly TimeSpan BridgeCallWait = TimeSpan.FromSeconds(15);
+
+    /// <summary>How long a photo's fetch for the wrist is waited for (the bridge's download, or the phone's MMS store).</summary>
+    public static readonly TimeSpan FetchWait = TimeSpan.FromSeconds(15);
+
     /// <summary>How long one answer to the wrist is waited for.</summary>
     public static readonly TimeSpan ReplyWait = TimeSpan.FromSeconds(15);
 

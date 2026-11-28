@@ -139,16 +139,16 @@ public sealed class DashActs
     public void Sent(string act, DashSendOutcome outcome) => Change(act, record => record with { Sent = outcome });
 
     /// <summary>
-    /// How a send the wrist named went, for its answer when it is heard again: <see cref="DashSendOutcome.Failed"/> while it
-    /// is being carried out or when the process went before it said, since Post cannot tell whether it went and never
-    /// sends it twice. Null when no send has that name.
+    /// How a send the wrist named went, for its answer when it is heard again: <see cref="DashSendOutcome.MayHaveGone"/>
+    /// while it is being carried out or when the process went before it said, since Post cannot tell whether it went and
+    /// never sends it twice (the fix round: the wrist tries again under the same name). Null when no send has that name.
     /// </summary>
     public DashSendOutcome? SendAnswer(string act)
     {
         lock (gate)
         {
             return acts.FirstOrDefault(record => record.Act == act && record.Kind == DashActKind.Send) is { } send
-                ? send.Sent ?? DashSendOutcome.Failed
+                ? send.Sent ?? DashSendOutcome.MayHaveGone
                 : null;
         }
     }

@@ -47,6 +47,16 @@ public class SendAttemptTests
         Assert.Equal(attempt, attempt.Again(answered: null, Second));
     }
 
+    [Fact]
+    public void ATextThatMayHaveGoneKeepsItsName()
+    {
+        // The fix round (finding 6): Post can't tell whether it went, so trying again asks under the same name, which
+        // Post answers from its book without sending it again; a second copy of the text is never the wrist's doing.
+        var attempt = SendAttempt.Reply(LeeKey, "On my way.", First);
+
+        Assert.Equal(attempt, attempt.Again(DashSendOutcome.MayHaveGone, Second));
+    }
+
     [Theory]
     [InlineData(DashSendOutcome.NoRoute)]
     [InlineData(DashSendOutcome.Nowhere)]

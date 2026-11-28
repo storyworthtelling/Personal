@@ -2,15 +2,18 @@ namespace Codex.Domain.Post;
 
 /// <summary>
 /// The routes a text can take on this phone, as the head reaches them: Google Messages over the bridge, a plain text
-/// through the phone, and an MMS. The bridge's own calls never throw (they log and answer false or null); the phone's
-/// two may.
+/// through the phone, and an MMS. The bridge's own calls never throw (they log and answer false or null) but for a bounded
+/// send that didn't answer in time; the phone's two may.
 /// </summary>
 public interface ITextRoutes
 {
     /// <summary>The bridge conversation with these numbers, found or started by Google Messages; null when there is none.</summary>
     string? FindOrStartConversation(IReadOnlyList<string> recipients);
 
-    /// <summary>Whether the bridge took the words into the conversation.</summary>
+    /// <summary>
+    /// Whether the bridge took the words into the conversation. A head that bounds the call (the wrist's, P14 B fix round)
+    /// throws <see cref="TimeoutException"/> when it didn't answer in time: the words may still go.
+    /// </summary>
     bool TrySend(string conversationId, string text);
 
     /// <summary>Whether the bridge took the picture or video into the conversation.</summary>
@@ -29,8 +32,14 @@ public interface ITextRoutes
 /// </summary>
 public sealed record TextDelivery(TextSendPath Path, bool BridgeTried, Exception? Failure = null)
 {
+    /// <summary>
+    /// The bridge took the words and didn't say in time whether it sent them (P14 B fix round): it may have, so nothing
+    /// else was tried, since a second copy of a text is worse than "it may have gone".
+    /// </summary>
+    public bool Unsettled { get; init; }
+
     /// <summary>A route took it.</summary>
-    public bool Went => Failure is null && Path != TextSendPath.Unavailable;
+    public bool Went => Failure is null && Path != TextSendPath.Unavailable && !Unsettled;
 }
 
 /// <summary>
@@ -49,9 +58,17 @@ public static class TextCascade
         if (bridgeTried)
         {
             var target = conversationId ?? routes.FindOrStartConversation(recipients);
-            if (target is not null && routes.TrySend(target, text))
+            try
             {
-                return new TextDelivery(TextSendPath.Bridge, BridgeTried: true);
+                if (target is not null && routes.TrySend(target, text))
+                {
+                    return new TextDelivery(TextSendPath.Bridge, BridgeTried: true);
+                }
+            }
+            catch (TimeoutException)
+            {
+                // A bounded send that didn't answer in time may yet go: nothing else is tried.
+                return new TextDelivery(TextSendPath.Bridge, BridgeTried: true) { Unsettled = true };
             }
         }
 

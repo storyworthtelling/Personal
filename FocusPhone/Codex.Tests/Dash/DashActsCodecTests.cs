@@ -66,7 +66,7 @@ public class DashActsCodecTests
 
         Assert.True(after.Knows("act-1"));
         Assert.Equal(DashSendOutcome.NoRoute, after.SendAnswer("send-1"));
-        Assert.Equal(DashSendOutcome.Failed, after.SendAnswer("send-2"));
+        Assert.Equal(DashSendOutcome.MayHaveGone, after.SendAnswer("send-2"));
         Assert.Empty(after.Owed());
         var undo = after.Undo("act-1", T0);
         Assert.Equal(DashOutcome.TakenBack, undo.Outcome);

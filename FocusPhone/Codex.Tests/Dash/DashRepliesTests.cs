@@ -62,4 +62,17 @@ public class DashRepliesTests
         Assert.True(DashReplies.BridgePoll < DashReplies.BridgeWait);
         Assert.True(DashReplies.BridgePoll > TimeSpan.Zero);
     }
+
+    [Fact]
+    public void EveryBridgeCallIsBoundedInsideTheTurn()
+    {
+        // The fix round (finding 11): one hung call into Google Messages' bridge can't hold the one-at-a-time gate, so
+        // each is waited for at most its share: finding the conversation and sending into it, after the bridge's own wait,
+        // then the answer; and a photo's download, then its answer, inside the wrist's own wait for it.
+        Assert.Equal(TimeSpan.FromSeconds(15), DashReplies.BridgeCallWait);
+        Assert.Equal(TimeSpan.FromSeconds(15), DashReplies.FetchWait);
+        Assert.True(DashReplies.BridgeWait + DashReplies.BridgeCallWait * 2 + DashReplies.ReplyWait < DashReplies.TurnWait);
+        Assert.True(DashReplies.FetchWait + DashReplies.ReplyWait < DashReplies.TurnWait);
+        Assert.True(DashReplies.FetchWait + DashReplies.ReplyWait <= Watch.Domain.Dash.DashWaits.Photo);
+    }
 }
