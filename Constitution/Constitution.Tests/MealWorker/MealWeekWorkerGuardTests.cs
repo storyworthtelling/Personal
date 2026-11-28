@@ -71,13 +71,10 @@ public class MealWeekWorkerGuardTests
     // ---- the wiring ----
 
     [Fact]
-    public void TheMainThreadNeverWaitsOnTheNetwork()
+    public void TheWorkerHasNoOpenPath()
     {
-        var source = Source("MealWeekWorker.cs");
-
-        Assert.Contains("Task.Run(", source, StringComparison.Ordinal);
-        var open = source[source.IndexOf("RunOnOpen", StringComparison.Ordinal)..];
-        Assert.DoesNotContain(".GetAwaiter().GetResult()", open, StringComparison.Ordinal);
+        // The meal pass runs on its hourly schedule and on the Deliver now button, never on app open (owner's ruling).
+        Assert.DoesNotContain("RunOnOpen", Source("MealWeekWorker.cs"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -117,12 +114,9 @@ public class MealWeekWorkerGuardTests
 
         var mealSchedule = activity.IndexOf("MealWeekWorker.Schedule(this)", StringComparison.Ordinal);
         var workoutSchedule = activity.IndexOf("WorkoutWeekWorker.Schedule(this)", StringComparison.Ordinal);
-        var mealOpen = activity.IndexOf("MealWeekWorker.RunOnOpen(this)", StringComparison.Ordinal);
-        var workoutOpen = activity.IndexOf("WorkoutWeekWorker.RunOnOpen(this)", StringComparison.Ordinal);
-
-        Assert.True(mealSchedule >= 0 && mealOpen >= 0, "The activity doesn’t schedule the meal worker and run it on open.");
+        Assert.True(mealSchedule >= 0, "The activity doesn’t schedule the meal worker.");
         Assert.True(mealSchedule < workoutSchedule, "Meals are scheduled after workouts.");
-        Assert.True(mealOpen < workoutOpen, "The meal run on open starts after the workout run.");
+        Assert.DoesNotContain("MealWeekWorker.RunOnOpen", activity, StringComparison.Ordinal);
     }
 
     // ---- what it must not touch ----

@@ -167,15 +167,12 @@ public abstract class ConstitutionActivity : Activity
         // The meal week (planned, placed, sent) and its Sunday deadline settled by an hourly pass (P13), scheduled BEFORE the workout run: both go through
         // the one run gate in the order they ask, and the workout run reads the cook blocks the meal run has put on the calendar as busy time.
         MealWeekWorker.Schedule(this);
-        MealWeekWorker.RunOnOpen(this);
 
-        // The week's workouts planned each morning before the read-back (P13), and once on open when the last plan is stale.
+        // The week's workouts planned each morning before the read-back (P13). Delivery is on this schedule and on Today's Deliver now, never on open.
         WorkoutWeekWorker.Schedule(this);
-        WorkoutWeekWorker.RunOnOpen(this);
 
         // The Saturday digest (Release E): an hourly look that does anything only on Saturday morning and the Sunday after.
         DigestWorker.Schedule(this);
-        DigestWorker.RunOnOpen(this);
     }
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)

@@ -1,9 +1,19 @@
 using Android.App;
+using Android.Content;
 using Android.Views;
+using Codex.Ui;
 using Constitution.Domain.Meals.Screens;
 using Constitution.MealsTab;
 using Constitution.Domain.Today;
 using Constitution.Domain.Voice;
+using Constitution.Domain.Meals.Pipeline;
+using Constitution.Domain.Notices;
+using Constitution.Domain.Workouts.Pipeline;
+using Constitution.Infrastructure.Workouts;
+using Constitution.Waiting;
+using Constitution.WeeklyMeals;
+using Constitution.WorkoutWeek;
+using Storyworthtelling.Diagnostics;
 using Constitution.Today;
 using Constitution.WorkoutsTab;
 using Storyworthtelling.Materials;
@@ -23,6 +33,10 @@ public sealed class TodayArea(Activity host)
     private TodayPlan? plan;
     private IMealWeekSource mealWeek = new NoMealWeekSource();
     private AteSomethingElseFlow? ate;
+
+    // Deliver now: whether its runs are in flight, and the one line they left (null until a press has finished).
+    private bool delivering;
+    private (string Text, bool Problem)? delivery;
 
     // Today's voiced top line (audit W10.4): the seat's request it answered, and the line. Hidden until composed.
     private SeatRequest? voicedFor;
@@ -135,7 +149,87 @@ public sealed class TodayArea(Activity host)
         }
 
         var day = DateOnly.FromDateTime(DateTime.Now);
-        return new TodayPage(Host, topLine, TodayModel.Clipping(plan), TodayModel.Folio(day), TodayModel.Dinner(plan), AteCards.Lines(ate, day), AteCards.Status(ate, day));
+        return new TodayPage(Host, topLine, TodayModel.Clipping(plan), TodayModel.Folio(day), TodayModel.Dinner(plan), AteCards.Lines(ate, day), AteCards.Status(ate, day), DeliveryLine());
+    }
+
+    // Working while the runs are in flight, then the line they left: words in the progress hue, or what failed in the Problem hue.
+    private View? DeliveryLine()
+    {
+        if (delivering)
+        {
+            return PaperUi.StatusLine(Host, DeliverNowWords.Working);
+        }
+
+        return delivery is { } note
+            ? note.Problem ? PaperUi.ProblemLine(Host, note.Text) : PaperUi.StatusLine(Host, note.Text)
+            : null;
+    }
+
+    // Deliver now: the same two runs the schedule makes, once, now. Off the main thread; the page redraws with the line.
+    private void DeliverNow()
+    {
+        if (delivering)
+        {
+            return;
+        }
+
+        delivering = true;
+        delivery = null;
+        RaiseChanged();
+        _ = Task.Run(async () =>
+        {
+            var result = await DeliverAsync(Host);
+            Host.RunOnUiThread(() =>
+            {
+                delivering = false;
+                delivery = result;
+                RaiseChanged();
+            });
+        });
+    }
+
+    // The workout week first, then the meal pass with the scheduled trigger, which runs what is due: the same two runs the schedule makes.
+    // The two parts do not stop each other, but a fault in one is said and returned at once. Each failure is raised as the schedule's
+    // own notice would be, and logged by type name only (the phrases are the workers' own, so the trail vocabulary already holds them).
+    private async Task<(string Text, bool Problem)> DeliverAsync(Context context)
+    {
+        var app = context.ApplicationContext ?? context;
+        GateResult<WorkoutWeekOutcome> workout;
+        try
+        {
+            workout = await WorkoutWeekServices.TryRunAsync(app, CancellationToken.None);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.Outcome($"workout week worker failed: {e.GetType().Name}");
+            RunFailures.Failed(e, RunFailureCauses.Workout);
+            return (PlainError.Describe(e), true);
+        }
+
+        if (workout is GateResult<WorkoutWeekOutcome>.Ran)
+        {
+            RunFailures.Finished(RunFailureCauses.Workout);
+        }
+
+        try
+        {
+            (await MealWeekServices.PassAsync(app, MealPassTrigger.Scheduled, CancellationToken.None)).ThrowIfFaulted();
+            RunFailures.Finished(RunFailureCauses.Meals);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.Outcome($"meal week worker failed: {e.GetType().Name}");
+            RunFailures.Failed(e, RunFailureCauses.Meals);
+            return (PlainError.Describe(e), true);
+        }
+
+        return workout switch
+        {
+            GateResult<WorkoutWeekOutcome>.Ran { Outcome: WorkoutWeekOutcome.Planned } => (DeliverNowWords.Line(planned: true), false),
+            GateResult<WorkoutWeekOutcome>.Ran => (DeliverNowWords.Line(planned: false), false),
+            GateResult<WorkoutWeekOutcome>.Busy busy => (busy.Sentence, false),
+            _ => throw new InvalidOperationException("The run gate gave an answer Deliver now does not know."),
+        };
     }
 
     // The top line (today's or a rest day's) in the owner's voice, by the suite's one rule through the shared seat
@@ -173,5 +267,5 @@ public sealed class TodayArea(Activity host)
     private static bool SameFacts(SeatRequest request, SeatRequest? other) =>
         other is not null && other.Seat == request.Seat && other.Facts.SequenceEqual(request.Facts);
 
-    public override View? BuildBottomBar() => TodayActionBar.Build(Host, ate);
+    public override View? BuildBottomBar() => TodayActionBar.Build(Host, ate, DeliverNow, delivering);
 }

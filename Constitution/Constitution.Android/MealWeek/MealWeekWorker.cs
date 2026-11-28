@@ -91,30 +91,4 @@ public class MealWeekWorker : Worker
         return (PeriodicWorkRequest)request;
     }
 
-    /// <summary>
-    /// The pass on app open. Off the main thread: it may read calendars and the tablet. There is no in-memory debounce here: the stamp the pass keeps is the debounce,
-    /// so an open after a day that planned (or found this phone is not the planner) is the three local reads and nothing else, and an open after a plan that could
-    /// not settle tries again at once, for whoever has just set something up.
-    /// </summary>
-    public static void RunOnOpen(Context context)
-    {
-        var application = context.ApplicationContext!;
-        Waiting.NoticePoster.Attach(application);
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                var pass = await MealWeekServices.PassAsync(application, MealPassTrigger.Opened, CancellationToken.None);
-                pass.ThrowIfFaulted();
-                new MealsLog(application).Outcome(pass.NothingRan ? "meal pass on open: nothing due" : "meal pass on open: ran");
-                Waiting.RunFailures.Finished(Constitution.Domain.Notices.RunFailureCauses.Meals);
-            }
-            catch (Exception e)
-            {
-                new MealsLog(application).Outcome($"meal week worker failed: {e.GetType().Name}");
-                Waiting.RunFailures.Failed(e, Constitution.Domain.Notices.RunFailureCauses.Meals);
-                HeadDiagnostics.Current?.Quiet(LogSources.Worker, "MealWeekWorker failed", e);
-            }
-        });
-    }
 }

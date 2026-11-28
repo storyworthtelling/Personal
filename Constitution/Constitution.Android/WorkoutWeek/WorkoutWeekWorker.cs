@@ -24,9 +24,6 @@ public class WorkoutWeekWorker : Worker
 {
     private static readonly TimeSpan Interval = TimeSpan.FromHours(24);
 
-    // When the last run that planned the week finished, as UTC ticks (0 = none). In memory: an open after the process was
-    // reclaimed simply runs, and the run is idempotent.
-    private static long lastPlannedTicks;
 
     public WorkoutWeekWorker(Context context, WorkerParameters parameters)
         : base(context, parameters)
@@ -47,7 +44,7 @@ public class WorkoutWeekWorker : Worker
         try
         {
             // WorkManager calls this on its own background thread, so waiting here blocks nothing the owner sees.
-            Remember(WorkoutWeekServices.RunAsync(context, CancellationToken.None).GetAwaiter().GetResult());
+            WorkoutWeekServices.RunAsync(context, CancellationToken.None).GetAwaiter().GetResult();
             Waiting.RunFailures.Finished(Constitution.Domain.Notices.RunFailureCauses.Workout);
             return Result.InvokeSuccess();
         }
@@ -79,47 +76,5 @@ public class WorkoutWeekWorker : Worker
 
         WorkManager.GetInstance(context)
             .EnqueueUniquePeriodicWork(ConstitutionIdentity.WorkoutWeekWorkName, ExistingPeriodicWorkPolicy.Keep!, (PeriodicWorkRequest)request);
-    }
-
-    /// <summary>
-    /// The run on app open, when <see cref="WorkoutWeekDebounce"/> says the last plan is stale. Off the main thread: the run
-    /// reads calendars and the tablet.
-    /// </summary>
-    public static void RunOnOpen(Context context)
-    {
-        var last = Interlocked.Read(ref lastPlannedTicks);
-        DateTimeOffset? lastPlanned = last == 0 ? null : new DateTimeOffset(last, TimeSpan.Zero);
-        var application = context.ApplicationContext!;
-        if (!WorkoutWeekDebounce.ShouldRun(WorkoutWeekTrigger.Opened, lastPlanned, DateTimeOffset.UtcNow))
-        {
-            // Said, so an open that did nothing on purpose is not mistaken for one that never fired.
-            new BodyLog(application).Outcome("workout week on open: skipped, planned");
-            return;
-        }
-
-        Waiting.NoticePoster.Attach(application);
-        new BodyLog(application).Outcome("workout week on open: ran");
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                Remember(await WorkoutWeekServices.RunAsync(application, CancellationToken.None));
-                Waiting.RunFailures.Finished(Constitution.Domain.Notices.RunFailureCauses.Workout);
-            }
-            catch (Exception e)
-            {
-                new BodyLog(application).Outcome($"workout week worker failed: {e.GetType().Name}");
-                Waiting.RunFailures.Failed(e, Constitution.Domain.Notices.RunFailureCauses.Workout);
-                HeadDiagnostics.Current?.Quiet(LogSources.Worker, "WorkoutWeekWorker failed", e);
-            }
-        });
-    }
-
-    private static void Remember(WorkoutWeekOutcome outcome)
-    {
-        if (outcome is WorkoutWeekOutcome.Planned)
-        {
-            Interlocked.Exchange(ref lastPlannedTicks, DateTimeOffset.UtcNow.UtcTicks);
-        }
     }
 }

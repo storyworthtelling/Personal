@@ -27,7 +27,7 @@ public sealed class TodayPage : LinearLayout, IFullBleedPage
 
     public const string DinnerScrapId = "today-dinner";
 
-    public TodayPage(Context context, TodayTopLine topLine, TodayClipping? clipping, string folio, DinnerClipping? dinner = null, IReadOnlyDictionary<AteMeal, AteLine>? ate = null, string? status = null) : base(context)
+    public TodayPage(Context context, TodayTopLine topLine, TodayClipping? clipping, string folio, DinnerClipping? dinner = null, IReadOnlyDictionary<AteMeal, AteLine>? ate = null, string? status = null, View? delivery = null) : base(context)
     {
         Orientation = Orientation.Vertical;
         ate ??= new Dictionary<AteMeal, AteLine>();
@@ -61,6 +61,12 @@ public sealed class TodayPage : LinearLayout, IFullBleedPage
         scraps.AddRange(AteCards.Extras(context, ate, dinner?.Paper == ScrapKind.IndexCard));
 
         host.SetScraps(scraps);
+
+        if (delivery is not null)
+        {
+            // Deliver now's line (working, planned, or what failed), above the breakfast-or-lunch sentence.
+            AddView(delivery);
+        }
 
         if (status is not null)
         {
