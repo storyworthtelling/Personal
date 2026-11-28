@@ -1,0 +1,68 @@
+using Storyworthtelling.Time;
+using Watch.Domain.Keys;
+
+namespace Watch.Domain.Wave;
+
+/// <summary>
+/// Wave's fixed words (WD §6, A37; P14 C1): one short sentence at most, never an exclamation, no app named (A48), so the
+/// phone is "your phone". The quiet line's three are the mockups' own; no service is ever named (A73). The sign-in check's
+/// sentences are a diagnostic screen's, which no mockup draws.
+/// </summary>
+public static class WaveWords
+{
+    public const string PlayOnPhone = "Play on phone";
+
+    public const string PlayingOnPhone = "Playing on phone";
+
+    public const string NeedsPhone = "Needs your phone nearby";
+
+    /// <summary>The quiet line's words, or null for none.</summary>
+    public static string? For(WaveLine line) => line switch
+    {
+        WaveLine.PlayOnPhone => PlayOnPhone,
+        WaveLine.PlayingOnPhone => PlayingOnPhone,
+        WaveLine.NeedsPhone => NeedsPhone,
+        _ => null,
+    };
+
+    /// <summary>What stands between Wave and the owner's music, said plainly; null when nothing does.</summary>
+    public static string? For(TokenTrouble trouble) => trouble switch
+    {
+        TokenTrouble.ConsentOnWatch => "Your music needs your OK on this watch first.",
+        TokenTrouble.NoAccountOnWatch => "This watch has no Google account for your music.",
+        TokenTrouble.SignInOnPhone => "Sign in again on your phone to play your music.",
+        TokenTrouble.NoPhone => "Your music can’t be reached without your phone right now.",
+        TokenTrouble.Unreachable => "Your music can’t be reached right now.",
+        _ => null,
+    };
+
+    /// <summary>The sign-in check's one sentence for a step's outcome.</summary>
+    public static string Probe(ProbeStep step, ProbeOutcome outcome, int count = 0) => (step, outcome) switch
+    {
+        (ProbeStep.Accounts, ProbeOutcome.Found) => $"This watch shows {Quantities.Count(count, "Google account")}.",
+        (ProbeStep.Accounts, _) => "This watch shows no Google account.",
+        (ProbeStep.Picker, ProbeOutcome.NoPicker) => "This watch has no account picker.",
+        (ProbeStep.Picker, ProbeOutcome.PickerShown) => "The account picker opened.",
+        (ProbeStep.Picker, ProbeOutcome.Chosen) => "You chose an account.",
+        (ProbeStep.Picker, ProbeOutcome.Cancelled) => "You left the picker without choosing.",
+        (_, ProbeOutcome.Issued) => $"{Way(step)} gave a token.",
+        (_, ProbeOutcome.NotAToken) => $"{Way(step)} gave something that isn’t a token.",
+        (_, ProbeOutcome.ConsentNeeded) => $"{Way(step)} wants your OK first.",
+        (_, ProbeOutcome.ConsentShown) => "The consent screen opened.",
+        (_, ProbeOutcome.Cancelled) => "You left the consent screen without answering.",
+        (_, ProbeOutcome.Refused) => $"{Way(step)} refused.",
+        (_, ProbeOutcome.Failed) => $"{Way(step)} couldn’t finish.",
+        (_, ProbeOutcome.Skipped) => $"{Way(step)} had no account to ask for.",
+        _ => $"{Way(step)} said {outcome}.",
+    };
+
+    // The step, as the check's screen names it.
+    private static string Way(ProbeStep step) => step switch
+    {
+        ProbeStep.AccountManager => "The account manager",
+        ProbeStep.GoogleAuth => "Play services",
+        ProbeStep.Consent => "The consent screen",
+        ProbeStep.Picker => "The account picker",
+        _ => "This watch",
+    };
+}

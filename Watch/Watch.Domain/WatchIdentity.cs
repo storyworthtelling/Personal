@@ -106,6 +106,58 @@ public static class WatchIdentity
     /// </summary>
     public const string GoogleKeysPath = "/keys/google";
 
+    // ---- Wave's contracts (plan §2.5, P14 E6; release C): Score on the phone, Wave on the watch ----
+
+    /// <summary>
+    /// Score → Wave: the whole library a page at a time, its tracks, its playlists and its podcast episodes (A17, A19), each
+    /// by an opaque id and never by where it lives. Wave asks for each page on the same path.
+    /// </summary>
+    public const string WaveLibraryPath = "/wave/library";
+
+    /// <summary>Score ↔ Wave: the one queue both devices hold, with each item's resume point (A18). Either side sends its edit; both merge.</summary>
+    public const string WaveQueuePath = "/wave/queue";
+
+    /// <summary>Score ↔ Wave: what is playing, on which device, where and how loud (A18, A20). The device playing says it; the other asks.</summary>
+    public const string WavePositionPath = "/wave/position";
+
+    /// <summary>Wave ↔ Score: play, pause, skip, seek, volume and move here (A19, A20, A62). Answered on the same path.</summary>
+    public const string WaveRemotePath = "/wave/remote";
+
+    /// <summary>Wave → Score: what the wrist heard, for the taste profile (A18). Score answers how many it kept.</summary>
+    public const string WaveSignalsPath = "/wave/signals";
+
+    /// <summary>Score → Wave: the phone's speed and skip-silence, per show, and its equalizer (A18). Wave asks on the same path.</summary>
+    public const string WaveSettingsPath = "/wave/settings";
+
+    /// <summary>Score → Wave: the small square of a track's or an episode's art (A55), asked by its id, shrunk on the phone.</summary>
+    public const string WaveArtPath = "/wave/art";
+
+    /// <summary>Every Wave path, in the plan's order, then the ones added after it.</summary>
+    public static readonly IReadOnlyList<string> WavePaths =
+        [WaveQueuePath, WavePositionPath, WaveRemotePath, WaveSignalsPath, WaveSettingsPath, WaveLibraryPath, WaveArtPath];
+
+    // ---- Score's half of Wave (P14 C1): the phone end of the same contracts, and of the handed-over token ----
+
+    /// <summary>What Score advertises (its <c>android_wear_capabilities</c>), so Wave can find the phone that holds the library.</summary>
+    public const string ScoreCapability = "score-player";
+
+    /// <summary>What Wave advertises, so Score can find the wrist to tell it what is playing.</summary>
+    public const string WaveCapability = "wave-wrist";
+
+    /// <summary>
+    /// Score's listener on the phone, registered by this name in Score's manifest: the handed-over token's ask today
+    /// (<see cref="GoogleKeysPath"/>, P14 C1), every Wave path as Wave lands.
+    /// </summary>
+    public const string WaveListenerName = "com.storyworthtelling.focusphone.audio.WaveListener";
+
+    // ---- Wave's registered names (P14 C1) ----
+
+    /// <summary>
+    /// The sign-in check (A83): whether this watch's own Google account issues Wave a read-only Drive token, and whether a
+    /// consent screen appeared, said on the screen and in logcat with no token. Started by adb only: it has no launcher entry.
+    /// </summary>
+    public const string WaveSignInCheckName = "com.storyworthtelling.focusphone.audio.wave.SignInCheckActivity";
+
     // ---- Post's half of Dash (P14 B2): the phone end of the same contracts ----
 
     /// <summary>What Post advertises (its <c>android_wear_capabilities</c>), so Dash can find the phone that carries the texts.</summary>

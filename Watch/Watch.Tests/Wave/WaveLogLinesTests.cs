@@ -1,0 +1,126 @@
+using System.Text.RegularExpressions;
+using Watch.Domain;
+using Watch.Domain.Updates;
+using Watch.Domain.Wave;
+using static Watch.Tests.Wave.WaveFixtures;
+
+namespace Watch.Tests.Wave;
+
+/// <summary>
+/// Wave's log lines say the contract and the outcome only, never the payload (plan §2.5, §5): no title, no name, no id.
+/// Every message is run through every line with words in it that must not come out.
+/// </summary>
+public class WaveLogLinesTests
+{
+    private const string SentinelTitle = "Juniper Sentinel";
+    private const string SentinelName = "Robin Sentinel";
+
+    private static readonly WaveMessage[] Sentinels =
+    [
+        new LibraryTracks(0, 1, Edition, [Owned with { Title = SentinelTitle, Artist = SentinelName }]),
+        new LibraryPlaylists(0, 1, Edition, [new WavePlaylist(RoadTrip, SentinelTitle, [FieldNotes])]),
+        new LibraryEpisodes(0, 1, Edition, [Episode with { Title = SentinelTitle, ShowTitle = SentinelName }]),
+        MusicQueue,
+        Messages["playing"],
+        Messages["play an item"],
+        Messages["signals"],
+        Messages["settings"],
+        Messages["art"],
+    ];
+
+    private static readonly Regex Shape = new(
+        @"^(CONTRACT wave/[a-z]+: (received v\d+|refused v\d+, newer than (Score|Wave) reads|refused, unreadable|sent v\d+|not sent, [A-Za-z][A-Za-z0-9]*)|WAVE wave/[a-z]+: [A-Za-z]+( \d+)?)$");
+
+    [Fact]
+    public void TheLinesSayContractAndOutcomeOnly()
+    {
+        var lines = new List<string>();
+        foreach (var message in Sentinels)
+        {
+            var read = WaveCodec.Decode(message.Path, WaveCodec.Encode(message));
+            Assert.True(read.Accepted, message.GetType().Name);
+            foreach (var end in Enum.GetValues<WaveEnd>())
+            {
+                lines.Add(WaveLogLines.Receipt(message.Path, read, end));
+            }
+            lines.Add(WaveLogLines.Sent(message.Path));
+            lines.Add(WaveLogLines.NotSent(message.Path, new InvalidOperationException($"{SentinelTitle} {FieldNotes}")));
+            foreach (var outcome in Enum.GetValues<WaveOutcome>())
+            {
+                lines.Add(WaveLogLines.Outcome(message.Path, outcome, 3));
+            }
+        }
+
+        Assert.All(lines, line =>
+        {
+            Assert.DoesNotContain(SentinelTitle, line, StringComparison.Ordinal);
+            Assert.DoesNotContain(SentinelName, line, StringComparison.Ordinal);
+            Assert.DoesNotContain(FieldNotes, line, StringComparison.Ordinal);
+            Assert.DoesNotContain(Edition, line, StringComparison.Ordinal);
+            Assert.Matches(Shape, line);
+        });
+    }
+
+    [Fact]
+    public void AReceiptSaysTheContractAndVersion()
+    {
+        var read = WaveCodec.Decode(MusicQueue.Path, WaveCodec.Encode(MusicQueue));
+
+        Assert.Equal("CONTRACT wave/queue: received v1", WaveLogLines.Receipt(WatchIdentity.WaveQueuePath, read, WaveEnd.Score));
+    }
+
+    [Fact]
+    public void ANewerOneIsRefusedByVersion()
+    {
+        var read = ContractRead<WaveMessage>.Refused(ContractRefusal.Newer, 3);
+
+        Assert.Equal("CONTRACT wave/remote: refused v3, newer than Wave reads", WaveLogLines.Receipt(WatchIdentity.WaveRemotePath, read, WaveEnd.Wave));
+    }
+
+    [Fact]
+    public void AnUnreadableOneSaysSo()
+    {
+        var read = ContractRead<WaveMessage>.Refused(ContractRefusal.Unreadable, 0);
+
+        Assert.Equal("CONTRACT wave/library: refused, unreadable", WaveLogLines.Receipt(WatchIdentity.WaveLibraryPath, read, WaveEnd.Score));
+    }
+
+    [Fact]
+    public void ASendingSaysTheContract()
+    {
+        Assert.Equal("CONTRACT wave/position: sent v1", WaveLogLines.Sent(WatchIdentity.WavePositionPath));
+    }
+
+    [Fact]
+    public void AFailureIsItsTypeOnly()
+    {
+        var line = WaveLogLines.NotSent(WatchIdentity.WaveSignalsPath, new TimeoutException($"{SentinelTitle} at {FieldNotes}"));
+
+        Assert.Equal("CONTRACT wave/signals: not sent, TimeoutException", line);
+    }
+
+    [Fact]
+    public void AnOutcomeIsAWordAndACount()
+    {
+        Assert.Equal("WAVE wave/art: Unfetched", WaveLogLines.Outcome(WatchIdentity.WaveArtPath, WaveOutcome.Unfetched));
+        Assert.Equal("WAVE wave/settings: Unreached 4", WaveLogLines.Outcome(WatchIdentity.WaveSettingsPath, WaveOutcome.Unreached, 4));
+    }
+
+    [Fact]
+    public void TheContractIsThePathWithoutItsSlash()
+    {
+        Assert.Equal(WatchIdentity.WavePaths.Select(path => path[1..]), WatchIdentity.WavePaths.Select(WaveLogLines.Contract));
+    }
+
+    [Theory]
+    [InlineData(WatchIdentity.DashPeoplePath)]
+    [InlineData(WatchIdentity.GoogleKeysPath)]
+    [InlineData("Field Notes")]
+    [InlineData("")]
+    public void OnlyAWavePathIsAContract(string path)
+    {
+        Assert.Throws<ArgumentException>(() => WaveLogLines.Contract(path));
+        Assert.Throws<ArgumentException>(() => WaveLogLines.Sent(path));
+        Assert.Throws<ArgumentException>(() => WaveLogLines.Outcome(path, WaveOutcome.Answered));
+    }
+}
