@@ -25,6 +25,14 @@ public class TileNotificationListener : NotificationListenerService
     public const string ExtraPackages = "packages";
 
     /// <summary>
+    /// Asks the bound listener to broadcast <see cref="ActionNotificationsChanged"/> again, now. Home
+    /// sends it on resume and on a timer (<see cref="Codex.Domain.Apps.BookmarkRefresh"/>), so a
+    /// notification cleared while another app was in front is not left lit.
+    /// </summary>
+    public const string ActionRefreshNotifications =
+        "com.storyworthtelling.focusphone.launcher.REFRESH_NOTIFICATIONS";
+
+    /// <summary>
     /// Parallel to <see cref="ExtraPackages"/> — ExtraPriorities[i] is the normalized urgency
     /// (see <see cref="Urgency"/>) for ExtraPackages[i]. Kept as a second array rather than a
     /// serialized map so this stays as plain an Intent extra as the packages list already was.
@@ -41,6 +49,9 @@ public class TileNotificationListener : NotificationListenerService
     public override void OnListenerConnected()
     {
         base.OnListenerConnected();
+        refreshReceiver ??= new RefreshRequestReceiver(BroadcastActivePackages);
+        RegisterReceiver(refreshReceiver,
+            new IntentFilter(ActionRefreshNotifications), ReceiverFlags.NotExported);
         BroadcastActivePackages();
         sessions ??= new PlaybackSessionWatcher(this, new ComponentName(this, Class));
         sessions.Start();
@@ -48,8 +59,22 @@ public class TileNotificationListener : NotificationListenerService
 
     public override void OnListenerDisconnected()
     {
+        if (refreshReceiver is not null)
+        {
+            UnregisterReceiver(refreshReceiver);
+            refreshReceiver = null;
+        }
         sessions?.Stop();
         base.OnListenerDisconnected();
+    }
+
+    // Answers ActionRefreshNotifications from Home while the listener is bound; registered only for that
+    // binding, so an unbound listener keeps no receiver.
+    private RefreshRequestReceiver? refreshReceiver;
+
+    private sealed class RefreshRequestReceiver(Action onRequest) : BroadcastReceiver
+    {
+        public override void OnReceive(Context? context, Intent? intent) => onRequest();
     }
 
     // Relays the playback sessions of the apps Pulp named (P12, finding 2.3); see PlaybackSessionWatcher.
