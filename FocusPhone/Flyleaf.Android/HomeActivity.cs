@@ -60,6 +60,10 @@ public class HomeActivity : Activity
     private NotificationsChangedReceiver? notificationsReceiver;
     private UninstallResultReceiver? uninstallReceiver;
 
+    // Asks the listener to re-broadcast the bookmarks on resume and every BookmarkRefresh.IntervalMs while
+    // Home is in front; stopped on pause, so an unseen change is picked up within one interval.
+    private Handler? bookmarkTimer;
+
     private const string UninstallResultAction = "com.storyworthtelling.focusphone.launcher.UNINSTALL_RESULT";
     private const string UninstallNoticeKey = "uninstall";
 
@@ -230,6 +234,16 @@ public class HomeActivity : Activity
             new IntentFilter(TileNotificationListener.ActionNotificationsChanged), ReceiverFlags.NotExported);
         uninstallReceiver = new UninstallResultReceiver(this);
         RegisterReceiver(uninstallReceiver, new IntentFilter(UninstallResultAction), ReceiverFlags.NotExported);
+        bookmarkTimer ??= new Handler(Looper.MainLooper!);
+        RequestBookmarkRefresh();
+    }
+
+    private void RequestBookmarkRefresh()
+    {
+        var request = new Intent(TileNotificationListener.ActionRefreshNotifications);
+        request.SetPackage(PackageName);
+        SendBroadcast(request);
+        bookmarkTimer?.PostDelayed(() => RequestBookmarkRefresh(), BookmarkRefresh.IntervalMs);
     }
 
     protected override void OnPause()
@@ -238,6 +252,7 @@ public class HomeActivity : Activity
         UnregisterReceiver(timeTickReceiver);
         UnregisterReceiver(notificationsReceiver);
         UnregisterReceiver(uninstallReceiver);
+        bookmarkTimer?.RemoveCallbacksAndMessages(null);
     }
 
     // Receives the device-owner uninstall result: on success/failure it rebuilds the shelf (so a removed
