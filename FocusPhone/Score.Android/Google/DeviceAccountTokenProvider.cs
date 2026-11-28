@@ -16,8 +16,15 @@ public class DeviceAccountTokenProvider
 
     // The cache and the AccountManager fetch are the shared kit's (audit 01 §10); this head supplies its scopes,
     // exactly as they were (Android keys a granted consent by the token-type string), and where the email is kept.
-    private readonly DeviceAccountTokens tokens = new(() => MusicSettingsStore.GoogleAccountEmail, TokenScope, "Sign in with Google first.",
-        GoogleAccountNotice.Reporter(HeadCredentialHealth.Store()));
+    private readonly DeviceAccountTokens tokens = new(() => MusicSettingsStore.GoogleAccountEmail, TokenScope, NotSignedIn, SignInHealth);
+
+    internal const string NotSignedIn = "Sign in with Google first.";
+
+    /// <summary>
+    /// Where a refused sign-in is reported, for this provider and the wrist's (<see cref="WristTokenSource"/>, P14 C1): the
+    /// shared Google-account health, so Settings' "Sign in again", which asks for both consents, is offered.
+    /// </summary>
+    internal static readonly Action<string?> SignInHealth = GoogleAccountNotice.Reporter(HeadCredentialHealth.Store());
 
     public Task<string> GetAccessToken() => tokens.GetAccessToken();
 }

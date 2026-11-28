@@ -40,5 +40,13 @@
          Score skipped the TIDAL session entirely. Kept out of Codex.Tidal.Binding, where it
          broke the binding's own generated code. -->
     <PackageReference Include="Xamarin.Google.Dagger" />
+    <!-- The Data Layer (MessageClient, the listener service), Microsoft's binding of play-services-wearable: CLAUDE.md's
+         dependency rule 2, and the only way Wave on the watch reaches Score (P14 C1: the handed-over token, then every
+         wave/* path), as Dash reaches Post. -->
+    <PackageReference Include="Xamarin.GooglePlayServices.Wearable" />
+    <!-- As Post's and Flyleaf's: Play services' Fragment 1.9 needs LiveData.Core 2.11, which WorkManager 2.10's LiveData
+         2.9.1 refuses by an exact range (NU1107), so the head takes LiveData 2.11 itself. No central version: with
+         transitive pinning one would be forced on every head (OneBuildSettingTests.LiveDataIsNotPinnedForEveryone). -->
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData" VersionOverride="2.11.0.1" />
   </ItemGroup>
 </Project>
