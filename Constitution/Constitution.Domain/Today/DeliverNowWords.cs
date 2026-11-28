@@ -15,5 +15,5 @@ public static class DeliverNowWords
     /// <summary>The line once the workout run has finished: planned and sent, or not planned, with the Waiting page saying why.</summary>
     public static string Line(bool planned) => planned
         ? "The week is planned and sent to the tablet."
-        : "The week was not planned. The Waiting page says why.";
+        : "The week wasn’t planned. The Waiting page says why.";
 }

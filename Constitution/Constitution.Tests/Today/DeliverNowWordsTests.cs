@@ -45,7 +45,7 @@ public class DeliverNowWordsTests
     [Fact]
     public void TheNotPlannedLinePointsAtTheWaitingPage()
     {
-        Assert.Equal("The week was not planned. The Waiting page says why.", DeliverNowWords.Line(planned: false));
+        Assert.Equal("The week wasn’t planned. The Waiting page says why.", DeliverNowWords.Line(planned: false));
     }
 
     [Fact]
