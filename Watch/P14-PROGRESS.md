@@ -3232,3 +3232,21 @@ suite on every C# change anywhere would run it on nearly every push. `test-focus
 - **For the owner:** `build-post.yml` was not given Pulp's, Constitution's or the workflows' paths, since it publishes:
   each would rebuild and reinstall Post on the phones for a change that can't alter it. The branch push's
   `test-focusphone.yml` still runs those guards before anything reaches main.
+
+## Finding 10 · the call screening could fail to answer, or lose the caller
+
+Verified by reading: `CallScreen.Heard` caught only `Java.Lang.Exception`, so a .NET exception (a store's record, the
+digest's arguments) escaped `OnScreenCall` before `RespondToCall`, and the callers were saved with `Apply()`, a write left
+for later that a process killed straight after the screening can lose, so a second call within minutes might not ring.
+
+**Fix:** `RespondToCall` is in a `finally`, so the platform always has its answer, and a call that couldn't be judged
+rings; `Heard` catches `Exception` (Java's included) and logs it by its shape (`DashLog.Quiet`: type and frames, never the
+words, so never a number); the callers are written with `Commit()`, and a write the platform refuses is said in a plain
+line. No catch is empty.
+
+- **Tests first:** `Watch.Tests` `WatchInvariantsTests.TheCallScreenAlwaysAnswersThePlatform`.
+- **Red:** `Watch.Tests` **1287 tests, 1 failed, 1286 passed** (`Assert.Matches() Failure: Pattern not found`, no
+  `finally` before `RespondToCall`).
+- **On the way:** 1287 with 1 failed, B8's `TheCallScreenLetsOnlyARepeatCallerRing`, which asks for `SetSilenceCall(true)`;
+  a first draft passed the verdict as a variable, and the builder is set as before.
+- **Green:** `Watch.Tests` 1287 passed, `RepoGuards.Tests` 452 passed; `Watch/Dash.Wear` builds with 0 warnings and 0 errors.

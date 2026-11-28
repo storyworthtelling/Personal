@@ -30,17 +30,31 @@ public sealed class CallScreen : CallScreeningService
     public override void OnScreenCall(Call.Details details)
     {
         var response = new CallResponse.Builder();
-        if (details.CallDirection == CallDirection.Incoming && Heard(details) == RingVerdict.Silence)
+        var silenced = false;
+        try
         {
-            response.SetSilenceCall(true);
+            if (details.CallDirection == CallDirection.Incoming && Heard(details) == RingVerdict.Silence)
+            {
+                response.SetSilenceCall(true);
+                silenced = true;
+            }
+        }
+        finally
+        {
+            // The platform waits five seconds for an answer to every call it screens; this one is given at once, whatever
+            // went wrong above, and a call this couldn't judge rings.
+            RespondToCall(details, response.Build()!);
+        }
+        if (silenced)
+        {
             DashLog.Info("DASH an unknown number rang; it shows without ringing");
         }
-        // The platform waits five seconds for an answer; this one is given at once.
-        RespondToCall(details, response.Build()!);
     }
 
-    // The callers kept across a restart, this one added, and kept again for the window. A keystore or a store that won't
-    // answer is logged by its shape, and the call rings: a ring the owner didn't want is better than a call never heard.
+    // The callers kept across a restart, this one added, and kept again for the window, written before the process can go
+    // (Commit, not a write left for later). Anything that goes wrong (the keystore, the store, a .NET exception as much as
+    // a Java one) is logged by its shape, never its words, and the call rings: a ring the owner didn't want is better than
+    // a call never heard.
     private RingVerdict Heard(Call.Details details)
     {
         try
@@ -51,7 +65,10 @@ public sealed class CallScreen : CallScreeningService
                 var now = DateTimeOffset.UtcNow;
                 var callers = RepeatCallers.From(kept.GetString(WatchIdentity.DashCallersKey, null), now);
                 var verdict = callers.Heard(CallerKey.Of(details.GetHandle()?.SchemeSpecificPart, CallerSeal.Digest), now);
-                kept.Edit()!.PutString(WatchIdentity.DashCallersKey, callers.Record(now))!.Apply();
+                if (!kept.Edit()!.PutString(WatchIdentity.DashCallersKey, callers.Record(now))!.Commit())
+                {
+                    DashLog.Warn("DASH an unknown caller couldn’t be kept; a second call may not ring");
+                }
                 if (verdict == RingVerdict.Ring)
                 {
                     DashLog.Info("DASH an unknown number rang again within minutes; it rings");
@@ -59,7 +76,7 @@ public sealed class CallScreen : CallScreeningService
                 return verdict;
             }
         }
-        catch (Java.Lang.Exception failure)
+        catch (Exception failure)
         {
             DashLog.Quiet("DASH an unknown number rang and couldn’t be judged; it rings", failure);
             return RingVerdict.Ring;

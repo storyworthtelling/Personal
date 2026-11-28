@@ -1352,6 +1352,21 @@ public class WatchInvariantsTests
     }
 
     [Fact]
+    public void TheCallScreenAlwaysAnswersThePlatform()
+    {
+        // The fix round (finding 10): the platform waits for an answer to every screened call, so one is given whatever
+        // goes wrong (a .NET exception as much as a Java one), and the callers are written before the process can go.
+        var screen = Code(Dash("CallScreen.cs"));
+
+        Assert.Matches(@"finally\s*\{\s*RespondToCall\(", screen);
+        Assert.Contains("catch (Exception failure)", screen, StringComparison.Ordinal);
+        Assert.DoesNotContain("catch (Java.Lang.Exception", screen, StringComparison.Ordinal);
+        Assert.Contains(".Commit()", screen, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Apply()", screen, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"catch\s*(\([^)]*\))?\s*\{\s*\}", screen);
+    }
+
+    [Fact]
     public void PeopleWaitingAsksForTheScreeningRoleOnce()
     {
         // The role is the platform's to give, through its own prompt (which offers "don't ask again" after a refusal), asked
