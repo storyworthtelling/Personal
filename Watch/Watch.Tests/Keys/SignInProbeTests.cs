@@ -35,7 +35,7 @@ public class SignInProbeTests
     {
         Assert.Equal("KEYS probe Accounts: Found 2", KeyLogLines.Probe(ProbeStep.Accounts, ProbeOutcome.Found, 2));
         Assert.Equal("KEYS probe AccountManager: Issued", KeyLogLines.Probe(ProbeStep.AccountManager, ProbeOutcome.Issued));
-        Assert.Equal("KEYS probe GoogleAuth: Refused Unregistered", KeyLogLines.ProbeRefused(ProbeStep.GoogleAuth, GoogleRefusal.Unregistered));
+        Assert.Equal("KEYS probe AccountManager: Refused Unregistered", KeyLogLines.ProbeRefused(ProbeStep.AccountManager, GoogleRefusal.Unregistered));
         Assert.Equal("KEYS probe Consent: Failed IOException", KeyLogLines.ProbeFailed(ProbeStep.Consent, new IOException("an " + Sentinel)));
     }
 
@@ -43,7 +43,7 @@ public class SignInProbeTests
     public void TheStepsRunInTheirOrder()
     {
         Assert.Equal(
-            [ProbeStep.Accounts, ProbeStep.Picker, ProbeStep.AccountManager, ProbeStep.Consent, ProbeStep.GoogleAuth, ProbeStep.Phone, ProbeStep.Verdict],
+            [ProbeStep.Accounts, ProbeStep.Picker, ProbeStep.AccountManager, ProbeStep.Consent, ProbeStep.Phone, ProbeStep.Verdict],
             Enum.GetValues<ProbeStep>());
     }
 

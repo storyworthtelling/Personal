@@ -9,14 +9,14 @@ public enum ProbeStep
     /// <summary>With none, whether the system's account picker opens on the watch, and what the owner chose.</summary>
     Picker,
 
-    /// <summary>A read-only Drive token through AccountManager, asked without a screen.</summary>
+    /// <summary>
+    /// A read-only Drive token through AccountManager, asked without a screen. (Play services' GoogleAuthUtil is not asked:
+    /// Microsoft's binding of play-services-auth-base does not carry the class.)
+    /// </summary>
     AccountManager,
 
     /// <summary>The consent screen Google asked for, shown, and what the owner said.</summary>
     Consent,
-
-    /// <summary>The same token through Play services' GoogleAuthUtil.</summary>
-    GoogleAuth,
 
     /// <summary>The phone's handover (B3): an ask to Score on <see cref="WatchIdentity.GoogleKeysPath"/>, and its answer.</summary>
     Phone,

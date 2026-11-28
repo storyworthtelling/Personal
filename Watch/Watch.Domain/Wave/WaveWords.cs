@@ -16,6 +16,12 @@ public static class WaveWords
 
     public const string NeedsPhone = "Needs your phone nearby";
 
+    /// <summary>The sign-in check's heading.</summary>
+    public const string CheckHeading = "Sign-in check";
+
+    /// <summary>The sign-in check stopped before it finished.</summary>
+    public const string CheckStopped = "The check stopped before it finished.";
+
     /// <summary>The quiet line's words, or null for none.</summary>
     public static string? For(WaveLine line) => line switch
     {
@@ -67,7 +73,6 @@ public static class WaveWords
     private static string Way(ProbeStep step) => step switch
     {
         ProbeStep.AccountManager => "The account manager",
-        ProbeStep.GoogleAuth => "Play services",
         ProbeStep.Consent => "The consent screen",
         ProbeStep.Picker => "The account picker",
         ProbeStep.Phone => "Your phone",

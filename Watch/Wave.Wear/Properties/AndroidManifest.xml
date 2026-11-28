@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Wave's manifest (P14 C1). Its one screen, the sign-in check, is declared by its attribute under its frozen name
+  (WatchIdentity); what no attribute expresses is here. WaveInvariantsTests reads this file: the package, the watch
+  feature, standalone, and no permission of its own (the check reads only the accounts the watch lets Wave see).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.storyworthtelling.focusphone.audio">
+  <!-- A watch app, by Wear OS's own marker. It also keeps this APK off the phone, where it would replace Score. -->
+  <uses-feature android:name="android.hardware.type.watch" />
+
+  <application>
+    <!-- Standalone: the owner's own music is to play with the phone off (A15, A83). -->
+    <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+  </application>
+</manifest>

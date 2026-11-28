@@ -19,6 +19,7 @@ public class SuiteVersionBandsTests
     private const string FacePackage = "com.storyworthtelling.watch.point";
 
     private const string PostPackage = "com.storyworthtelling.focusphone.communication";
+    private const string ScorePackage = "com.storyworthtelling.focusphone.audio";
 
     [Fact]
     public void BandsAreUnique()
@@ -58,6 +59,8 @@ public class SuiteVersionBandsTests
         Assert.Contains(watch, a => a.Package == LauncherPackage);
         Assert.Contains(watch, a => a.Package == PostPackage);
         Assert.Contains(watch, a => a.Package == FacePackage);
+        // Wave (P14 C1): Score's package on the watch.
+        Assert.Contains(watch, a => a.Package == ScorePackage);
         Assert.All(watch, a => Assert.Equal(SuiteVersionBands.WatchBand, a.Band));
     }
 
@@ -92,6 +95,17 @@ public class SuiteVersionBandsTests
         Assert.Equal(
             [new AppVersionBand(PostPackage, 1, 200_051, ApkForm.Phone), new AppVersionBand(PostPackage, SuiteVersionBands.WatchBand, 0, ApkForm.Watch)],
             post);
+    }
+
+    [Fact]
+    public void WaveKeepsScoresPhoneBand()
+    {
+        // Wave is Score's package on the watch (P14 PC1, C1): its watch entry sits beside Score's phone entry, which stays.
+        var score = SuiteVersionBands.All.Where(a => a.Package == ScorePackage).OrderBy(a => a.Form).ToList();
+
+        Assert.Equal(
+            [new AppVersionBand(ScorePackage, 1, 100_163, ApkForm.Phone), new AppVersionBand(ScorePackage, SuiteVersionBands.WatchBand, 0, ApkForm.Watch)],
+            score);
     }
 
     [Fact]

@@ -22,17 +22,26 @@ namespace RepoGuards.Tests;
 /// </summary>
 public partial class DashLogsCarryNoPayloadTests
 {
-    private static readonly string[] Folders = ["Watch/Watch.Domain/Dash", "FocusPhone/Codex.Infrastructure/Dash", "Watch/Watch.Domain/Keys"];
+    private static readonly string[] Folders =
+    [
+        "Watch/Watch.Domain/Dash", "FocusPhone/Codex.Infrastructure/Dash", "Watch/Watch.Domain/Keys",
+        // Wave's contracts and rules (P14 C1), and Score's pure half of the handed-over token.
+        "Watch/Watch.Domain/Wave", "FocusPhone/Codex.Infrastructure/Wave",
+    ];
 
     private const string Lines = "Watch/Watch.Domain/Dash/DashLogLines.cs";
 
     // The handed-over token's lines (P14 W-4.1.2): the same rule, and the token is the payload.
     private const string KeyLines = "Watch/Watch.Domain/Keys/KeyLogLines.cs";
 
-    private static readonly string[] KeyHoles = ["contract", "read.Version", "KeyCodec.Version", "reader", "outcome", "typeName"];
+    // The sign-in check's lines (P14 C1, A83) are filled from a step, a fixed outcome or refusal word and a count, too.
+    private static readonly string[] KeyHoles = ["contract", "read.Version", "KeyCodec.Version", "reader", "outcome", "typeName", "step", "count", "refusal"];
 
     private static readonly string[] KeyParameters =
-        ["string path", "Exception failure", "ContractRead<KeyMessage> read", "KeyEnd reader", "KeyOutcome outcome"];
+    [
+        "string path", "Exception failure", "ContractRead<KeyMessage> read", "KeyEnd reader", "KeyOutcome outcome",
+        "ProbeStep step", "ProbeOutcome outcome", "int count = 0", "GoogleRefusal refusal",
+    ];
 
     private const string Listener = "FocusPhone/Post.Android/Dash";
 
@@ -59,6 +68,10 @@ public partial class DashLogsCarryNoPayloadTests
         Assert.Contains(sources, source => source.Path.EndsWith("DashCodec.cs", StringComparison.Ordinal));
         Assert.Contains(sources, source => source.Path.EndsWith("KeyCodec.cs", StringComparison.Ordinal));
         Assert.Contains(sources, source => source.Path.EndsWith("TokenHold.cs", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.Path.EndsWith("WaveCodec.cs", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.Path.EndsWith("QueueMerge.cs", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.Path.EndsWith("WatchTokenSource.cs", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.Path.EndsWith("WristKeys.cs", StringComparison.Ordinal));
 
         var calls = sources
             .SelectMany(source => LogCall().Matches(Code(source.Text)).Select(match => $"{source.Path}: {match.Value}"))

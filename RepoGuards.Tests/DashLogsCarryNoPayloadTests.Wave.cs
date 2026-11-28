@@ -1,0 +1,190 @@
+using System.Text.RegularExpressions;
+
+namespace RepoGuards.Tests;
+
+/// <summary>
+/// Wave (P14 C1) is held to Dash's rule: its contracts carry titles, names and the queue between the phone and the wrist,
+/// and the handed-over token between Score and Wave, by design; the log never does. <c>WaveLogLines</c> takes no message
+/// and fills its lines from a path, a version, a word and a count; Score's listener (<c>Score.Android/Wave</c>) logs only
+/// those lines, the keys lines, a plain literal, or an exception by its shape; and Wave on the watch logs through its one
+/// <c>WaveLog</c> the same way, a failure by its type and frames only.
+/// </summary>
+public partial class DashLogsCarryNoPayloadTests
+{
+    private const string WaveLines = "Watch/Watch.Domain/Wave/WaveLogLines.cs";
+
+    private const string ScoreListener = "FocusPhone/Score.Android/Wave";
+
+    private const string WaveWrist = "Watch/Wave.Wear";
+
+    private const string WaveWristLog = "Watch/Wave.Wear/WaveLog.cs";
+
+    private static readonly string[] WaveHoles = ["contract", "read.Version", "WaveCodec.Version", "reader", "outcome", "count", "typeName"];
+
+    private static readonly string[] WaveParameters =
+        ["string path", "Exception failure", "ContractRead<WaveMessage> read", "WaveEnd reader", "WaveOutcome outcome", "int count = 0"];
+
+    [Fact]
+    public void TheWaveLinesAreFilledFromNoPayload()
+    {
+        var code = Code(Read(WaveLines));
+        var holes = Interpolated().Matches(code)
+            .SelectMany(literal => Hole().Matches(literal.Value).Select(hole => hole.Groups["value"].Value.Trim()))
+            .ToList();
+
+        Assert.NotEmpty(holes);
+        var other = holes.Where(hole => !WaveHoles.Contains(hole, StringComparer.Ordinal)).Distinct().ToList();
+        Assert.True(other.Count == 0, "A Wave log line filled from something other than a path, version, word, count or type name:\n" + string.Join("\n", other));
+    }
+
+    [Fact]
+    public void TheWaveLinesTakeNoMessage()
+    {
+        var code = Code(Read(WaveLines));
+        var signatures = PublicMethod().Matches(code).ToList();
+
+        Assert.NotEmpty(signatures);
+        var parameters = signatures
+            .SelectMany(signature => signature.Groups["parameters"].Value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            .Where(parameter => !WaveParameters.Contains(parameter, StringComparer.Ordinal))
+            .Distinct()
+            .ToList();
+
+        Assert.True(parameters.Count == 0, "A Wave log line that takes more than a path, a read, a word or a count:\n" + string.Join("\n", parameters));
+    }
+
+    [Fact]
+    public void ScoresListenerLogsOnlyItsLines()
+    {
+        var sources = Sources(ScoreListener).ToList();
+        Assert.Contains(sources, source => source.Path.EndsWith("WaveListener.cs", StringComparison.Ordinal));
+
+        var calls = sources.SelectMany(source => LogCalls(Code(source.Text)).Select(call => (source.Path, Call: call))).ToList();
+        Assert.NotEmpty(calls);
+        var other = calls.Where(entry => !IsScoreLine(entry.Call)).Select(entry => $"{entry.Path}: {entry.Call}").ToList();
+
+        Assert.True(other.Count == 0,
+            "Score's listener logs a KeyLogLines or WaveLogLines line or a plain literal through HeadLog, and an exception only by its shape:\n"
+            + string.Join("\n", other));
+    }
+
+    [Fact]
+    public void TheWaveWristLogsOnlyItsLines()
+    {
+        var sources = Sources(WaveWrist).ToList();
+        Assert.Contains(sources, source => source.Path == WaveWristLog);
+
+        var other = sources.Where(source => source.Path != WaveWristLog)
+            .SelectMany(source => LogCall().Matches(Code(source.Text)).Select(match => $"{source.Path}: {match.Value}"))
+            .ToList();
+        Assert.True(other.Count == 0, "Wave on the wrist logs through WaveLog only:\n" + string.Join("\n", other));
+
+        var calls = sources.SelectMany(source => CallsOf(Code(source.Text), WaveWristCall()).Select(call => (source.Path, Call: call))).ToList();
+        Assert.NotEmpty(calls);
+        var payload = calls.Where(entry => !IsWaveWristLine(entry.Call)).Select(entry => $"{entry.Path}: {entry.Call}").ToList();
+        Assert.True(payload.Count == 0, "A Wave wrist log line that could carry a payload:\n" + string.Join("\n", payload));
+    }
+
+    [Fact]
+    public void TheWaveWristsLogWritesTheLineAndTheShapeOnly()
+    {
+        var code = Code(Read(WaveWristLog));
+        var calls = LogCalls(code).ToList();
+
+        Assert.NotEmpty(calls);
+        Assert.All(calls, call => Assert.Matches(@"^Log\.(?:Info|Warn)\(Tag, (?:line|Shape\(line, failure\))\)$", Regex.Replace(call, @"\s+", " ")));
+        Assert.Contains("GetType().FullName", code, StringComparison.Ordinal);
+        Assert.Contains(".StackTrace", code, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Message", code, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("HeadLog.Info(Tag, $\"Handed {raw}\")")]
+    [InlineData("HeadLog.Info(Tag, raw)")]
+    [InlineData("HeadLog.Warn(Tag, KeyLogLines.Sent(path), e)")]
+    [InlineData("HeadLog.Quiet(Tag, $\"Stopped on {token}\", e)")]
+    [InlineData("HeadLog.Info(Tag, \"Handed \" + raw)")]
+    [InlineData("Android.Util.Log.Warn(Tag, \"A token stopped\")")]
+    public void TheScoreRuleSeesAPayload(string call)
+    {
+        Assert.False(IsScoreLine(call));
+    }
+
+    [Theory]
+    [InlineData("HeadLog.Info(Tag, KeyLogLines.Receipt(path, read, KeyEnd.Phone))")]
+    [InlineData("HeadLog.Warn(Tag, WaveLogLines.Outcome(path, WaveOutcome.Unreached, missed))")]
+    [InlineData("HeadLog.Quiet(Tag, \"KEYS a token for the wrist wouldn’t fetch\", e)")]
+    public void TheScoreRuleLeavesItsLinesAlone(string call)
+    {
+        Assert.True(IsScoreLine(call));
+    }
+
+    [Theory]
+    [InlineData("WaveLog.Info($\"Issued {raw}\")")]
+    [InlineData("WaveLog.Info(account.Name)")]
+    [InlineData("WaveLog.Quiet(KeyLogLines.ProbeFailed(step, e), e)")]
+    [InlineData("WaveLog.Write(\"A check stopped\")")]
+    public void TheWaveWristRuleSeesAPayload(string call)
+    {
+        Assert.False(IsWaveWristLine(call));
+    }
+
+    [Theory]
+    [InlineData("WaveLog.Info(KeyLogLines.Probe(ProbeStep.Accounts, ProbeOutcome.Found, count))")]
+    [InlineData("WaveLog.Warn(KeyLogLines.ProbeRefused(step, GoogleRefusals.Of(text)))")]
+    [InlineData("WaveLog.Quiet(\"KEYS probe a step stopped\", failure)")]
+    public void TheWaveWristRuleLeavesItsLinesAlone(string call)
+    {
+        Assert.True(IsWaveWristLine(call));
+    }
+
+    // A Score line: HeadLog.Info or Warn with a KeyLogLines or WaveLogLines line or a plain literal, or HeadLog.Quiet with a
+    // plain literal and the exception.
+    private static bool IsScoreLine(string call)
+    {
+        var open = call.IndexOf('(');
+        var name = Regex.Replace(call[..open], @"\s", string.Empty);
+        var arguments = Arguments(call[(open + 1)..^1]);
+        if (call.Contains("$\"", StringComparison.Ordinal) || arguments.Count < 2)
+        {
+            return false;
+        }
+
+        var message = arguments[1];
+        var line = message.StartsWith("KeyLogLines.", StringComparison.Ordinal) || message.StartsWith("WaveLogLines.", StringComparison.Ordinal)
+            || PlainLiteral().IsMatch(message);
+        return name switch
+        {
+            "HeadLog.Info" or "HeadLog.Warn" => arguments.Count == 2 && line,
+            "HeadLog.Quiet" => arguments.Count == 3 && PlainLiteral().IsMatch(message),
+            _ => false,
+        };
+    }
+
+    // A wrist line: WaveLog.Info or Warn with a KeyLogLines or WaveLogLines line or a plain literal, or WaveLog.Quiet with a
+    // plain literal and the exception.
+    private static bool IsWaveWristLine(string call)
+    {
+        var open = call.IndexOf('(');
+        var name = Regex.Replace(call[..open], @"\s", string.Empty);
+        var arguments = Arguments(call[(open + 1)..^1]);
+        if (call.Contains("$\"", StringComparison.Ordinal) || arguments.Count == 0)
+        {
+            return false;
+        }
+
+        var message = arguments[0];
+        var line = message.StartsWith("KeyLogLines.", StringComparison.Ordinal) || message.StartsWith("WaveLogLines.", StringComparison.Ordinal)
+            || PlainLiteral().IsMatch(message);
+        return name switch
+        {
+            "WaveLog.Info" or "WaveLog.Warn" => arguments.Count == 1 && line,
+            "WaveLog.Quiet" => arguments.Count == 2 && PlainLiteral().IsMatch(message),
+            _ => false,
+        };
+    }
+
+    // A call to the Wave wrist's one log.
+    [GeneratedRegex(@"\bWaveLog\s*\.\s*\w+\s*\(")]
+    private static partial Regex WaveWristCall();
+}

@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Wave on the watch (P14 E6), Score's watch half. Release C builds it a chunk at a time; chunk C1 holds only the sign-in
+    check (A83): whether this watch's own Google account issues Wave a read-only Drive token, so the owner's music can
+    stream with the phone off, and whether the phone's handover (B3) answers, said on the screen and in logcat with no
+    token. It has no launcher entry yet: adb starts the check. It holds no key, asks for no vault passphrase (the owner's
+    ruling, 27 Nov 2026) and writes no token down. It carries Score's package (PC1): the Data Layer delivers only between
+    apps of one package and one signature, and Score's OAuth client, keyed by the same package and signature, is the one
+    the watch's own account answers.
+
+    The rules are Watch.Domain's (WatchTokenSource, KeyCodec, the check's words and lines); the words and colours its
+    tokens'; the views the kit's. SupportedOSPlatformVersion is the suite's one minimum; both watches run Wear OS 6 (API
+    36). RuntimeIdentifiers: a watch whose system runs 32-bit userspace refuses an APK without armeabi-v7a code (release A
+    fix round), so 32-bit ARM is named beside 64-bit.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Wave.Wear</RootNamespace>
+    <ApplicationId>com.storyworthtelling.focusphone.audio</ApplicationId>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <SupportedOSPlatformVersion>34</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>android-arm;android-arm64</RuntimeIdentifiers>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Watch.Domain\Watch.Domain.csproj" />
+    <ProjectReference Include="..\Watch.Ui.Wear\Watch.Ui.Wear.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The Data Layer (MessageClient, CapabilityClient), Microsoft's binding of play-services-wearable: CLAUDE.md's
+         dependency rule 2, and the phone's handover of a token (B3) rides it. The same package and version as Dash. -->
+    <PackageReference Include="Xamarin.GooglePlayServices.Wearable" />
+    <!-- No GoogleAuthUtil: Microsoft's binding of play-services-auth-base (Xamarin.GooglePlayServices.Auth.Base 118.3.3.2)
+         carries GoogleAuthException, UserRecoverableAuthException and TokenData, but not the GoogleAuthUtil class (P14 C1,
+         read from the binding's own metadata). The check asks AccountManager, the path every suite head already uses. -->
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The watch's own family (WD §5), which the kit reads from assets/fonts/; the workflow's FONT CHECK reads each back. -->
+    <AndroidAsset Include="..\Fonts\IBMPlexMono-Regular.ttf" Link="Assets\fonts\IBMPlexMono-Regular.ttf" />
+    <AndroidAsset Include="..\Fonts\IBMPlexMono-Medium.ttf" Link="Assets\fonts\IBMPlexMono-Medium.ttf" />
+    <AndroidAsset Include="..\Fonts\IBMPlexMono-SemiBold.ttf" Link="Assets\fonts\IBMPlexMono-SemiBold.ttf" />
+  </ItemGroup>
+</Project>

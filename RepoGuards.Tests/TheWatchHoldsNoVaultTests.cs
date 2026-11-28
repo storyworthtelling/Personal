@@ -25,16 +25,25 @@ public partial class TheWatchHoldsNoVaultTests
 
     private static readonly string[] CodeExtensions = [".cs", ".csproj", ".props", ".targets", ".xml", ".axml", ".json"];
 
-    // The phone's ends of the watch contracts: Post's relay and listener, and Flyleaf's watch half.
+    // The phone's ends of the watch contracts: Post's relay and listener, Flyleaf's watch half, and Score's (P14 C1): its
+    // listener, the pure decisions behind it and the read-only token it hands over.
     private static readonly string[] PhoneHalves =
-        ["FocusPhone/Post.Android/Dash", "FocusPhone/Codex.Infrastructure/Dash", "FocusPhone/Flyleaf.Android/WatchUpdates.cs"];
+    [
+        "FocusPhone/Post.Android/Dash", "FocusPhone/Codex.Infrastructure/Dash", "FocusPhone/Flyleaf.Android/WatchUpdates.cs",
+        "FocusPhone/Score.Android/Wave", "FocusPhone/Codex.Infrastructure/Wave", "FocusPhone/Score.Android/Google/WristTokenSource.cs",
+    ];
+
+    // The only phone code that may name the handed-over token's contract (P14 C1): Score's listener and its source, and the
+    // pure decisions they carry out. Flyleaf and Post never answer it (B3).
+    private static readonly string[] KeyAnswerers =
+        ["FocusPhone/Score.Android/Wave/", "FocusPhone/Score.Android/Google/WristTokenSource.cs", "FocusPhone/Codex.Infrastructure/Wave/"];
 
     // Post's whole side: nothing there hands the wrist a token.
     private static readonly string[] PostSide = ["FocusPhone/Post.Android", "FocusPhone/Codex.Infrastructure/Dash", "FocusPhone/Codex.Domain"];
 
-    // Where a token may be read as a header: its own folder, and the tests that check it. Release C (Wave's streaming,
-    // W-6.1.2) adds its one HTTP seam here, deliberately.
-    private static readonly string[] HeaderReaders = ["Watch/Watch.Domain/Keys/", "Watch/Watch.Tests/", "RepoGuards.Tests/"];
+    // Where a token may be read as a header: its own folder, and the tests that check it (Score's half's among them, P14 C1).
+    // Release C (Wave's streaming, W-6.1.2) adds its one HTTP seam here, deliberately.
+    private static readonly string[] HeaderReaders = ["Watch/Watch.Domain/Keys/", "Watch/Watch.Tests/", "RepoGuards.Tests/", "FocusPhone/Codex.Tests/Wave/"];
 
     [Fact]
     public void ThePassphraseNeverReachesTheWatch()
@@ -45,6 +54,9 @@ public partial class TheWatchHoldsNoVaultTests
         // Dash (B4) asks for no passphrase on first run: W-5.1.8 is retired (owner's ruling, 27 Nov 2026).
         Assert.Contains(files, file => file.Path == "Watch/Dash.Wear/Dash.Wear.csproj");
         Assert.Contains(files, file => file.Path == "Watch/Dash.Wear/PostLink.cs");
+        // Wave (P14 C1) signs in with the watch's own account or takes the phone's handed token; it never opens a vault (A83).
+        Assert.Contains(files, file => file.Path == "Watch/Wave.Wear/Wave.Wear.csproj");
+        Assert.Contains(files, file => file.Path == "Watch/Watch.Domain/Keys/WatchTokenSource.cs");
 
         var named = files.Where(file => VaultWord().IsMatch(file.Code)).Select(file => file.Path).ToList();
 
@@ -70,6 +82,8 @@ public partial class TheWatchHoldsNoVaultTests
         var files = PhoneHalves.SelectMany(Sources).ToList();
         Assert.Contains(files, file => file.Path.EndsWith("DashListener.cs", StringComparison.Ordinal));
         Assert.Contains(files, file => file.Path.EndsWith("WatchUpdates.cs", StringComparison.Ordinal));
+        Assert.Contains(files, file => file.Path.EndsWith("WaveListener.cs", StringComparison.Ordinal));
+        Assert.Contains(files, file => file.Path.EndsWith("WristKeys.cs", StringComparison.Ordinal));
 
         var named = files.Where(file => VaultWord().IsMatch(file.Code)).Select(file => file.Path).ToList();
 
@@ -85,6 +99,25 @@ public partial class TheWatchHoldsNoVaultTests
         var handing = files.Where(file => KeysContract().IsMatch(file.Code)).Select(file => file.Path).ToList();
 
         Assert.True(handing.Count == 0, "Post fetches the mail and relays the lines, so it hands the wrist no token:\n" + string.Join("\n", handing));
+    }
+
+    [Fact]
+    public void OnlyScoreAnswersTheKeys()
+    {
+        // Score answers the wrist's ask for a read-only Drive token (P14 C1); nothing else on the phone names the contract.
+        var root = GuardScan.RepoRoot();
+        var files = GuardScan.Files(Path.Combine(root, "FocusPhone"))
+            .Where(file => CodeExtensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase))
+            .Select(file => (Path: Relative(root, file), Code: Code(File.ReadAllText(file))))
+            .Where(file => !file.Path.Contains(".Tests/", StringComparison.Ordinal))
+            .ToList();
+        Assert.Contains(files, file => file.Path.StartsWith("FocusPhone/Flyleaf.Android/", StringComparison.Ordinal));
+
+        var naming = files.Where(file => KeysContract().IsMatch(file.Code)).Select(file => file.Path).ToList();
+        Assert.Contains(naming, path => path == "FocusPhone/Score.Android/Wave/WaveListener.cs");
+        var others = naming.Where(path => !KeyAnswerers.Any(answerer => path.StartsWith(answerer, StringComparison.Ordinal))).ToList();
+
+        Assert.True(others.Count == 0, "Only Score answers the wrist's token ask; Flyleaf and Post never do:\n" + string.Join("\n", others));
     }
 
     [Fact]

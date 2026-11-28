@@ -5,7 +5,8 @@ namespace Watch.Tests.Guard;
 /// <summary>
 /// WD §12 and P14 W-1.2.1: every view the watch kit draws describes itself to TalkBack, and a view a
 /// finger can tap also offers that act to TalkBack (after <c>RepoGuards.Tests/AccessibilityTests</c>).
-/// The guard reads <c>Watch/Watch.Ui.Wear</c> and Dash's own views by content, so it runs with no Android workload.
+/// The guard reads <c>Watch/Watch.Ui.Wear</c>, Dash's own views and Wave's (none yet, P14 C1) by content, so it runs with no
+/// Android workload.
 /// </summary>
 public partial class WatchA11yTests
 {
@@ -67,7 +68,8 @@ public partial class WatchA11yTests
     private static IEnumerable<(string Path, string Name, string Source)> Views()
     {
         var root = WatchFiles.RepoRoot();
-        var folders = new[] { Path.Combine(root, "Watch", "Watch.Ui.Wear"), Path.Combine(root, "Watch", "Dash.Wear") }.Where(Directory.Exists);
+        var folders = new[] { Path.Combine(root, "Watch", "Watch.Ui.Wear"), Path.Combine(root, "Watch", "Dash.Wear"), Path.Combine(root, "Watch", "Wave.Wear") }
+            .Where(Directory.Exists);
         foreach (var path in folders.SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)).Where(path => !WatchFiles.IsBuildOutput(path)))
         {
             var source = File.ReadAllText(path);

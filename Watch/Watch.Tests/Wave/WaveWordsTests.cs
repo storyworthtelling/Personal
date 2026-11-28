@@ -83,4 +83,12 @@ public class WaveWordsTests
         Assert.Equal("Wave would use the token from your phone.", WaveWords.Probe(ProbeStep.Verdict, ProbeOutcome.FromPhone));
         Assert.Equal("Wave would have no token.", WaveWords.Probe(ProbeStep.Verdict, ProbeOutcome.Neither));
     }
+
+    [Fact]
+    public void TheCheckSaysItsOwnWords()
+    {
+        Assert.Equal("Sign-in check", WaveWords.CheckHeading);
+        Assert.Equal("The check stopped before it finished.", WaveWords.CheckStopped);
+        Assert.Equal(WatchTextVerdict.Fits, WatchText.Check(WaveWords.CheckStopped));
+    }
 }
