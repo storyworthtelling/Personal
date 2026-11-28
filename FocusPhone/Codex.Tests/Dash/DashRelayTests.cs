@@ -802,10 +802,11 @@ public class DashRelayTests
     [Fact]
     public void TheBookKeepsTheNewest()
     {
+        // Each filing's window closed before the next (the fix round: only what is settled is let go).
         var acts = new DashActs();
         for (var index = 0; index < DashActs.Kept + 6; index++)
         {
-            acts.Record(new DashActRecord($"act-{index}", DashActKind.File, [], T0));
+            acts.Record(new DashActRecord($"act-{index}", DashActKind.File, [], T0), T0.AddMinutes(1));
         }
 
         Assert.Equal(64, DashActs.Kept);

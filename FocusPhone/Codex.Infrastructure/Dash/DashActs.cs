@@ -48,7 +48,10 @@ public sealed record DashUndoPlan(DashOutcome Outcome, DashActKind Kind, IReadOn
 /// </summary>
 public sealed class DashActs
 {
-    /// <summary>Acts kept, newest last; an older one is long past its window.</summary>
+    /// <summary>
+    /// Acts kept, newest last. Past it the oldest settled are let go (the fix round, finding 8): never a delete still owed,
+    /// an act whose window is open, or a send still being carried out, however many that leaves.
+    /// </summary>
     public const int Kept = 64;
 
     private readonly object gate = new();
@@ -62,18 +65,31 @@ public sealed class DashActs
         }
     }
 
-    public void Record(DashActRecord record)
+    /// <summary>An act heard at <paramref name="now"/>; past <see cref="Kept"/>, the oldest settled are let go.</summary>
+    public void Record(DashActRecord record, DateTimeOffset now)
     {
         lock (gate)
         {
             acts.RemoveAll(known => known.Act == record.Act);
             acts.Add(record);
-            if (acts.Count > Kept)
+            while (acts.Count > Kept && acts.FindIndex(known => Settled(known, now)) is var oldest and >= 0)
             {
-                acts.RemoveRange(0, acts.Count - Kept);
+                acts.RemoveAt(oldest);
             }
         }
     }
+
+    /// <summary>An act read back from the book, with no moment to judge a window by: only a finished send is let go.</summary>
+    public void Record(DashActRecord record) => Record(record, DateTimeOffset.MinValue);
+
+    // Nothing more can come of it: a send that finished; a filing (or an undo kept ahead of its act) whose window closed;
+    // a delete whose window closed and that was taken back or carried out at the source.
+    private static bool Settled(DashActRecord record, DateTimeOffset now) => record.Kind switch
+    {
+        DashActKind.Send => record.Sent is not null,
+        DashActKind.Delete => (record.Taken || record.Done) && now > record.Until,
+        _ => now > record.Until,
+    };
 
     /// <summary>
     /// What an undo takes back. Inside the window, the act's messages, once: an undo heard twice takes nothing the second
@@ -89,7 +105,7 @@ public sealed class DashActs
             {
                 // Heard before its act (two messages can cross): kept as taken back, so the act that follows is known and
                 // done never (B5). It takes nothing now, and is never owed.
-                Record(new DashActRecord(act, DashActKind.File, [], now + DashLimits.MaxWindow, Taken: true));
+                Record(new DashActRecord(act, DashActKind.File, [], now + DashLimits.MaxWindow, Taken: true), now);
                 return new DashUndoPlan(DashOutcome.Unknown, DashActKind.File, []);
             }
             if (acts[index].Kind == DashActKind.Send)
@@ -133,7 +149,7 @@ public sealed class DashActs
     public void Settle(string act) => Change(act, record => record with { Done = true });
 
     /// <summary>A send from the wrist is being carried out: heard again, it is not sent again.</summary>
-    public void Sending(string act, DateTimeOffset now) => Record(new DashActRecord(act, DashActKind.Send, [], now));
+    public void Sending(string act, DateTimeOffset now) => Record(new DashActRecord(act, DashActKind.Send, [], now), now);
 
     /// <summary>How the send went.</summary>
     public void Sent(string act, DashSendOutcome outcome) => Change(act, record => record with { Sent = outcome });

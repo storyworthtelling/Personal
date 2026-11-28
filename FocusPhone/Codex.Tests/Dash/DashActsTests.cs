@@ -122,4 +122,77 @@ public class DashActsTests
 
         Assert.Equal((TimelineItemKind.Email, "mail:41", "<41@example.com>"), (item.Kind, item.SourceId, item.MessageId));
     }
+
+    // ---- the fix round: only what is settled is let go (finding 8) ----
+
+    // Sends from the wrist, each finished at the moment it was sent.
+    private static void FinishedSends(DashActs acts, int count, DateTimeOffset at)
+    {
+        for (var index = 0; index < count; index++)
+        {
+            acts.Sending($"send-{index}", at);
+            acts.Sent($"send-{index}", DashSendOutcome.Sent);
+        }
+    }
+
+    [Fact]
+    public void AnOwedDeleteIsNeverLetGo()
+    {
+        // The probe's case: a delete still owed, then more sends than the book keeps.
+        var acts = new DashActs();
+        acts.Record(Delete("act-owed", T0.AddMinutes(2)), T0);
+        for (var index = 0; index < DashActs.Kept; index++)
+        {
+            acts.Sending($"send-{index}", T0);
+        }
+
+        Assert.Equal(["act-owed"], acts.Owed().Select(record => record.Act));
+    }
+
+    [Fact]
+    public void AnOwedDeleteOutlivesItsWindowInTheBook()
+    {
+        // Past its window and not yet carried out: still owed, so still kept.
+        var acts = new DashActs();
+        acts.Record(Delete("act-owed", T0.AddSeconds(16)), T0);
+        FinishedSends(acts, DashActs.Kept + 6, T0.AddMinutes(10));
+
+        Assert.Equal(["act-owed"], acts.Owed().Select(record => record.Act));
+    }
+
+    [Fact]
+    public void AnOpenFilingIsNeverLetGo()
+    {
+        var acts = new DashActs();
+        acts.Record(new DashActRecord("act-open", DashActKind.File, [new ActedItem(TimelineItemKind.Message, "sms:41")], T0.AddMinutes(1)), T0);
+        FinishedSends(acts, DashActs.Kept + 6, T0);
+
+        Assert.True(acts.Knows("act-open"));
+        Assert.Equal(DashOutcome.TakenBack, acts.Undo("act-open", T0.AddSeconds(30)).Outcome);
+    }
+
+    [Fact]
+    public void ASendStillGoingIsNeverLetGo()
+    {
+        var acts = new DashActs();
+        acts.Sending("send-going", T0);
+        FinishedSends(acts, DashActs.Kept + 6, T0);
+
+        Assert.Equal(DashSendOutcome.MayHaveGone, acts.SendAnswer("send-going"));
+    }
+
+    [Fact]
+    public void TheOldestSettledAreLetGoFirst()
+    {
+        var acts = new DashActs();
+        acts.Record(new DashActRecord("act-closed", DashActKind.File, [], T0), T0);
+        acts.Record(Delete("act-done", T0), T0);
+        acts.Settle("act-done");
+        FinishedSends(acts, DashActs.Kept, T0.AddMinutes(5));
+
+        Assert.Equal(DashActs.Kept, acts.All.Count);
+        Assert.False(acts.Knows("act-closed"));
+        Assert.False(acts.Knows("act-done"));
+        Assert.True(acts.Knows("send-0"));
+    }
 }

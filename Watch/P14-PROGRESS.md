@@ -3187,3 +3187,22 @@ it), and the wrist matches its reply to Post's copy by that cut at `DashLimits.M
 - **Red:** `Watch.Tests` **1286 tests, 5 failed, 1281 passed** (`NotImplementedException` 4; the long reply still owed 1).
   `FocusPhone/Codex.Tests` **3478 tests, 3 failed, 3475 passed** (`NotImplementedException`).
 - **Green:** `Watch.Tests` 1286 passed, `Codex.Tests` 3478 passed.
+
+## Finding 8 · the book could trim an owed delete
+
+Verified with the probe: a delete still owed, then 64 sends from the wrist, and `Owed()` came back empty: `DashActs`
+kept the newest 64 whatever they were, so an owed delete (or an open filing, or a send still going) could be dropped.
+
+**Fix:** past `Kept` (64) the book lets go only the oldest *settled* records (`DashActs.Record(record, now)`): a finished
+send; a filing, or an undo kept ahead of its act, whose window has closed; a delete whose window has closed and that was
+taken back or carried out. A delete still owed, an act whose window is open and a send still being carried out are never
+let go, however many that leaves. A record read back from the book has no moment to judge a window by, so only a finished
+send is let go then.
+
+- **Tests first:** `Codex.Tests` `DashActsTests` (`AnOwedDeleteIsNeverLetGo`, the probe's case;
+  `AnOwedDeleteOutlivesItsWindowInTheBook`, `AnOpenFilingIsNeverLetGo`, `ASendStillGoingIsNeverLetGo`,
+  `TheOldestSettledAreLetGoFirst`), and B1's `DashRelayTests.TheBookKeepsTheNewest` now records each filing after its
+  window closed.
+- **Red:** `FocusPhone/Codex.Tests` **3483 tests, 6 failed, 3477 passed** (`NotImplementedException` 5;
+  `ASendStillGoingIsNeverLetGo`'s send trimmed by the old rule, `Values differ`).
+- **Green:** `Codex.Tests` 3483 passed; the probe now reads `owed after 64 sends: 1`.
