@@ -3050,3 +3050,32 @@ the book has no name (an address is no number) unless the address is spelt in di
   `FocusPhone/Codex.Tests` **3455 tests, 4 failed, 3451 passed**: the four relay tests (`Filter matched in collection`
   for the guard, `Strings differ` ×3); the address row passed, since an address already crossed.
 - **Green:** `Watch.Tests` 1241 passed, `Codex.Tests` 3455 passed, `RepoGuards.Tests` 452 passed.
+
+## Findings 2 and 3 · the call that just ended, on the wrist and on the phone
+
+Verified with the probe: a call taken on the watch is a type-7 row with no length, so its end was read as its start and
+a ten-minute one was never found (`call found = False`; one of a minute was); and on the phone, the call before this one,
+ended 70 s ago, was judged `Offered` while this call's own row hadn't landed, so the note could go to the previous
+caller.
+
+**Fix (finding 3, the phone):** `CallStateReceiver` keeps when the phone first saw the call (its ring, or going off hook
+for one it placed; a moment, cleared at idle), and `CallEndedNotePrompt` judges the newest row against it,
+`JustEndedCall.Judge(row, now, began)`: a row that began more than `SightingLag` (10 s, chosen) before that is the call
+before, `TooOld`, read again, and never offered. A row with no length that began with this call is this call.
+**Fix (finding 2, the wrist):** `DashCallAsk` carries `began`, when the wrist heard its call go off hook (optional, never
+after `ended`), and `DashRelay.CallAt` asks `JustEndedCall.IsTheWristsCall`: a row with a length by its end, as before;
+one taken on the watch with none by its start, within the ring before the wrist's off hook, or, when the wrist didn't hear
+it begin, within `ElsewhereLongest` (4 h, chosen) before the end, nearest first (`FromTheWristsCall`). People waiting
+sends it (`Began = end.Began`).
+
+- **Tests first:** `Codex.Tests` `JustEndedCallTests` (`TheCallBeforeThisOneIsReadAgain`, the probe's case;
+  `ThisCallsOwnRowIsTheOne`, `WithNoSightingTheEndAloneJudges`, `ALongCallTakenElsewhereIsThisOneWhenThePhoneSawItBegin`,
+  `TheWristsLongCallIsFound`, the probe's other case; `AnEarlierCallTakenElsewhereIsNotTheWristsCall`,
+  `AKnownLengthIsJudgedByItsEnd`), `DashRelayTests` (`ALongCallAnsweredOnTheWatchIsTheCall`,
+  `TheWristsStartTellsTwoCallsTakenOnItApart`), `CallNotePathTests.TheCallBeforeThisOneIsNotTakenForIt`; `Watch.Tests`
+  `DashCodecTests.ACallAskSaysWhenTheCallBegan`, two malformed rows (a start after the end, a start as a word), the
+  fixture `call ask with its start`, and `WatchInvariantsTests.DashOffersTheNoteAfterACall` asking for the start.
+- **Red:** `Watch.Tests` **1246 tests, 4 failed, 1242 passed** (the two malformed rows read, `Values differ`; the ask's
+  fields, `Collections differ`; the guard, `Sub-string not found`). `FocusPhone/Codex.Tests` **3465 tests, 10 failed,
+  3455 passed**: `NotImplementedException` 7, `Strings differ` 2 (the relay found no call), `Sub-string not found` 1.
+- **Green:** `Watch.Tests` 1246 passed, `Codex.Tests` 3465 passed; `FocusPhone/Post.Android` builds, 0 errors.

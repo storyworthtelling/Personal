@@ -130,7 +130,7 @@ public sealed class PeopleActivity : Activity
         }
         askingCall = true;
         var context = ApplicationContext!;
-        Screens.WhenAnswered(this, Task.Run(() => PostLink.Shared.AskAsync(context, new DashCallAsk(end.Ended))), reply => Offer(end, reply));
+        Screens.WhenAnswered(this, Task.Run(() => PostLink.Shared.AskAsync(context, new DashCallAsk(end.Ended) { Began = end.Began })), reply => Offer(end, reply));
     }
 
     private void Offer(CallEnd end, DashReply reply)

@@ -140,7 +140,8 @@ public sealed partial class DashRelay
 
     /// <summary>
     /// The call the wrist heard end at <see cref="DashCallAsk.Ended"/> (W-5.1.5, A13): among the calls in the log someone
-    /// was on, the one whose end is nearest that moment, by the rule Post's own note offer uses (<see cref="JustEndedCall"/>),
+    /// was on, the one whose end is nearest that moment (or, for a call taken on the watch that the log gives no length,
+    /// whose start is nearest when the wrist heard it begin), by the rule Post's own note offer uses (<see cref="JustEndedCall"/>),
     /// named by its message id with the caller's name and how long it was connected. A caller the address book has no
     /// name of its own for is no name, never a number. No such call (one only the watch had, say) is the moment alone.
     /// </summary>
@@ -149,8 +150,8 @@ public sealed partial class DashRelay
         var call = snapshot.Items
             .Where(item => item.Kind == TimelineItemKind.Call && !IsNote(item))
             .Select(item => (Item: item, Row: item.CallRow))
-            .Where(entry => entry.Row is { } row && JustEndedCall.Answered(row) && JustEndedCall.EndedAbout(row, ask.Ended, CallSlack))
-            .OrderBy(entry => JustEndedCall.FromMoment(entry.Row!.Value, ask.Ended))
+            .Where(entry => entry.Row is { } row && JustEndedCall.Answered(row) && JustEndedCall.IsTheWristsCall(row, ask.Ended, ask.Began, CallSlack))
+            .OrderBy(entry => JustEndedCall.FromTheWristsCall(entry.Row!.Value, ask.Ended, ask.Began))
             .ThenByDescending(entry => entry.Row!.Value.Started)
             .Select(entry => (TimelineItem?)entry.Item)
             .FirstOrDefault();

@@ -900,6 +900,27 @@ public class DashRelayTests
     }
 
     [Fact]
+    public void ALongCallAnsweredOnTheWatchIsTheCall()
+    {
+        // The fix round (finding 2): ten minutes taken on the wrist, logged on the phone with no length.
+        var elsewhere = Logged(Lee, beganAgo: 605, connected: 0, type: 7);
+
+        Assert.Equal(DashIds.Message(elsewhere.SourceId), Relay(elsewhere).CallAt(new DashCallAsk(T0) { Began = T0.AddMinutes(-10) }).Call);
+        Assert.Equal(DashIds.Message(elsewhere.SourceId), Relay(elsewhere).CallAt(new DashCallAsk(T0)).Call);
+    }
+
+    [Fact]
+    public void TheWristsStartTellsTwoCallsTakenOnItApart()
+    {
+        var earlier = Logged(Robin, beganAgo: 7205, connected: 0, type: 7, id: "40");
+        var later = Logged(Lee, beganAgo: 605, connected: 0, type: 7, id: "41");
+        var asked = new DashCallAsk(T0) { Began = T0.AddMinutes(-10) };
+
+        Assert.Equal(DashIds.Message(later.SourceId), Relay(earlier, later).CallAt(asked).Call);
+        Assert.Null(Relay(earlier).CallAt(asked).Call);
+    }
+
+    [Fact]
     public void ANoteIsNeverTheCall()
     {
         var note = CallNote.For(Lee, "Robin can take Juniper on Thursday.", T0.AddSeconds(-5));

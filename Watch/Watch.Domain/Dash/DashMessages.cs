@@ -175,6 +175,12 @@ public sealed record DashCallNote(string? Call, string? Number, string Text) : D
 public sealed record DashCallAsk(DateTimeOffset Ended) : DashMessage
 {
     public override string Path => WatchIdentity.DashCallNotePath;
+
+    /// <summary>
+    /// When the watch heard the call go off hook, if it did (the fix round): a call taken on the watch is logged on the
+    /// phone with no length, so Post finds it by when it began. Absent when the wrist heard only the end.
+    /// </summary>
+    public DateTimeOffset? Began { get; init; }
 }
 
 /// <summary>

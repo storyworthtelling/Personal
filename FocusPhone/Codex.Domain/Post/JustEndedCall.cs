@@ -109,4 +109,69 @@ public static class JustEndedCall
     public static TimeSpan FromMoment(CallLogRow row, DateTimeOffset moment) => (moment - (row.Started + row.Connected)).Duration();
 
     public static bool ReadAgain(CallNoteVerdict verdict) => verdict is CallNoteVerdict.NoCall or CallNoteVerdict.TooOld;
+
+    /// <summary>
+    /// How much earlier than the phone first saw a call (its ring, or going off hook for one it placed) the log may say it
+    /// began: the platform makes the call, screens it, and only then says it rings (the fix round). Chosen, not measured.
+    /// </summary>
+    public static readonly TimeSpan SightingLag = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// How long before the wrist heard its call end a call taken elsewhere, whose length the phone's log doesn't know, may
+    /// have begun and still be that call, when the wrist didn't hear it begin (the fix round). Chosen, not measured.
+    /// </summary>
+    public static readonly TimeSpan ElsewhereLongest = TimeSpan.FromHours(4);
+
+    /// <summary>Whether the phone's log doesn't know how long the call lasted: rung here, taken on another device.</summary>
+    public static bool LengthUnknown(CallLogRow row) => row.Type == AnsweredExternallyType && row.Connected == TimeSpan.Zero;
+
+    /// <summary>
+    /// The verdict on the newest row, now that the phone saw this call begin at <paramref name="began"/> (the fix round,
+    /// finding 3): a row that began before it, less <see cref="SightingLag"/>, is the call before this one, whose row the
+    /// log hadn't passed yet, and is read again rather than offered. A row the log gives no length (taken on the watch)
+    /// that began with this call is this call, however long it was. With no sighting (null) the end alone judges.
+    /// </summary>
+    public static CallNoteVerdict Judge(CallLogRow? newest, DateTimeOffset now, DateTimeOffset? began)
+    {
+        if (newest is not { } row || began is not { } seen)
+        {
+            return Judge(newest, now);
+        }
+        if (row.Started < seen - SightingLag)
+        {
+            return CallNoteVerdict.TooOld;
+        }
+        if (!LengthUnknown(row) && !Fresh(row, now))
+        {
+            return CallNoteVerdict.TooOld;
+        }
+        return Answered(row) ? CallNoteVerdict.Offered : CallNoteVerdict.NotAnswered;
+    }
+
+    /// <summary>
+    /// Whether the row is the call the wrist heard end at <paramref name="ended"/>, having heard it go off hook at
+    /// <paramref name="began"/> (null: it didn't hear it begin). A row whose length the log knows is judged by its end
+    /// (<see cref="EndedAbout"/>); one taken on the watch with no length (the fix round, finding 2) by its start: within the
+    /// ring before the wrist went off hook, or, with no off hook heard, within <see cref="ElsewhereLongest"/> before the end.
+    /// </summary>
+    public static bool IsTheWristsCall(CallLogRow row, DateTimeOffset ended, DateTimeOffset? began, TimeSpan slack)
+    {
+        if (!LengthUnknown(row))
+        {
+            return EndedAbout(row, ended, slack);
+        }
+        if (began is { } offHook)
+        {
+            var ring = offHook - row.Started;
+            return ring >= -slack && ring <= RingAllowance + slack;
+        }
+        var before = ended - row.Started;
+        return before >= -slack && before <= ElsewhereLongest + slack;
+    }
+
+    /// <summary>How far the row is from the wrist's call, so the nearest of two is the one meant: by its end, or by its start.</summary>
+    public static TimeSpan FromTheWristsCall(CallLogRow row, DateTimeOffset ended, DateTimeOffset? began) =>
+        !LengthUnknown(row) ? FromMoment(row, ended)
+        : began is { } offHook ? (offHook - row.Started).Duration()
+        : (ended - row.Started).Duration();
 }

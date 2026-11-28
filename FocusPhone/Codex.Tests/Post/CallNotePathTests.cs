@@ -26,6 +26,19 @@ public class CallNotePathTests
     }
 
     [Fact]
+    public void TheCallBeforeThisOneIsNotTakenForIt()
+    {
+        // The fix round (finding 3): the receiver keeps when the phone first saw this call (its ring, or going off hook for
+        // one it placed), and the prompt judges the newest row against it, so the call before is read again, not offered.
+        var receiver = Code("CallStateReceiver.cs");
+        var prompt = Code("CallEndedNotePrompt.cs");
+
+        Assert.Contains("TelephonyManager.ExtraStateRinging", receiver, StringComparison.Ordinal);
+        Assert.Contains("CallEndedNotePrompt.Handle(appContext, began)", receiver, StringComparison.Ordinal);
+        Assert.Contains("JustEndedCall.Judge(row, DateTimeOffset.UtcNow, began)", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EveryCallEndSaysWhatBecameOfIt()
     {
         var prompt = Code("CallEndedNotePrompt.cs");

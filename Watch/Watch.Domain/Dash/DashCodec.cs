@@ -74,6 +74,7 @@ public static class DashCodec
     public const string EndedField = "ended";
     public const string LengthField = "length";
     public const string FavouriteField = "favourite";
+    public const string BeganField = "began";
 
     // Wire words, frozen, in each enum's order.
     private static readonly string[] MessageTypeWords = ["text", "call", "voicemail", "note"];
@@ -151,6 +152,10 @@ public static class DashCodec
                 case DashCallAsk ask:
                     writer.WriteString(KindField, AskKind);
                     writer.WriteNumber(EndedField, ask.Ended.ToUnixTimeMilliseconds());
+                    if (ask.Began is { } began)
+                    {
+                        writer.WriteNumber(BeganField, began.ToUnixTimeMilliseconds());
+                    }
                     break;
                 case DashCall call:
                     writer.WriteString(KindField, CallKind);
@@ -389,7 +394,7 @@ public static class DashCodec
         (WatchIdentity.DashUndoPath, UndoKind) => Id(root, ActField, DashIds.IsAct, out var undone) ? new DashUndo(undone) : null,
         (WatchIdentity.DashReadPath, ReadKind) => ReadRead(root),
         (WatchIdentity.DashCallNotePath, NoteKind) => ReadNote(root),
-        (WatchIdentity.DashCallNotePath, AskKind) => Instant(root, EndedField, out var ended) ? new DashCallAsk(ended) : null,
+        (WatchIdentity.DashCallNotePath, AskKind) => ReadCallAsk(root),
         (WatchIdentity.DashCallNotePath, CallKind) => ReadCall(root),
         (WatchIdentity.DashMailPath, AskKind) => new DashMailAsk(),
         (WatchIdentity.DashMailPath, MailKind) => ReadMail(root),
@@ -524,6 +529,20 @@ public static class DashCodec
             at = written;
         }
         return new DashCallNote(call, number, text) { At = at };
+    }
+
+    // The moment the wrist heard its call end, and when it heard it begin if it did, which is never after the end.
+    private static DashCallAsk? ReadCallAsk(JsonElement root)
+    {
+        if (!Instant(root, EndedField, out var ended))
+        {
+            return null;
+        }
+        if (!root.TryGetProperty(BeganField, out _))
+        {
+            return new DashCallAsk(ended);
+        }
+        return Instant(root, BeganField, out var began) && began <= ended ? new DashCallAsk(ended) { Began = began } : null;
     }
 
     // The call that ended, by its id, with a name and how long it was connected; or the moment alone, for no call. Exactly

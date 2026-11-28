@@ -148,4 +148,80 @@ public class JustEndedCallTests
         Assert.Equal(TimeSpan.FromSeconds(10), JustEndedCall.FromMoment(row, Now));
         Assert.Equal(TimeSpan.FromSeconds(20), JustEndedCall.FromMoment(row, Now.AddSeconds(-30)));
     }
+
+    // ---- the fix round: the call before this one is not this one (finding 3), and a long call taken on the watch (2) ----
+
+    private static readonly TimeSpan Slack = TimeSpan.FromMinutes(1);
+
+    [Fact]
+    public void TheCallBeforeThisOneIsReadAgain()
+    {
+        // This call began ringing forty seconds ago and its row hasn't landed; the newest row is the call before it, which
+        // ended seventy seconds ago, inside the ring allowance, so the end alone took it for this one.
+        var previous = Row(TimeSpan.FromSeconds(100), TimeSpan.FromSeconds(30));
+        var began = Now.AddSeconds(-40);
+
+        Assert.Equal(CallNoteVerdict.Offered, JustEndedCall.Judge(previous, Now));
+        Assert.Equal(CallNoteVerdict.TooOld, JustEndedCall.Judge(previous, Now, began));
+        Assert.True(JustEndedCall.ReadAgain(JustEndedCall.Judge(previous, Now, began)));
+    }
+
+    [Fact]
+    public void ThisCallsOwnRowIsTheOne()
+    {
+        // Created two seconds before the phone said it rang (the platform screens a call before it rings).
+        var row = Row(TimeSpan.FromSeconds(42), TimeSpan.FromSeconds(30));
+
+        Assert.Equal(CallNoteVerdict.Offered, JustEndedCall.Judge(row, Now, Now.AddSeconds(-40)));
+        Assert.Equal(TimeSpan.FromSeconds(10), JustEndedCall.SightingLag);
+    }
+
+    [Fact]
+    public void WithNoSightingTheEndAloneJudges()
+    {
+        var row = Row(TimeSpan.FromSeconds(370), TimeSpan.FromMinutes(6));
+
+        Assert.Equal(JustEndedCall.Judge(row, Now), JustEndedCall.Judge(row, Now, null));
+    }
+
+    [Fact]
+    public void ALongCallTakenElsewhereIsThisOneWhenThePhoneSawItBegin()
+    {
+        // Rung here and taken on the watch for ten minutes: the phone's log doesn't know how long it lasted.
+        var row = Row(TimeSpan.FromSeconds(605), TimeSpan.Zero, AnsweredElsewhere);
+
+        Assert.True(JustEndedCall.LengthUnknown(row));
+        Assert.Equal(CallNoteVerdict.TooOld, JustEndedCall.Judge(row, Now));
+        Assert.Equal(CallNoteVerdict.Offered, JustEndedCall.Judge(row, Now, Now.AddSeconds(-603)));
+    }
+
+    [Fact]
+    public void TheWristsLongCallIsFound()
+    {
+        // The probe's call: answered on the watch, ten minutes long, logged with no length.
+        var row = Row(TimeSpan.FromSeconds(605), TimeSpan.Zero, AnsweredElsewhere);
+
+        Assert.False(JustEndedCall.EndedAbout(row, Now, Slack));
+        Assert.True(JustEndedCall.IsTheWristsCall(row, Now, Now.AddMinutes(-10), Slack));
+        Assert.True(JustEndedCall.IsTheWristsCall(row, Now, null, Slack));
+        Assert.Equal(TimeSpan.FromSeconds(5), JustEndedCall.FromTheWristsCall(row, Now, Now.AddMinutes(-10)));
+    }
+
+    [Fact]
+    public void AnEarlierCallTakenElsewhereIsNotTheWristsCall()
+    {
+        Assert.False(JustEndedCall.IsTheWristsCall(Row(TimeSpan.FromHours(2), TimeSpan.Zero, AnsweredElsewhere), Now, Now.AddMinutes(-10), Slack));
+        Assert.False(JustEndedCall.IsTheWristsCall(Row(TimeSpan.FromHours(5), TimeSpan.Zero, AnsweredElsewhere), Now, null, Slack));
+        Assert.Equal(TimeSpan.FromHours(4), JustEndedCall.ElsewhereLongest);
+    }
+
+    [Fact]
+    public void AKnownLengthIsJudgedByItsEnd()
+    {
+        var row = Row(TimeSpan.FromSeconds(370), TimeSpan.FromMinutes(6));
+
+        Assert.True(JustEndedCall.IsTheWristsCall(row, Now, Now.AddMinutes(-6), Slack));
+        Assert.False(JustEndedCall.IsTheWristsCall(row, Now.AddMinutes(10), Now.AddMinutes(4), Slack));
+        Assert.Equal(JustEndedCall.FromMoment(row, Now), JustEndedCall.FromTheWristsCall(row, Now, Now.AddMinutes(-6)));
+    }
 }

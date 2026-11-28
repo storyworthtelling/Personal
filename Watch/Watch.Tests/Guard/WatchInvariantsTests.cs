@@ -492,7 +492,7 @@ public class WatchInvariantsTests
         var people = Code(Dash("PeopleActivity.cs"));
         var after = Code(Dash("AfterCallActivity.cs"));
 
-        foreach (var call in new[] { "AfterCall.Shared.Due(", "new DashCallAsk(", "AfterCallActivity.For(", "AfterCall.Shared.Settle(", "RequestPermissions(", "Manifest.Permission.ReadPhoneState" })
+        foreach (var call in new[] { "AfterCall.Shared.Due(", "new DashCallAsk(end.Ended) { Began = end.Began }", "AfterCallActivity.For(", "AfterCall.Shared.Settle(", "RequestPermissions(", "Manifest.Permission.ReadPhoneState" })
         {
             Assert.Contains(call, people, StringComparison.Ordinal);
         }

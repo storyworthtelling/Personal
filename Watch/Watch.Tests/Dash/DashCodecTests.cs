@@ -157,6 +157,19 @@ public class DashCodecTests
     }
 
     [Fact]
+    public void ACallAskSaysWhenTheCallBegan()
+    {
+        // The fix round (finding 2): a call taken on the watch is logged on the phone with no length, so the wrist says
+        // when it heard the call go off hook, and Post finds the call by its start.
+        var asked = (DashCallAsk)Messages["call ask with its start"];
+        using var document = JsonDocument.Parse(DashCodec.Encode(asked));
+
+        Assert.Equal(["v", "kind", "ended", "began"], document.RootElement.EnumerateObject().Select(property => property.Name));
+        Assert.Equal(asked, DashCodec.Decode(WatchIdentity.DashCallNotePath, DashCodec.Encode(asked)).Message);
+        Assert.Equal("began", DashCodec.BeganField);
+    }
+
+    [Fact]
     public void ANoteCarriesTheMomentItWasWritten()
     {
         // So a note told again after a lost answer is kept once: Post names it by this moment.
@@ -376,6 +389,8 @@ public class DashCodecTests
         { "/dash/call-note", "{\"v\":1,\"kind\":\"ask\"}" },
         { "/dash/call-note", "{\"v\":1,\"kind\":\"ask\",\"ended\":\"1\"}" },
         { "/dash/call-note", "{\"v\":1,\"kind\":\"ask\",\"ended\":-1}" },
+        { "/dash/call-note", "{\"v\":1,\"kind\":\"ask\",\"ended\":1000,\"began\":2000}" },
+        { "/dash/call-note", "{\"v\":1,\"kind\":\"ask\",\"ended\":1000,\"began\":\"1\"}" },
         { "/dash/call-note", "{\"v\":1,\"kind\":\"call\"}" },
         { "/dash/call-note", "{\"v\":1,\"kind\":\"call\",\"ended\":1,\"name\":\"Robin\"}" },
         { "/dash/call-note", "{\"v\":1,\"kind\":\"call\",\"ended\":1,\"length\":360000}" },

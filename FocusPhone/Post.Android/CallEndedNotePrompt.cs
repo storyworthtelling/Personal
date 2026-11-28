@@ -22,11 +22,13 @@ internal static class CallEndedNotePrompt
     private static readonly TimeSpan[] RetryDelays =
         [TimeSpan.Zero, TimeSpan.FromMilliseconds(750), TimeSpan.FromSeconds(2)];
 
-    public static void Handle(Context context)
+    /// <param name="began">When the phone first saw this call (its ring, or going off hook for one it placed); null if it
+    /// didn't. The row that began before it is the call before this one (the fix round, P14 B).</param>
+    public static void Handle(Context context, DateTimeOffset? began)
     {
         // Whether this is the call that just ended, and one someone was on, is JustEndedCall's (P14 B7): the row is judged
-        // by when the call ended, not by when it began, which is what the call log's date is.
-        var (verdict, number) = FindJustEndedCall(context);
+        // by when the call ended, not by when it began, which is what the call log's date is, and never the call before.
+        var (verdict, number) = FindJustEndedCall(context, began);
 
         // --- The "non-spam" heuristic, and its honest limit ---
         // Android has no reliable, always-available "is this call spam" signal short of
@@ -62,7 +64,7 @@ internal static class CallEndedNotePrompt
     }
 
     // The newest row, read again while the log has not caught up (JustEndedCall.ReadAgain), with its verdict and number.
-    private static (CallNoteVerdict Verdict, string? Number) FindJustEndedCall(Context context)
+    private static (CallNoteVerdict Verdict, string? Number) FindJustEndedCall(Context context, DateTimeOffset? began)
     {
         var verdict = CallNoteVerdict.NoCall;
         string? number = null;
@@ -75,7 +77,7 @@ internal static class CallEndedNotePrompt
 
             try
             {
-                (verdict, number) = ReadNewest(context);
+                (verdict, number) = ReadNewest(context, began);
             }
             catch (Java.Lang.SecurityException)
             {
@@ -91,7 +93,7 @@ internal static class CallEndedNotePrompt
         return (verdict, number);
     }
 
-    private static (CallNoteVerdict Verdict, string? Number) ReadNewest(Context context)
+    private static (CallNoteVerdict Verdict, string? Number) ReadNewest(Context context, DateTimeOffset? began)
     {
         using var cursor = context.ContentResolver!.Query(
             CallLog.Calls.ContentUri!,
@@ -106,7 +108,7 @@ internal static class CallEndedNotePrompt
             DateTimeOffset.FromUnixTimeMilliseconds(cursor.GetLong(1)),
             TimeSpan.FromSeconds(cursor.GetLong(2)),
             cursor.GetInt(3));
-        var verdict = JustEndedCall.Judge(row, DateTimeOffset.UtcNow);
+        var verdict = JustEndedCall.Judge(row, DateTimeOffset.UtcNow, began);
         var number = cursor.GetString(0) ?? string.Empty;
         if (verdict == CallNoteVerdict.Offered && number.Length == 0)
         {

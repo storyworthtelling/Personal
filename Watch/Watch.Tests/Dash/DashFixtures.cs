@@ -74,6 +74,7 @@ internal static class DashFixtures
         ["new text to a contact"] = new DashSend("send-3", null, [], "Running five minutes late.") { Contact = LeeContact },
         // B7: the call that just ended (W-5.1.5): the wrist asks by the moment it ended, Post names it or says it has none.
         ["call ask"] = new DashCallAsk(T0),
+        ["call ask with its start"] = new DashCallAsk(T0) { Began = T0.AddMinutes(-6) },
         ["call"] = new DashCall(T0, CallId, "Robin", TimeSpan.FromMinutes(6)),
         ["call with no name"] = new DashCall(T0, CallId, null, TimeSpan.Zero),
         ["no call"] = new DashCall(T0, null, null, null),

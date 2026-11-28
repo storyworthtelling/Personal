@@ -42,6 +42,10 @@ public class CallStateReceiver : BroadcastReceiver
     private const string PreferencesName = "callState";
     private const string WasOffhookKey = "wasOffhook";
 
+    // When the phone first saw this call (its ring, or going off hook for one it placed), so the prompt can tell this
+    // call's row from the one before it (the fix round, P14 B): a moment, never a number.
+    private const string BeganKey = "began";
+
     public override void OnReceive(Context? context, Intent? intent)
     {
         if (context is null || intent?.Action != ActionPhoneStateChanged)
@@ -51,18 +55,41 @@ public class CallStateReceiver : BroadcastReceiver
 
         var prefs = context.GetSharedPreferences(PreferencesName, FileCreationMode.Private)!;
         var state = intent.GetStringExtra(TelephonyManager.ExtraState);
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-        if (state == TelephonyManager.ExtraStateOffhook)
+        if (state == TelephonyManager.ExtraStateRinging)
         {
-            prefs.Edit()!.PutBoolean(WasOffhookKey, true)!.Apply();
+            // An incoming call begins with its ring; call waiting rings again inside a call that already began.
+            if (!prefs.Contains(BeganKey))
+            {
+                prefs.Edit()!.PutLong(BeganKey, now)!.Apply();
+            }
             return;
         }
 
-        if (state != TelephonyManager.ExtraStateIdle || !prefs.GetBoolean(WasOffhookKey, false))
+        if (state == TelephonyManager.ExtraStateOffhook)
         {
-            return; // RINGING, or an IDLE with no OFFHOOK before it — not a call ending.
+            // A call placed begins off hook; an incoming one already began with its ring.
+            var editing = prefs.Edit()!.PutBoolean(WasOffhookKey, true)!;
+            if (!prefs.Contains(BeganKey))
+            {
+                editing.PutLong(BeganKey, now);
+            }
+            editing.Apply();
+            return;
         }
-        prefs.Edit()!.PutBoolean(WasOffhookKey, false)!.Apply();
+
+        if (state != TelephonyManager.ExtraStateIdle)
+        {
+            return;
+        }
+        DateTimeOffset? began = prefs.Contains(BeganKey) ? DateTimeOffset.FromUnixTimeMilliseconds(prefs.GetLong(BeganKey, 0)) : null;
+        var wasOffhook = prefs.GetBoolean(WasOffhookKey, false);
+        prefs.Edit()!.PutBoolean(WasOffhookKey, false)!.Remove(BeganKey)!.Apply();
+        if (!wasOffhook)
+        {
+            return; // An IDLE with no OFFHOOK before it (a ring nobody answered) — not a call ending.
+        }
 
         // The line that shows, in the weekly export, that the platform told Post a call ended at all (P14 B7).
         HeadLog.Info(Tag, PostLogLines.CallEnded);
@@ -77,7 +104,7 @@ public class CallStateReceiver : BroadcastReceiver
         {
             try
             {
-                CallEndedNotePrompt.Handle(appContext);
+                CallEndedNotePrompt.Handle(appContext, began);
             }
             catch (Exception e)
             {
