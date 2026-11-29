@@ -74,6 +74,18 @@ public static class ShelfAccess
         return nodes;
     }
 
+    /// <summary>
+    /// Whether anything answers a touch on this kind of node. A book answers a tap and a long press; the clock is
+    /// glanced, so only its long press (Settings) answers; a heading is read, never touched. The tap watch asks
+    /// this so a tap on the clock is not reported as a control that did nothing.
+    /// </summary>
+    public static bool Answers(ShelfNodeKind kind, bool longPress) => kind switch
+    {
+        ShelfNodeKind.Book => true,
+        ShelfNodeKind.Clock => longPress,
+        _ => false,
+    };
+
     /// <summary>The book or clock a touch lands on; a heading is read, never tapped.</summary>
     public static ShelfNode? At(IReadOnlyList<ShelfNode> nodes, float x, float y) =>
         nodes.FirstOrDefault(node => node.Kind != ShelfNodeKind.Heading

@@ -207,7 +207,7 @@ public static class TapWatch
         {
             var origin = new int[2];
             view.GetLocationInWindow(origin);
-            if (drawn.HasControlAt(x - origin[0], y - origin[1]))
+            if (drawn.HasControlAt(x - origin[0], y - origin[1], longPress))
             {
                 return true;
             }
