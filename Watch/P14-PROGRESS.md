@@ -3646,3 +3646,224 @@ line): `WaveWordsTests` 7, 1 failed (`TheCheckSaysItsOwnWords`, the empty stub),
   errors (36), each built because it compiles `Watch.Domain` or `Codex.Infrastructure`. Score's restore changed by one NU1608
   each way (LiveData.Core's went; Tracing.Ktx 1.3 beside Tracing 2.0 came, as on Post since B2), and
   `check-dependency-graph.py` finds nothing missing in Score's or Wave's graph.
+
+# Chunk C2 · Score's side of the Wave contracts, the sources contract, and one play counted once
+
+Every figure below is from a real run on 29 Nov 2026. As in C1, each red run was taken with the tests written and the new code
+present only as stubs: methods threw `NotImplementedException`, the new waits were zero. The sources codec's wire words and the
+path's literal were written with the stub (they are its vocabulary), so the tests that read only those passed on it. C2 is
+Score's half, in the shape B2 gave Post's half of Dash; nothing on the watch asks these paths yet.
+
+## What it is
+
+**The sources contract (`Watch/Watch.Domain/Wave/Sources`), the merged-library rule's one named exception (W-6.1.2, A83):**
+- `/wave/source` (`WatchIdentity.WaveSourcePath`), kept out of `WavePaths`, which drive the screens. Wave asks by a track's or an
+  episode's digest, one at a time (`SourceAsk`); Score answers an owned track's Drive file id (`TrackSource`: `file`, and for a
+  hidden-track part the shared file's `start` and `length`), an episode's audio address (`EpisodeSource`: `address`), or why not
+  (`NoSource`: `phone` — it plays only through the phone, A62; `unknown`).
+- `SourceCodec`: as strict as `WaveCodec` (each kind exactly its fields, a newer `v` refused first), read on the sources path
+  only, 8 KB a message. A file is a Drive file id's shape alone (1–128 of `A–Z a–z 0–9 - _`), so no other key (a `tidal:` id, a
+  `drive://` address) can ride in its place; an address is an absolute http or https address of at most 2,048 characters. Every
+  source's `ToString` is a redaction.
+- `HeldSources`: the watch's hold, memory only, for Wave's process (the session), at most 500 (one queue's worth), the one least
+  recently asked for let go first; a refusal lets go of what was held.
+- `WaveLogLines` takes the sources path (its receipt, `sent`, `not sent` and outcome lines), and never what crossed on it.
+- `MergedLibraryTests.TheSourcesAreTheOneException` holds it: only `Watch.Domain.Wave.Sources` may name where a track lives, its
+  path is not a screens' path, and the library's codec knows none of its fields, so no page, queue or position can carry one.
+- `ArtFit` (A55): the small square cut from the middle, at most 192 pixels, sides halved to 48, JPEG qualities 80 to 40, within
+  the 24 KB `WaveLimits.ArtBytes`.
+
+**Score's pure half (`FocusPhone/Codex.Infrastructure/Wave`):**
+- `WaveLibrary` over a `ScoreShelf` (the catalogue cache's owned tracks, the saved TIDAL tracks, the playlists, the
+  subscriptions, their cached episodes and which are done): the one merged library Score shows (`LibraryMerge`, owned files
+  winning), in the catalogue's order, 40 tracks, 5 playlists or 50 episodes a page, each part with its edition. A streamed track
+  differs from an owned one by `phone` alone (A73). A pulled track, an episode with no audio and an unsubscribed show's episodes
+  are left out; a rules playlist is read from the library as Score's screens read it; a nameless playlist is left out; tags are
+  one line and cut to the wire (`WaveText`), blank stays blank; a number past the wire is unknown (0). It is also the index:
+  digest to Score's track or episode, media id to medium and digest.
+- `WaveQueues` (A18, W-6.1.4): Score's two stored queues as `WaveQueue`s with the progress book's resume points, and the edit each
+  is (`QueueEdit`, kept beside the queue by `QueueEditCodec`). An order that is no longer the edit Score last held is a phone
+  edit, one revision on, made now. A wrist edit is merged by `QueueMerge`; only one that won is written back, and an item Score
+  cannot name leaves as a phone edit of its own. Resume points later than the book's are written.
+- `PositionBook` and `WavePositions`: Score's report of its player, one past the newest sent or heard, and the wrist's newest held
+  with when the phone heard it.
+- `WaveRemotes` (A19, A20, A62): play (what the phone holds, or a queue item started by Score's own rules: an episode from where
+  it was left less the catch-up rewind, a track from its start, its queue pruned before the index is taken as `QueueStart` does),
+  pause, next, previous, seek (never past the end), the phone's volume, a move to the watch (the phone pauses and its recorder
+  lets the play go; a streamed track stays, `failed`) and a move to the phone (the wrist's playback taken up where it is now, in
+  its queue when it is there, paused if it was). `RemoteBook`: a control heard again is answered as it went, never done twice.
+- `WaveSettingsRelay`: the default speed and skip-silence, each show set apart from it, the equalizer curve in force.
+- `WaveSources`: the sources answer; a streamed track's is always `phone`, whatever its id looks like.
+- `ArtRelay`: the picture by Score's own precedence (the owner's override for the album, else the track's own; a show's art for
+  an episode), and an answer only for a JPEG that fits.
+- `WaveSignalsIntake` (W-6.1.8): each signal for a track the library holds becomes the recorder's own `ListeningEvent`, tags from
+  Score's track, in a sitting of the wrist's (`wave:<sitting>`); `SignalsKept` says how many of the batch the history now holds.
+- `WaveInbox`: each message a turn (an answer, a queue to keep then answer, a control to carry out then answer, signals to add,
+  a picture to read, or nothing), each store read only for a message that needs it. `WaveReplies`: the turn 45 s, the gate 15 s,
+  the player's thread 5 s, a picture 10 s, the answer 10 s; a library read serves a minute.
+
+**One play counted once (`FocusPhone/Codex.Domain/Music`):**
+- `ListeningOnce.Admit`: the one rule every listening event passes, from the phone's recorder and from the wrist, so a batch heard
+  twice is held once, and a record of the same track from the other device within 15 minutes either side is the same play: the
+  first record stands, whichever arrives first. Events of one device are never taken for the other's.
+- `MusicListeningRecorder.HandOver`/`TakeOver`: a play handed to the watch is dropped here, uncounted (the paused item left
+  behind is not taken for a new play), and one taken up from the watch is tracked from where it was, so a moved play is counted
+  by the device that finishes or leaves it.
+
+**Score's head (`FocusPhone/Score.Android`):**
+- `Wave/WaveListener` hears the seven Wave paths and the sources path beside `/keys/google` (intent filters by
+  `WatchIdentity` name), takes each off Play services' thread and waits for it at most its turn.
+- `Wave/WaveCarrier`: one at a time (its own `UpdateRunGate`), it reads the message for its path, asks `WaveInbox`, carries the
+  turn out through `Wave/WaveReads` (the library, read once a minute; the queue stores and the edit beside each; the progress
+  book; the settings; the equalizer; the art lookup) and the playback service, and answers once on the node that asked through
+  `Wave/WristSend`, the one bounded send both carriers now share. It logs `WaveLogLines` and plain literals only.
+- `Wave/ScorePlayers` and `IWavePlayer`: the playback service, its registered name unchanged, attaches itself while it runs; every
+  call is posted to its thread and waited for at most the player's wait, and an exception there goes to the waiting turn.
+  `PlaybackService` answers what it holds, acts (TIDAL controlled on the phone through its own session, A62), starts a queue as
+  `ScorePlayback.Start` does from Score's screens (the first item's session, speed and skip-silence set, the other paused), and
+  writes the watch's resume points into its own book.
+- `ScoreMediaItems`: the track and episode items taken out of `MusicLibrary` and `PodcastsArea` unchanged, so a start from the
+  wrist plays the same items as a tap.
+- `ListeningEventStore.Append` passes `ListeningOnce.Admit` under one lock; `ListeningHandoffs` carries a hand-over, a take-over
+  or a wrist-started selection from the service to `ListeningLog`, which follows them on its next sample.
+- `QueueStore` keeps the edit under a new key in each queue's own preferences file; no preferences file name changed or was added.
+
+## Tests written first
+
+- `Watch/Watch.Tests/Wave/SourceCodecTests.cs` (76 with rows): `EveryMessageRoundTrips` ×7, `EveryMessageTravelsOnTheSourcePath`
+  ×7, `NoOtherPathReadsASource` ×7, `TheLibrarysCodecReadsNoSource` ×4, `AnUnknownFieldRefusesTheMessage` ×7,
+  `ANewerVersionIsRefusedFirst`, `TheWireWordsAreFrozen`, `AMalformedMessageIsUnreadable` ×23, `NothingIsUnreadable`,
+  `TooLargeIsUnreadable`, `TheLongestFitsTheBudget`, `AFileIsADriveIdsShapeAlone` ×6, `AnAddressIsAWebAddressAlone` ×8,
+  `ASourceNeverSaysWhereItLivesAsText`, `ANumberIsWholeMilliseconds`.
+- `Wave/HeldSourcesTests.cs` (8): `ASourceIsHeldByItsId`, `ARefusalIsNotHeld`, `ANewerAnswerReplacesTheOld`,
+  `ARefusalLetsTheOldOneGo`, `OneCanBeForgotten`, `AtMostOneQueuesWorthIsHeld`, `TheOneLeastRecentlyAskedForGoesFirst`,
+  `TheSourcesKeepNothingButMemory`. `Wave/ArtFitTests.cs` (14 with rows).
+- `MergedLibraryTests.TheSourcesAreTheOneException`, `WaveInvariantsTests.TheSourcePathIsFrozenAndApart`,
+  `WaveLogLinesTests.TheSourceLinesSayContractAndOutcomeOnly`.
+- `FocusPhone/Codex.Tests/Wave` (fixtures in `ScoreFixtures.cs`: the Juniper Trio's album with a hidden track, Robin Hale's
+  streamed and pulled tracks, a stream duplicating an owned song, a road-trip playlist, two shows on example.com):
+  `WaveLibraryTests` 20, `WaveQueuesTests` 14, `WavePositionsTests` 16 with rows, `WaveRemotesTests` 18 with rows,
+  `WaveSettingsRelayTests` 9 with rows, `WaveSourcesTests` 9 (`NoStreamedTracksWhereaboutsEverCross` among them),
+  `ArtRelayTests` 6, `WaveSignalsIntakeTests` 5 (`APlayThePhoneAlsoRecordedIsNotCountedTwice`), `WaveInboxTests` 17,
+  `WaveRepliesTests` 4, `QueueEditCodecTests` 10 with rows.
+- `Codex.Tests/Music/ListeningOnceTests.cs` (10): `ABatchHeardTwiceIsHeldOnce`, `APlayThePhoneRecordedIsNotCountedAgainFromTheWrist`,
+  `APlayTheWristCountedIsNotCountedAgainByThePhone`, `PlaysFarApartAreEachCounted`, `TheSameDeviceIsNeverTakenForTheOther`,
+  `TheWindowIsEitherSide` and the rest; `Music/MusicListeningRecorderHandoffTests.cs` (8).
+- `Codex.Tests/Guard/WaveListenerGuardTests.cs`, 31 new with rows at the red run, 30 as shipped (`ScoresListenerHearsEachPath` ×9,
+  `TheWaveCarrierCarriesThePureDecisions` ×14 at red, ×12 once its two `QueueEditCodec` rows became
+  `TheQueueStoreKeepsTheEditBesideTheQueue` (see Green), `EveryWavePathIsHeard`, `WaveMessagesAreTakenOneAtATime`,
+  `ThePlayersThreadIsAskedBoundedly`, `ThePlaybackServiceHonoursTheWristUnderItsFrozenName`,
+  `NoStreamedTracksWhereaboutsAreBuiltOnThePhone`, `EveryListeningEventPassesTheOneRule`, `AMoveTellsThePhonesRecorder`,
+  `ScoreBuildsOneMediaItemForATrackAndOneForAnEpisode`), and C1's `TheListenerWorksOffTheMainThread` and
+  `EveryDataLayerWaitIsBounded` extended to Wave's waits (still one send in all of Score's half).
+- `RepoGuards.Tests/DashLogsCarryNoPayloadTests.Wave.cs`: `ScoresWaveCarrierIsHeldToTheRule` (the carrier, the player's seam,
+  the reads, the art and the send all sit where the Score rule reads), and three more payload shapes for the rule's self-test.
+
+## Red 1 · the sources contract, the hold and the art fit (Watch.Domain)
+
+- **`Watch.Tests`: 1882 tests, 92 failed, 1790 passed** (C1's 1781; 101 new, of which 9 passed on the stubs:
+  `EveryMessageTravelsOnTheSourcePath` ×7 and `TheSourcePathIsFrozenAndApart`, the path's literal being in the stub, and
+  `ASourceNeverSaysWhereItLivesAsText`, the records' own `ToString`). The 92: `SourceCodecTests` 68, `ArtFitTests` 14,
+  `HeldSourcesTests` 8, `MergedLibraryTests.TheSourcesAreTheOneException` 1, `WaveLogLinesTests.TheSourceLinesSayContractAndOutcomeOnly`
+  1. First errors: `NotImplementedException` 89, `Assert.Throws() Failure: Exception type was not an exact match` 3.
+- Green, then **`RepoGuards.Tests`: 480 tests, 2 failed**, a real finding of the payload guard against this step:
+  `TheWaveLinesAreFilledFromNoPayload` (a hole named `version`, the codec's own version picked by the path) and
+  `TheWaveLinesTakeNoMessage` (`ContractRead<SourceMessage> read`). The guard's two lists name them, with why.
+
+## Red 2 · Score's pure half and one play counted once (Codex.Domain, Codex.Infrastructure)
+
+- **`FocusPhone/Codex.Tests`: 3745 tests, 136 failed, 3609 passed** (every one of the 136 new tests failed): `WaveLibraryTests` 20,
+  `WaveRemotesTests` 18, `WaveInboxTests` 17, `WavePositionsTests` 16, `WaveQueuesTests` 14, `ListeningOnceTests` 10,
+  `WaveSettingsRelayTests` 9, `WaveSourcesTests` 9, `MusicListeningRecorderHandoffTests` 8, `ArtRelayTests` 6,
+  `WaveSignalsIntakeTests` 5, `WaveRepliesTests` 4. First errors: `NotImplementedException` 133, and one each of `Assert.True`
+  (`EveryPartOfATurnFitsInsideIt`, the zero waits), `Values differ` (`TheWaitsAreTheDecidedOnes`) and `Assert.All`
+  (`TheWatchsHalfArrivingAtThePhoneIsLeftAlone`). A first attempt did not compile (a list-bearing record compared with `with` on
+  an abstract record) and is not counted.
+
+## Red 3 · Score's head (the guards, before the head)
+
+- **`FocusPhone/Codex.Tests`: 3786 tests, 40 failed, 3746 passed.** The 40: 28 of the 31 new `WaveListenerGuardTests` (the three
+  that passed with no head: `ScoresListenerHearsEachPath(GoogleKeysPath)`, `EveryWavePathIsHeard`,
+  `NoStreamedTracksWhereaboutsAreBuiltOnThePhone`), C1's two extended guards, and `QueueEditCodecTests` 10. First errors:
+  `Assert.Contains() Failure: Sub-string not found` 27, `NotImplementedException` 10, `FileNotFoundException` 2 (`ScorePlayers.cs`,
+  `ScoreMediaItems.cs`), `Values differ` 1 (two gates).
+- **`RepoGuards.Tests`: 484 tests, 1 failed** (`ScoresWaveCarrierIsHeldToTheRule`); the three new payload shapes passed, the rule
+  being unchanged.
+
+## Green
+
+- **On the way:** a wrist edit that lost the merge still rewrote Score's stored queue, dropping what the wrist's library does not
+  offer: only a winning wrist edit writes now. The inbox decided whether to keep an edit by reference equality: it asks
+  `QueueMerge.IsLater`. `NoKeyShapedLiteralInTheRepository` caught two 32-hex stand-in session ids in the new tests: they are
+  `phone-sitting`. The carrier guard's two `QueueEditCodec` rows became `TheQueueStoreKeepsTheEditBesideTheQueue`, since the
+  codec is called where Score's queue store reads and writes (`QueueStore.cs`) and the Wave half holds no preferences writer
+  (C1's `TheWristsTokenIsHeldInMemoryOnly`). Compiling Score found a slice that left `KeysCarrier`'s old catch behind (CS1519)
+  and `using Android.Media` making `AudioAttributes` ambiguous (CS0104). A posted runnable caught only some exceptions, and one
+  thrown on the main thread ends the app: all now go to the waiting turn; the carrier's catch is as broad as `DashCarrier`'s.
+- **`Watch/Watch.Tests`: 1882 passed. `Tools/FaceStudio.Tests`: 38 passed. `FocusPhone/Codex.Tests`: 3785 passed.
+  `RepoGuards.Tests`: 484 passed. `Storyworthtelling.Updates.Tests`: 195 passed** (`CiHygieneTests` included: no filter needed a
+  change, `Watch/Watch.Domain/**` and Score's folders being in the filters already). `Tools/LogLoopReader.Tests`: 117 passed.
+- **Probes, once green:** `FocusPhone/Score.Android/Wave/Probe.cs` (`HeadLog.Info("Wave", source.File)`, `new TrackSource(…)`) and
+  `FocusPhone/Score.Android/ProbeRoot.cs` (`new EpisodeSource(…)`): `WaveListenerGuardTests` 50, 1 failed
+  (`NoStreamedTracksWhereaboutsAreBuiltOnThePhone`, naming both files); `DashLogsCarryNoPayloadTests` 69, 1 failed
+  (`ScoresListenerLogsOnlyItsLines`). The probes were removed.
+
+## Decisions made in this chunk (each the owner's to overturn)
+
+- **The sources contract is its own path and namespace, the merged-library rule's one named exception.** A Drive file id is no
+  credential but is a stable name for the owner's file; it crosses only when asked, one item at a time, never on a library page
+  and never into a log. A streamed track's whereabouts never cross: Score answers `phone`, and the wrist sends it to the phone.
+- **The watch may hold sources in memory for the session (Wave's process), at most one queue's worth (500), least recently asked
+  for let go first; never written down.** A83 needs it: with the phone off the watch can only stream what it already knows where
+  to fetch, so the wrist asks for the queue ahead while the phone is near. The cost is the owner's Drive file ids held in the
+  watch's memory while Wave runs; a refusal lets one go, and a restart forgets them all.
+- **A hidden-track part crosses as the shared file with its start and length**, as Score's own player clips it.
+- **The library is Score's merged one in the catalogue's (title) order; what cannot play is left out** (a pulled stream, an
+  episode with no audio, an unsubscribed show's episodes), rather than drawn as disabled on the wrist. One read serves a minute,
+  so the pages the wrist gathers share an edition.
+- **The queue's run is kept beside each queue in its own preferences file** (a new key, `waveEdit`; no preferences file added).
+  An order Score no longer holds as its last edit is a phone edit stamped when the wrist next asks, not when the owner made it
+  (Score's screens record no moment for their edits). A winning wrist edit of the podcast queue becomes its pins too, so the
+  standing arrangement keeps it in front; an arranged episode the wrist removed comes back on the next rebuild.
+- **A queue item started from the wrist follows Score's own rules:** an episode from where it was left less the catch-up rewind,
+  a track from its start. The wrist's resume point for a track is honoured by a move, not by a play.
+- **A move to the watch pauses the phone; a move to the phone starts the item in its queue when it is there, else alone, paused if
+  it was paused.** A control the player's thread does not answer within 5 s is answered `failed`, though it may still happen.
+  Controls are remembered for the last 64 in memory, so one heard twice is done once.
+- **The volume a control sets, and the volume reported, is the phone's music stream**, the same one Score's device memory learns.
+- **A play is counted once, by the first record of it:** a record of the same track from the other device within 15 minutes
+  either side is the same play (chosen, not measured). A track played on both devices within that window counts once. The
+  wrist's sittings are kept as `wave:<sitting>`, so no stored shape changed. `SignalsKept` counts what the history holds of the
+  batch, kept now or before; a signal left out as the phone's own play is not counted. With Listening Genius off nothing is kept.
+- **A moved play is counted by the device that finishes or leaves it:** the phone's recorder drops a play it hands to the watch
+  and tracks one it takes up; a queue item the wrist starts on the phone is a selection of the phone's own (an album launch, with
+  no replay detection). The notes reach the recorder on its next sample, and one older than five minutes is let go.
+- **Score's playback service answers the wrist directly** (its own players, on its own thread), not through Score's screen.
+
+## Not done, not verified
+
+- **Nothing here has met a watch or the Data Layer.** Unverified: Play services binding Score's listener for the eight new paths;
+  the answers landing on the asking node; a library page's real size; the service's thread answering within 5 s while it plays; a
+  start from the wrist on the TIDAL session (built only after a token refresh; a start before it is up is answered `failed`); the
+  music volume set under the lockdown; the art decoding from a content address the owner picked.
+- **The phone counts only while Score's screen is open, as before:** `ListeningLog` samples the player from Score's screen, and only
+  while Score itself last started music. A play the wrist starts on the phone with Score closed is not counted on the phone, and a
+  hand-over or take-over note waits for the next sample (five minutes at most).
+- **A wrist edit does not change a timeline already playing on the phone** (it takes effect at the next start from the queue), and
+  an open Score screen holds its own copy of the queue, which it can save over a wrist edit. An open Score screen is not told of a
+  start the wrist made on the phone (its now-playing bar follows its own controller).
+- **Score tells the wrist nothing unasked:** after a control the wrist asks for the position. Wave does not yet advertise
+  `wave-wrist`, and nothing on the watch asks these paths: the player, streaming over the sources, podcasts, browse, the tile, the
+  wrist's own listening recorder (which must send signals only for what the watch itself played) and cadence are later chunks.
+- **Every limit, wait and window is chosen, not measured.**
+
+## Chunk C2 totals
+
+- `Watch.Tests`: **1882 passed, 0 failed** (1781 before). `Tools/FaceStudio.Tests`: 38 passed. `FocusPhone/Codex.Tests`: **3785
+  passed** (3609 before). `RepoGuards.Tests`: **484 passed** (480 before). `Storyworthtelling.Updates.Tests`: **195 passed**.
+  `Tools/LogLoopReader.Tests`: 117 passed. `leakscan --ci` over the chunk's diff: "no personal-data shapes in the added lines".
+- **Compiled here** (`-p:AndroidSdkDirectory=/opt/android-sdk-min -p:AndroidUseApkSigner=false`, full rebuilds):
+  `FocusPhone/Score.Android` 0 errors (218 warnings, C1's 220; none in a line this chunk wrote: `PlaybackService`'s four are its old
+  `ExoPlayerBuilder` chain, a cref, `OnMediaButtonEvent`'s nullability and `PlaybackProperties`), `Watch/Wave.Wear` **0 warnings, 0
+  errors**, `FocusPhone/Flyleaf.Android` 0 errors (36) and `FocusPhone/Post.Android` 0 errors (65), each built because it compiles
+  `Watch.Domain` or `Codex.Infrastructure`. No package changed.
