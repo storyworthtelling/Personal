@@ -5,6 +5,7 @@ using Constitution.Domain.Placement;
 using Constitution.Domain.ReadBack;
 using Constitution.Domain.Workouts;
 using Constitution.Domain.Workouts.Pipeline;
+using Constitution.Infrastructure.Calendar;
 using Constitution.Infrastructure.Documents;
 
 namespace Constitution.Infrastructure.Workouts;
@@ -247,6 +248,17 @@ public sealed class WorkoutWeekRun(WorkoutWeekSeams seams)
     private WorkoutWeekOutcome Finish(WorkoutWeekOutcome outcome)
     {
         seams.Log.Outcome(WorkoutWeekTrail.LogPhrase(outcome));
+
+        // Which calendar and why, once each, so the log says more than "calendars unreadable": a calendar nobody set up reads differently
+        // from one Google refused, and the log loop can tell them apart.
+        if (outcome is WorkoutWeekOutcome.NotPlanned notPlanned)
+        {
+            foreach (var cause in notPlanned.Unreadable.Select(calendar => (calendar.Source, Cause: CalendarCauses.Of(calendar.Reason))).Distinct())
+            {
+                seams.Log.Outcome(WorkoutWeekTrail.CalendarCausePhrase(cause.Source, cause.Cause));
+            }
+        }
+
         return outcome;
     }
 

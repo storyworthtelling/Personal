@@ -13,6 +13,10 @@ public static class TrailLevel
         "failed", "unreachable", "unreadable", "denied", "refused", "corrupt", "offline", "unsupported",
         "unexpected shape", "not kept", "not stored", "not restored", "not opened", "not granted", "not written",
         "not deleted", "not found", "threw",
+        // The outcomes that left nothing on the tablet and read as INFO until the week's pages never came (a page not delivered or not built,
+        // a run with no setup or nobody to plan for, a recipe box too small to plan from). "not planned" alone is not here: the partner's phone
+        // is not the planner every week, and that is no problem.
+        "not delivered", "not built", "not configured", "no one to plan", "too small",
     ];
 
     public static bool IsProblem(string phrase) =>

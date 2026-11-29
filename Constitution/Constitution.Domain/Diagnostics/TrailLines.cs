@@ -338,6 +338,15 @@ public static class TrailLines
         "later",
         "pass",
         "stamp",
+            // Why a calendar could not be read (WorkoutWeekTrail.CalendarCausePhrase): which calendar and a closed list of causes, never a name or an id.
+        "access",
+        "children",
+        "family",
+        "gone",
+        "limited",
+        "many",
+        "own",
+        "reason",
 };
 
     /// <summary>The line, kept exactly as it was, or null when any part of it is not allowed.</summary>

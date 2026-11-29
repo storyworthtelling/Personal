@@ -1,3 +1,4 @@
+using Constitution.Domain.Calendar;
 using Constitution.Domain.Workouts.Pipeline;
 using Storyworthtelling.Time;
 
@@ -19,6 +20,19 @@ public static class DeliverNowWords
     public static string Line(bool planned) => planned
         ? "The week is planned and sent to the tablet."
         : "The week wasn’t planned. The Waiting page says why.";
+
+    /// <summary>
+    /// The line for a week that was not planned: the run's own sentence for why, then each distinct calendar problem it found. All of it is fixed
+    /// words that quote nothing the household wrote, so the Waiting notice's "couldn’t read a calendar or record" is no longer all the owner is told.
+    /// </summary>
+    public static (string Text, bool Problem) Line(WorkoutWeekOutcome.NotPlanned notPlanned)
+    {
+        ArgumentNullException.ThrowIfNull(notPlanned);
+
+        var parts = new List<string> { "The week wasn’t planned.", notPlanned.Detail.Trim() };
+        parts.AddRange(notPlanned.Unreadable.Select(calendar => calendar.Reason.Trim()).Distinct());
+        return (string.Join(" ", parts.Where(part => part.Length > 0)), true);
+    }
 
     /// <summary>
     /// The line for a week that was planned, said from what became of each page rather than from the plan alone: a planned week can send
