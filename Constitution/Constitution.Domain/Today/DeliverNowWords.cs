@@ -22,6 +22,51 @@ public static class DeliverNowWords
         : "The week wasn’t planned. The Waiting page says why.";
 
     /// <summary>
+    /// The line for a planned week, with its calendar problems. A calendar that could not be read leaves that adult out of the plan, so for this
+    /// phone's adult "no session today" would be a lie by omission: it says the calendar instead, with the reason. Another adult's problem is
+    /// added to whatever the line already says.
+    /// </summary>
+    public static (string Text, bool Problem) Line(WorkoutWeekReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+
+        var baseLine = Line(report.Documents, report.DeliveredFor.Count);
+        if (report.CalendarProblems.Count == 0)
+        {
+            return baseLine;
+        }
+
+        var mine = report.CalendarProblems.Where(item => report.DeliveredFor.Any(name => string.Equals(name, item.Person, StringComparison.OrdinalIgnoreCase))).ToList();
+        var theirs = report.CalendarProblems.Except(mine).ToList();
+        var parts = new List<string>();
+        if (mine.Count > 0 && !report.Documents.Any(document => document.Verdict is DocumentVerdict.Delivered or DocumentVerdict.Replaced))
+        {
+            parts.Add("The week is planned, but a calendar couldn’t be read, so no sessions were made for you.");
+            parts.AddRange(Reasons(mine));
+        }
+        else
+        {
+            parts.Add(baseLine.Text);
+            if (mine.Count > 0)
+            {
+                parts.Add("A calendar couldn’t be read for you.");
+                parts.AddRange(Reasons(mine));
+            }
+        }
+
+        if (theirs.Count > 0)
+        {
+            parts.Add("A calendar couldn’t be read for someone else in the household.");
+            parts.AddRange(Reasons(theirs));
+        }
+
+        return (string.Join(" ", parts), true);
+    }
+
+    private static IEnumerable<string> Reasons(IEnumerable<PersonCalendarProblem> problems) =>
+        problems.Select(item => item.Calendar.Reason.Trim()).Where(reason => reason.Length > 0).Distinct();
+
+    /// <summary>
     /// The line for a week that was not planned: the run's own sentence for why, then each distinct calendar problem it found. All of it is fixed
     /// words that quote nothing the household wrote, so the Waiting notice's "couldn’t read a calendar or record" is no longer all the owner is told.
     /// </summary>
