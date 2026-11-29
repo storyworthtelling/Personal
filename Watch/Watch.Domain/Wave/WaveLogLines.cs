@@ -1,4 +1,5 @@
 using Watch.Domain.Updates;
+using Watch.Domain.Wave.Sources;
 
 namespace Watch.Domain.Wave;
 
@@ -46,14 +47,14 @@ public enum WaveOutcome
 /// <summary>
 /// Wave's log lines, for both ends: the contract and the outcome, a version, a count, an exception's type name, and never
 /// anything from a message (the suite's contract rule, plan §2.5, §5): no title, no name, no id. Every method takes a Wave
-/// path, checked against <see cref="WatchIdentity.WavePaths"/>, so a payload cannot be passed in its place, and a failure
+/// path, checked against <see cref="WatchIdentity.WavePaths"/> and the sources path, so a payload cannot be passed in its place, and a failure
 /// is written by its type alone, never its message.
 /// </summary>
 public static class WaveLogLines
 {
     /// <summary>The contract's name for a path: <c>/wave/queue</c> is <c>wave/queue</c>.</summary>
     public static string Contract(string path) =>
-        WatchIdentity.WavePaths.Contains(path, StringComparer.Ordinal)
+        WatchIdentity.WavePaths.Contains(path, StringComparer.Ordinal) || string.Equals(path, WatchIdentity.WaveSourcePath, StringComparison.Ordinal)
             ? path[1..]
             : throw new ArgumentException("Not one of Wave's paths.", nameof(path));
 
@@ -68,10 +69,23 @@ public static class WaveLogLines
         };
     }
 
+    /// <summary>The sources contract's receipt (P14 C2): the same line, never what it carried.</summary>
+    public static string Receipt(string path, ContractRead<SourceMessage> read, WaveEnd reader)
+    {
+        var contract = Contract(path);
+        return read.Refusal switch
+        {
+            ContractRefusal.None => $"CONTRACT {contract}: received v{read.Version}",
+            ContractRefusal.Newer => $"CONTRACT {contract}: refused v{read.Version}, newer than {reader} reads",
+            _ => $"CONTRACT {contract}: refused, unreadable",
+        };
+    }
+
     public static string Sent(string path)
     {
         var contract = Contract(path);
-        return $"CONTRACT {contract}: sent v{WaveCodec.Version}";
+        var version = string.Equals(path, WatchIdentity.WaveSourcePath, StringComparison.Ordinal) ? SourceCodec.Version : WaveCodec.Version;
+        return $"CONTRACT {contract}: sent v{version}";
     }
 
     /// <param name="failure">What stopped the send: only its type's name is written, never its message, which can hold

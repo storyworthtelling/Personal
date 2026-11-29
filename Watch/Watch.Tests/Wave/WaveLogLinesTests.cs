@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Watch.Domain;
 using Watch.Domain.Updates;
 using Watch.Domain.Wave;
+using Watch.Domain.Wave.Sources;
 using static Watch.Tests.Wave.WaveFixtures;
 
 namespace Watch.Tests.Wave;
@@ -30,6 +31,46 @@ public class WaveLogLinesTests
 
     private static readonly Regex Shape = new(
         @"^(CONTRACT wave/[a-z]+: (received v\d+|refused v\d+, newer than (Score|Wave) reads|refused, unreadable|sent v\d+|not sent, [A-Za-z][A-Za-z0-9]*)|WAVE wave/[a-z]+: [A-Za-z]+( \d+)?)$");
+
+    [Fact]
+    public void TheSourceLinesSayContractAndOutcomeOnly()
+    {
+        // P14 C2: a source's line names the contract and the outcome; never the file, the address or the item.
+        const string File = "1SentinelFileIdForTheTests";
+        const string Address = "https://sentinel.example.com/episode-42.mp3";
+        SourceMessage[] sources =
+        [
+            new SourceAsk(FieldNotes),
+            new TrackSource(FieldNotes, File, TimeSpan.Zero, TimeSpan.Zero),
+            new EpisodeSource(Episode42, Address),
+            new NoSource(HarborLights, SourceRefusal.Phone),
+        ];
+
+        var lines = new List<string>();
+        foreach (var message in sources)
+        {
+            var read = SourceCodec.Decode(message.Path, SourceCodec.Encode(message));
+            Assert.True(read.Accepted, message.GetType().Name);
+            foreach (var end in Enum.GetValues<WaveEnd>())
+            {
+                lines.Add(WaveLogLines.Receipt(message.Path, read, end));
+            }
+            lines.Add(WaveLogLines.Receipt(message.Path, SourceCodec.Decode(message.Path, [1, 2, 3]), WaveEnd.Score));
+            lines.Add(WaveLogLines.Sent(message.Path));
+            lines.Add(WaveLogLines.NotSent(message.Path, new InvalidOperationException($"{File} {Address}")));
+            lines.Add(WaveLogLines.Outcome(message.Path, WaveOutcome.Answered, 1));
+        }
+
+        Assert.All(lines, line =>
+        {
+            Assert.DoesNotContain(File, line, StringComparison.Ordinal);
+            Assert.DoesNotContain("sentinel", line, StringComparison.Ordinal);
+            Assert.DoesNotContain(FieldNotes, line, StringComparison.Ordinal);
+            Assert.DoesNotContain(Episode42, line, StringComparison.Ordinal);
+            Assert.StartsWith("CONTRACT wave/source: ", line.Replace("WAVE wave/source: ", "CONTRACT wave/source: ", StringComparison.Ordinal), StringComparison.Ordinal);
+            Assert.Matches(Shape, line);
+        });
+    }
 
     [Fact]
     public void TheLinesSayContractAndOutcomeOnly()

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Watch.Domain;
 using Watch.Domain.Wave;
+using Watch.Domain.Wave.Sources;
 using static Watch.Tests.Wave.WaveFixtures;
 
 namespace Watch.Tests.Wave;
@@ -56,6 +57,35 @@ public partial class MergedLibraryTests
         // 4. Nothing in the paths or the words the wrist shows.
         Assert.DoesNotContain(WatchIdentity.WavePaths, path => ServiceWord().IsMatch(path));
         Assert.DoesNotContain(new[] { WaveWords.PlayOnPhone, WaveWords.PlayingOnPhone, WaveWords.NeedsPhone }, line => ServiceWord().IsMatch(line));
+    }
+
+    [Fact]
+    public void TheSourcesAreTheOneException()
+    {
+        // P14 C2: where an owned track or an episode lives crosses on one path of its own (/wave/source), modelled in one
+        // namespace of its own, and is asked one item at a time; the screens' model above names none of it, and the guard's
+        // third check sees the Wave namespace alone for that reason. Nothing else under Watch.Domain.Wave may.
+        var sources = typeof(SourceCodec).Namespace;
+        Assert.Equal("Watch.Domain.Wave.Sources", sources);
+        Assert.DoesNotContain(WatchIdentity.WaveSourcePath, WatchIdentity.WavePaths);
+
+        var elsewhere = typeof(WaveCodec).Assembly.GetTypes()
+            .Where(type => type.IsPublic && type.Namespace is { } space && space.StartsWith("Watch.Domain.Wave", StringComparison.Ordinal) && space != sources)
+            .Where(type => ServiceWord().IsMatch(type.Name))
+            .Select(type => type.FullName)
+            .ToList();
+        Assert.True(elsewhere.Count == 0, "Only the sources contract may name where a track lives:\n" + string.Join("\n", elsewhere));
+
+        // A library page, a queue or a position cannot carry a source: the library's codec knows none of its fields.
+        var library = typeof(WaveCodec).GetFields().Where(field => field.IsLiteral && field.FieldType == typeof(string))
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain(SourceCodec.FileField, library);
+        Assert.DoesNotContain(SourceCodec.AddressField, library);
+        Assert.DoesNotContain(SourceCodec.StartField, library);
+
+        // And a streamed track's whereabouts never cross: Score says it plays through the phone.
+        Assert.Equal("phone", SourceCodec.Word(SourceRefusal.Phone));
     }
 
     [Fact]

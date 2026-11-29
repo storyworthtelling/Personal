@@ -136,6 +136,14 @@ public static class WatchIdentity
     public static readonly IReadOnlyList<string> WavePaths =
         [WaveQueuePath, WavePositionPath, WaveRemotePath, WaveSignalsPath, WaveSettingsPath, WaveLibraryPath, WaveArtPath];
 
+    /// <summary>
+    /// Wave → Score, answered on the same path (P14 C2, W-6.1.2): where one owned track or one episode is to be fetched
+    /// from, asked one at a time, so the watch can stream it with the phone off (A83). Kept apart from
+    /// <see cref="WavePaths"/>, which drive the screens and name nothing of where a track lives (A73): this is the one path
+    /// a track's whereabouts cross on, and never a streamed track's, which plays through the phone (A62).
+    /// </summary>
+    public const string WaveSourcePath = "/wave/source";
+
     // ---- Score's half of Wave (P14 C1): the phone end of the same contracts, and of the handed-over token ----
 
     /// <summary>What Score advertises (its <c>android_wear_capabilities</c>), so Wave can find the phone that holds the library.</summary>
@@ -145,8 +153,8 @@ public static class WatchIdentity
     public const string WaveCapability = "wave-wrist";
 
     /// <summary>
-    /// Score's listener on the phone, registered by this name in Score's manifest: the handed-over token's ask today
-    /// (<see cref="GoogleKeysPath"/>, P14 C1), every Wave path as Wave lands.
+    /// Score's listener on the phone, registered by this name in Score's manifest: the handed-over token's ask
+    /// (<see cref="GoogleKeysPath"/>, P14 C1), every Wave path and the sources path (C2).
     /// </summary>
     public const string WaveListenerName = "com.storyworthtelling.focusphone.audio.WaveListener";
 

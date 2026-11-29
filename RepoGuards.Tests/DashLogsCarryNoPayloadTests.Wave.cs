@@ -19,10 +19,15 @@ public partial class DashLogsCarryNoPayloadTests
 
     private const string WaveWristLog = "Watch/Wave.Wear/WaveLog.cs";
 
-    private static readonly string[] WaveHoles = ["contract", "read.Version", "WaveCodec.Version", "reader", "outcome", "count", "typeName"];
+    // The sources contract (P14 C2) shares the lines: its receipt reads a source message's version, and a sent line writes
+    // whichever codec's own version constant the path names ("version").
+    private static readonly string[] WaveHoles = ["contract", "read.Version", "WaveCodec.Version", "version", "reader", "outcome", "count", "typeName"];
 
     private static readonly string[] WaveParameters =
-        ["string path", "Exception failure", "ContractRead<WaveMessage> read", "WaveEnd reader", "WaveOutcome outcome", "int count = 0"];
+    [
+        "string path", "Exception failure", "ContractRead<WaveMessage> read", "ContractRead<SourceMessage> read", "WaveEnd reader",
+        "WaveOutcome outcome", "int count = 0",
+    ];
 
     [Fact]
     public void TheWaveLinesAreFilledFromNoPayload()

@@ -61,6 +61,16 @@ public class WaveInvariantsTests
     }
 
     [Fact]
+    public void TheSourcePathIsFrozenAndApart()
+    {
+        // P14 C2: the one path where an owned track or an episode is to be fetched from crosses, apart from the screens'.
+        Assert.Equal("/wave/source", WatchIdentity.WaveSourcePath);
+        Assert.DoesNotContain(WatchIdentity.WaveSourcePath, WatchIdentity.WavePaths);
+        string[] others = [.. WatchIdentity.DashPaths, WatchIdentity.GoogleKeysPath, WatchIdentity.UpdateApkPath, WatchIdentity.UpdateInstalledPath];
+        Assert.DoesNotContain(WatchIdentity.WaveSourcePath, others);
+    }
+
+    [Fact]
     public void ScoresHalfIsFrozen()
     {
         // Play services delivers to Score's listener by its registered name, and each end finds the other by its capability.
