@@ -34,6 +34,16 @@ public static class HardBlock
         package.StartsWith(GooglePackagePrefix, StringComparison.Ordinal)
         || package.StartsWith(PolicyContext.OwnerPackagePrefix, StringComparison.Ordinal);
 
+    /// <summary>
+    /// The owner's manual blocks that are true blocks: every blocked package that is not Google's own or the
+    /// owner's suite. Those are suspended, so the app cannot be started from the Play Store, from Gemini or from
+    /// anywhere else, until it is unblocked in Admin mode. A blocked Google or suite app stays a hide from the
+    /// shelf that still runs in the background (sync, alarms, notifications), as it always was. The allowlist
+    /// does not soften this: GitHub and reMarkable are not Google's, so blocking one blocks it.
+    /// </summary>
+    public static IReadOnlySet<string> OwnerBlocks(IEnumerable<string> blocked) =>
+        blocked.Where(package => !IsFirstParty(package)).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>Well-known packages in the never-visible categories that don't reliably self-declare.
     /// Not exhaustive — extend as new ones surface; the Android-category check catches the rest.</summary>
     public static IReadOnlySet<string> CuratedPackages { get; } = new HashSet<string>

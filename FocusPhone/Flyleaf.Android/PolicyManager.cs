@@ -62,7 +62,8 @@ public static class PolicyManager
             AdminModeActive: adminModeActive,
             SystemRecentsPackage: QuerySystemRecentsPackage(context),
             Authenticators: QueryAuthenticators(context),
-            TimedReleasedPackages: Codex.Domain.Apps.TimedReleases.Active(new TimedReleaseStore(context).Load(), DateTimeOffset.UtcNow));
+            TimedReleasedPackages: Codex.Domain.Apps.TimedReleases.Active(new TimedReleaseStore(context).Load(), DateTimeOffset.UtcNow),
+            BlockedPackages: store.Load().BlockedPackages.ToHashSet(StringComparer.Ordinal));
     }
 
     // Every account type the device knows and the package registering it, for AccountLock.

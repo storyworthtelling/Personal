@@ -187,4 +187,19 @@ public class HardBlockTests
         Assert.Empty(HardBlock.Detect(
             [("com.storyworthtelling.audio", Undefined), (Codex.Domain.Policy.PolicyContext.MapsPackage, Undefined)], ratings));
     }
+
+    [Fact]
+    public void OwnerBlocks_KeepsEveryThirdPartyPackage_AndDropsGoogleAndSuite()
+    {
+        var hard = HardBlock.OwnerBlocks(
+        [
+            "com.example.timewaster", "com.whatsapp", "com.google.android.youtube",
+            "com.storyworthtelling.pulp", "com.github.android",
+        ]);
+
+        Assert.Equal(["com.example.timewaster", "com.github.android", "com.whatsapp"], hard.OrderBy(p => p));
+    }
+
+    [Fact]
+    public void OwnerBlocks_OfNothing_IsEmpty() => Assert.Empty(HardBlock.OwnerBlocks([]));
 }
