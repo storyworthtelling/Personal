@@ -32,16 +32,14 @@ public class ScoreCrashGuardTests
 
     // The player builds its JSON reader with com.google.gson.GsonBuilder, and the .aar carries none of it, so
     // without a package for Gson the Player constructor threw ClassNotFound, the player stayed null and Play did
-    // nothing. The package has to be named in Score's own project and its version kept central.
+    // nothing. The package has to be named in Score's own project (its version is central, held by OneBuildSettingTests).
     [Fact]
     public void ScorePackagesTheGsonRuntimeThePlayerBuildsItsJsonWith()
     {
         var csproj = File.ReadAllText(Path.Combine(
             RepoRoot(), "FocusPhone", "Score.Android", "Score.Android.csproj"));
-        var packages = File.ReadAllText(Path.Combine(RepoRoot(), "Directory.Packages.props"));
 
         Assert.Contains("<PackageReference Include=\"GoogleGson\" />", csproj);
-        Assert.Contains("<PackageVersion Include=\"GoogleGson\"", packages);
     }
 
     // Dagger in the binding project makes the generator emit MembersInjector classes that do not
