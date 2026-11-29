@@ -34,7 +34,11 @@ public interface IArchiveBackupMarker
     void Write(string marker);
 }
 
-public sealed record ArchiveSyncResult(ArchiveSyncOutcome Outcome, int Restored, string? Detail = null);
+public sealed record ArchiveSyncResult(ArchiveSyncOutcome Outcome, int Restored, string? Detail = null)
+{
+    /// <summary>The write was refused because the backup moved after it was read (so a second read may succeed).</summary>
+    internal bool Conflicted { get; init; }
+}
 
 /// <summary>
 /// Keeps the ghost archive and its Drive backup in step on every sync (error-handling audit §2, privacy report §5).
@@ -135,7 +139,15 @@ public sealed class ArchiveBackupSync
 
     private static string Mark(string fingerprint, string? driveRevision) => fingerprint + "|" + driveRevision;
 
+    // A write refused because another writer moved the backup after our read (the partner's phone, a second process)
+    // is read again, merged and written once more; a second conflict is left for the next sync.
     private async Task<ArchiveSyncResult> SyncInFullAsync(FilingStore filing, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var first = await ReadMergeAndWriteAsync(filing, now, cancellationToken);
+        return first.Conflicted ? await ReadMergeAndWriteAsync(filing, now, cancellationToken) : first;
+    }
+
+    private async Task<ArchiveSyncResult> ReadMergeAndWriteAsync(FilingStore filing, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var local = new ArchiveSnapshot(filing.LoadArchive().All, now) { Unfiled = filing.LoadUnfiled() };
 
@@ -185,7 +197,10 @@ public sealed class ArchiveBackupSync
         var written = await sealedFile.WriteAsync(ArchiveSnapshotCodec.Encode(merged), key, read, SealedWriteOptions.Default, cancellationToken);
         if (!written.Succeeded)
         {
-            return new ArchiveSyncResult(ArchiveSyncOutcome.NotConfirmed, restored, written.Detail);
+            return new ArchiveSyncResult(ArchiveSyncOutcome.NotConfirmed, restored, written.Detail)
+            {
+                Conflicted = written.Outcome == SealedWriteOutcome.Conflict,
+            };
         }
 
         await TrashLegacyAsync(legacy, cancellationToken);
