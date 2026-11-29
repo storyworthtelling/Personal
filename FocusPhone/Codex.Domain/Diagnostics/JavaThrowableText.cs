@@ -17,7 +17,14 @@ public static class JavaThrowableText
     public const int MaxCauses = 2;
 
     /// <summary><paramref name="chain"/> is the thrown exception first, then its causes in order.</summary>
-    public static string Describe(IReadOnlyList<JavaThrowableLink> chain)
+    public static string Describe(IReadOnlyList<JavaThrowableLink> chain) => Describe(chain, null);
+
+    /// <summary>
+    /// As above; when the thrown link has no Java frames (a platform call that rethrows a stripped exception),
+    /// <paramref name="managedShape"/> — the .NET type chain and frames, never a message — is appended so the line
+    /// still says where it came from.
+    /// </summary>
+    public static string Describe(IReadOnlyList<JavaThrowableLink> chain, string? managedShape)
     {
         if (chain.Count == 0)
         {
@@ -38,6 +45,11 @@ public static class JavaThrowableText
             {
                 text.Append(" at ").Append(string.Join(", ", frames));
             }
+        }
+        if (chain[0].Frames.Count == 0 && !string.IsNullOrWhiteSpace(managedShape))
+        {
+            var flat = string.Join(" | ", managedShape.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            text.Append(" [managed: ").Append(flat).Append(']');
         }
         return text.ToString();
     }

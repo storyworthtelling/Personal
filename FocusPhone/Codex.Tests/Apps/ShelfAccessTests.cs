@@ -81,4 +81,18 @@ public class ShelfAccessTests
     [Fact]
     public void TheClockSaysTheTimeTwelveHour() =>
         Assert.Equal("7:42 pm", ShelfAccess.ClockText(new TimeSpan(19, 42, 0)));
+
+    // A tap on the clock does nothing by design (it is glanced; only a long press opens Settings), so the tap
+    // watch must not read it as a control that failed to answer.
+    [Theory]
+    [InlineData(ShelfNodeKind.Book, false, true)]
+    [InlineData(ShelfNodeKind.Book, true, true)]
+    [InlineData(ShelfNodeKind.Clock, false, false)]
+    [InlineData(ShelfNodeKind.Clock, true, true)]
+    [InlineData(ShelfNodeKind.Heading, false, false)]
+    [InlineData(ShelfNodeKind.Heading, true, false)]
+    public void ATouchIsAControlOnlyWhereSomethingAnswersIt(ShelfNodeKind kind, bool longPress, bool expected)
+    {
+        Assert.Equal(expected, ShelfAccess.Answers(kind, longPress));
+    }
 }

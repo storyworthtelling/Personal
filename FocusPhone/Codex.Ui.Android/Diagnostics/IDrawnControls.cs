@@ -8,4 +8,7 @@ namespace Codex.Ui;
 public interface IDrawnControls
 {
     bool HasControlAt(float x, float y);
+
+    /// <summary>As above for a long press, when a drawn control answers a tap and a long press differently.</summary>
+    bool HasControlAt(float x, float y, bool longPress) => HasControlAt(x, y);
 }
