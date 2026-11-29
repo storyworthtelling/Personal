@@ -109,6 +109,24 @@ public class DogEarNativeTests
         Assert.DoesNotContain("minus the relative date", source, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A crash log showed the undo window's delayed fade-out (and its end action) touching a fold or host whose
+    /// managed peer was already disposed (the screen had gone), throwing ObjectDisposedException. Both the
+    /// delayed callback and the animation's end action must check that the views are still live first.
+    /// </summary>
+    [Fact]
+    public void TheDelayedFadeOutChecksTheViewsAreStillLive()
+    {
+        var source = DogEarSource();
+        var start = source.IndexOf("handler.PostDelayed(", StringComparison.Ordinal);
+        Assert.True(start >= 0, "Show has no delayed fade-out.");
+        var block = source[start..source.IndexOf("(long)window.TotalMilliseconds", start, StringComparison.Ordinal)];
+
+        Assert.Matches(@"private static bool IsLive\(", source);
+        Assert.Matches(new Regex(@"PostDelayed\(\(\) =>\s*\{\s*if \(!IsLive\(host\)"), block);
+        Assert.Matches(new Regex(@"new Java\.Lang\.Runnable\(\(\) =>\s*\{\s*if \(!IsLive\(host\) \|\| !IsLive\(current\)"), block);
+    }
+
     private static string Hues()
     {
         var match = Regex.Match(
