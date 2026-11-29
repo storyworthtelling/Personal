@@ -659,37 +659,7 @@ public sealed class MusicLibrary(
     public void PlaySmartMix(Track seed) =>
         PlayTracks(new SmartMixBuilder(new ShufflePlanner()).Build(seed, Catalog), 0, PlaybackLaunch.Shuffle);
 
-    private static AndroidX.Media3.Common.MediaItem BuildItem(Track track)
-    {
-        var metadata = new AndroidX.Media3.Common.MediaMetadata.Builder()
-            .SetTitle(track.DisplayTitle)!
-            .SetArtist(track.DisplayArtist)!
-            .SetAlbumTitle(track.DisplayAlbum)!
-            .Build()!;
-        // A TIDAL track's uri is inert — TidalMediaSessionPlayer.HandleSetMediaItems
-        // reads only MediaId (stripping the "tidal:" prefix to recover the SDK's
-        // product id; TIDAL's own Player resolves the actual stream, never Media3's
-        // DataSource pipeline) — but MediaItem still needs a well-formed uri, and
-        // "drive://tidal:…" would be actively misleading if ever inspected.
-        var uri = track.Availability == TrackAvailability.Streaming ? track.Id : $"drive://{track.ResolvedSourceId}";
-        var builder = new AndroidX.Media3.Common.MediaItem.Builder()
-            .SetMediaId(track.Id)!
-            .SetUri(uri)!
-            .SetMediaMetadata(metadata)!;
-
-        // A hidden-track split segment plays a clipped range of the file it shares
-        // with its sibling segment, rather than a copy of it — the silence between
-        // them is never in either range, so it is never decoded or heard either.
-        if (track.ClipStart is { } start)
-        {
-            builder.SetClippingConfiguration(new AndroidX.Media3.Common.MediaItem.ClippingConfiguration.Builder()
-                .SetStartPositionMs((long)start.TotalMilliseconds)!
-                .SetEndPositionMs((long)(start + track.Duration).TotalMilliseconds)!
-                .Build()!);
-        }
-
-        return builder.Build()!;
-    }
+    private static AndroidX.Media3.Common.MediaItem BuildItem(Track track) => ScoreMediaItems.ForTrack(track);
 
     // Backs the chosen folder id up to the encrypted vault. Best-effort, off the UI thread.
     private async void PublishFolderToVault(string folderId)

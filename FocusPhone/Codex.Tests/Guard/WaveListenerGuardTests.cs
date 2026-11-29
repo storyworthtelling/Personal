@@ -69,6 +69,8 @@ public class WaveListenerGuardTests
         Assert.Contains("Task.Run(", half, StringComparison.Ordinal);
         Assert.Contains("Looper.MainLooper?.IsCurrentThread == true", half, StringComparison.Ordinal);
         Assert.Contains(".Wait(KeyReplies.TurnWait)", half, StringComparison.Ordinal);
+        // P14 C2: a Wave message is held for its own turn.
+        Assert.Contains(".Wait(WaveReplies.TurnWait)", half, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -91,6 +93,11 @@ public class WaveListenerGuardTests
         Assert.Contains("WaitAsync(", half, StringComparison.Ordinal);
         Assert.Contains("KeyReplies.FetchWait", half, StringComparison.Ordinal);
         Assert.Contains("KeyReplies.GateWait", half, StringComparison.Ordinal);
+        // P14 C2: Wave's paths keep their own waits, the player's thread and a picture's reading among them.
+        foreach (var wait in new[] { "WaveReplies.GateWait", "WaveReplies.ReplyWait", "WaveReplies.PlayerWait", "WaveReplies.ArtWait" })
+        {
+            Assert.Contains(wait, half, StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -146,6 +153,145 @@ public class WaveListenerGuardTests
             .ToList();
 
         Assert.True(copied.Count == 0, "Use WatchIdentity rather than a copy:\n" + string.Join("\n", copied));
+    }
+
+    // ---- P14 C2: Score answers every Wave path ----
+
+    [Theory]
+    [InlineData("WaveQueuePath")]
+    [InlineData("WavePositionPath")]
+    [InlineData("WaveRemotePath")]
+    [InlineData("WaveSignalsPath")]
+    [InlineData("WaveSettingsPath")]
+    [InlineData("WaveLibraryPath")]
+    [InlineData("WaveArtPath")]
+    [InlineData("WaveSourcePath")]
+    [InlineData("GoogleKeysPath")]
+    public void ScoresListenerHearsEachPath(string path)
+    {
+        var listener = Assert.Single(ScoreSources(), source => source.Text.Contains("Name = WatchIdentity.WaveListenerName", StringComparison.Ordinal)).Text;
+
+        Assert.Contains($"DataPath = WatchIdentity.{path})]", listener, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryWavePathIsHeard()
+    {
+        // A path added to WatchIdentity.WavePaths that the listener does not name would be a contract nobody answers.
+        Assert.Equal(7, WatchIdentity.WavePaths.Count);
+        Assert.NotEqual(WatchIdentity.WaveSourcePath, WatchIdentity.WavePaths[^1]);
+    }
+
+    [Theory]
+    [InlineData("WaveCodec.Decode(")]
+    [InlineData("WaveCodec.Encode(")]
+    [InlineData("SourceCodec.Decode(")]
+    [InlineData("SourceCodec.Encode(")]
+    [InlineData("WaveInbox.Turn(")]
+    [InlineData("WaveInbox.Carried(")]
+    [InlineData("WaveInbox.Source(")]
+    [InlineData("WaveSignalsIntake.Kept(")]
+    [InlineData("ArtRelay.PictureFor(")]
+    [InlineData("ArtRelay.Answer(")]
+    [InlineData("WaveReplies.Fresh(")]
+    [InlineData("WaveLogLines.Receipt(")]
+    public void TheWaveCarrierCarriesThePureDecisions(string call)
+    {
+        Assert.Contains(call, WaveHalf(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheQueueStoreKeepsTheEditBesideTheQueue()
+    {
+        // The run beside each stored queue (P14 C2), in the queue's own preferences file, which stays frozen.
+        var store = Code($"{Score}/QueueStore.cs");
+
+        Assert.Contains("QueueEditCodec.Decode(", store, StringComparison.Ordinal);
+        Assert.Contains("QueueEditCodec.Encode(", store, StringComparison.Ordinal);
+        Assert.Contains("LoadEdit()", WaveHalf(), StringComparison.Ordinal);
+        Assert.Contains("SaveEdit(", WaveHalf(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WaveMessagesAreTakenOneAtATime()
+    {
+        // The keys and the Wave paths each have their gate; a Wave message is answered one at a time like Post's.
+        Assert.Equal(2, Regex.Matches(WaveHalf(), @"new UpdateRunGate\(\)").Count);
+    }
+
+    [Fact]
+    public void ThePlayersThreadIsAskedBoundedly()
+    {
+        // ExoPlayer and the TIDAL session are used on the service's own thread: the carrier posts to it and waits at most
+        // the player's wait, so a busy main thread never holds a turn.
+        var players = Code($"{Score}/Wave/ScorePlayers.cs");
+
+        Assert.Contains(".Post(", players, StringComparison.Ordinal);
+        Assert.Contains("WaitAsync(", players, StringComparison.Ordinal);
+        Assert.Contains("WaveReplies.PlayerWait", players, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Wait()", players, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePlaybackServiceHonoursTheWristUnderItsFrozenName()
+    {
+        // The registered name stays (a running foreground session is bound by it); the service hands itself to the carrier
+        // while it runs and takes itself back when it ends.
+        var service = Code($"{Score}/PlaybackService.cs");
+
+        Assert.Contains("Name = \"com.storyworthtelling.focusphone.audio.PlaybackService\"", service, StringComparison.Ordinal);
+        Assert.Contains("IWavePlayer", service, StringComparison.Ordinal);
+        Assert.Contains("ScorePlayers.Attach(this", service, StringComparison.Ordinal);
+        Assert.Contains("ScorePlayers.Detach(this", service, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NoStreamedTracksWhereaboutsAreBuiltOnThePhone()
+    {
+        // Only the pure half names where an item lives (WaveSources), and it never names a streamed track's (A62).
+        var built = ScoreSources()
+            .Where(source => source.Text.Contains("new TrackSource(", StringComparison.Ordinal) || source.Text.Contains("new EpisodeSource(", StringComparison.Ordinal))
+            .Select(source => source.Path)
+            .ToList();
+
+        Assert.True(built.Count == 0, "Score's head builds a source itself:\n" + string.Join("\n", built));
+    }
+
+    [Fact]
+    public void EveryListeningEventPassesTheOneRule()
+    {
+        // The phone's recorder and the wrist's signals reach one history through ListeningOnce, under one lock.
+        var store = Code($"{Score}/ListeningEventStore.cs");
+
+        Assert.Contains("ListeningOnce.Admit(", store, StringComparison.Ordinal);
+        Assert.Contains("lock (", store, StringComparison.Ordinal);
+        Assert.Contains("ListeningEventStore(", WaveHalf(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMoveTellsThePhonesRecorder()
+    {
+        // A play handed to the watch is dropped by the phone's recorder, one taken up from it tracked from there (P14 C2).
+        var log = Code($"{Score}/ListeningLog.cs");
+
+        Assert.Contains("ListeningHandoffs.Drain(", log, StringComparison.Ordinal);
+        Assert.Contains(".HandOver(", log, StringComparison.Ordinal);
+        Assert.Contains(".TakeOver(", log, StringComparison.Ordinal);
+        Assert.Contains("ListeningHandoffs.", WaveHalf(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ScoreBuildsOneMediaItemForATrackAndOneForAnEpisode()
+    {
+        // The wrist starts the phone's player with the items Score's own screens build (behaviour unchanged).
+        var music = Code($"{Score}/MusicLibrary.cs");
+        var podcasts = Code($"{Score}/PodcastsArea.cs");
+        Assert.Contains("MediaItem.Builder()", Code($"{Score}/ScoreMediaItems.cs"), StringComparison.Ordinal);
+        Assert.DoesNotContain("MediaItem.Builder()", music, StringComparison.Ordinal);
+        Assert.DoesNotContain("MediaItem.Builder()", podcasts, StringComparison.Ordinal);
+        Assert.Contains("ScoreMediaItems.ForTrack(", music, StringComparison.Ordinal);
+        Assert.Contains("ScoreMediaItems.ForEpisode(", podcasts, StringComparison.Ordinal);
+        Assert.Contains("ScoreMediaItems.", WaveHalf(), StringComparison.Ordinal);
     }
 
     [Fact]

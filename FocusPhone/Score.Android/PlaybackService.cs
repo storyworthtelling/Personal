@@ -13,6 +13,7 @@ using Codex.Infrastructure.Music;
 using Score.Google;
 using Codex.Domain.Audio;
 using Codex.Domain.Music;
+using Codex.Infrastructure.Wave;
 
 namespace Score;
 
@@ -38,9 +39,12 @@ namespace Score;
     Exported = true,
     ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
 [IntentFilter(["androidx.media3.session.MediaLibraryService"])]
-public class PlaybackService : MediaLibraryService
+public class PlaybackService : MediaLibraryService, IWavePlayer
 {
     private const long RecordIntervalMs = 10_000;
+
+    // Score's media-id prefix for a TIDAL track (TidalCatalogClient), the test ScorePlayback makes too.
+    private const string TidalIdPrefix = "tidal:";  // not copy: a media-id prefix
 
     /// <summary>The connection-hint value (see <see cref="ConnectionHintSessionKey"/>) and
     /// <see cref="AudioPlaybackCommands.ExtraSessionId"/> value naming the Drive/podcast session.</summary>
@@ -76,6 +80,7 @@ public class PlaybackService : MediaLibraryService
     private EqualizerStore? equalizerStore;
     private readonly AudioEffects audioEffects = new();
     private DeviceAudioWatch? deviceAudio;
+    private Android.Media.AudioManager? audio;
 
     // Each track's ReplayGain, for sound check (W7.3). Read with the catalog; refreshed when effects are re-applied.
     private IReadOnlyDictionary<string, double?> replayGains = new Dictionary<string, double?>();
@@ -128,6 +133,10 @@ public class PlaybackService : MediaLibraryService
 
         handler = new Handler(Looper.MainLooper!);
         recorder = new Java.Lang.Runnable(RecordTick);
+        audio = (Android.Media.AudioManager)GetSystemService(AudioService)!;
+
+        // Wave on the watch reaches the player through the listener (P14 C2), on this service's own thread.
+        ScorePlayers.Attach(this, handler);
         deviceAudio = new DeviceAudioWatch(this, equalizerStore, ApplyAudioEffects);
         deviceAudio.Start(handler);
         handler.PostDelayed(recorder, RecordIntervalMs);
@@ -364,6 +373,7 @@ public class PlaybackService : MediaLibraryService
 
     public override void OnDestroy()
     {
+        ScorePlayers.Detach(this);
         RecordCurrentPosition();
         if (handler is not null && recorder is not null)
         {
@@ -384,6 +394,119 @@ public class PlaybackService : MediaLibraryService
         tidalBridge = null;
 
         base.OnDestroy();
+    }
+
+    // ---- Wave on the watch (P14 C2): what the wrist asks of the player, on this service's own thread ----
+
+    // The session external surfaces are handed: TIDAL's while it is the active one and built, else the Drive session's.
+    private IPlayer? ActivePlayer() => activeSessionId == TidalSessionId ? tidalMediaSession?.Player ?? player : player;
+
+    PlayerState IWavePlayer.State()
+    {
+        var active = ActivePlayer();
+        var mediaId = active?.CurrentMediaItem?.MediaId;
+        var duration = active is { Duration: > 0 } ? TimeSpan.FromMilliseconds(active.Duration) : TimeSpan.Zero;
+        return new PlayerState(
+            string.IsNullOrEmpty(mediaId) ? null : mediaId,
+            TimeSpan.FromMilliseconds(Math.Max(0, active?.CurrentPosition ?? 0)),
+            duration,
+            active?.IsPlaying == true,
+            active?.PlaybackParameters?.Speed ?? 1.0f,
+            MusicVolume());
+    }
+
+    bool IWavePlayer.Act(ActOnPlayer act)
+    {
+        if (act.Act == PlayerAct.Volume)
+        {
+            // The phone's music volume, as the wave's height on the watch draws it (A72).
+            if (audio is null || audio.GetStreamMaxVolume(Android.Media.Stream.Music) is not (> 0 and var max))
+            {
+                return false;
+            }
+            audio.SetStreamVolume(Android.Media.Stream.Music, (int)Math.Round(act.Level * max / 100.0), 0);
+            return true;
+        }
+
+        if (ActivePlayer() is not { CurrentMediaItem: not null } active)
+        {
+            return false;
+        }
+        switch (act.Act)
+        {
+            case PlayerAct.Play:
+                active.Play();
+                break;
+            case PlayerAct.Pause or PlayerAct.HandToWrist:
+                active.Pause();
+                break;
+            case PlayerAct.Next:
+                active.SeekToNext();
+                break;
+            case PlayerAct.Previous:
+                active.SeekToPrevious();
+                break;
+            case PlayerAct.Seek:
+                active.SeekTo((long)act.Position.TotalMilliseconds);
+                break;
+        }
+        return true;
+    }
+
+    // As ScorePlayback.Start does it from Score's screens: the session the first item belongs to, its speed and
+    // skip-silence set on every start, the other session paused, and external surfaces handed the one now playing.
+    bool IWavePlayer.Start(PhoneStart start)
+    {
+        if (start.Items.Count == 0)
+        {
+            return false;
+        }
+
+        var tidal = start.Items[0].MediaId?.StartsWith(TidalIdPrefix, StringComparison.Ordinal) == true;
+        IPlayer? chosen = tidal ? tidalMediaSession?.Player : player;
+        if (chosen is null)
+        {
+            if (tidal)
+            {
+                EnsureTidalSession();
+            }
+            return false;
+        }
+
+        chosen.SetMediaItems([.. start.Items], start.Index, (long)start.From.TotalMilliseconds);
+        chosen.SetPlaybackSpeed(start.Speed);
+        chosen.Prepare();
+        if (start.Play)
+        {
+            chosen.Play();
+        }
+        else
+        {
+            chosen.Pause();
+        }
+        if (!tidal && player is not null)
+        {
+            player.SkipSilenceEnabled = start.SkipSilence;
+        }
+
+        (tidal ? player : tidalMediaSession?.Player)?.Pause();
+        activeSessionId = tidal ? TidalSessionId : DriveSessionId;
+        return true;
+    }
+
+    void IWavePlayer.Resumed(IReadOnlyList<ResumePoint> resumes)
+    {
+        WaveReads.Record(book, resumes);
+        progressStore?.Save(book.Export());
+    }
+
+    private int MusicVolume()
+    {
+        if (audio is null || audio.GetStreamMaxVolume(Android.Media.Stream.Music) is not (> 0 and var max))
+        {
+            return 0;
+        }
+        return (int)Math.Round(audio.GetStreamVolume(Android.Media.Stream.Music) * 100.0 / max);
     }
 
     // The session's library callback. Converting to MediaLibraryService makes the service

@@ -74,6 +74,20 @@ public partial class DashLogsCarryNoPayloadTests
     }
 
     [Fact]
+    public void ScoresWaveCarrierIsHeldToTheRule()
+    {
+        // P14 C2: everything Score does with a Wave message (the carrier, the player's seam, the reads, the art, the one
+        // send) sits in Score.Android/Wave, so the rule above reads all of it; the library, a source and a picture are
+        // never in a line.
+        var sources = Sources(ScoreListener).ToList();
+
+        foreach (var file in new[] { "WaveCarrier.cs", "ScorePlayers.cs", "WaveReads.cs", "WaveArtwork.cs", "WristSend.cs" })
+        {
+            Assert.Contains(sources, source => source.Path.EndsWith(file, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public void TheWaveWristLogsOnlyItsLines()
     {
         var sources = Sources(WaveWrist).ToList();
@@ -110,6 +124,9 @@ public partial class DashLogsCarryNoPayloadTests
     [InlineData("HeadLog.Quiet(Tag, $\"Stopped on {token}\", e)")]
     [InlineData("HeadLog.Info(Tag, \"Handed \" + raw)")]
     [InlineData("Android.Util.Log.Warn(Tag, \"A token stopped\")")]
+    [InlineData("HeadLog.Info(Tag, source.File)")]
+    [InlineData("HeadLog.Warn(Tag, \"No art for \" + picture)")]
+    [InlineData("HeadLog.Info(Tag, $\"Started {plan.MediaIds.Count} at {mediaId}\")")]
     public void TheScoreRuleSeesAPayload(string call)
     {
         Assert.False(IsScoreLine(call));

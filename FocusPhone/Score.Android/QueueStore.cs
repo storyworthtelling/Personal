@@ -1,6 +1,7 @@
 using Android.Content;
 using Codex.Domain.Audio;
 using Codex.Infrastructure.Podcasts;
+using Codex.Infrastructure.Wave;
 
 namespace Score;
 
@@ -27,6 +28,7 @@ public class QueueStore
     private const string QueueKey = "orderedEpisodeIds";
     private const string PinnedKey = "pinnedMediaIds";
     private const string ArrangementKey = "arrangement";
+    private const string WaveEditKey = "waveEdit";
 
     private readonly ISharedPreferences preferences;
 
@@ -67,4 +69,13 @@ public class QueueStore
 
     public void SaveArrangement(QueueArrangement arrangement) =>
         preferences.Edit()!.PutInt(ArrangementKey, (int)arrangement)!.Apply();
+
+    /// <summary>
+    /// The edit this queue last was on the one queue Score and Wave share (P14 C2): its run, who made it and the order it
+    /// was, so a restart neither loses the run nor takes the stored order for a new edit. Null when none is held.
+    /// </summary>
+    public QueueEdit? LoadEdit() => QueueEditCodec.Decode(preferences.GetString(WaveEditKey, null));
+
+    public void SaveEdit(QueueEdit edit) =>
+        preferences.Edit()!.PutString(WaveEditKey, QueueEditCodec.Encode(edit))!.Apply();
 }

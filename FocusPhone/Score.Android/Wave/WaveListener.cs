@@ -13,38 +13,62 @@ using Watch.Domain.Updates;
 namespace Score;
 
 /// <summary>
-/// Score's ear for Wave on the watch (P14 C1): Play services binds it for a message on the handed-over token's path
-/// (<see cref="WatchIdentity.GoogleKeysPath"/>, B3), sent by Wave, which carries Score's package and signature, and as Wave
-/// lands, for every <c>wave/*</c> path. Each message is taken off Play services' thread and waited for here, so the service
-/// and its process stay while it is answered, and never past its turn (<see cref="KeyReplies.TurnWait"/>). Everything it
-/// does is <see cref="KeysCarrier"/>'s.
+/// Score's ear for Wave on the watch (P14 C1, C2): Play services binds it for a message on the handed-over token's path
+/// (<see cref="WatchIdentity.GoogleKeysPath"/>, B3), on every Wave path (<see cref="WatchIdentity.WavePaths"/>) and on the
+/// sources path (<see cref="WatchIdentity.WaveSourcePath"/>), sent by Wave, which carries Score's package and signature.
+/// Each message is taken off Play services' thread and waited for here, so the service and its process stay while it is
+/// answered, and never past its turn (<see cref="KeyReplies.TurnWait"/>, <see cref="WaveReplies.TurnWait"/>). Everything
+/// it does is <see cref="KeysCarrier"/>'s or <see cref="WaveCarrier"/>'s.
 /// </summary>
 [Service(Name = WatchIdentity.WaveListenerName, Exported = true)]
 [IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.GoogleKeysPath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.WaveQueuePath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.WavePositionPath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.WaveRemotePath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.WaveSignalsPath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.WaveSettingsPath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.WaveLibraryPath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.WaveArtPath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.WaveSourcePath)]
 public sealed class WaveListener : WearableListenerService
 {
     private const string Tag = "Wave";  // not copy: a log tag
 
     public override void OnMessageReceived(IMessageEvent messageEvent)
     {
-        if (!string.Equals(messageEvent.Path, WatchIdentity.GoogleKeysPath, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        var deadline = new RunDeadline(DateTimeOffset.UtcNow + KeyReplies.TurnWait);
+        var path = messageEvent.Path;
         var context = ApplicationContext ?? this;
         var bytes = messageEvent.GetData();
         var node = messageEvent.SourceNodeId;
-        var turn = Task.Run(() => KeysCarrier.TakeAsync(context, node, bytes, deadline));
-        if (Looper.MainLooper?.IsCurrentThread == true)
+        if (string.Equals(path, WatchIdentity.GoogleKeysPath, StringComparison.Ordinal))
         {
-            // Play services calls a listener on a thread of its own; were it ever the main one, the turn runs on its own.
+            var deadline = new RunDeadline(DateTimeOffset.UtcNow + KeyReplies.TurnWait);
+            var turn = Task.Run(() => KeysCarrier.TakeAsync(context, node, bytes, deadline));
+            if (Looper.MainLooper?.IsCurrentThread == true)
+            {
+                // Play services calls a listener on a thread of its own; were it ever the main one, the turn runs on its own.
+                return;
+            }
+            if (!turn.Wait(KeyReplies.TurnWait))
+            {
+                HeadLog.Warn(Tag, "KEYS an ask from the wrist ran past its turn; it finishes on its own");
+            }
             return;
         }
-        if (!turn.Wait(KeyReplies.TurnWait))
+
+        if (path is null || !(WatchIdentity.WavePaths.Contains(path, StringComparer.Ordinal) || path == WatchIdentity.WaveSourcePath))
         {
-            HeadLog.Warn(Tag, "KEYS an ask from the wrist ran past its turn; it finishes on its own");
+            return;
+        }
+        var waveDeadline = new RunDeadline(DateTimeOffset.UtcNow + WaveReplies.TurnWait);
+        var waveTurn = Task.Run(() => WaveCarrier.TakeAsync(context, path, node, bytes, waveDeadline));
+        if (Looper.MainLooper?.IsCurrentThread == true)
+        {
+            return;
+        }
+        if (!waveTurn.Wait(WaveReplies.TurnWait))
+        {
+            HeadLog.Warn(Tag, "WAVE a message from the wrist ran past its turn; it finishes on its own");
         }
     }
 }
@@ -154,7 +178,7 @@ internal static class KeysCarrier
 
         try
         {
-            await BoundedAsync(WearableClass.GetMessageClient(context).SendMessageAsync(node, Path, KeyCodec.Encode(answer)), deadline.Cut(DateTimeOffset.UtcNow, KeyReplies.ReplyWait));
+            await WristSend.OnceAsync(context, node, Path, KeyCodec.Encode(answer), deadline.Cut(DateTimeOffset.UtcNow, KeyReplies.ReplyWait));
             Replies.Landed();
             HeadLog.Info(Tag, KeyLogLines.Sent(Path));
         }
@@ -165,26 +189,4 @@ internal static class KeysCarrier
             HeadLog.Warn(Tag, "KEYS an answer the wrist didn’t take was dropped");
         }
     }
-
-    // A Data Layer call waited for at most its own wait. Play services goes on with the call; only the wait ends, and what
-    // the call throws after that is read rather than left unobserved.
-    private static async Task<T> BoundedAsync<T>(Task<T> call, TimeSpan wait)
-    {
-        try
-        {
-            return await call.WaitAsync(wait);
-        }
-        catch (TimeoutException)
-        {
-            Observe(call);
-            throw;
-        }
-    }
-
-    private static void Observe(Task abandoned) =>
-        abandoned.ContinueWith(
-            static task => HeadLog.Quiet(Tag, "KEYS an answer to the wrist it stopped waiting for later failed", task.Exception!.InnerException ?? task.Exception),
-            CancellationToken.None,
-            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
 }

@@ -46,8 +46,32 @@ public sealed class ListeningLog
         Append(recorder.BeginSelection(tracks, index, launch, isComplete));
 
     /// <summary>One sample of the player. The recorder decides what that means.</summary>
-    public void Observe(string? mediaId, TimeSpan position, TimeSpan duration) =>
+    public void Observe(string? mediaId, TimeSpan position, TimeSpan duration)
+    {
+        Follow();
         Append(recorder.Observe(mediaId, position, duration));
+    }
+
+    // What the wrist did to a play here since the last sample (P14 C2): a play handed to the watch is let go, one taken up
+    // from it is counted from where it was, and a queue item it started here is a selection of the phone's own.
+    private void Follow()
+    {
+        foreach (var handoff in ListeningHandoffs.Drain(DateTimeOffset.UtcNow))
+        {
+            switch (handoff.Kind)
+            {
+                case HandoffKind.HandOver:
+                    recorder.HandOver(handoff.MediaId);
+                    break;
+                case HandoffKind.TakeOver:
+                    Append(recorder.TakeOver(handoff.Tracks, handoff.Index, handoff.Position, PlaybackLaunch.Album));
+                    break;
+                default:
+                    Append(recorder.BeginSelection(handoff.Tracks, handoff.Index, PlaybackLaunch.Album, id => false));
+                    break;
+            }
+        }
+    }
 
     /// <summary>Finalize whatever was mid-play — the screen is going away.</summary>
     public void Stop() => Append(recorder.Stop());
