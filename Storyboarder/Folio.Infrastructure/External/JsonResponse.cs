@@ -8,7 +8,10 @@ internal static class JsonResponse
 {
     public static readonly JsonSerializerOptions CaseInsensitive = new()
     {
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        // Models sometimes leave a comma before a closing bracket; the data is unambiguous, so accept it
+        // rather than failing (and re-billing) the whole chunk.
+        AllowTrailingCommas = true
     };
 
     // Returns the substring spanning the first '{'..last '}' (a JSON object), or null if absent.
