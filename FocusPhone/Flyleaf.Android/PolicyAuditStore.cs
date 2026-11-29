@@ -36,6 +36,17 @@ public class PolicyAuditStore
     public void Append(IEnumerable<PolicyEvent> events)
     {
         var batch = events.ToList();
+        lock (AppendLock)
+        {
+            AppendLocked(batch);
+        }
+    }
+
+    // The private DNS pass appends from its own thread while the main pass appends, and each is a read-modify-write.
+    private static readonly object AppendLock = new();
+
+    private void AppendLocked(List<PolicyEvent> batch)
+    {
         var log = Load();
         foreach (var fresh in log.NewlyRecorded(batch))
         {

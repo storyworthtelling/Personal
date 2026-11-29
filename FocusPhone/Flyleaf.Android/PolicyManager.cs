@@ -133,47 +133,26 @@ public static class PolicyManager
             events.Add(Event(PolicyEventKind.ConfigFailed, "Couldn’t disable the status bar (not permitted in the current state)."));
         }
 
-        // Skipped, not attempted, while there is no active network: the platform throws a bare,
-        // uninformative RuntimeException for this call before the DNS-resolver stack is up (early
-        // after boot/provisioning, or mid Wi-Fi transition), and ApplyCurrentPolicy is invoked from
-        // several places (HomeActivity, UnlockActivity, PackageWatcher) that never wait for
-        // connectivity — so this was firing, and failing, on every single pass while offline. It is
-        // retried on the very next pass once a network is up, same as the exception-driven retry below.
-        if (!HasActiveNetwork(context))
-        {
-            HeadLog.Info(Tag, $"Skipping private DNS this pass: no active network yet.");
-        }
-        else
+        // The DNS call resolves the host, which the platform refuses on the main thread
+        // (NetworkOnMainThreadException) and HomeActivity applies policy from OnCreate, so it runs on
+        // its own thread and records its own audit events when it is done.
+        var privateDnsContext = context.ApplicationContext ?? context;
+        Task.Run(() =>
         {
             try
             {
-                // Returns a PrivateDnsSet result (it does not throw for a non-serving host): NoError,
-                // ErrorFailureSetting, or ErrorHostNotServing. The old code ignored it, so a silent
-                // HostNotServing looked like success while the family DNS never applied (adult/SafeSearch
-                // went unenforced). Record the specific outcome so a real on-device failure is diagnosable.
-                var result = dpm.SetGlobalPrivateDnsModeSpecifiedHost(admin, plan.PrivateDnsHost);
-                if (result != PrivateDnsSet.NoError)
+                var privateDnsEvents = new List<PolicyEvent>();
+                ApplyPrivateDns(privateDnsContext, plan, privateDnsEvents);
+                if (privateDnsEvents.Count > 0)
                 {
-                    var reason = result == PrivateDnsSet.ErrorHostNotServing
-                        ? "host isn’t serving DNS-over-TLS (unreachable now)"
-                        : "the platform rejected the setting";
-                    HeadLog.Warn(Tag, $"Private DNS not set to {plan.PrivateDnsHost}: {reason} ({result}).");
-                    events.Add(Event(PolicyEventKind.ConfigFailed,
-                        $"Private DNS not set to {plan.PrivateDnsHost}: {reason} ({result})."));
+                    new PolicyAuditStore(privateDnsContext).Append(privateDnsEvents);
                 }
             }
-            catch (Java.Lang.Exception e)
+            catch (Exception e)
             {
-                // A thrown exception (vs the result code above) is usually an invalid host or a transient
-                // state; retried on the next pass. The device logged a bare "RuntimeException" with no
-                // message, so surface the full chain — a RuntimeException from DevicePolicyManager typically
-                // WRAPS a more specific cause (ServiceSpecificException / SecurityException) whose message
-                // names the real reason. Include the cause's type and message so the next log is diagnosable.
-                var detail = DescribeThrowable(e);
-                HeadLog.Warn(Tag, $"Could not set private DNS to {plan.PrivateDnsHost} yet: {detail}");
-                events.Add(Event(PolicyEventKind.ConfigFailed, $"Couldn’t set private DNS to {plan.PrivateDnsHost} yet: {detail}"));
+                HeadLog.Warn(Tag, $"Private DNS pass failed: {Storyworthtelling.Diagnostics.ExceptionShape.Describe(e)}");
             }
-        }
+        });
 
         // Show again anything an earlier build hid. Not gated on IsInstalled: a hidden package
         // reports as not installed, which is exactly the state being undone. Harmless when the
@@ -261,6 +240,54 @@ public static class PolicyManager
         events.Add(Event(PolicyEventKind.Applied,
             $"{plan.UserRestrictions.Count} restrictions · {installed.Length} suspended · {toRelease.Length} released · {plan.PermissionGrants.Count} grants · admin {(plan.LoginBrowser.BlockNonAllowlisted ? "on" : "off")}"));
         new PolicyAuditStore(context).Append(events);
+    }
+
+    private static void ApplyPrivateDns(Context context, PolicyPlan plan, List<PolicyEvent> events)
+    {
+        var dpm = (DevicePolicyManager)context.GetSystemService(Context.DevicePolicyService)!;
+        var admin = AdminComponent(context);
+
+        // Skipped, not attempted, while there is no active network: the platform throws a bare,
+        // uninformative RuntimeException for this call before the DNS-resolver stack is up (early
+        // after boot/provisioning, or mid Wi-Fi transition), and ApplyCurrentPolicy is invoked from
+        // several places (HomeActivity, UnlockActivity, PackageWatcher) that never wait for
+        // connectivity — so this was firing, and failing, on every single pass while offline. It is
+        // retried on the very next pass once a network is up, same as the exception-driven retry below.
+        if (!HasActiveNetwork(context))
+        {
+            HeadLog.Info(Tag, $"Skipping private DNS this pass: no active network yet.");
+        }
+        else
+        {
+            try
+            {
+                // Returns a PrivateDnsSet result (it does not throw for a non-serving host): NoError,
+                // ErrorFailureSetting, or ErrorHostNotServing. The old code ignored it, so a silent
+                // HostNotServing looked like success while the family DNS never applied (adult/SafeSearch
+                // went unenforced). Record the specific outcome so a real on-device failure is diagnosable.
+                var result = dpm.SetGlobalPrivateDnsModeSpecifiedHost(admin, plan.PrivateDnsHost);
+                if (result != PrivateDnsSet.NoError)
+                {
+                    var reason = result == PrivateDnsSet.ErrorHostNotServing
+                        ? "host isn’t serving DNS-over-TLS (unreachable now)"
+                        : "the platform rejected the setting";
+                    HeadLog.Warn(Tag, $"Private DNS not set to {plan.PrivateDnsHost}: {reason} ({result}).");
+                    events.Add(Event(PolicyEventKind.ConfigFailed,
+                        $"Private DNS not set to {plan.PrivateDnsHost}: {reason} ({result})."));
+                }
+            }
+            catch (Java.Lang.Exception e)
+            {
+                // A thrown exception (vs the result code above) is usually an invalid host or a transient
+                // state; retried on the next pass. The device logged a bare "RuntimeException" with no
+                // message, so surface the full chain — a RuntimeException from DevicePolicyManager typically
+                // WRAPS a more specific cause (ServiceSpecificException / SecurityException) whose message
+                // names the real reason. Include the cause's type and message so the next log is diagnosable.
+                var detail = DescribeThrowable(e);
+                HeadLog.Warn(Tag, $"Could not set private DNS to {plan.PrivateDnsHost} yet: {detail}");
+                events.Add(Event(PolicyEventKind.ConfigFailed, $"Couldn’t set private DNS to {plan.PrivateDnsHost} yet: {detail}"));
+            }
+        }
     }
 
     private static PolicyEvent Event(PolicyEventKind kind, string summary) =>
