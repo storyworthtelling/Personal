@@ -113,6 +113,51 @@ public class DeliverNowWordsTests
         Assert.Equal("The week is planned, but 1 page didn’t reach the tablet. It tries again at the next run.", text);
     }
 
+    private static WorkoutWeekReport ReportWith(
+        IReadOnlyList<DocumentOutcome> documents, IReadOnlyList<string> deliveredFor, IReadOnlyList<PersonCalendarProblem> problems)
+    {
+        var report = (WorkoutWeekReport)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(WorkoutWeekReport));
+        return report with { Documents = documents, DeliveredFor = deliveredFor, CalendarProblems = problems };
+    }
+
+    [Fact]
+    public void ACalendarThatCouldNotBeReadForThisPhonesAdultIsSaidNotHiddenBehindNoSessionToday()
+    {
+        var report = ReportWith(
+            [],
+            ["Sam"],
+            [new PersonCalendarProblem("Sam", new UnreadableCalendar(CalendarSource.Own, "This person’s calendar isn’t set."))]);
+
+        var (text, problem) = DeliverNowWords.Line(report);
+
+        Assert.Equal("The week is planned, but a calendar couldn’t be read, so no sessions were made for you. This person’s calendar isn’t set.", text);
+        Assert.True(problem);
+    }
+
+    [Fact]
+    public void AnotherAdultsUnreadableCalendarIsAddedToWhateverTheLineAlreadySays()
+    {
+        var report = ReportWith(
+            [Doc(DocumentVerdict.Delivered)],
+            ["Sam"],
+            [new PersonCalendarProblem("Lee", new UnreadableCalendar(CalendarSource.Own, "Google refused access to a calendar; it may not be shared."))]);
+
+        var (text, problem) = DeliverNowWords.Line(report);
+
+        Assert.Equal(
+            "The week is planned and sent to the tablet. A calendar couldn’t be read for someone else in the household. Google refused access to a calendar; it may not be shared.",
+            text);
+        Assert.True(problem);
+    }
+
+    [Fact]
+    public void WithNoCalendarProblemsTheReportReadsAsTheDocumentsDo()
+    {
+        var report = ReportWith([], ["Sam"], []);
+
+        Assert.Equal(DeliverNowWords.Line([], deliversFor: 1), DeliverNowWords.Line(report));
+    }
+
     [Fact]
     public void AWeekNotPlannedSaysWhyInTheRunsOwnWordsAndNamesEachCalendarProblemOnce()
     {

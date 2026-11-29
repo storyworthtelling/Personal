@@ -149,6 +149,14 @@ public sealed class WorkoutWeekRun(WorkoutWeekSeams seams)
             new PlacementRequest(first, busy, request.HouseholdEvents, placed) { Options = request.Placement },
             cancellation);
 
+        // A calendar that could not be read leaves its adult out of the plan (fail closed) while the others are planned, so it is said, once each, in the
+        // trail: without it a person with no sessions reads in the log exactly as a rest day does.
+        var problems = busy.SelectMany(item => item.Unreadable.Select(calendar => new PersonCalendarProblem(item.Person, calendar))).ToList();
+        foreach (var cause in problems.Select(item => (item.Calendar.Source, Cause: CalendarCauses.Of(item.Calendar.Reason))).Distinct())
+        {
+            seams.Log.Outcome(WorkoutWeekTrail.CalendarCausePhrase(cause.Source, cause.Cause));
+        }
+
         var context = new DayContext(request, learning, phased, sore.Adjustments, reads, adapted, new PlacementIndex(placed, issued), placement, zone);
         var documents = new List<DocumentOutcome>();
         var days = Enumerable.Range(0, request.DeliverAheadDays + 1).Select(today.AddDays).Where(day => day >= first && day <= last).ToList();
@@ -182,6 +190,7 @@ public sealed class WorkoutWeekRun(WorkoutWeekSeams seams)
             documents)
         {
             DeliveredFor = deliverFor,
+            CalendarProblems = problems,
         }));
     }
 
