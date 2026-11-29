@@ -30,6 +30,20 @@ public class ScoreCrashGuardTests
         Assert.Contains("Xamarin.Google.Dagger", csproj);
     }
 
+    // The player builds its JSON reader with com.google.gson.GsonBuilder, and the .aar carries none of it, so
+    // without a package for Gson the Player constructor threw ClassNotFound, the player stayed null and Play did
+    // nothing. The package has to be named in Score's own project and its version kept central.
+    [Fact]
+    public void ScorePackagesTheGsonRuntimeThePlayerBuildsItsJsonWith()
+    {
+        var csproj = File.ReadAllText(Path.Combine(
+            RepoRoot(), "FocusPhone", "Score.Android", "Score.Android.csproj"));
+        var packages = File.ReadAllText(Path.Combine(RepoRoot(), "Directory.Packages.props"));
+
+        Assert.Contains("<PackageReference Include=\"GoogleGson\" />", csproj);
+        Assert.Contains("<PackageVersion Include=\"GoogleGson\"", packages);
+    }
+
     // Dagger in the binding project makes the generator emit MembersInjector classes that do not
     // compile (CS0535, the Flyleaf build on main). It belongs to the app that runs the player.
     [Fact]
