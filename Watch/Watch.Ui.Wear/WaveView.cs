@@ -7,21 +7,28 @@ using Android.Views;
 using Android.Views.Accessibility;
 using Watch.Domain.Design;
 using Watch.Domain.Kit;
+using Watch.Domain.Wave;
 
 namespace Watch.Ui.Wear;
 
 /// <summary>
 /// Wave's player (A72; mock: Now playing, Paused, Turning the crown, Next track): the sine across the
 /// face, bright as far as the track has played, its height the volume, flat when paused, with the back
-/// and skip marks at its edges. Tap the middle to pause or play, an edge to go back or skip; the crown
-/// changes the height. A thin painter over <see cref="WaveGeometry"/>.
+/// and skip marks at its edges. Tap the middle to pause or play, an edge to go back or skip (its mark stays
+/// lit a moment, mock: Next track); the crown changes the height, and while it turns the old height stays as a
+/// thin faint line (mock: Turning the crown). A wave that cannot play is dimmed (mock: A streamed track, phone
+/// away). A thin painter over <see cref="WaveGeometry"/>.
 /// </summary>
 public class WaveView : View
 {
     private double progress;
     private double amplitude = WaveGeometry.AmplitudeFor(0.5);
     private bool paused;
+    private bool away;
+    private double? ghost;
     private WaveTarget? pressed;
+    private WaveTarget? flashed;
+    private Java.Lang.Runnable? unflash;
 
     public WaveView(Context context)
         : base(context)
@@ -80,6 +87,31 @@ public class WaveView : View
         }
     }
 
+    /// <summary>It cannot play here and now: the whole wave in a dimmer glass.</summary>
+    public bool Away
+    {
+        get => away;
+        set
+        {
+            away = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>The height the wave had before the crown turned, drawn as a thin faint line; null for none.</summary>
+    public double? Ghost
+    {
+        get => ghost;
+        set
+        {
+            ghost = value is { } height ? Math.Clamp(height, WaveGeometry.Quietest, WaveGeometry.Loudest) : null;
+            Invalidate();
+        }
+    }
+
+    /// <summary>How long an edge's mark stays lit after its tap.</summary>
+    public TimeSpan MarkHold { get; set; } = TimeSpan.FromMilliseconds(WatchTokens.Motion.FadeMs);
+
     protected override void OnDraw(Canvas canvas)
     {
         base.OnDraw(canvas);
@@ -93,9 +125,20 @@ public class WaveView : View
         var height = amplitude * radius;
         var colour = WatchPaints.Glass(WatchApp.Wave, WatchPaints.Now());
         var stroke = (float)(radius * WaveGeometry.Stroke);
+        var light = away ? WatchTokens.Light.WaveAway : 1;
+
+        if (ghost is { } before)
+        {
+            using var was = WatchPaints.Line(WaveGeometry.Points(frame, before * radius, false));
+            using var thin = WatchPaints.Stroke(colour, (float)(radius * WaveLayout.GhostStroke), WatchTokens.Light.Unplayed * WatchTokens.Light.WaveGhost);
+            if (was is not null)
+            {
+                canvas.DrawPath(was, thin);
+            }
+        }
 
         using (var all = WatchPaints.Line(WaveGeometry.Points(frame, height, paused)))
-        using (var faint = WatchPaints.Stroke(colour, stroke, WatchTokens.Light.Unplayed))
+        using (var faint = WatchPaints.Stroke(colour, stroke, WatchTokens.Light.Unplayed * light))
         {
             if (all is not null)
             {
@@ -104,7 +147,7 @@ public class WaveView : View
         }
 
         using (var bright = WatchPaints.Line(WaveGeometry.Bright(frame, height, paused, progress)))
-        using (var lit = WatchPaints.Stroke(colour, stroke, 1, (float)(radius * WaveGeometry.Glow)))
+        using (var lit = WatchPaints.Stroke(colour, stroke, light, (float)(radius * WaveGeometry.Glow)))
         {
             if (bright is not null)
             {
@@ -112,8 +155,8 @@ public class WaveView : View
             }
         }
 
-        DrawMark(canvas, radius, (float)frame.Baseline, WaveGeometry.BackMark, pressed == WaveTarget.Back, colour);
-        DrawMark(canvas, radius, (float)frame.Baseline, WaveGeometry.SkipMark, pressed == WaveTarget.Skip, colour);
+        DrawMark(canvas, radius, (float)frame.Baseline, WaveGeometry.BackMark, (pressed ?? flashed) == WaveTarget.Back, colour);
+        DrawMark(canvas, radius, (float)frame.Baseline, WaveGeometry.SkipMark, (pressed ?? flashed) == WaveTarget.Skip, colour);
     }
 
     public override bool OnTouchEvent(MotionEvent? e)
@@ -137,6 +180,7 @@ public class WaveView : View
                 {
                     return PerformClick();
                 }
+                Flash(target);
                 Tapped?.Invoke(this, target);
                 return true;
             case MotionEventActions.Cancel:
@@ -200,6 +244,23 @@ public class WaveView : View
             return true;
         }
         return base.PerformAccessibilityAction(action, arguments);
+    }
+
+    // The edge just tapped stays lit a moment (mock: Next track), then rests again.
+    private void Flash(WaveTarget target)
+    {
+        flashed = target;
+        if (unflash is not null)
+        {
+            RemoveCallbacks(unflash);
+        }
+        unflash = new Java.Lang.Runnable(() =>
+        {
+            flashed = null;
+            Invalidate();
+        });
+        PostDelayed(unflash, (long)MarkHold.TotalMilliseconds);
+        Invalidate();
     }
 
     private void Setup()

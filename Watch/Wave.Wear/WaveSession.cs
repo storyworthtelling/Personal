@@ -1,0 +1,67 @@
+using Android.Content;
+using Watch.Domain.Keys;
+using Watch.Domain.Wave;
+using Watch.Domain.Wave.Sources;
+
+namespace Wave.Wear;
+
+/// <summary>
+/// What Wave holds for the life of its process (P14 C3), in memory and nowhere else: where to fetch the items asked about
+/// (<see cref="HeldSources"/>), the library's words, the phone's last report and the two queues, what the watch heard and has
+/// not yet told Score, the one token source, and the one sentence the last act left to say. A process that ends forgets it
+/// all, and the next one asks again. Nothing here is written down or logged.
+/// </summary>
+internal static class WaveSession
+{
+    private static readonly Lock Gate = new();
+    private static WatchTokenSource? tokens;
+    private static string? said;
+
+    public static HeldSources Sources { get; } = new();
+
+    public static HeldLibrary Library { get; } = new();
+
+    public static HeldPlayback Playback { get; } = new();
+
+    public static SignalBatches Signals { get; } = new(NewAct);
+
+    public static ScoreLink Link => ScoreLink.Shared;
+
+    /// <summary>
+    /// Items Score named no whereabouts for this session (it plays only through the phone, or the phone has none): not asked
+    /// about again ahead of time, though a start still asks.
+    /// </summary>
+    public static System.Collections.Concurrent.ConcurrentDictionary<string, bool> Unfetchable { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>The sentence the last act left for Now playing's quiet line, or null.</summary>
+    public static string? Said
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return said;
+            }
+        }
+        set
+        {
+            lock (Gate)
+            {
+                said = value;
+            }
+        }
+    }
+
+    /// <summary>The one token source (A83): the watch's own account first, the phone's handover second.</summary>
+    public static WatchTokenSource Tokens(Context context)
+    {
+        lock (Gate)
+        {
+            var application = context.ApplicationContext ?? context;
+            return tokens ??= new WatchTokenSource(new WatchGoogleAccount(application), new ScoreKeys(application), () => DateTimeOffset.UtcNow);
+        }
+    }
+
+    /// <summary>A name of the wrist's own for a control, a batch or a sitting (1–64 of a–z 0–9 -).</summary>
+    public static string NewAct() => "w-" + Guid.NewGuid().ToString("n")[..16];
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Wave offers the Data Layer, so Score on the phone can find the wrist (WatchIdentity.WaveCapability, P14 C3). The
+     array's name is Wear OS's own. -->
+<resources>
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>wave-wrist</item>
+    </string-array>
+</resources>

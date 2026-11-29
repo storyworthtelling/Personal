@@ -166,6 +166,15 @@ public static class WatchIdentity
     /// </summary>
     public const string WaveSignInCheckName = "com.storyworthtelling.focusphone.audio.wave.SignInCheckActivity";
 
+    /// <summary>Now playing, Wave's home screen and its launcher entry (A19, P14 C3).</summary>
+    public const string WaveNowPlayingName = "com.storyworthtelling.focusphone.audio.wave.NowPlayingActivity";
+
+    /// <summary>
+    /// Wave's player (P14 C3): a media session over the watch's own player, so headphones and the system's own controls reach
+    /// it, registered by this name and found by the system as a media session service.
+    /// </summary>
+    public const string WavePlayerName = "com.storyworthtelling.focusphone.audio.wave.WavePlayerService";
+
     // ---- Post's half of Dash (P14 B2): the phone end of the same contracts ----
 
     /// <summary>What Post advertises (its <c>android_wear_capabilities</c>), so Dash can find the phone that carries the texts.</summary>

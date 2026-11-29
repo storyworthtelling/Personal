@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Wave's manifest (P14 C1). Its one screen, the sign-in check, is declared by its attribute under its frozen name
-  (WatchIdentity); what no attribute expresses is here. WaveInvariantsTests reads this file: the package, the watch
-  feature, standalone, and no permission of its own (the check reads only the accounts the watch lets Wave see).
+  Wave's manifest (P14 C1, C3). Its screens and its player are declared by attributes under their frozen names
+  (WatchIdentity); what no attribute expresses is here. WaveInvariantsTests reads this file: the package, the watch feature,
+  standalone, and the four permissions playing needs.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.storyworthtelling.focusphone.audio">
   <!-- A watch app, by Wear OS's own marker. It also keeps this APK off the phone, where it would replace Score. -->
   <uses-feature android:name="android.hardware.type.watch" />
+
+  <!-- P14 C3: the watch's own network, to stream the owner's music and episodes (A17); a foreground media service, so it
+       plays on with the screen off; and the wake lock the player keeps the network up with while it plays. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
 
   <application>
     <!-- Standalone: the owner's own music is to play with the phone off (A15, A83). -->

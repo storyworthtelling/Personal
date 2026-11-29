@@ -88,6 +88,19 @@ public partial class DashLogsCarryNoPayloadTests
     }
 
     [Fact]
+    public void TheWavePlayerIsHeldToTheRule()
+    {
+        // P14 C3: Now playing, the player, its one HTTP seam, the link to Score and the session's holds all sit in Wave.Wear,
+        // so the wrist rule below reads every line they log; a title, a source and a token are never among them.
+        var sources = Sources(WaveWrist).ToList();
+
+        foreach (var file in new[] { "NowPlayingActivity.cs", "WavePlayerService.cs", "WaveResolver.cs", "ScoreLink.cs", "WaveSession.cs" })
+        {
+            Assert.Contains(sources, source => source.Path.EndsWith(file, StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public void TheWaveWristLogsOnlyItsLines()
     {
         var sources = Sources(WaveWrist).ToList();

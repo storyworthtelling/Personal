@@ -21,7 +21,7 @@ public static class DashIcon
     public static readonly IReadOnlyList<(string Density, int Side)> Densities =
         [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)];
 
-    private const string Name = "ic_launcher";
+    internal const string Name = "ic_launcher";
 
     public static IReadOnlyList<FaceFile> All() =>
         Densities.Select(entry => new FaceFile($"mipmap-{entry.Density}/{Name}.png", Draw(entry.Side).Png())).ToList();
@@ -55,10 +55,12 @@ public static class DashIcon
     }
 
     /// <summary>Writes every density under <paramref name="repoRoot"/>'s <see cref="Folder"/> and removes any icon it no longer makes.</summary>
-    public static void Write(string repoRoot)
+    public static void Write(string repoRoot) => Write(repoRoot, Folder, All());
+
+    /// <summary>Writes a launcher icon's every density under <paramref name="repoRoot"/>'s <paramref name="relative"/> folder (Wave's too).</summary>
+    internal static void Write(string repoRoot, string relative, IReadOnlyList<FaceFile> files)
     {
-        var folder = Path.Combine(repoRoot, Folder);
-        var files = All();
+        var folder = Path.Combine(repoRoot, relative);
         var wanted = files.Select(file => Path.GetFullPath(Path.Combine(folder, file.Path))).ToHashSet();
         if (Directory.Exists(folder))
         {

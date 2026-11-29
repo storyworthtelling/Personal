@@ -42,8 +42,12 @@ public partial class TheWatchHoldsNoVaultTests
     private static readonly string[] PostSide = ["FocusPhone/Post.Android", "FocusPhone/Codex.Infrastructure/Dash", "FocusPhone/Codex.Domain"];
 
     // Where a token may be read as a header: its own folder, and the tests that check it (Score's half's among them, P14 C1).
-    // Release C (Wave's streaming, W-6.1.2) adds its one HTTP seam here, deliberately.
-    private static readonly string[] HeaderReaders = ["Watch/Watch.Domain/Keys/", "Watch/Watch.Tests/", "RepoGuards.Tests/", "FocusPhone/Codex.Tests/Wave/"];
+    // Wave's streaming (W-6.1.2, P14 C3) adds its one HTTP seam here, deliberately: the player's resolver, which puts the
+    // token in an Authorization header and nowhere else.
+    private const string WaveHttpSeam = "Watch/Wave.Wear/WaveResolver.cs";
+
+    private static readonly string[] HeaderReaders =
+        ["Watch/Watch.Domain/Keys/", "Watch/Watch.Tests/", "RepoGuards.Tests/", "FocusPhone/Codex.Tests/Wave/", WaveHttpSeam];
 
     [Fact]
     public void ThePassphraseNeverReachesTheWatch()
@@ -133,6 +137,18 @@ public partial class TheWatchHoldsNoVaultTests
             .ToList();
 
         Assert.True(readers.Count == 0, "A handed-over token read as a header outside its own folder:\n" + string.Join("\n", readers));
+    }
+
+    [Fact]
+    public void WavesOneHttpSeamReadsTheHeader()
+    {
+        // The one reader on the watch is the player's resolver, and it reads the header into the request's headers alone.
+        var seam = Path.Combine(GuardScan.RepoRoot(), WaveHttpSeam.Replace('/', Path.DirectorySeparatorChar));
+        Assert.True(File.Exists(seam), $"{WaveHttpSeam} isn't there.");
+        var code = Code(File.ReadAllText(seam));
+
+        Assert.Matches(@"\[""Authorization""\] = \w+\.BearerHeader\(\)", code);
+        Assert.Single(Regex.Matches(code, @"\.BearerHeader\("));
     }
 
     [Fact]

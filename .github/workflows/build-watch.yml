@@ -1,6 +1,6 @@
 name: Build watch APKs
 
-# The watch (P14 W-3.2.1, plan §2.3): the Point installer, Dash (B4), Wave (C1, its sign-in check so far) and Point, the
+# The watch (P14 W-3.2.1, plan §2.3): the Point installer, Dash (B4), Wave (C1 to C3: the sign-in check, Now playing and its player) and Point, the
 # face, today; Beat as it lands.
 # A watch app carries its phone app's package (PC1), so everything here is published as a watch APK, numbered in band 11
 # (PC4), checked back out of the APK itself before it leaves, and published to watch-latest, the watch's own release, never
@@ -151,7 +151,7 @@ jobs:
             echo "${signed[0]} $package app" >> "$RUNNER_TEMP/watch-apks.txt"
           done <<< "$WATCH_HEADS"
 
-      # FaceStudio writes the face and Dash's icon (which must then be what is committed) and packs the face unsigned; it is
+      # FaceStudio writes the face, Dash's icon and Wave's (which must then be what is committed) and packs the face unsigned; it is
       # aligned before it is signed, since the signature covers the alignment, and verified. The passwords come from the
       # environment.
       - name: Build the signed face
@@ -166,8 +166,8 @@ jobs:
           OUT=$(dirname "$FACE_APK")
           mkdir -p "$OUT"
           dotnet run --project Tools/FaceStudio -- --repo-root . --apk "$OUT/unsigned.apk" --version-code "$VERSION_CODE" --version-name "$DISPLAY_VERSION"
-          git diff --exit-code -- Watch/Point.Face Watch/Dash.Wear/Resources || {
-            echo "FAIL: FaceStudio's face or Dash's icon differs from the committed one; run the tool and commit what it writes."
+          git diff --exit-code -- Watch/Point.Face Watch/Dash.Wear/Resources Watch/Wave.Wear/Resources || {
+            echo "FAIL: FaceStudio's face or Dash's or Wave's icon differs from the committed one; run the tool and commit what it writes."
             exit 1
           }
           "$BUILD_TOOLS/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"

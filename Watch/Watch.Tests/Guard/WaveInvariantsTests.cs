@@ -111,11 +111,16 @@ public class WaveInvariantsTests
     }
 
     [Fact]
-    public void WaveAsksForNoPermissionYet()
+    public void WaveAsksOnlyForWhatPlayingNeeds()
     {
-        // The sign-in check reads only the accounts the watch lets Wave see; it asks for nothing else.
-        Assert.DoesNotContain("<uses-permission", Regex.Replace(Text(Wave("Properties", "AndroidManifest.xml")), "<!--.*?-->", string.Empty, RegexOptions.Singleline),
-            StringComparison.Ordinal);
+        // P14 C3: the network to stream over (A17), a foreground media service to keep playing with the screen off, and the
+        // wake lock the player holds the network with. Nothing else: no storage, no location, no contacts.
+        var manifest = Regex.Replace(Text(Wave("Properties", "AndroidManifest.xml")), "<!--.*?-->", string.Empty, RegexOptions.Singleline);
+        var asked = Regex.Matches(manifest, @"<uses-permission android:name=""([^""]+)""").Select(match => match.Groups[1].Value).Order().ToList();
+
+        Assert.Equal(
+            ["android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK", "android.permission.INTERNET", "android.permission.WAKE_LOCK"],
+            asked);
     }
 
     [Fact]
@@ -131,12 +136,172 @@ public class WaveInvariantsTests
     [Fact]
     public void TheSignInCheckHasNoLauncherEntry()
     {
+        // The check stays adb's (C1); Now playing is the one launcher entry (C3), and the only filter is the player's own.
+        var code = WaveCode();
+        var check = Code(Wave("SignInCheckActivity.cs"));
+
+        Assert.DoesNotContain("MainLauncher", check, StringComparison.Ordinal);
+        Assert.DoesNotContain("IntentFilter", check, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(code, @"MainLauncher = true"));
+        Assert.DoesNotContain("CategoryLauncher", code, StringComparison.Ordinal);
+        Assert.Equal(["[IntentFilter([\"androidx.media3.session.MediaSessionService\"])]"], Regex.Matches(code, @"\[IntentFilter\(.*?\)\]").Select(match => match.Value));
+        Assert.DoesNotContain("android.intent.category.LAUNCHER", Text(Wave("Properties", "AndroidManifest.xml")), StringComparison.Ordinal);
+    }
+
+    // ---- the player (P14 C3) ----
+
+    [Fact]
+    public void ThePlayersNamesAreFrozen()
+    {
+        Assert.Equal("com.storyworthtelling.focusphone.audio.wave.NowPlayingActivity", WatchIdentity.WaveNowPlayingName);
+        Assert.Equal("com.storyworthtelling.focusphone.audio.wave.WavePlayerService", WatchIdentity.WavePlayerName);
+        Assert.StartsWith(WatchIdentity.WavePackage + ".wave.", WatchIdentity.WaveNowPlayingName, StringComparison.Ordinal);
+        Assert.StartsWith(WatchIdentity.WavePackage + ".wave.", WatchIdentity.WavePlayerName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NowPlayingIsTheHomeScreen()
+    {
+        // A19: the home screen is Now playing; it carries the icon FaceStudio draws.
+        var code = Code(Wave("NowPlayingActivity.cs"));
+
+        Assert.Matches(@"Activity\(Name = WatchIdentity\.WaveNowPlayingName,[^)]*MainLauncher = true", code);
+        Assert.Matches(@"Activity\(Name = WatchIdentity\.WaveNowPlayingName,[^)]*Icon = ""@mipmap/ic_launcher""", code);
+        Assert.Contains("Icon = \"@mipmap/ic_launcher\"", Regex.Match(WaveCode(), @"assembly: Application\([^\]]*").Value, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WaveCarriesItsIcon()
+    {
+        foreach (var density in new[] { "mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi" })
+        {
+            Assert.True(File.Exists(Wave("Resources", $"mipmap-{density}", "ic_launcher.png")), $"Wave has no {density} icon.");
+        }
+    }
+
+    [Fact]
+    public void ThePlayerIsAMediaSessionUnderItsFrozenName()
+    {
+        // Headphones' buttons and the system's own controls reach a media session (W-6.1.2); a foreground media service keeps
+        // it playing with the screen off. Move the class and the session is found by nothing.
+        var code = Code(Wave("WavePlayerService.cs"));
+
+        Assert.Matches(@"Service\(Name = WatchIdentity\.WavePlayerName,[^)]*ForegroundServiceType = ForegroundService\.TypeMediaPlayback", code);
+        Assert.Contains("[IntentFilter([\"androidx.media3.session.MediaSessionService\"])]", code, StringComparison.Ordinal);
+        Assert.Matches(@"class WavePlayerService\s*:\s*MediaSessionService\b", code);
+        Assert.Contains("new MediaSession.Builder(", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WaveAdvertisesItsCapability()
+    {
+        // So Score can find the wrist (C1's WaveCapability), as Dash advertises dash-wrist.
+        var wear = Text(Wave("Resources", "values", "wear.xml"));
+
+        Assert.Contains("<string-array name=\"android_wear_capabilities\" translatable=\"false\">", wear, StringComparison.Ordinal);
+        Assert.Contains($"<item>{WatchIdentity.WaveCapability}</item>", wear, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NothingIsWrittenToDisk()
+    {
+        // A17: everything streams, nothing downloads. Wave opens no file to write audio to and calls no cache API: the
+        // player's look-ahead is its own memory (WaveBuffer), and nothing it fetched outlives the process.
         var code = WaveCode();
 
-        Assert.DoesNotContain("MainLauncher", code, StringComparison.Ordinal);
-        Assert.DoesNotContain("CategoryLauncher", code, StringComparison.Ordinal);
-        Assert.DoesNotContain("IntentFilter", code, StringComparison.Ordinal);
-        Assert.DoesNotContain("android.intent.category.LAUNCHER", Text(Wave("Properties", "AndroidManifest.xml")), StringComparison.Ordinal);
+        foreach (var writer in new[]
+        {
+            "SimpleCache", "CacheDataSource", "CacheWriter", "CacheDir", "ExternalCacheDir", "DownloadManager", "DownloadService", "DownloadHelper",
+            "StandaloneDatabaseProvider", "DatabaseProvider", "FileDataSource", "DefaultDataSource", "RandomAccessFile", "FileStream", "File.Create",
+            "File.Open", "File.Write", "OpenFileOutput", "FileOutputStream", "Java.IO.File", "FilesDir", "GetExternalFilesDir", "MediaStore",
+        })
+        {
+            Assert.DoesNotContain(writer, code, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ThePlayerFetchesOverHttpAlone()
+    {
+        // The player's every byte comes through one resolving HTTP factory (the HTTP seam adds the token), never the default
+        // source that also reads files and content addresses.
+        var code = Code(Wave("WavePlayerService.cs"));
+
+        Assert.Contains("new DefaultHttpDataSource.Factory()", code, StringComparison.Ordinal);
+        Assert.Contains("new ResolvingDataSource.Factory(", code, StringComparison.Ordinal);
+        Assert.Contains("new WaveResolver(", code, StringComparison.Ordinal);
+        Assert.Matches(@"new DefaultMediaSourceFactory\((?!this\b|context\b|Context\b|ApplicationContext\b)\w+\)", code);
+        Assert.Contains("SetConnectTimeoutMs((int)WaveWaits.Fetch.TotalMilliseconds)", code, StringComparison.Ordinal);
+        Assert.Contains("SetReadTimeoutMs((int)WaveWaits.Fetch.TotalMilliseconds)", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLookAheadIsTheBudget()
+    {
+        // Prefetch the next item's start only (A17): a minute ahead, eight mebibytes, the item and the next alone.
+        var code = Code(Wave("WavePlayerService.cs"));
+
+        Assert.Contains("SetTargetBufferBytes(WaveBuffer.Bytes)", code, StringComparison.Ordinal);
+        Assert.Contains("SetPrioritizeTimeOverSizeThresholds(false)", code, StringComparison.Ordinal);
+        Assert.Matches(@"SetBufferDurationsMs\(\s*Ms\(WaveBuffer\.Least\),\s*Ms\(WaveBuffer\.Ahead\),\s*Ms\(WaveBuffer\.ToStart\),\s*Ms\(WaveBuffer\.ToResume\)\)", code);
+        Assert.Contains("WristPlan.Window(", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePlayerNamesNoWhereabouts()
+    {
+        // A media item's address is Wave's own (wave://<id>), so nothing the session holds or shows says where it lives.
+        var code = Code(Wave("WavePlayerService.cs"));
+
+        Assert.Contains("SetUri(SourceFetch.ItemAddress(", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("SourceFetch.For(", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OnlyTheResolverReadsTheHeader()
+    {
+        // The token leaves only as a header (TheWatchHoldsNoVaultTests), and on the watch only from the one HTTP seam.
+        var readers = WaveSources().Where(path => Code(path).Contains(".BearerHeader(", StringComparison.Ordinal)).Select(Path.GetFileName).ToList();
+        var resolver = Code(Wave("WaveResolver.cs"));
+
+        Assert.Equal(["WaveResolver.cs"], readers);
+        Assert.Matches(@"\[""Authorization""\] = \w+\.BearerHeader\(\)", resolver);
+        Assert.Contains("WithAdditionalHeaders(", resolver, StringComparison.Ordinal);
+        Assert.Contains("SourceFetch.For(", resolver, StringComparison.Ordinal);
+        Assert.Contains("WaitAsync(WaveWaits.Token)", resolver, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARefusedTokenIsLetGo()
+    {
+        // A 401 from Drive: the token is let go wherever it is held (WatchTokenSource.Refused), and the fetch tried once more.
+        var code = WaveCode();
+
+        Assert.Contains(".Refused(", code, StringComparison.Ordinal);
+        Assert.Contains("SourceFetch.TroubleOf(", code, StringComparison.Ordinal);
+        Assert.Contains("SourceFetch.Again(", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void OnlyWhatTheWatchPlayedIsCounted()
+    {
+        // W-6.1.8: the recorder is fed by the watch's own player alone; signals leave only as SignalBatches' batches.
+        foreach (var path in WaveSources().Where(path => Path.GetFileName(path) != "WavePlayerService.cs"))
+        {
+            Assert.DoesNotContain(".Began(", Code(path), StringComparison.Ordinal);
+        }
+        Assert.Contains("listening.Began(", Code(Wave("WavePlayerService.cs")), StringComparison.Ordinal);
+        Assert.DoesNotContain("new WaveSignals(", WaveCode(), StringComparison.Ordinal);
+        Assert.Contains(".Next()", WaveCode(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePlayerGoesThroughTheSourcesDecision()
+    {
+        // With no token from either source, a plain sentence, and the phone plays it when near (WristStart).
+        Assert.Contains("WristStart.Decide(", WaveCode(), StringComparison.Ordinal);
+        Assert.Contains("NowPlayingScreen.Of(", WaveCode(), StringComparison.Ordinal);
+        Assert.Contains("WaveTaps.Tap(", WaveCode(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -168,7 +333,8 @@ public class WaveInvariantsTests
     {
         var code = WaveCode();
 
-        Assert.DoesNotContain("BearerHeader(", code, StringComparison.Ordinal);
+        // The header is read in the one HTTP seam alone (OnlyTheResolverReadsTheHeader); no account's name is used anywhere.
+        Assert.DoesNotContain("BearerHeader(", string.Join("\n", WaveSources().Where(path => Path.GetFileName(path) != "WaveResolver.cs").Select(Code)), StringComparison.Ordinal);
         Assert.DoesNotContain(".Name)", code, StringComparison.Ordinal);
         Assert.Contains("AccessToken.From(", code, StringComparison.Ordinal);
     }

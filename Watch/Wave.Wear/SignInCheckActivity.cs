@@ -11,8 +11,6 @@ using Watch.Domain.Keys;
 using Watch.Domain.Wave;
 using Watch.Ui.Wear;
 
-[assembly: Application(Label = "Wave", AllowBackup = false, Theme = "@android:style/Theme.DeviceDefault.NoActionBar")] // not copy: the app's name, which only the watch's settings and app list show (A48)
-
 namespace Wave.Wear;
 
 /// <summary>
@@ -23,7 +21,8 @@ namespace Wave.Wear;
 /// token that comes is dropped, not shown, kept or written down. It has no launcher entry: adb starts it
 /// (<c>adb shell am start -n com.storyworthtelling.focusphone.audio/com.storyworthtelling.focusphone.audio.wave.SignInCheckActivity</c>).
 /// Every blocking call runs on the pool, bounded; the screens it opens (the account picker, the consent screen) wait for
-/// the owner at most <see cref="WaveWaits.Screen"/>. No mockup draws it: it takes Dash's column insets.
+/// the owner at most <see cref="WaveWaits.Screen"/>. No mockup draws it: it takes Dash's column insets. Now playing is
+/// Wave's home screen (P14 C3); the check stays adb's.
 /// </summary>
 [Activity(Name = WatchIdentity.WaveSignInCheckName, Exported = true)]
 public sealed class SignInCheckActivity : Activity
