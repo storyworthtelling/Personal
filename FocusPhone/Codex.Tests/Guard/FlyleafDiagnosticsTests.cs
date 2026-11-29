@@ -50,6 +50,23 @@ public partial class FlyleafDiagnosticsTests
         Assert.Contains("ExceptionShape.Describe(e)", body.Groups["body"].Value, StringComparison.Ordinal);
     }
 
+    // The private DNS call resolves the host, which the platform refuses on the main thread
+    // (NetworkOnMainThreadException), and HomeActivity applies policy from OnCreate. The call lives in its own
+    // method, and that method is only ever started inside Task.Run.
+    [Fact]
+    public void PrivateDnsIsSetOffTheMainThread()
+    {
+        var source = LogLoopSource.File(Policy);
+
+        Assert.Equal(1, Regex.Count(source, @"SetGlobalPrivateDnsModeSpecifiedHost\("));
+        var body = Regex.Match(source, @"private static void ApplyPrivateDns\((?<args>[^)]*)\)\s*\{(?<body>.*?)\n    \}", RegexOptions.Singleline);
+        Assert.True(body.Success, "PolicyManager.ApplyPrivateDns not found.");
+        Assert.Contains("SetGlobalPrivateDnsModeSpecifiedHost(", body.Groups["body"].Value, StringComparison.Ordinal);
+        var calls = Regex.Matches(source, @"ApplyPrivateDns\(").Count - 1; // minus the definition
+        Assert.Equal(1, calls);
+        Assert.Matches(@"Task\.Run\(\(\) =>\s*\{[^}]*?ApplyPrivateDns\(", source);
+    }
+
     // A Log.Warn/Info/Error that is not HeadLog's.
     [GeneratedRegex(@"(?<![A-Za-z])Log\.(?:Warn|Info|Error|Debug)\(")]
     private static partial Regex LogcatOnly();
