@@ -10,14 +10,18 @@ public class PolicyPlanBuilderTests
         IEnumerable<string>? browserPackages = null,
         IEnumerable<string>? otherHomePackages = null,
         IEnumerable<string>? neverVisiblePackages = null,
-        bool adminModeActive = false) =>
+        bool adminModeActive = false,
+        IEnumerable<string>? blockedPackages = null,
+        string? systemRecentsPackage = null) =>
         new(
             OwnPackages: PolicyContext.FocusPhonePackages,
             BrowserPackages: (browserPackages ?? ["com.android.chrome"]).ToHashSet(),
             OtherHomePackages: (otherHomePackages ?? ["com.google.android.apps.nexuslauncher"]).ToHashSet(),
             DebuggingLockedDown: finalized,
             NeverVisiblePackages: (neverVisiblePackages ?? []).ToHashSet(),
-            AdminModeActive: adminModeActive);
+            AdminModeActive: adminModeActive,
+            SystemRecentsPackage: systemRecentsPackage,
+            BlockedPackages: blockedPackages?.ToHashSet());
 
     [Fact]
     public void Plan_IncludesCoreRestrictions()
@@ -353,5 +357,80 @@ public class PolicyPlanBuilderTests
         Assert.Contains(
             new PermissionGrant(PolicyContext.CommunicationPackage, PolicyContext.ReadSmsPermission),
             plan.PermissionGrants);
+    }
+
+    // ---- The owner's manual block is a true block for anything that is not Google's or the suite's ----
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OwnerBlockedThirdPartyApp_IsSuspended_SoPlayAndGeminiCannotOpenIt(bool adminModeActive)
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(
+            blockedPackages: ["com.example.timewaster"], adminModeActive: adminModeActive));
+
+        Assert.Contains("com.example.timewaster", plan.SuspendedPackages);
+        Assert.DoesNotContain("com.example.timewaster", plan.RunnablePackages);
+    }
+
+    [Theory]
+    [InlineData("com.google.android.apps.messaging")]
+    [InlineData("com.google.android.apps.bard")]
+    [InlineData("com.storyworthtelling.focusphone.audio")]
+    [InlineData("com.storyworthtelling.pulp")]
+    public void OwnerBlockedGoogleOrSuiteApp_StaysASoftBlock_StillRunningInTheBackground(string package)
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(blockedPackages: [package]));
+
+        Assert.DoesNotContain(package, plan.SuspendedPackages);
+    }
+
+    [Theory]
+    [InlineData("com.github.android")]
+    [InlineData("com.remarkable.mobile")]
+    public void OwnerBlockedAllowlistedThirdPartyApp_IsSuspendedDespiteTheAllowlist(string package)
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(blockedPackages: [package]));
+
+        Assert.Contains(package, plan.SuspendedPackages);
+        Assert.DoesNotContain(package, plan.RunnablePackages);
+    }
+
+    [Fact]
+    public void AnAppThatIsNotBlocked_IsUnaffected()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(blockedPackages: ["com.example.timewaster"]));
+
+        Assert.DoesNotContain("com.example.other", plan.SuspendedPackages);
+        Assert.Contains(PolicyContext.GitHubPackage, plan.RunnablePackages);
+    }
+
+    [Fact]
+    public void OwnerBlock_NeverSuspendsPlayStoreSettingsOrTheOwnersHeads()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(blockedPackages:
+            [PolicyContext.PlayStorePackage, PolicyContext.SettingsPackage, PolicyContext.LauncherPackage]));
+
+        Assert.DoesNotContain(PolicyContext.PlayStorePackage, plan.SuspendedPackages);
+        Assert.DoesNotContain(PolicyContext.SettingsPackage, plan.SuspendedPackages);
+        Assert.DoesNotContain(PolicyContext.LauncherPackage, plan.SuspendedPackages);
+    }
+
+    [Fact]
+    public void OwnerBlock_NeverSuspendsTheRecentsProvider()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(
+            blockedPackages: ["com.example.recents"], systemRecentsPackage: "com.example.recents"));
+
+        Assert.DoesNotContain("com.example.recents", plan.SuspendedPackages);
+    }
+
+    [Fact]
+    public void WithNoBlockList_NothingExtraIsSuspended()
+    {
+        var withNone = PolicyPlanBuilder.Build(DefaultContext());
+        var withEmpty = PolicyPlanBuilder.Build(DefaultContext(blockedPackages: []));
+
+        Assert.Equal(withNone.SuspendedPackages.OrderBy(p => p), withEmpty.SuspendedPackages.OrderBy(p => p));
     }
 }

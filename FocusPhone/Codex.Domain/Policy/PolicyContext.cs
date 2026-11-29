@@ -28,7 +28,12 @@ public record PolicyContext(
     // The streaming services a timed release has lifted for the title now playing (TimedReleases). A
     // release takes its package out of the hard suspension for the window only; the next pass after it
     // closes suspends it again.
-    IReadOnlySet<string>? TimedReleasedPackages = null)
+    IReadOnlySet<string>? TimedReleasedPackages = null,
+    // Every package the owner has blocked from the shelf, as Flyleaf remembers them (BlocklistStore). It is
+    // keyed on the package name, so it still names an app that is uninstalled and installed again. A block
+    // is a true block, suspended by the plan, for any app that is not Google's or the owner's own
+    // (HardBlock.OwnerBlocks); for those two it stays a shelf-only hide that leaves background work running.
+    IReadOnlySet<string>? BlockedPackages = null)
 {
     // Every first-party app the owner ships lives under this namespace. Anything
     // matching it is known-good: the categorizer clears it outright so a
