@@ -46,6 +46,7 @@
     <PackageVersion Include="Xamarin.AndroidX.Wear.Tiles" Version="1.6.2" />
     <PackageVersion Include="Xamarin.AndroidX.Work.Runtime" Version="2.10.2" />
     <PackageVersion Include="Xamarin.Google.Dagger" Version="2.57.2.1" />
+    <PackageVersion Include="GoogleGson" Version="2.13.2.2" />
     <PackageVersion Include="Xamarin.Google.MLKit.FaceDetection" Version="116.1.7.9" />
     <PackageVersion Include="Xamarin.Google.MLKit.TextRecognition" Version="116.0.1.9" />
     <PackageVersion Include="Xamarin.GooglePlayServices.MLKit.BarcodeScanning" Version="118.3.1.6" />

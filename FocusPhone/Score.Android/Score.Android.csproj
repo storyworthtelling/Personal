@@ -40,5 +40,10 @@
          Score skipped the TIDAL session entirely. Kept out of Codex.Tidal.Binding, where it
          broke the binding's own generated code. -->
     <PackageReference Include="Xamarin.Google.Dagger" />
+    <!-- The player also builds its JSON reader with com.google.gson.GsonBuilder, which the .aar does not carry and
+         nothing else in the graph supplies. Without it the Player constructor threw ClassNotFound, the player
+         stayed null, the TIDAL session never came up and Play did nothing
+         (ScoreCrashGuardTests.ScorePackagesTheGsonRuntimeThePlayerBuildsItsJsonWith). -->
+    <PackageReference Include="GoogleGson" />
   </ItemGroup>
 </Project>
