@@ -368,4 +368,19 @@ public class DailyDeliveryServiceTests
 
         remarkable.Verify(r => r.Upload("The Day 2026-06-02", It.IsAny<byte[]>(), null, It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task ReadBackRefusedWithMethodNotAllowed_IsNotAskedAgainForTheOtherTitles()
+    {
+        remarkable.Setup(r => r.DownloadByTitle(It.IsAny<string>()))
+            .ThrowsAsync(new HttpRequestException(
+                "reMarkable list failed: 405", inner: null, System.Net.HttpStatusCode.MethodNotAllowed));
+
+        var result = await CreateService().DeliverDailyDocuments(Date);
+
+        // The listing endpoint refuses the method outright, so each further title would get the same refusal.
+        remarkable.Verify(r => r.DownloadByTitle(It.IsAny<string>()), Times.Once);
+        remarkable.Verify(r => r.Upload("The Day 2026-06-02", It.IsAny<byte[]>(), null, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.True(result.Uploaded);
+    }
 }
