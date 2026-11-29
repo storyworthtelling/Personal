@@ -963,6 +963,21 @@ public class ClaudeAnalysisClientTests
     }
 
     [Fact]
+    public async Task AnalyzeChapter_ReplyWithTrailingCommas_StillParses()
+    {
+        var (client, handler) = Create();
+        handler.EnqueueOk(Reply(
+            "{\"charactersPresent\":[\"Alice\",\"Bram\",],\"keyEvents\":[\"Alice leaves home\",]," +
+            "\"notableWeaknesses\":[\"Slow open\"],}"));
+
+        var notes = await client.AnalyzeChapter("excerpt", "Chapter 3", [], string.Empty, CancellationToken.None);
+
+        Assert.Equal(["Alice", "Bram"], notes.CharactersPresent);
+        Assert.Equal("Alice leaves home", Assert.Single(notes.KeyEvents));
+        Assert.Equal("Slow open", Assert.Single(notes.NotableWeaknesses));
+    }
+
+    [Fact]
     public async Task AnalyzeChapter_MissingFields_DefaultToEmpty()
     {
         var (client, handler) = Create();
