@@ -182,6 +182,14 @@ public class DailyDeliveryService(
                         carryovers.Add(ToCarryover(note));
                 }
             }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.MethodNotAllowed)
+            {
+                // The cloud refuses the listing request itself (the read path has never been verified live), so
+                // every other title would get the same refusal. Say so once, plainly, and stop asking.
+                logger.LogWarning(
+                    ex, "Handwriting read-back is unavailable: the reMarkable cloud refused the list request (405). Not trying the other titles");
+                break;
+            }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Handwriting read-back failed for {Title}", title);
