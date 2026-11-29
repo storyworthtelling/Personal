@@ -91,4 +91,63 @@ public class WaveWordsTests
         Assert.Equal("The check stopped before it finished.", WaveWords.CheckStopped);
         Assert.Equal(WatchTextVerdict.Fits, WatchText.Check(WaveWords.CheckStopped));
     }
+
+    // ---- Now playing (P14 C3) ----
+
+    [Fact]
+    public void TheLoadingSentenceIsTheDesignBooks()
+    {
+        // WD §6: "Loading is a sentence that says what is happening ("Finding the song."), not a spinner."
+        Assert.Equal("Finding the song.", WaveWords.Finding);
+    }
+
+    [Fact]
+    public void NowPlayingsSentencesAreOneEach()
+    {
+        foreach (var sentence in new[] { WaveWords.Finding, WaveWords.NothingQueued, WaveWords.PhoneAway, WaveWords.NoHeadphones, WaveWords.CantPlay, WaveWords.PlaysOnPhone })
+        {
+            Assert.Equal(WatchTextVerdict.Fits, WatchText.Check(sentence));
+            Assert.EndsWith(".", sentence, StringComparison.Ordinal);
+            Assert.DoesNotContain("'", sentence, StringComparison.Ordinal);
+            Assert.DoesNotContain("Score", sentence, StringComparison.Ordinal);
+            Assert.DoesNotContain("Wave", sentence, StringComparison.Ordinal);
+            Assert.DoesNotContain("please", sentence, StringComparison.OrdinalIgnoreCase);
+        }
+        string[] all = [WaveWords.Finding, WaveWords.NothingQueued, WaveWords.PhoneAway, WaveWords.NoHeadphones, WaveWords.CantPlay, WaveWords.PlaysOnPhone];
+        Assert.Equal(all.Length, all.Distinct().Count());
+    }
+
+    [Fact]
+    public void AnUntitledItemIsALabel()
+    {
+        Assert.Equal("Untitled", WaveWords.Untitled);
+    }
+
+    [Fact]
+    public void AStartSaysWhyItCant()
+    {
+        Assert.Null(WaveWords.For(StartPlan.Here));
+        Assert.Null(WaveWords.For(StartPlan.OnPhone));
+        Assert.Equal(WaveWords.NeedsPhone, WaveWords.For(StartPlan.NeedsPhone));
+        Assert.Equal(WaveWords.NoHeadphones, WaveWords.For(StartPlan.NoHeadphones));
+    }
+
+    [Fact]
+    public void AMoveSaysWhyItCant()
+    {
+        Assert.Null(WaveWords.For(MoveVerdict.Move));
+        Assert.Null(WaveWords.For(MoveVerdict.AlreadyThere));
+        Assert.Null(WaveWords.For(MoveVerdict.Nothing));
+        Assert.Equal(WaveWords.NeedsPhone, WaveWords.For(MoveVerdict.NeedsPhone));
+        Assert.Equal(WaveWords.NoHeadphones, WaveWords.For(MoveVerdict.NoHeadphones));
+        Assert.Equal(WaveWords.PlaysOnPhone, WaveWords.For(MoveVerdict.StaysOnPhone));
+    }
+
+    [Fact]
+    public void NoServiceIsNamed()
+    {
+        // A73: a streamed track that stays on the phone says where it plays, never what carries it.
+        Assert.Contains("phone", WaveWords.PlaysOnPhone, StringComparison.Ordinal);
+        Assert.DoesNotContain("stream", WaveWords.PlaysOnPhone, StringComparison.OrdinalIgnoreCase);
+    }
 }

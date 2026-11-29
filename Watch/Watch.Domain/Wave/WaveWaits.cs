@@ -20,4 +20,25 @@ public static class WaveWaits
 
     /// <summary>The owner answering a screen the check opened: the account picker or the consent screen.</summary>
     public static readonly TimeSpan Screen = TimeSpan.FromMinutes(3);
+
+    /// <summary>Score's answer to a page, a queue, a position, the settings, a picture or a source (P14 C3).</summary>
+    public static readonly TimeSpan Answer = TimeSpan.FromSeconds(20);
+
+    /// <summary>Score's answer to a control: carried out on its player's thread first (C2's five seconds), behind its gate.</summary>
+    public static readonly TimeSpan RemoteAnswer = TimeSpan.FromSeconds(30);
+
+    /// <summary>How often Now playing asks the phone what it plays, while it is on screen and the watch is not the player.</summary>
+    public static readonly TimeSpan PositionEvery = TimeSpan.FromSeconds(5);
+
+    /// <summary>How often Now playing is drawn again, so the bright part moves on.</summary>
+    public static readonly TimeSpan Redraw = TimeSpan.FromSeconds(1);
+
+    /// <summary>The player's fetch: connecting, and each read.</summary>
+    public static readonly TimeSpan Fetch = TimeSpan.FromSeconds(20);
+
+    /// <summary>The player's fetch waiting for a token from the watch's account or the phone.</summary>
+    public static readonly TimeSpan Token = TimeSpan.FromSeconds(20);
+
+    /// <summary>The player's service coming up after the screen starts it.</summary>
+    public static readonly TimeSpan PlayerReady = TimeSpan.FromSeconds(5);
 }

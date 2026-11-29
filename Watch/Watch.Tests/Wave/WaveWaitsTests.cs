@@ -24,4 +24,32 @@ public class WaveWaitsTests
     {
         Assert.True(WaveWaits.KeysAnswer > TimeSpan.FromSeconds(45));
     }
+
+    [Fact]
+    public void ThePlayersWaitsAreTheChosenOnes()
+    {
+        Assert.Equal(TimeSpan.FromSeconds(20), WaveWaits.Answer);
+        Assert.Equal(TimeSpan.FromSeconds(30), WaveWaits.RemoteAnswer);
+        Assert.Equal(TimeSpan.FromSeconds(5), WaveWaits.PositionEvery);
+        Assert.Equal(TimeSpan.FromSeconds(1), WaveWaits.Redraw);
+        Assert.Equal(TimeSpan.FromSeconds(20), WaveWaits.Fetch);
+        Assert.Equal(TimeSpan.FromSeconds(20), WaveWaits.Token);
+        Assert.Equal(TimeSpan.FromSeconds(5), WaveWaits.PlayerReady);
+    }
+
+    [Fact]
+    public void AControlOutlastsThePhonesThread()
+    {
+        // Score carries a control out on its player's thread within five seconds, behind its fifteen-second gate (C2).
+        Assert.True(WaveWaits.RemoteAnswer > TimeSpan.FromSeconds(20));
+        Assert.True(WaveWaits.RemoteAnswer >= WaveWaits.Answer);
+    }
+
+    [Fact]
+    public void TheTokenWaitIsNoLongerThanARead()
+    {
+        // The player's fetch waits for a token no longer than a read: past that the play is better said than stalled.
+        Assert.True(WaveWaits.Token <= WaveWaits.Fetch);
+        Assert.True(WaveWaits.Redraw < WaveWaits.PositionEvery);
+    }
 }

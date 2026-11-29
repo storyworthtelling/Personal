@@ -16,6 +16,44 @@ public static class WaveWords
 
     public const string NeedsPhone = "Needs your phone nearby";
 
+    /// <summary>Loading (WD §6's own example): the first answers are on their way, or the song's words are.</summary>
+    public const string Finding = "Finding the song.";
+
+    /// <summary>Nothing plays and nothing is queued.</summary>
+    public const string NothingQueued = "Nothing is queued.";
+
+    /// <summary>Nothing plays and the phone, which holds the library, is out of reach.</summary>
+    public const string PhoneAway = "Your phone isn’t in reach.";
+
+    /// <summary>Started on the watch with no headphones and no phone near to play it instead (A20).</summary>
+    public const string NoHeadphones = "Connect headphones to play on this watch.";
+
+    /// <summary>The phone has no such item, or the watch could not fetch it.</summary>
+    public const string CantPlay = "This can’t play right now.";
+
+    /// <summary>A track that plays only through the phone, asked to move to the watch (A62).</summary>
+    public const string PlaysOnPhone = "This one plays only on your phone.";
+
+    /// <summary>A track or episode whose title the library left blank (a label, not a sentence).</summary>
+    public const string Untitled = "Untitled";
+
+    /// <summary>Why a start on the watch plays nothing, or null when it plays.</summary>
+    public static string? For(StartPlan plan) => plan switch
+    {
+        StartPlan.NeedsPhone => NeedsPhone,
+        StartPlan.NoHeadphones => NoHeadphones,
+        _ => null,
+    };
+
+    /// <summary>Why a move did not happen, or null when there is nothing to say (it moved, or there was nothing to move).</summary>
+    public static string? For(MoveVerdict verdict) => verdict switch
+    {
+        MoveVerdict.NeedsPhone => NeedsPhone,
+        MoveVerdict.NoHeadphones => NoHeadphones,
+        MoveVerdict.StaysOnPhone => PlaysOnPhone,
+        _ => null,
+    };
+
     /// <summary>The sign-in check's heading.</summary>
     public const string CheckHeading = "Sign-in check";
 
