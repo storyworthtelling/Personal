@@ -48,4 +48,26 @@ public class JavaThrowableTextTests
     {
         Assert.Equal("(no exception)", JavaThrowableText.Describe([]));
     }
+
+    [Fact]
+    public void AFramelessJavaLinkFallsBackToTheManagedShape()
+    {
+        var text = JavaThrowableText.Describe(
+            [new JavaThrowableLink("java.lang.RuntimeException", null, [])],
+            "Java.Lang.RuntimeException\n   at Example.Caller.Run()");
+
+        Assert.Equal(
+            "java.lang.RuntimeException: (no message) [managed: Java.Lang.RuntimeException | at Example.Caller.Run()]",
+            text);
+    }
+
+    [Fact]
+    public void AJavaLinkWithFramesIgnoresTheManagedShape()
+    {
+        var text = JavaThrowableText.Describe(
+            [new JavaThrowableLink("java.lang.RuntimeException", null, ["a.example.One.run"])],
+            "Java.Lang.RuntimeException");
+
+        Assert.Equal("java.lang.RuntimeException: (no message) at a.example.One.run", text);
+    }
 }

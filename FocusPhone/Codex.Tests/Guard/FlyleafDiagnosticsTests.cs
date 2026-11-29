@@ -41,6 +41,15 @@ public partial class FlyleafDiagnosticsTests
         Assert.DoesNotContain("GetType().Name", body.Groups["body"].Value, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ADescribedThrowableCarriesItsManagedShape()
+    {
+        var source = LogLoopSource.File(Policy);
+        var body = Regex.Match(source, @"private static string DescribeThrowable\(Java\.Lang\.Throwable e\)\s*\{(?<body>.*?)\n    \}", RegexOptions.Singleline);
+
+        Assert.Contains("ExceptionShape.Describe(e)", body.Groups["body"].Value, StringComparison.Ordinal);
+    }
+
     // A Log.Warn/Info/Error that is not HeadLog's.
     [GeneratedRegex(@"(?<![A-Za-z])Log\.(?:Warn|Info|Error|Debug)\(")]
     private static partial Regex LogcatOnly();
