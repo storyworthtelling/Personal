@@ -280,7 +280,7 @@ public static class PolicyManager
                 .ToList();
             chain.Add(new JavaThrowableLink(t.Class.Name, t.Message, frames));
         }
-        return JavaThrowableText.Describe(chain);
+        return JavaThrowableText.Describe(chain, Storyworthtelling.Diagnostics.ExceptionShape.Describe(e));
     }
 
     /// <summary>
