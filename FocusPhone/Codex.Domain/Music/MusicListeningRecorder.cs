@@ -25,6 +25,10 @@ public sealed class MusicListeningRecorder
     private bool wasAlreadyComplete;
     private bool hasInFlight;
 
+    // The item a play was handed to the watch from (P14 C2): while it stays the player's current one (paused), it is not
+    // taken for a new play here.
+    private string? handedOver;
+
     public MusicListeningRecorder(Func<DateTimeOffset>? clock = null) => now = clock ?? (() => DateTimeOffset.Now);
 
     /// <summary>The kill switch — off, the recorder finalizes nothing and derives no events.</summary>
@@ -40,6 +44,7 @@ public sealed class MusicListeningRecorder
     {
         var carried = FinalizeCurrent();
 
+        handedOver = null;
         selection = tracks;
         this.launch = launch;
         sessionId = Guid.NewGuid().ToString("N");
@@ -67,11 +72,15 @@ public sealed class MusicListeningRecorder
         if (mediaId != currentId)
         {
             var carried = FinalizeCurrent();
+            if (mediaId != handedOver)
+            {
+                handedOver = null;
+            }
             currentId = mediaId;
             lastPosition = position;
             duration = trackDuration > TimeSpan.Zero ? trackDuration : ResolveDuration(mediaId);
             wasAlreadyComplete = false; // an auto-advanced track is not a replay
-            hasInFlight = mediaId is not null;
+            hasInFlight = mediaId is not null && mediaId != handedOver;
             return carried;
         }
 
@@ -86,6 +95,40 @@ public sealed class MusicListeningRecorder
 
     /// <summary>Finalizes the in-flight track — call when playback stops or the app leaves the foreground.</summary>
     public IReadOnlyList<ListeningEvent> Stop() => FinalizeCurrent();
+
+    /// <summary>
+    /// The play in flight on <paramref name="mediaId"/> moved to the watch (P14 C2, A20): it is dropped here, uncounted, since
+    /// the device that takes it up counts it, and the paused item it leaves behind is not taken for a new play while it
+    /// stays the player's current one. Anything else in flight is left alone.
+    /// </summary>
+    public void HandOver(string mediaId)
+    {
+        if (currentId != mediaId)
+        {
+            return;
+        }
+        handedOver = mediaId;
+        hasInFlight = false;
+    }
+
+    /// <summary>
+    /// A play moved here from the watch mid-way (P14 C2): anything in flight is finalized first, then the play is tracked from
+    /// <paramref name="position"/> in a sitting of its own, as a selection of <paramref name="tracks"/> from
+    /// <paramref name="index"/>, so the phone counts it from here on. Not a replay: the play was already under way.
+    /// </summary>
+    public IReadOnlyList<ListeningEvent> TakeOver(IReadOnlyList<Track> tracks, int index, TimeSpan position, PlaybackLaunch launch)
+    {
+        var carried = BeginSelection(tracks, index, launch, id => false);
+        if (hasInFlight)
+        {
+            lastPosition = position;
+        }
+        if (!LearningEnabled)
+        {
+            hasInFlight = false;
+        }
+        return carried;
+    }
 
     private IReadOnlyList<ListeningEvent> FinalizeCurrent()
     {
