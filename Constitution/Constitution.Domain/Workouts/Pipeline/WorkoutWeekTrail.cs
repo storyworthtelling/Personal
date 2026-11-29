@@ -1,3 +1,5 @@
+using Constitution.Domain.Calendar;
+
 namespace Constitution.Domain.Workouts.Pipeline;
 
 /// <summary>
@@ -31,6 +33,36 @@ public static class WorkoutWeekTrail
             default:
                 throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "This outcome has no trail phrase; add one here.");
         }
+    }
+
+    /// <summary>
+    /// The line for one calendar the run could not read: which calendar and why, in the trail's own words. It always says "unreadable", so
+    /// the trail writes it as a problem and the log loop reads it as one.
+    /// </summary>
+    public static string CalendarCausePhrase(CalendarSource source, CalendarCause cause)
+    {
+        var which = source switch
+        {
+            CalendarSource.Own => "own",
+            CalendarSource.Family => "family",
+            CalendarSource.Children => "children",
+            _ => throw new ArgumentOutOfRangeException(nameof(source), source, "This calendar has no trail word; add one here."),
+        };
+        var why = cause switch
+        {
+            CalendarCause.NotSet => "not set",
+            CalendarCause.SignInRejected => "sign-in rejected",
+            CalendarCause.AccessRefused => "access refused",
+            CalendarCause.NotFound => "not found",
+            CalendarCause.Gone => "gone",
+            CalendarCause.RateLimited => "rate limited",
+            CalendarCause.Unreachable => "unreachable",
+            CalendarCause.TimedOut => "timed out",
+            CalendarCause.TooManyEvents => "too many events",
+            CalendarCause.Unknown => "reason unknown",
+            _ => throw new ArgumentOutOfRangeException(nameof(cause), cause, "This cause has no trail phrase; add one here."),
+        };
+        return $"workout week {which} calendar unreadable, {why}";
     }
 
     /// <summary>The line for one document.</summary>

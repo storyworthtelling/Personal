@@ -1,3 +1,4 @@
+using Constitution.Domain.Calendar;
 using Constitution.Domain.Today;
 using Constitution.Domain.Workouts.Pipeline;
 
@@ -110,6 +111,35 @@ public class DeliverNowWordsTests
         var (text, _) = DeliverNowWords.Line([Doc(DocumentVerdict.NotDelivered)]);
 
         Assert.Equal("The week is planned, but 1 page didn’t reach the tablet. It tries again at the next run.", text);
+    }
+
+    [Fact]
+    public void AWeekNotPlannedSaysWhyInTheRunsOwnWordsAndNamesEachCalendarProblemOnce()
+    {
+        var outcome = new WorkoutWeekOutcome.NotPlanned(
+            NotPlannedBecause.CalendarsUnreadable,
+            [
+                new UnreadableCalendar(CalendarSource.Family, "The family calendar isn’t set."),
+                new UnreadableCalendar(CalendarSource.Own, "This person’s calendar isn’t set."),
+                new UnreadableCalendar(CalendarSource.Own, "This person’s calendar isn’t set."),
+            ],
+            "No adult’s calendars could be read in full, so nobody’s free time is known.");
+
+        var (text, problem) = DeliverNowWords.Line(outcome);
+
+        Assert.Equal(
+            "The week wasn’t planned. No adult’s calendars could be read in full, so nobody’s free time is known. The family calendar isn’t set. This person’s calendar isn’t set.",
+            text);
+        Assert.True(problem);
+    }
+
+    [Fact]
+    public void AWeekNotPlannedWithNoCalendarProblemsSaysJustItsReason()
+    {
+        var (text, problem) = DeliverNowWords.Line(new WorkoutWeekOutcome.NotPlanned(NotPlannedBecause.NoOneToPlan, [], "The rules name no adult to plan for."));
+
+        Assert.Equal("The week wasn’t planned. The rules name no adult to plan for.", text);
+        Assert.True(problem);
     }
 
     [Fact]
