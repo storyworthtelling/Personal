@@ -218,7 +218,7 @@ public sealed class TodayArea(Activity host)
             var meals = await MealWeekServices.PassAsync(app, MealPassTrigger.Scheduled, CancellationToken.None);
             meals.ThrowIfFaulted();
             RunFailures.Finished(RunFailureCauses.Meals);
-            mealNote = MealDeliverNote.Describe(meals);
+            mealNote = MealDeliverNote.Describe(meals, failure => PlainError.Describe(failure, "reMarkable"));
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -229,7 +229,7 @@ public sealed class TodayArea(Activity host)
 
         var workoutNote = workout switch
         {
-            GateResult<WorkoutWeekOutcome>.Ran { Outcome: WorkoutWeekOutcome.Planned planned } => DeliverNowWords.Line(planned.Report),
+            GateResult<WorkoutWeekOutcome>.Ran { Outcome: WorkoutWeekOutcome.Planned planned } => DeliverNowWords.Line(planned.Report, failure => PlainError.Describe(failure, "reMarkable")),
             GateResult<WorkoutWeekOutcome>.Ran { Outcome: WorkoutWeekOutcome.NotPlanned notPlanned } => DeliverNowWords.Line(notPlanned),
             GateResult<WorkoutWeekOutcome>.Ran => (DeliverNowWords.Line(planned: false), false),
             GateResult<WorkoutWeekOutcome>.Busy busy => (busy.Sentence, false),
