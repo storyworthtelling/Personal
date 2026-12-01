@@ -21,6 +21,26 @@ internal static class Attachments
 {
     public static string Label(IReadOnlyList<AttachmentRef> attachments) => AttachmentPlan.Label(attachments);
 
+    /// <summary>
+    /// A tap on a message that carries something: one attachment opens at once, several are offered. Returns false
+    /// when nothing is attached, so the caller can carry on with whatever a tap otherwise does.
+    /// </summary>
+    public static bool OnTap(Activity host, FrameLayout overlay, TimelineItem item)
+    {
+        var tap = AttachmentPlan.OnTap(item.Attachments);
+        switch (tap.Outcome)
+        {
+            case TapOutcome.Open:
+                Open(host, item, tap.Attachment!);
+                return true;
+            case TapOutcome.List:
+                Offer(host, overlay, item);
+                return true;
+            default:
+                return false;
+        }
+    }
+
     /// <summary>Offers what is attached, each row saying what opening it will do.</summary>
     public static void Offer(Activity host, FrameLayout overlay, TimelineItem item)
     {

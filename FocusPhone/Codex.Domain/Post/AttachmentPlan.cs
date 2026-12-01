@@ -18,6 +18,22 @@ public enum AttachmentAction
     Refuse,
 }
 
+/// <summary>What a tap on a message does about what it carries.</summary>
+public enum TapOutcome
+{
+    /// <summary>Nothing is attached.</summary>
+    None,
+
+    /// <summary>One thing is attached: open it.</summary>
+    Open,
+
+    /// <summary>Several things are attached: list them to choose from.</summary>
+    List,
+}
+
+/// <summary>The decision a tap makes, with the one attachment to open when there is exactly one.</summary>
+public sealed record TapDecision(TapOutcome Outcome, AttachmentRef? Attachment);
+
 /// <summary>
 /// What to do with an attachment, decided here rather than on the device.
 ///
@@ -78,6 +94,17 @@ public static class AttachmentPlan
 
         return AttachmentAction.HandOff;
     }
+
+    /// <summary>
+    /// A tap on a message that carries attachments. One opens straight away; several are listed. Without this a
+    /// received picture or video sat behind a long-press and a second card, and read as missing.
+    /// </summary>
+    public static TapDecision OnTap(IReadOnlyList<AttachmentRef> attachments) => attachments.Count switch
+    {
+        0 => new TapDecision(TapOutcome.None, null),
+        1 => new TapDecision(TapOutcome.Open, attachments[0]),
+        _ => new TapDecision(TapOutcome.List, null),
+    };
 
     /// <summary>A count in words, because a MIME type is not something to put on a button.</summary>
     public static string Label(IReadOnlyList<AttachmentRef> attachments) =>

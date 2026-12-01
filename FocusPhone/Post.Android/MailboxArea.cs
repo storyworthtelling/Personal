@@ -1077,6 +1077,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
             var tapped = openItems[e.Position];
             if (tapped.Kind != TimelineItemKind.Email)
             {
+                // A text with a picture or video opens it; anything else has nothing to open.
+                Attachments.OnTap(Host, Overlay, tapped);
                 return;
             }
             var reader = new Intent(Host, typeof(MailReaderActivity));
