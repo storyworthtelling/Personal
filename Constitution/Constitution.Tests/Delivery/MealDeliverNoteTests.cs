@@ -76,6 +76,16 @@ public class MealDeliverNoteTests
     }
 
     [Fact]
+    public void APageThatDidNotReachTheTabletSaysWhyWhenTheHeadCanDescribeTheFailure()
+    {
+        var failed = new MealDocumentOutcome("Meals", DeliveryKind.Workout, "Sam", new DateOnly(2026, 11, 29), MealDocumentVerdict.NotDelivered, new HttpRequestException("401"));
+
+        var note = MealDeliverNote.Describe(Result(Planned(new MealDocumentsResult.Done([failed], null, 0))), _ => "reMarkable rejected the key.");
+
+        Assert.Equal(("The meal week is planned, but 1 page didn’t reach the tablet: reMarkable rejected the key. It tries again at the next run.", true), note);
+    }
+
+    [Fact]
     public void ADocumentsStopIsAProblemWithItsOwnSentence()
     {
         var note = MealDeliverNote.Describe(Result(Planned(new MealDocumentsResult.Stopped(MealDocumentsStoppedBecause.NoTablet, "No adult has this phone’s tablet"))));

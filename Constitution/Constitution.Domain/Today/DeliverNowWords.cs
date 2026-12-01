@@ -26,11 +26,27 @@ public static class DeliverNowWords
     /// phone's adult "no session today" would be a lie by omission: it says the calendar instead, with the reason. Another adult's problem is
     /// added to whatever the line already says.
     /// </summary>
-    public static (string Text, bool Problem) Line(WorkoutWeekReport report)
+    /// <summary>
+    /// What a failure was, in the head's words: ": " then each distinct description, joined with "; ", or nothing when there is no describer or no failure
+    /// to describe. The head passes the shared plain-error rule in, since this assembly cannot reach it.
+    /// </summary>
+    public static string Why(IEnumerable<Exception?> failures, Func<Exception, string>? describe)
+    {
+        ArgumentNullException.ThrowIfNull(failures);
+        if (describe is null)
+        {
+            return string.Empty;
+        }
+
+        var reasons = failures.OfType<Exception>().Select(failure => describe(failure).Trim().TrimEnd('.')).Where(reason => reason.Length > 0).Distinct().ToList();
+        return reasons.Count == 0 ? string.Empty : ": " + string.Join("; ", reasons);
+    }
+
+    public static (string Text, bool Problem) Line(WorkoutWeekReport report, Func<Exception, string>? describe = null)
     {
         ArgumentNullException.ThrowIfNull(report);
 
-        var baseLine = Line(report.Documents, report.DeliveredFor.Count);
+        var baseLine = Line(report.Documents, report.DeliveredFor.Count, describe);
         if (report.CalendarProblems.Count == 0)
         {
             return baseLine;
@@ -84,7 +100,7 @@ public static class DeliverNowWords
     /// nothing (every page already there, the slot begun, the session off the calendar) or fail to (the tablet refused). A page that did not
     /// reach the tablet is a problem even when another did.
     /// </summary>
-    public static (string Text, bool Problem) Line(IReadOnlyList<DocumentOutcome> documents, int deliversFor = 1)
+    public static (string Text, bool Problem) Line(IReadOnlyList<DocumentOutcome> documents, int deliversFor = 1, Func<Exception, string>? describe = null)
     {
         ArgumentNullException.ThrowIfNull(documents);
 
@@ -93,10 +109,12 @@ public static class DeliverNowWords
             return ("The week is planned, but this phone isn’t set to deliver for anyone. Choose who in Settings, under Household.", true);
         }
 
-        var failed = documents.Count(document => document.Verdict is DocumentVerdict.NotDelivered or DocumentVerdict.NotBuilt);
-        if (failed > 0)
+        var failures = documents.Where(document => document.Verdict is DocumentVerdict.NotDelivered or DocumentVerdict.NotBuilt).ToList();
+        if (failures.Count > 0)
         {
-            return ($"The week is planned, but {Quantities.Count(failed, "page")} didn’t reach the tablet. It tries again at the next run.", true);
+            var count = Quantities.Count(failures.Count, "page");
+            var why = Why(failures.Select(document => document.Failure), describe);
+            return ($"The week is planned, but {count} didn’t reach the tablet{why}. It tries again at the next run.", true);
         }
 
         if (documents.Any(document => document.Verdict is DocumentVerdict.Delivered or DocumentVerdict.Replaced))

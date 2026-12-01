@@ -1,4 +1,5 @@
 using Constitution.Domain.Meals.Pipeline;
+using Constitution.Domain.Today;
 using Storyworthtelling.Time;
 
 namespace Constitution.Infrastructure.Meals;
@@ -11,7 +12,7 @@ namespace Constitution.Infrastructure.Meals;
 public static class MealDeliverNote
 {
     /// <summary>The words and whether they are a problem, or null when the pass has nothing to say (it faulted: the caller says that).</summary>
-    public static (string Text, bool Problem)? Describe(MealPassResult result)
+    public static (string Text, bool Problem)? Describe(MealPassResult result, Func<Exception, string>? describe = null)
     {
         ArgumentNullException.ThrowIfNull(result);
 
@@ -26,13 +27,13 @@ public static class MealDeliverNote
                 var benign = notPlanned.Because is MealNotPlannedBecause.NotThePlanner or MealNotPlannedBecause.PlanningNotReady;
                 return ($"The meal week wasn’t planned. {Sentence(notPlanned.Sentence)}", !benign);
             case MealPassStep<MealWeekOutcome>.Done { Outcome: MealWeekOutcome.Planned planned }:
-                return Delivered(planned.Report.Documents);
+                return Delivered(planned.Report.Documents, describe);
             default:
                 return null;
         }
     }
 
-    private static (string Text, bool Problem) Delivered(MealDocumentsResult? documents)
+    private static (string Text, bool Problem) Delivered(MealDocumentsResult? documents, Func<Exception, string>? describe)
     {
         switch (documents)
         {
@@ -41,10 +42,11 @@ public static class MealDeliverNote
             case MealDocumentsResult.Stopped stopped:
                 return ($"The meal week is planned, but no page was sent. {Sentence(stopped.Sentence)}", true);
             case MealDocumentsResult.Done done:
-                var failed = done.Documents.Count(document => document.Verdict is MealDocumentVerdict.NotDelivered or MealDocumentVerdict.NotBuilt);
-                if (failed > 0)
+                var failures = done.Documents.Where(document => document.Verdict is MealDocumentVerdict.NotDelivered or MealDocumentVerdict.NotBuilt).ToList();
+                if (failures.Count > 0)
                 {
-                    return ($"The meal week is planned, but {Quantities.Count(failed, "page")} didn’t reach the tablet. It tries again at the next run.", true);
+                    var why = DeliverNowWords.Why(failures.Select(document => document.Failure), describe);
+                    return ($"The meal week is planned, but {Quantities.Count(failures.Count, "page")} didn’t reach the tablet{why}. It tries again at the next run.", true);
                 }
 
                 if (done.Documents.Any(document => document.Verdict is MealDocumentVerdict.Delivered or MealDocumentVerdict.Replaced))

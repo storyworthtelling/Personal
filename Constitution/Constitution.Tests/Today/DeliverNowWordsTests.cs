@@ -106,6 +106,24 @@ public class DeliverNowWordsTests
     }
 
     [Fact]
+    public void APageThatDidNotReachTheTabletSaysWhyWhenTheHeadCanDescribeTheFailure()
+    {
+        var documents = new[]
+        {
+            new DocumentOutcome("Workout", "Sam", new DateOnly(2026, 11, 30), DocumentVerdict.NotDelivered, new HttpRequestException("401")),
+            new DocumentOutcome("Workout", "Sam", new DateOnly(2026, 12, 1), DocumentVerdict.NotDelivered, new HttpRequestException("401")),
+            new DocumentOutcome("Workout", "Sam", new DateOnly(2026, 12, 2), DocumentVerdict.NotDelivered, new TimeoutException()),
+        };
+
+        var (text, problem) = DeliverNowWords.Line(documents, 1, failure => failure is HttpRequestException ? "reMarkable rejected the key." : "It took too long.");
+
+        Assert.Equal(
+            "The week is planned, but 3 pages didn’t reach the tablet: reMarkable rejected the key; It took too long. It tries again at the next run.",
+            text);
+        Assert.True(problem);
+    }
+
+    [Fact]
     public void OnePageThatDidNotReachTheTabletAgreesWithItsNoun()
     {
         var (text, _) = DeliverNowWords.Line([Doc(DocumentVerdict.NotDelivered)]);
