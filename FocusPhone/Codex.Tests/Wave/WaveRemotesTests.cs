@@ -182,4 +182,22 @@ public class WaveRemotesTests
         Assert.Null(book.Heard("ctl-0"));
         Assert.Equal(RemoteOutcome.Done, book.Heard($"ctl-{RemoteBook.Most}"));
     }
+
+    // ---- the release C fix round, finding 4: a start reaches Score's player even when Score isn't open ----
+
+    [Fact]
+    public void AStartWakesThePlayer()
+    {
+        // Play on the phone and a move to the phone are starts: with no playback service running they connect to it first.
+        Assert.True(WaveRemotes.Wakes(new StartOnPhone(WaveMedium.Music, ["1FileA"], 0, TimeSpan.Zero, true, TakenFromWrist: true)));
+        Assert.True(WaveRemotes.Wakes(new StartOnPhone(WaveMedium.Podcast, ["lf-42"], 0, TimeSpan.Zero, true, TakenFromWrist: false)));
+    }
+
+    [Fact]
+    public void AnActOnNothingWakesNothing()
+    {
+        // A pause, a skip or a volume with nothing playing has nothing to act on; the service isn't started for it.
+        Assert.All(Enum.GetValues<PlayerAct>(), act => Assert.False(WaveRemotes.Wakes(new ActOnPlayer(act))));
+        Assert.False(WaveRemotes.Wakes(new RemoteAnswer(RemoteOutcome.Nothing)));
+    }
 }

@@ -1,5 +1,8 @@
+using Android.Content;
 using Android.OS;
 using AndroidX.Media3.Common;
+using AndroidX.Media3.Session;
+using MediaController = AndroidX.Media3.Session.MediaController;
 using Codex.Ui;
 using Codex.Infrastructure.Wave;
 using Watch.Domain.Wave;
@@ -41,6 +44,7 @@ internal static class ScorePlayers
     private static readonly object Gate = new();
     private static IWavePlayer? current;
     private static Handler? thread;
+    private static TaskCompletionSource attached = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public static void Attach(IWavePlayer player, Handler handler)
     {
@@ -48,6 +52,7 @@ internal static class ScorePlayers
         {
             current = player;
             thread = handler;
+            attached.TrySetResult();
         }
     }
 
@@ -59,6 +64,7 @@ internal static class ScorePlayers
             {
                 current = null;
                 thread = null;
+                attached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             }
         }
     }
@@ -73,6 +79,43 @@ internal static class ScorePlayers
                 return current is not null;
             }
         }
+    }
+
+    /// <summary>
+    /// Score's playback service for a start from the wrist when Score isn't open (the release C fix round, finding 4): a
+    /// controller binds the service's session (a bind, which Android allows from the background where a plain start is not),
+    /// and the service attaches itself as it is created; waited for at most <see cref="WaveReplies.ConnectWait"/>, cut to
+    /// the turn. What comes back is released once the start is carried out: a service Media3 has put in the foreground for
+    /// playing outlives it. Null when the service was already running and nothing was bound.
+    /// </summary>
+    public static async Task<PlayerConnection?> ConnectAsync(Context context, TimeSpan left)
+    {
+        Task waiting;
+        lock (Gate)
+        {
+            if (current is not null)
+            {
+                return null;
+            }
+            waiting = attached.Task;
+        }
+
+        var application = context.ApplicationContext ?? context;
+        var token = new SessionToken(application, new ComponentName(application, Java.Lang.Class.FromType(typeof(PlaybackService))));
+        var future = new MediaController.Builder(application, token)
+            .SetApplicationLooper(Looper.MainLooper!)!
+            .BuildAsync();
+        var connection = new PlayerConnection(future);
+        var wait = left < WaveReplies.ConnectWait ? left : WaveReplies.ConnectWait;
+        try
+        {
+            await waiting.WaitAsync(wait > TimeSpan.Zero ? wait : TimeSpan.FromMilliseconds(1));
+        }
+        catch (TimeoutException)
+        {
+            HeadLog.Warn(Tag, "WAVE Score’s player didn’t come up in time for a start from the wrist");
+        }
+        return connection;
     }
 
     /// <summary>What the player holds, or null with no service or when its thread did not answer in time.</summary>
@@ -145,4 +188,14 @@ internal static class ScorePlayers
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
+}
+
+/// <summary>
+/// A controller bound to Score's playback service for one start from the wrist. Let go a little after the start, on the main
+/// thread, so Media3 has put the playing service in the foreground before the bind that brought it up goes.
+/// </summary>
+internal sealed class PlayerConnection(global::Google.Common.Util.Concurrent.IListenableFuture future) : IDisposable
+{
+    public void Dispose() =>
+        new Handler(Looper.MainLooper!).PostDelayed(() => MediaController.ReleaseFuture(future), (long)WaveReplies.ConnectHold.TotalMilliseconds);
 }

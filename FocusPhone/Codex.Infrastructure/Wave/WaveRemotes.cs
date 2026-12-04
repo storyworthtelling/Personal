@@ -74,6 +74,13 @@ public static class WaveRemotes
         }
     }
 
+    /// <summary>
+    /// Whether a plan needs Score's playback service up before it is carried out (the release C fix round, finding 4): a start
+    /// does (play on the phone, a move to it), and connects to the service when Score isn't open; an act on what the player
+    /// holds does not, since with no service there is nothing held to act on.
+    /// </summary>
+    public static bool Wakes(RemotePlan plan) => plan is StartOnPhone;
+
     private static readonly RemoteAnswer Nothing = new(RemoteOutcome.Nothing);
 
     // A queue item from the wrist, started by Score's own rules: its queue pruned to what plays before the index is taken

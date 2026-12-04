@@ -223,6 +223,21 @@ public class WaveListenerGuardTests
     }
 
     [Fact]
+    public void AStartConnectsToThePlayerFirst()
+    {
+        // The release C fix round, finding 4: play on the phone and a move to it reach Score's player when Score isn't open,
+        // by binding its session (a controller), bounded, before the start is answered Failed.
+        var carrier = Code($"{Score}/Wave/WaveCarrier.cs");
+        var players = Code($"{Score}/Wave/ScorePlayers.cs");
+
+        Assert.Contains("WaveRemotes.Wakes(", carrier, StringComparison.Ordinal);
+        Assert.Contains("ScorePlayers.ConnectAsync(", carrier, StringComparison.Ordinal);
+        Assert.Contains("new MediaController.Builder(", players, StringComparison.Ordinal);
+        Assert.Contains("WaveReplies.ConnectWait", players, StringComparison.Ordinal);
+        Assert.Contains("MediaController.ReleaseFuture(", players, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WaveMessagesAreTakenOneAtATime()
     {
         // The keys and the Wave paths each have their gate; a Wave message is answered one at a time like Post's.

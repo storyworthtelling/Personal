@@ -147,9 +147,17 @@ internal static class WaveCarrier
                 return acted;
             case StartOnPhone start:
                 var library = reads.Library();
-                if (WaveReads.Start(context, start, library) is not { } phone || !await ScorePlayers.StartAsync(phone, left))
+                if (WaveReads.Start(context, start, library) is not { } phone)
                 {
                     return false;
+                }
+                // Score need not be open: a start binds its player first, bounded (the release C fix round, finding 4).
+                using (WaveRemotes.Wakes(start) ? await ScorePlayers.ConnectAsync(context, left) : null)
+                {
+                    if (!await ScorePlayers.StartAsync(phone, deadline.Cut(DateTimeOffset.UtcNow, WaveReplies.PlayerWait)))
+                    {
+                        return false;
+                    }
                 }
                 if (start.Medium == WaveMedium.Music)
                 {

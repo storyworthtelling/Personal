@@ -17,6 +17,12 @@ public sealed class WaveReplies
     /// <summary>How long a call onto the player's thread (what it holds, a control, a start) is waited for.</summary>
     public static readonly TimeSpan PlayerWait = TimeSpan.FromSeconds(5);
 
+    /// <summary>How long binding Score's playback service for a start, when it isn't running, is waited for (fix round, finding 4).</summary>
+    public static readonly TimeSpan ConnectWait = TimeSpan.FromSeconds(8);
+
+    /// <summary>How long that bind is held after the start, so the playing service is in the foreground before it goes.</summary>
+    public static readonly TimeSpan ConnectHold = TimeSpan.FromSeconds(10);
+
     /// <summary>How long reading and shrinking a picture is waited for.</summary>
     public static readonly TimeSpan ArtWait = TimeSpan.FromSeconds(10);
 

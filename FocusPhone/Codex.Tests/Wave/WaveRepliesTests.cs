@@ -43,4 +43,13 @@ public class WaveRepliesTests
         Assert.False(WaveReplies.Fresh(read, read.AddSeconds(60)));
         Assert.False(WaveReplies.Fresh(read, read.AddSeconds(-1)));
     }
+
+    [Fact]
+    public void ConnectingToThePlayerFitsTheTurn()
+    {
+        // The release C fix round, finding 4: binding Score's player and its thread answering fit inside one turn.
+        Assert.True(WaveReplies.ConnectWait >= WaveReplies.PlayerWait);
+        Assert.True(WaveReplies.ConnectWait + WaveReplies.PlayerWait + WaveReplies.ReplyWait < WaveReplies.TurnWait);
+        Assert.InRange(WaveReplies.ConnectHold, TimeSpan.FromSeconds(1), TimeSpan.FromMinutes(1));
+    }
 }
