@@ -28,18 +28,26 @@ public sealed class MealDocumentDelivery(DeliveryService delivery, IRemarkableCl
 
     /// <summary>A first send: the title is looked up first, and a page already there is a replacement (blank, and only if <paramref name="mayReplaceBlank"/>), never a second document.</summary>
     public Task<PageSent> SendAsync(DeliveryKind kind, DateOnly day, string? subject, byte[] pdf, bool mayReplaceBlank, CancellationToken cancellation) =>
-        PutAsync(kind, day, subject, pdf, mayReplaceBlank, cancellation);
+        PutAsync(kind, day, subject, pdf, mayReplaceBlank, replacing: false, cancellation);
 
     /// <summary>Takes every page under this document's title off the tablet if it is blank, then sends the new one.</summary>
     public Task<PageSent> ReplaceAsync(DeliveryKind kind, DateOnly day, string? subject, byte[] pdf, CancellationToken cancellation) =>
-        PutAsync(kind, day, subject, pdf, mayReplaceBlank: true, cancellation);
+        PutAsync(kind, day, subject, pdf, mayReplaceBlank: true, replacing: true, cancellation);
 
-    private async Task<PageSent> PutAsync(DeliveryKind kind, DateOnly day, string? subject, byte[] pdf, bool mayReplaceBlank, CancellationToken cancellation)
+    private async Task<PageSent> PutAsync(DeliveryKind kind, DateOnly day, string? subject, byte[] pdf, bool mayReplaceBlank, bool replacing, CancellationToken cancellation)
     {
         var name = DeliveredName.For(kind, day, subject);
         var (pages, failure) = await LookUp(name);
         if (pages is null)
         {
+            if (TabletListing.IsUnsupported(failure))
+            {
+                // The cloud does not offer the listing: a first send goes ahead, a replacement leaves the page (as for the workout pages).
+                return replacing
+                    ? new PageSent(new DeliveryResult(name, false, null), InkProbe.Unknown(failure))
+                    : new PageSent(await delivery.Deliver(kind, day, subject, pdf));
+            }
+
             return new PageSent(new DeliveryResult(name, false, failure));
         }
 

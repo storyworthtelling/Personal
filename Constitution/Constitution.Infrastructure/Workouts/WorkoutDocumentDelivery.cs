@@ -48,11 +48,11 @@ public sealed class WorkoutDocumentDelivery(DeliveryService delivery, IRemarkabl
 
     /// <summary>A first send: the title is looked up first, and a page already there is a replacement (blank, and only if <paramref name="mayReplaceBlank"/>), never a second document.</summary>
     public Task<PageSent> SendAsync(DateOnly day, string subject, byte[] pdf, bool mayReplaceBlank = false, CancellationToken cancellation = default) =>
-        PutAsync(day, subject, pdf, mayReplaceBlank, cancellation);
+        PutAsync(day, subject, pdf, mayReplaceBlank, replacing: false, cancellation);
 
     /// <summary>Takes every page under this document's title off the tablet if it is blank, then sends the new one.</summary>
     public Task<PageSent> ReplaceAsync(DateOnly day, string subject, byte[] pdf, CancellationToken cancellation = default) =>
-        PutAsync(day, subject, pdf, mayReplaceBlank: true, cancellation);
+        PutAsync(day, subject, pdf, mayReplaceBlank: true, replacing: true, cancellation);
 
     /// <summary>Takes the page away if it is blank. A null failure and no kept page means it is gone (including when it never was there).</summary>
     public async Task<PageWithdrawn> WithdrawAsync(DateOnly day, string subject, CancellationToken cancellation = default)
@@ -61,7 +61,8 @@ public sealed class WorkoutDocumentDelivery(DeliveryService delivery, IRemarkabl
         var (pages, failure) = await LookUp(name);
         if (pages is null)
         {
-            return new PageWithdrawn(failure);
+            // A tablet that cannot be listed cannot show what would come off, so the page stays: said as kept with its ink not known.
+            return TabletListing.IsUnsupported(failure) ? new PageWithdrawn(null, InkProbe.Unknown(failure)) : new PageWithdrawn(failure);
         }
 
         if (pages.Count == 0)
@@ -77,12 +78,21 @@ public sealed class WorkoutDocumentDelivery(DeliveryService delivery, IRemarkabl
         return new PageWithdrawn(await Trash(pages));
     }
 
-    private async Task<PageSent> PutAsync(DateOnly day, string subject, byte[] pdf, bool mayReplaceBlank, CancellationToken cancellation)
+    private async Task<PageSent> PutAsync(DateOnly day, string subject, byte[] pdf, bool mayReplaceBlank, bool replacing, CancellationToken cancellation)
     {
         var name = DeliveredName.For(DeliveryKind.Workout, day, subject);
         var (pages, failure) = await LookUp(name);
         if (pages is null)
         {
+            if (TabletListing.IsUnsupported(failure))
+            {
+                // The cloud does not offer the listing. A first send has nothing it knows to be there and goes ahead; a replacement cannot
+                // see what it would take off, so it leaves the page where it is rather than make a second document or lose the owner's ink.
+                return replacing
+                    ? new PageSent(new DeliveryResult(name, false, null), InkProbe.Unknown(failure))
+                    : new PageSent(await delivery.Deliver(DeliveryKind.Workout, day, subject, pdf));
+            }
+
             return new PageSent(new DeliveryResult(name, false, failure));
         }
 
