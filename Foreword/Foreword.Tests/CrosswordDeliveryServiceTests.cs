@@ -53,9 +53,82 @@ public class CrosswordDeliveryServiceTests
     private CrosswordDeliveryService CreateService() =>
         new(nytClient.Object, new PaperDelivery(remarkableClient.Object), topStoriesClient.Object,
             articleClient.Object, pdfComposer.Object, preferences, comics.Object, history.Object,
-            NullLogger<CrosswordDeliveryService>.Instance, voice);
+            NullLogger<CrosswordDeliveryService>.Instance, voice, session);
 
     private IMorningVoice? voice;
+    private INytSessionReport? session;
+
+    private sealed class SessionReport : INytSessionReport
+    {
+        public List<NytSessionVerdict> Told { get; } = [];
+
+        public void Report(NytSessionVerdict verdict) => Told.Add(verdict);
+    }
+
+    private static ArticleContent Cut(string title) => new()
+    {
+        Title = title, Byline = "", Section = "U.S.", Cut = true,
+        Body = [new TextBlock { Text = "Only the first page." }]
+    };
+
+    /// <summary>A morning where the articles stop at NYT's notice says the session needs signing in.</summary>
+    [Fact]
+    public async Task AMorningOfCutArticlesSaysTheSessionNeedsSigningIn()
+    {
+        var date = new DateOnly(2025, 4, 14);
+        var report = new SessionReport();
+        session = report;
+        nytClient.Setup(c => c.DownloadDailyPuzzle(date)).ReturnsAsync([1]);
+        topStoriesClient.Setup(c => c.GetTopNewsStories(5)).ReturnsAsync([FakeNewsStory, FakeOpinionStory]);
+        topStoriesClient.Setup(c => c.GetTopOpinionArticles(3)).ReturnsAsync([]);
+        articleClient.Setup(c => c.GetArticle(FakeNewsStory.Url)).ReturnsAsync(Cut("News"));
+        articleClient.Setup(c => c.GetArticle(FakeOpinionStory.Url)).ReturnsAsync(Cut("Opinion"));
+        pdfComposer.Setup(c => c.Compose(
+                It.IsAny<IReadOnlyList<ArticleContent>>(), It.IsAny<byte[]>(), It.IsAny<DateOnly>(),
+                It.IsAny<string>(), It.IsAny<IReadOnlyList<ComicStrip>?>(), It.IsAny<HistoryNote?>()))
+            .Returns([9]);
+
+        await CreateService().DeliverDailyPuzzle(date);
+
+        Assert.Equal([NytSessionVerdict.NeedsSignIn], report.Told);
+    }
+
+    [Fact]
+    public async Task AMorningOfWholeArticlesSaysSignedIn()
+    {
+        var date = new DateOnly(2025, 4, 14);
+        var report = new SessionReport();
+        session = report;
+        nytClient.Setup(c => c.DownloadDailyPuzzle(date)).ReturnsAsync([1]);
+        topStoriesClient.Setup(c => c.GetTopNewsStories(5)).ReturnsAsync([FakeNewsStory]);
+        topStoriesClient.Setup(c => c.GetTopOpinionArticles(3)).ReturnsAsync([]);
+        articleClient.Setup(c => c.GetArticle(FakeNewsStory.Url)).ReturnsAsync(FakeArticle);
+        pdfComposer.Setup(c => c.Compose(
+                It.IsAny<IReadOnlyList<ArticleContent>>(), It.IsAny<byte[]>(), It.IsAny<DateOnly>(),
+                It.IsAny<string>(), It.IsAny<IReadOnlyList<ComicStrip>?>(), It.IsAny<HistoryNote?>()))
+            .Returns([9]);
+
+        await CreateService().DeliverDailyPuzzle(date);
+
+        Assert.Equal([NytSessionVerdict.SignedIn], report.Told);
+    }
+
+    [Fact]
+    public async Task AMorningWithNoStoryFetchedSaysNothingAboutTheSession()
+    {
+        var date = new DateOnly(2025, 4, 14);
+        var report = new SessionReport();
+        session = report;
+        nytClient.Setup(c => c.DownloadDailyPuzzle(date)).ReturnsAsync([1]);
+        topStoriesClient.Setup(c => c.GetTopNewsStories(5)).ReturnsAsync([FakeNewsStory]);
+        topStoriesClient.Setup(c => c.GetTopOpinionArticles(3)).ReturnsAsync([]);
+        articleClient.Setup(c => c.GetArticle(FakeNewsStory.Url)).ThrowsAsync(new HttpRequestException("offline"));
+
+        await CreateService().DeliverDailyPuzzle(date);
+
+        Assert.DoesNotContain(NytSessionVerdict.NeedsSignIn, report.Told);
+        Assert.DoesNotContain(NytSessionVerdict.SignedIn, report.Told);
+    }
 
     private sealed class BriefVoice : IMorningVoice
     {

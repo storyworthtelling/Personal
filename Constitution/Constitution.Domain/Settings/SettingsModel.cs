@@ -15,7 +15,7 @@ namespace Constitution.Domain.Settings;
 /// library that holds it, so the rule is restated here and pinned equal by
 /// <c>ConnectionsTests.AgreesWithTheSharedCredentialFieldState</c>.</para>
 ///
-/// <para>NYT Cooking is deliberately absent (spike D96: no official route).</para>
+/// <para>NYT Cooking has no row here: its sign-in is NYT's own page, opened from the recipe picker's paste row when a link needs it (D181).</para>
 /// </summary>
 public sealed class SettingsModel
 {

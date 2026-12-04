@@ -15,4 +15,11 @@ public class ArticleContent
     /// no way to tell the difference. No decoration and no margin symbol — nothing to decode.</para>
     /// </summary>
     public bool AbstractOnly { get; init; }
+
+    /// <summary>
+    /// The page ended in NYT's "verifying access" notice, so what is here is only the part the page
+    /// showed before it finished loading (or before it accepted the subscription). The notice itself
+    /// is never kept as text.
+    /// </summary>
+    public bool Cut { get; init; }
 }

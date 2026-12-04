@@ -27,8 +27,19 @@ public class MainActivity : MauiAppCompatActivity
     {
         base.OnCreate(savedInstanceState);
         MauiTapWatch.Attach(this);
+        AskToPostNotices();
         RestoreVaultSecrets();
         DeliveryWorker.Schedule(this);
+    }
+
+    // Android 13 and later drop a notification an app hasn't been allowed to post, which would lose the NYT sign-in nudge.
+    private void AskToPostNotices()
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(33)
+            && CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) != global::Android.Content.PM.Permission.Granted)
+        {
+            RequestPermissions([global::Android.Manifest.Permission.PostNotifications], 5101);
+        }
     }
 
     // After a reinstall or the FocusPhone cutover's factory reset, the local credentials are gone but the

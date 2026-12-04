@@ -52,8 +52,6 @@ public static class MauiProgram
 
         builder.Services.AddSingleton<IOptions<NytOptions>>(
             _ => new LiveOptions<NytOptions>(() => new NytOptions { SessionCookie = CredentialStore.NytSessionCookie }));
-        builder.Services.AddSingleton<IOptions<NytApiOptions>>(
-            _ => new LiveOptions<NytApiOptions>(() => new NytApiOptions { ApiKey = CredentialStore.NytApiKey }));
         builder.Services.AddSingleton<IOptions<RemarkableOptions>>(
             _ => new LiveOptions<RemarkableOptions>(() => new RemarkableOptions { DeviceToken = CredentialStore.RemarkableDeviceToken }));
 
@@ -125,9 +123,17 @@ public static class MauiProgram
 
         builder.Services.AddHttpClient<INytCrosswordClient, NytCrosswordClient>()
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
-        builder.Services.AddHttpClient<INytTopStoriesClient, NytTopStoriesClient>()
+        // The day's story list: NYT's public feeds first, then the section front read through the same
+        // logged-in page fetch the articles use. The Top Stories API is gone, so no key is involved.
+        builder.Services.AddHttpClient<NytRssClient>()
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
+        builder.Services.AddSingleton<INytSessionReport, NytSessionNotifier>();
         builder.Services.AddSingleton<IArticlePageFetcher, WebViewPageFetcher>();
+        builder.Services.AddTransient<NytFrontPageClient>();
+        builder.Services.AddTransient<INytTopStoriesClient>(sp => new FallbackTopStoriesClient(
+            sp.GetRequiredService<NytRssClient>(),
+            sp.GetRequiredService<NytFrontPageClient>(),
+            sp.GetRequiredService<ILogger<FallbackTopStoriesClient>>()));
         builder.Services.AddHttpClient<INytArticleClient, NytArticleClient>()
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
         // The tablet: one client for the auth exchange and the storage calls, built by the shared factory with the

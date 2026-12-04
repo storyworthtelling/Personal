@@ -219,7 +219,6 @@ public static class CredentialStore
 
     public static bool IsConfigured =>
         !string.IsNullOrEmpty(NytSessionCookie) &&
-        !string.IsNullOrEmpty(NytApiKey) &&
         !string.IsNullOrEmpty(RemarkableDeviceToken);
 
     // The calendar/checklist delivery runs only once Google is connected; until then the

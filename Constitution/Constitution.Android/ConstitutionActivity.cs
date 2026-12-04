@@ -225,6 +225,12 @@ public abstract class ConstitutionActivity : Activity
         RenderPage();
     }
 
+    protected override void OnDestroy()
+    {
+        mealsArea?.Release();
+        base.OnDestroy();
+    }
+
     protected override void OnPause()
     {
         base.OnPause();

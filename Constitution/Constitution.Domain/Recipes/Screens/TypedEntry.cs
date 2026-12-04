@@ -22,6 +22,8 @@ public sealed class TypedEntry
 
     public const string ReadNote = "Edit anything that is wrong. The photos aren’t kept, only these words.";
 
+    public const string LinkNote = "Edit anything that is wrong. The page isn’t kept, only these words.";
+
     public const string TitleLabel = "Title";
 
     public const string IngredientsLabel = "Ingredients, one to a line";
@@ -41,11 +43,17 @@ public sealed class TypedEntry
     /// <summary>Whether the boxes were filled from photographs rather than typed from nothing.</summary>
     public bool FromPhotos { get; private set; }
 
-    /// <summary>The page's heading: checking what was read, or typing it in.</summary>
-    public string PageHeading => FromPhotos ? ReadHeading : Heading;
+    /// <summary>Whether the boxes were filled from a recipe page the owner linked to.</summary>
+    public bool FromPage { get; private set; }
 
-    /// <summary>Where the card is kept from: a read of photographs is a scanned card, anything else a typed one.</summary>
-    public ScanOrigin Origin => FromPhotos ? ScanOrigin.Scanned : ScanOrigin.Typed;
+    /// <summary>The page's heading: checking what was read, or typing it in.</summary>
+    public string PageHeading => FromPhotos || FromPage ? ReadHeading : Heading;
+
+    /// <summary>The line under the heading saying what is kept, or null when the words were typed.</summary>
+    public string? ReadNoteText => FromPage ? LinkNote : FromPhotos ? ReadNote : null;
+
+    /// <summary>Where the card is kept from: photographs make a scanned card, a linked page a linked one, anything else a typed one.</summary>
+    public ScanOrigin Origin => FromPage ? ScanOrigin.Linked : FromPhotos ? ScanOrigin.Scanned : ScanOrigin.Typed;
 
     /// <summary>Whether nothing at all has been typed.</summary>
     public bool IsEmpty =>
@@ -77,6 +85,18 @@ public sealed class TypedEntry
         IngredientsText = string.Join("\n", payload.Ingredients);
         StepsText = string.Join("\n", payload.Steps);
         FromPhotos = true;
+        FromPage = false;
+    }
+
+    /// <summary>Fills the boxes with the words read off a recipe page the owner linked to, for the owner to edit. Only the words are held.</summary>
+    public void FillFromPage(RecipeReadPayload payload)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        Title = payload.Title;
+        IngredientsText = string.Join("\n", payload.Ingredients);
+        StepsText = string.Join("\n", payload.Steps);
+        FromPhotos = false;
+        FromPage = true;
     }
 
     /// <summary>Puts back the words an undo held, and where they came from.</summary>
@@ -87,6 +107,7 @@ public sealed class TypedEntry
         IngredientsText = words.IngredientsText;
         StepsText = words.StepsText;
         FromPhotos = words.FromPhotos;
+        FromPage = words.FromPage;
     }
 
     /// <summary>Empties the fields. Used only by the undo and by a card that has gone on to be kept.</summary>
@@ -96,9 +117,10 @@ public sealed class TypedEntry
         IngredientsText = string.Empty;
         StepsText = string.Empty;
         FromPhotos = false;
+        FromPage = false;
     }
 
-    internal TypedEntry Copy() => new() { Title = Title, IngredientsText = IngredientsText, StepsText = StepsText, FromPhotos = FromPhotos };
+    internal TypedEntry Copy() => new() { Title = Title, IngredientsText = IngredientsText, StepsText = StepsText, FromPhotos = FromPhotos, FromPage = FromPage };
 
     private static string Json(string text) =>
         JsonSerializer.Serialize(text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList());

@@ -53,7 +53,8 @@ public class NytArticleClient : INytArticleClient
             Title = title,
             Byline = ExtractByline(document),
             Section = ExtractSection(document),
-            Body = body
+            Body = body,
+            Cut = ShowsNotice(document)
         };
     }
 
@@ -277,7 +278,12 @@ public class NytArticleClient : INytArticleClient
     }
 
     private static bool IsBoilerplate(string text) =>
-        text.Equals("Advertisement", StringComparison.OrdinalIgnoreCase);
+        text.Equals("Advertisement", StringComparison.OrdinalIgnoreCase) || PaywallNotice.IsNotice(text);
+
+    // A notice the reader would see: the one the page keeps in <noscript> all the time is not one.
+    private static bool ShowsNotice(IDocument document) =>
+        document.QuerySelectorAll("p").Any(p =>
+            p.ParentElement?.Closest("noscript") is null && PaywallNotice.IsNotice(p.TextContent));
 
     private static string StripWebP(string url) =>
         Regex.Replace(url, @"[?&]auto=webp", m => m.Value.StartsWith('?') ? "?" : "")

@@ -110,8 +110,8 @@ public sealed record RecipeStep
 
 /// <summary>
 /// Where a card came from, as the household words it. Only a short label is ever kept — never an
-/// address. A link to a publisher's page is not stored content (NYT Cooking's terms bar keeping the
-/// recipe, D96), so a label that looks like one is refused rather than quietly kept.
+/// address. A label that looks like a link is refused rather than quietly kept; a recipe read from a
+/// pasted NYT Cooking link is kept as its words with the label <see cref="Linked"/>, never the address (D181).
 /// </summary>
 public static class RecipeSource
 {
@@ -120,6 +120,9 @@ public static class RecipeSource
 
     /// <summary>Read off a card through Plate; only the words were kept, never the picture.</summary>
     public const string Scanned = "scanned";
+
+    /// <summary>Read from a recipe page the owner linked to. The words were kept and the address was not.</summary>
+    public const string Linked = "NYT Cooking";
 
     private static readonly Regex Address = new(
         @"://|^\s*www\.|[a-z0-9-]+\.(com|net|org|io|co|uk|edu|gov|app)\b",

@@ -383,9 +383,6 @@ public partial class SetupPage : BinderPage
             (CredentialIds.NytCookie, "New York Times — session cookie",
                 "Sign in at nytimes.com in a computer’s browser, then copy the NYT-S cookie from the browser’s site settings.",
                 () => CredentialStore.NytSessionCookie, v => { CredentialStore.NytSessionCookie = v; MarkChanged(ForewordVaultSection.NytCookie); }),
-            (CredentialIds.NytApiKey, "New York Times — API key",
-                "Used to fetch the top stories list.",
-                () => CredentialStore.NytApiKey, v => { CredentialStore.NytApiKey = v; MarkChanged(ForewordVaultSection.NytApiKey); }),
             // No Claude row: the key is the shared vault's, entered once in Folio, like every other app's.
         };
 
@@ -444,6 +441,14 @@ public partial class SetupPage : BinderPage
                 new Label { Text = hint, Style = LookupStyle("CardRowDescription") },
             },
         };
+        // The session cookie is signed in to here, not made in a console.
+        if (id == CredentialIds.NytCookie)
+        {
+            var signIn = new Button { Text = "Sign in on this phone", Style = LookupStyle("SecondaryButton") };
+            signIn.Clicked += async (_, _) => await Navigation.PushAsync(new NytSignInPage());
+            row.Children.Add(signIn);
+        }
+
         // Where the key is made, when it is made in a provider's console (the session cookie is not).
         if (KeyConsoleLink.For(id) is { } link)
         {

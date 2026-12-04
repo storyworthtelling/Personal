@@ -16,7 +16,8 @@ public class CrosswordDeliveryService(
     IComicClient comics,
     IHistoryClient history,
     ILogger<CrosswordDeliveryService> logger,
-    IMorningVoice? voice = null)
+    IMorningVoice? voice = null,
+    INytSessionReport? session = null)
 {
     // Returns a human-readable summary of what was delivered, e.g. "8 articles + puzzle"
     // or "the crossword only — <reason>" (BriefStatus) so callers can surface it to the user.
@@ -91,7 +92,7 @@ public class CrosswordDeliveryService(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Top Stories API failed for {Date}", date);
+            logger.LogWarning(ex, "Story list failed for {Date}", date);
             return (crosswordBytes, Foreword.Domain.Delivery.BriefStatus.CrosswordOnly(Foreword.Domain.Delivery.BriefShortfall.NewsUnreachable));
         }
 
@@ -142,6 +143,11 @@ public class CrosswordDeliveryService(
                 articles.Add(stub);
             }
         }
+
+        // How the articles came back says whether the NYT session still works: a morning of pages that stopped at the notice means it needs signing in.
+        session?.Report(NytSessionWatch.Decide(
+            read: articles.Count(article => !article.AbstractOnly),
+            cut: articles.Count(article => article.Cut)));
 
         if (articles.Count == 0)
             return (crosswordBytes, Foreword.Domain.Delivery.BriefStatus.CrosswordOnly(Foreword.Domain.Delivery.BriefShortfall.NoStoryFetched));

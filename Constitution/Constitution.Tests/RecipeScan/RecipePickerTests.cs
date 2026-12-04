@@ -14,14 +14,14 @@ public class RecipePickerTests
         RecipePickerModel.For(role, reader, paste);
 
     [Fact]
-    public void PasteRowOnlyWithPermission()
+    public void PasteRowOnlyWhenTheHeadCanReadAPage()
     {
         Assert.DoesNotContain(Picker(InstallRole.Owner).Rows, row => row.Source == PickerSource.Paste);
         Assert.DoesNotContain(Picker(InstallRole.Partner, reader: true).Rows, row => row.Source == PickerSource.Paste);
 
         var allowed = Picker(InstallRole.Owner, paste: true).Rows.Single(row => row.Source == PickerSource.Paste);
-        Assert.Equal("Paste an NYT Cooking link", allowed.Title);
-        Assert.Equal("From the Cooking app’s Share button", allowed.Subtitle);
+        Assert.Equal("Paste a link", allowed.Title);
+        Assert.Equal("Copy the NYT Cooking link first", allowed.Subtitle);
     }
 
     [Fact]
