@@ -94,7 +94,7 @@ internal static class MediaThumbnails
 
         var directory = new Java.IO.File(context.CacheDir, "media-thumbs");
         directory.Mkdirs();
-        var file = Path.Combine(directory.AbsolutePath!, $"{Math.Abs(key.GetHashCode())}.clip");
+        var file = System.IO.Path.Combine(directory.AbsolutePath!, $"{Math.Abs(key.GetHashCode())}.clip");
         var retriever = new MediaMetadataRetriever();
         try
         {
