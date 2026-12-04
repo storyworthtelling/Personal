@@ -28,7 +28,8 @@ internal static class WaveReads
         () => new PlaybackProgressStore(context).Load(),
         () => player,
         () => new PlaybackSettingsStore(context).Load(),
-        () => new EqualizerStore(context).LoadLibrary()?.Active);
+        () => new EqualizerStore(context).LoadLibrary()?.Active,
+        medium => Queue(context, medium).LoadChangedAt());
 
     /// <summary>The library, read now or reused from a read made in the last minute.</summary>
     public static WaveLibrary Library(Context context)

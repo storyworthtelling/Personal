@@ -27,6 +27,26 @@ internal static class WaveLog
         Hold(WristLevel.Warn, line);
     }
 
+    /// <summary>A line written to logcat, held for Score only when <paramref name="held"/> (a line about the relay's own send is not).</summary>
+    public static void Info(string line, bool held)
+    {
+        Log.Info(Tag, line);
+        if (held)
+        {
+            Hold(WristLevel.Info, line);
+        }
+    }
+
+    /// <summary>A warning written to logcat, held for Score only when <paramref name="held"/>.</summary>
+    public static void Warn(string line, bool held)
+    {
+        Log.Warn(Tag, line);
+        if (held)
+        {
+            Hold(WristLevel.Warn, line);
+        }
+    }
+
     public static void Quiet(string line, Exception failure)
     {
         Log.Warn(Tag, Shape(line, failure));

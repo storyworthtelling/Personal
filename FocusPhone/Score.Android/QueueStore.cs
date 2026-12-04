@@ -29,6 +29,7 @@ public class QueueStore
     private const string PinnedKey = "pinnedMediaIds";
     private const string ArrangementKey = "arrangement";
     private const string WaveEditKey = "waveEdit";
+    private const string ChangedAtKey = "waveChangedAt";
 
     private readonly ISharedPreferences preferences;
 
@@ -46,8 +47,22 @@ public class QueueStore
     public IReadOnlyList<string> Load() =>
         QueueCodec.Decode(preferences.GetString(QueueKey, null));
 
-    public void Save(IReadOnlyList<string> ids) =>
-        preferences.Edit()!.PutString(QueueKey, QueueCodec.Encode(ids))!.Apply();
+    /// <summary>The order, and when it last changed (a save of the same order keeps its moment; the release C fix round, finding 3).</summary>
+    public void Save(IReadOnlyList<string> ids)
+    {
+        var changed = WaveQueues.ChangedAt(Load(), ids, LoadChangedAt(), DateTimeOffset.UtcNow);
+        preferences.Edit()!
+            .PutString(QueueKey, QueueCodec.Encode(ids))!
+            .PutLong(ChangedAtKey, changed.ToUnixTimeMilliseconds())!
+            .Apply();
+    }
+
+    /// <summary>
+    /// When the stored order last changed, so a phone edit is dated by the owner's change rather than by the wrist's next ask;
+    /// null for a queue saved before this was kept.
+    /// </summary>
+    public DateTimeOffset? LoadChangedAt() =>
+        preferences.Contains(ChangedAtKey) ? DateTimeOffset.FromUnixTimeMilliseconds(preferences.GetLong(ChangedAtKey, 0)) : null;
 
     /// <summary>
     /// What the owner put in this queue by hand, in the order they did it. Kept apart

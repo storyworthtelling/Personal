@@ -153,22 +153,24 @@ internal sealed class ScoreLink : Java.Lang.Object, MessageClient.IOnMessageRece
 
     private async Task<WaveTrouble?> DeliverAsync(Context context, string path, byte[] bytes)
     {
+        // A line about the relay's own send goes to logcat only, never back into the ring it carried (fix round, finding 1).
+        var held = WaveLogLines.HeldForScore(path);
         var reach = await ReachAsync(context);
         if (reach.Node is not { } node)
         {
-            WaveLog.Warn(WaveLogLines.Outcome(path, WaveOutcome.NoPhone));
+            WaveLog.Warn(WaveLogLines.Outcome(path, WaveOutcome.NoPhone), held);
             return WaveTrouble.NoPhone;
         }
         try
         {
             await BoundedAsync(WearableClass.GetMessageClient(context).SendMessageAsync(node, path, bytes), WaveWaits.Deliver);
-            WaveLog.Info(WaveLogLines.Sent(path));
+            WaveLog.Info(WaveLogLines.Sent(path), held);
             return null;
         }
         catch (Exception failure) when (failure is Java.Lang.Exception or TimeoutException)
         {
             // The phone went out of reach between finding it and sending, or the send outlived its wait.
-            WaveLog.Warn(WaveLogLines.NotSent(path, failure));
+            WaveLog.Warn(WaveLogLines.NotSent(path, failure), held);
             return WaveTrouble.NoPhone;
         }
     }

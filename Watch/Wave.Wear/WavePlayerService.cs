@@ -61,6 +61,8 @@ public sealed class WavePlayerService : MediaSessionService
     private string? begun;
     private string? fetchedAgain;
     private int rate = PlaybackRate.Recorded;
+    private ResumeTick? lastTick;
+    private DateTimeOffset? lastTold;
 
     /// <summary>The player, if it is running.</summary>
     internal static WavePlayerService? Current
@@ -202,6 +204,10 @@ public sealed class WavePlayerService : MediaSessionService
         {
             return;
         }
+        // The item being left keeps its point before another takes its place (the release C fix round, finding 2).
+        KeepResume(send: true);
+        lastTick = null;
+        lastTold = null;
         Leave(ended: false);
         StopFade();
         medium = start.Medium;
@@ -283,10 +289,25 @@ public sealed class WavePlayerService : MediaSessionService
 
     private void Transitioned(MediaItem? item, int reason)
     {
+        // By now the player's position is the new item's: the item left keeps the point its last tick saw (finding 2).
+        var left = WristResume.Leaving(lastTick, item?.MediaId);
+        lastTick = null;
+        lastTold = null;
         Leave(ended: reason == BasePlayer.InterfaceConsts.MediaItemTransitionReasonAuto);
+        if (left is not null)
+        {
+            KeepPoint(left, send: true);
+        }
         if (player is null || item?.MediaId is not { } id)
         {
             return;
+        }
+        // An item the player moved on to by itself or by a skip starts at its point in the shared queue, as a start does; a
+        // start has already placed its own.
+        if (reason is BasePlayer.InterfaceConsts.MediaItemTransitionReasonAuto or BasePlayer.InterfaceConsts.MediaItemTransitionReasonSeek
+            && WristResume.StartAt(WaveSession.Playback.Queue(medium), id, Length(id)) is var from && from > TimeSpan.Zero)
+        {
+            player.SeekTo((long)from.TotalMilliseconds);
         }
         // Only the item playing and the next one are held: what played goes, and the one after is added when it is known.
         if (player.CurrentMediaItemIndex > 0)
@@ -300,7 +321,6 @@ public sealed class WavePlayerService : MediaSessionService
         }
         Speed(id);
         Began();
-        KeepResume(send: true);
         Report();
         NowPlayingTileService.Refresh(this);
         WristStarter.Ahead(this, medium, id);
@@ -482,7 +502,17 @@ public sealed class WavePlayerService : MediaSessionService
         {
             return;
         }
-        var queue = WaveSession.Playback.Resumed(medium, id, Position(), DateTimeOffset.UtcNow);
+        KeepPoint(new ResumeTick(id, Position()), send);
+    }
+
+    // One point kept: never one in an item's first seconds, which would win the merge over a real one (finding 2).
+    private void KeepPoint(ResumeTick point, bool send)
+    {
+        if (!WristResume.Worth(point.Position))
+        {
+            return;
+        }
+        var queue = WaveSession.Playback.Resumed(WristPlan.MediumOf(point.Item), point.Item, point.Position, DateTimeOffset.UtcNow);
         if (!send)
         {
             return;
@@ -521,7 +551,18 @@ public sealed class WavePlayerService : MediaSessionService
     {
         if (player is not null && player.IsPlaying)
         {
-            listening.At(Position(), DateTimeOffset.UtcNow);
+            var now = DateTimeOffset.UtcNow;
+            listening.At(Position(), now);
+            if (player.CurrentMediaItem?.MediaId is { } id)
+            {
+                lastTick = new ResumeTick(id, Position());
+                // An episode tells its point every few minutes while it plays (finding 9).
+                if (WristResume.Due(medium, lastTick.Position, lastTold, now))
+                {
+                    lastTold = now;
+                    KeepPoint(lastTick, send: true);
+                }
+            }
         }
         Listen();
         FollowSteps();

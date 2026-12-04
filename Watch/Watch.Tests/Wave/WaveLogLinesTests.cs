@@ -164,4 +164,36 @@ public class WaveLogLinesTests
         Assert.Throws<ArgumentException>(() => WaveLogLines.Sent(path));
         Assert.Throws<ArgumentException>(() => WaveLogLines.Outcome(path, WaveOutcome.Answered));
     }
+
+    // ---- the release C fix round, finding 1 ----
+
+    private static readonly string[] EveryPathTheLinkSendsOn =
+        [.. WatchIdentity.WavePaths, WatchIdentity.WaveSourcePath, WatchIdentity.WaveLogPath];
+
+    [Fact]
+    public void EveryPathTheLinkSendsOnHasLines()
+    {
+        // ScoreLink logs a send, a send that didn't go and an outcome on every path it delivers on, the log relay's
+        // included: a line helper that throws there faults the whole send (the review's finding 1).
+        Assert.All(EveryPathTheLinkSendsOn, path =>
+        {
+            Assert.Matches(Shape, WaveLogLines.Sent(path));
+            Assert.Matches(Shape, WaveLogLines.NotSent(path, new TimeoutException()));
+            Assert.All(Enum.GetValues<WaveOutcome>(), outcome => Assert.Matches(Shape, WaveLogLines.Outcome(path, outcome)));
+        });
+    }
+
+    [Fact]
+    public void TheLogSaysItsOwnVersion()
+    {
+        Assert.Equal("CONTRACT wave/log: sent v1", WaveLogLines.Sent(WatchIdentity.WaveLogPath));
+    }
+
+    [Fact]
+    public void ARelayedLogIsNotHeldAgain()
+    {
+        // A line about sending the ring, held in the ring, would be sent again, so the relay would feed itself.
+        Assert.False(WaveLogLines.HeldForScore(WatchIdentity.WaveLogPath));
+        Assert.All([.. WatchIdentity.WavePaths, WatchIdentity.WaveSourcePath], (string path) => Assert.True(WaveLogLines.HeldForScore(path)));
+    }
 }

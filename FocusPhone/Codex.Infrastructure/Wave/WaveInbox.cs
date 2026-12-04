@@ -18,7 +18,8 @@ public sealed record ScoreReads(
     Func<IReadOnlyCollection<PlaybackProgress>> Progress,
     Func<PlayerState?> Player,
     Func<PlaybackSettingsSnapshot> PlaybackSettings,
-    Func<EqualizerSettings?> Equalizer);
+    Func<EqualizerSettings?> Equalizer,
+    Func<WaveMedium, DateTimeOffset?>? ChangedAt = null);
 
 /// <summary>The time, and whether Listening Genius is on (off, nothing the wrist heard is kept).</summary>
 public sealed record WaveConditions(DateTimeOffset Now, bool LearningEnabled);
@@ -117,7 +118,7 @@ public static class WaveInbox
     public static SourceMessage Source(SourceAsk ask, Func<WaveLibrary> library) => WaveSources.Answer(ask, library());
 
     private static QueueNow Current(WaveMedium medium, ScoreReads reads, DateTimeOffset now) =>
-        WaveQueues.Current(medium, reads.Queue(medium), reads.HeldEdit(medium), reads.Progress(), reads.Library(), now);
+        WaveQueues.Current(medium, reads.Queue(medium), reads.HeldEdit(medium), reads.Progress(), reads.Library(), now, reads.ChangedAt?.Invoke(medium));
 
     private static int Count(WaveMessage page) => page switch
     {

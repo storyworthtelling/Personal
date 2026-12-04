@@ -213,6 +213,16 @@ public class WaveListenerGuardTests
     }
 
     [Fact]
+    public void TheQueueStoreDatesAChangeOfOrder()
+    {
+        // The release C fix round, finding 3: a phone edit is dated when the order changed, not when the wrist next asked.
+        var store = Code($"{Score}/QueueStore.cs");
+
+        Assert.Contains("WaveQueues.ChangedAt(", store, StringComparison.Ordinal);
+        Assert.Contains("LoadChangedAt(", WaveHalf(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WaveMessagesAreTakenOneAtATime()
     {
         // The keys and the Wave paths each have their gate; a Wave message is answered one at a time like Post's.

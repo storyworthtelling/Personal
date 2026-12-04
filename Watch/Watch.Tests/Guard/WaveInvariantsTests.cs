@@ -545,6 +545,16 @@ public class WaveInvariantsTests
     }
 
     [Fact]
+    public void TheRelaysOwnSendIsNotHeld()
+    {
+        // The release C fix round, finding 1: a line about sending the ring goes to logcat only, so the ring never
+        // carries lines about itself.
+        var link = Code(Wave("ScoreLink.cs"));
+
+        Assert.Contains("WaveLogLines.HeldForScore(path)", link, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheTokenRoutesAreObserved()
     {
         // The sign-in observed in use: the one token source is built with its routes, and each is said by a KeyLogLines line.
@@ -656,4 +666,20 @@ public class WaveInvariantsTests
         Assert.DoesNotContain("while", relay, StringComparison.Ordinal);
         Assert.DoesNotContain("for (", relay, StringComparison.Ordinal);
     }
+
+    // ---- the release C fix round ----
+
+    [Fact]
+    public void TheResumePointsAreTheDomains()
+    {
+        // Findings 2 and 9: the next item starts at its point, the item left keeps its last tick's, the first seconds tell
+        // nothing, and an episode tells its point every few minutes.
+        var player = Code(Wave("WavePlayerService.cs"));
+
+        Assert.Contains("WristResume.StartAt(", player, StringComparison.Ordinal);
+        Assert.Contains("WristResume.Leaving(", player, StringComparison.Ordinal);
+        Assert.Contains("WristResume.Worth(", player, StringComparison.Ordinal);
+        Assert.Contains("WristResume.Due(", player, StringComparison.Ordinal);
+    }
 }
+

@@ -33,7 +33,7 @@ public static class WaveQueues
 {
     public static QueueNow Current(
         WaveMedium medium, IReadOnlyList<string> order, QueueEdit? held, IReadOnlyCollection<PlaybackProgress> progress, WaveLibrary library,
-        DateTimeOffset now)
+        DateTimeOffset now, DateTimeOffset? changedAt = null)
     {
         var items = Entries(medium, order, progress, library);
         if (held is not null && held.Order.SequenceEqual(order, StringComparer.Ordinal))
@@ -46,10 +46,19 @@ public static class WaveQueues
             return new QueueNow(empty, new QueueEdit(empty.Revision, empty.By, empty.At, []), Minted: false);
         }
 
-        // An order Score no longer holds as its last edit is the owner's own, on the phone, noticed now.
-        var edit = new QueueEdit((held?.Revision ?? 0) + 1, WaveSide.Phone, now, [.. order]);
+        // An order Score no longer holds as its last edit is the owner's own, on the phone: dated when the store saw it change
+        // (finding 3), so a wrist edit made after it still wins, and never later than now; noticed now when no change was kept.
+        var at = changedAt is { } changed && changed < now ? changed : now;
+        var edit = new QueueEdit((held?.Revision ?? 0) + 1, WaveSide.Phone, at, [.. order]);
         return new QueueNow(new WaveQueue(medium, items, edit.Revision, edit.By, edit.At), edit, Minted: true);
     }
+
+    /// <summary>
+    /// When Score's stored order last changed, for its store to keep (the release C fix round, finding 3): a save of the order
+    /// already stored keeps the moment it had; any other is now.
+    /// </summary>
+    public static DateTimeOffset ChangedAt(IReadOnlyList<string> stored, IReadOnlyList<string> saved, DateTimeOffset? was, DateTimeOffset now) =>
+        was is { } kept && stored.SequenceEqual(saved, StringComparer.Ordinal) ? kept : now;
 
     /// <exception cref="ArgumentException">The queue heard is not of <paramref name="current"/>'s medium.</exception>
     public static QueueHeard Heard(
@@ -63,11 +72,14 @@ public static class WaveQueues
             ? merged
             : new WaveQueue(merged.Medium, named, merged.Revision + 1, WaveSide.Phone, now);
 
-        var order = answer.Items.Select(item => library.MediaId(answer.Medium, item.Id)!).ToList();
+        var shown = answer.Items.Select(item => library.MediaId(answer.Medium, item.Id)!).ToList();
         var stored = current.Held.Order;
+        // The wrist was shown a window of the stored order: its order takes that window's places, and what it never saw (past
+        // the cap, or what the library doesn't name) stays where it was (finding 5).
+        var order = Splice(stored, Shown(answer.Medium, stored, library), shown);
         var book = progress.GroupBy(entry => entry.MediaId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var resumes = answer.Items
-            .Select((item, index) => (Item: item, MediaId: order[index]))
+            .Select((item, index) => (Item: item, MediaId: shown[index]))
             .Where(pair => pair.Item.ResumeAt > DateTimeOffset.UnixEpoch
                 && (!book.TryGetValue(pair.MediaId, out var held) || pair.Item.ResumeAt > held.UpdatedUtc))
             .Select(pair => new ResumePoint(pair.MediaId, pair.Item.Resume, pair.Item.ResumeAt))
@@ -88,23 +100,72 @@ public static class WaveQueues
     private static List<QueueEntry> Entries(WaveMedium medium, IReadOnlyList<string> order, IReadOnlyCollection<PlaybackProgress> progress, WaveLibrary library)
     {
         var book = progress.GroupBy(entry => entry.MediaId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         var items = new List<QueueEntry>();
-        foreach (var mediaId in order)
+        foreach (var index in Shown(medium, order, library))
         {
-            if (library.Item(mediaId) is not { } item || item.Medium != medium || !seen.Add(item.Id))
-            {
-                continue;
-            }
+            var mediaId = order[index];
+            var item = library.Item(mediaId)!.Value;
             items.Add(book.TryGetValue(mediaId, out var held)
                 ? new QueueEntry(item.Id, Clamp(held.Position), held.UpdatedUtc < DateTimeOffset.UnixEpoch ? DateTimeOffset.UnixEpoch : held.UpdatedUtc)
                 : new QueueEntry(item.Id, TimeSpan.Zero, DateTimeOffset.UnixEpoch));
-            if (items.Count == WaveLimits.QueueItems)
-            {
-                break;
-            }
         }
         return items;
+    }
+
+    // Where in the stored order the wire's window comes from: the items the library offers in this medium, each once, the
+    // first WaveLimits.QueueItems of them.
+    private static List<int> Shown(WaveMedium medium, IReadOnlyList<string> order, WaveLibrary library)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var places = new List<int>();
+        for (var index = 0; index < order.Count && places.Count < WaveLimits.QueueItems; index++)
+        {
+            if (library.Item(order[index]) is { } item && item.Medium == medium && seen.Add(item.Id))
+            {
+                places.Add(index);
+            }
+        }
+        return places;
+    }
+
+    // The wrist's order over the window's places, in order; one longer than the window goes on after its last place, one
+    // shorter leaves its last places empty. Everything else stored keeps its place, unless the wrist's order now holds it. A
+    // wrist order at the cap was cut by it: what it pushed off the window's end goes on just after, not out of the queue.
+    private static List<string> Splice(IReadOnlyList<string> stored, IReadOnlyList<int> places, IReadOnlyList<string> wrist)
+    {
+        var placed = new HashSet<string>(wrist, StringComparer.Ordinal);
+        var window = new HashSet<int>(places);
+        var full = wrist.Count >= WaveLimits.QueueItems;
+        var pushed = full ? places.Select(index => stored[index]).Where(id => !placed.Contains(id)).ToList() : [];
+        var last = places.Count == 0 ? -1 : places[^1];
+        var next = 0;
+        var spliced = new List<string>(stored.Count + wrist.Count);
+        if (last < 0)
+        {
+            spliced.AddRange(wrist);
+            next = wrist.Count;
+        }
+        for (var index = 0; index < stored.Count; index++)
+        {
+            if (window.Contains(index))
+            {
+                if (next < wrist.Count)
+                {
+                    spliced.Add(wrist[next++]);
+                }
+                if (index == last)
+                {
+                    spliced.AddRange(wrist.Skip(next));
+                    next = wrist.Count;
+                    spliced.AddRange(pushed);
+                }
+            }
+            else if (!placed.Contains(stored[index]))
+            {
+                spliced.Add(stored[index]);
+            }
+        }
+        return spliced;
     }
 
     private static TimeSpan Clamp(TimeSpan position) =>
