@@ -576,11 +576,13 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         var link = RecipeLink.Read(text);
         if (link.Address is null)
         {
+            HeadLog.Info("RecipeLink", clip is null ? "Paste: the clipboard was empty or unreadable" : "Paste: the clipboard held no recipe link");
             notice = RecipePasteText.CopyFirstSentence;
             RaiseChanged();
             return;
         }
 
+        HeadLog.Info("RecipeLink", "Paste: a recipe link was on the clipboard");
         ReadLink(link.Address);
     }
 
@@ -601,6 +603,7 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or InvalidOperationException)
             {
+                HeadLog.Warn("RecipeLink", "Read: failed with " + e.GetType().Name);
                 failure = e;
             }
             finally
@@ -621,6 +624,11 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         }
 
         var page = RecipePageReader.Read(html);
+        HeadLog.Info("RecipeLink", "Parse: " + (page.Payload is { } read
+            ? $"a recipe, {read.Ingredients.Count} ingredients, {read.Steps.Count} steps"
+            : page.Sentence == RecipePageReader.NotSignedInSentence ? "signed out"
+            : page.Sentence == RecipePageReader.NoRecipeSentence ? "no recipe data on the page"
+            : page.Sentence == RecipePageReader.TooLongSentence ? "recipe too long" : "not read"));
         if (page.Payload is { } payload)
         {
             typed.FillFromPage(payload);
@@ -658,6 +666,13 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         {
             ReadLink(address);
         }
+    }
+
+    /// <summary>The shell is going: a half-finished sign-in's web view is let go with it.</summary>
+    public void Release()
+    {
+        signInWeb?.Destroy();
+        signInWeb = null;
     }
 
     private void EndSignIn()

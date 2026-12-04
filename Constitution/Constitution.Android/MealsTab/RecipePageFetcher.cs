@@ -24,15 +24,18 @@ internal sealed class RecipePageFetcher(Activity host)
         {
             view = new WebView(host);
             PaperWebView.Harden(view, WebPosture.Browsing, _ => { });
-            // The posture leaves navigation to the caller: a page that redirects stays in this view.
-            view.SetWebViewClient(new WebViewClient());
+            // The posture leaves navigation to the caller: NYT's own pages are followed, everything else is refused.
+            view.SetWebViewClient(new NytContainedClient("Read"));
             view.Settings.DomStorageEnabled = true;
             CookieManager.Instance!.SetAcceptCookie(true);
             CookieManager.Instance.SetAcceptThirdPartyCookies(view, true);
             view.LoadUrl(address);
         });
 
+        HeadLog.Info("RecipeLink", $"Read: started on {NytContainedClient.HostOf(address)}");
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        var polls = 0;
+        var checks = 0;
         var deadline = RecipePageWait.Patience + ChallengeAllowance;
         string? last = null;
         try
@@ -41,19 +44,25 @@ internal sealed class RecipePageFetcher(Activity host)
             {
                 await Task.Delay(PollEvery).ConfigureAwait(false);
                 var html = await Snapshot(view).ConfigureAwait(false);
+                polls++;
                 if (html is null)
                 {
+                    checks++;
                     // Cloudflare's check (the page is titled "nytimes.com") or a page not yet there.
                     continue;
                 }
 
                 last = html;
-                if (RecipePageWait.Decide(html, clock.Elapsed) != RecipePageWait.Verdict.Wait)
+                var verdict = RecipePageWait.Decide(html, clock.Elapsed);
+                if (verdict != RecipePageWait.Verdict.Wait)
                 {
+                    HeadLog.Info("RecipeLink", $"Read: {verdict} after {clock.Elapsed.TotalSeconds:0.#}s, {polls} looks, {checks} on a check page, {html.Length} characters");
                     return html;
                 }
             }
 
+            HeadLog.Warn("RecipeLink", $"Read: out of time after {clock.Elapsed.TotalSeconds:0.#}s, {polls} looks, {checks} on a check page, " +
+                (last is null ? "never got a page" : $"last page {last.Length} characters"));
             return last ?? throw new HttpRequestException("NYT Cooking didn’t answer in time.");
         }
         finally

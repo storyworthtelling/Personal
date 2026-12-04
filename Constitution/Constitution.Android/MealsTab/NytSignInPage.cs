@@ -35,7 +35,7 @@ internal sealed class NytSignInPage : LinearLayout
     {
         var web = new WebView(context);
         PaperWebView.Harden(web, WebPosture.Browsing, _ => { });
-        web.SetWebViewClient(new WebViewClient());
+        web.SetWebViewClient(new NytContainedClient("Sign-in"));
         web.Settings.DomStorageEnabled = true;
         CookieManager.Instance!.SetAcceptCookie(true);
         CookieManager.Instance.SetAcceptThirdPartyCookies(web, true);
@@ -44,5 +44,10 @@ internal sealed class NytSignInPage : LinearLayout
     }
 
     /// <summary>Whether the cookie jar now holds an NYT session.</summary>
-    public static bool IsSignedIn() => NytSession.IsSignedIn(CookieManager.Instance?.GetCookie(SiteAddress));
+    public static bool IsSignedIn()
+    {
+        var signedIn = NytSession.IsSignedIn(CookieManager.Instance?.GetCookie(SiteAddress));
+        HeadLog.Info("RecipeLink", "Sign-in: asked whether signed in, " + (signedIn ? "yes" : "no"));
+        return signedIn;
+    }
 }

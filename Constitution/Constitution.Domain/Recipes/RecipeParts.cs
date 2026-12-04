@@ -110,8 +110,8 @@ public sealed record RecipeStep
 
 /// <summary>
 /// Where a card came from, as the household words it. Only a short label is ever kept — never an
-/// address. A link to a publisher's page is not stored content (NYT Cooking's terms bar keeping the
-/// recipe, D96), so a label that looks like one is refused rather than quietly kept.
+/// address. A label that looks like a link is refused rather than quietly kept; a recipe read from a
+/// pasted NYT Cooking link is kept as its words with the label <see cref="Linked"/>, never the address (D181).
 /// </summary>
 public static class RecipeSource
 {
