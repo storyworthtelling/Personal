@@ -106,4 +106,34 @@ public class AttachmentPlanTests
     {
         Assert.Equal(TapOutcome.None, AttachmentPlan.OnTap([]).Outcome);
     }
+
+    // Opening a correspondence shows its pictures and clips where they arrived, so which attachments draw inline is
+    // decided here: images and video only, never a refused file, in the order they came.
+    [Fact]
+    public void OnlyPicturesAndClipsDrawInline()
+    {
+        var photo = File("dog.jpg", "image/jpeg");
+        var clip = File("walk.mp4", "video/mp4");
+
+        var inline = AttachmentPlan.InlineMedia([photo, File("notes.pdf", "application/pdf"), clip, File("card.vcf", "text/x-vcard")]);
+
+        Assert.Equal([photo, clip], inline.Select(media => media.Attachment));
+        Assert.Equal([false, true], inline.Select(media => media.IsVideo));
+    }
+
+    [Fact]
+    public void ARefusedFileNeverDrawsEvenIfItClaimsToBeAPicture()
+    {
+        Assert.Empty(AttachmentPlan.InlineMedia([File("dog.jpg.exe", "image/jpeg")]));
+    }
+
+    // A message of twenty pictures must not decode twenty bitmaps for one row.
+    [Fact]
+    public void AtMostFourDrawInline()
+    {
+        var many = Enumerable.Range(0, 9).Select(n => File($"{n}.jpg", "image/jpeg")).ToList();
+
+        Assert.Equal(AttachmentPlan.MaxInlineMedia, AttachmentPlan.InlineMedia(many).Count);
+        Assert.Equal(4, AttachmentPlan.MaxInlineMedia);
+    }
 }
