@@ -26,6 +26,28 @@ public class PolicyPlanBuilderTests
             HotspotOpen: hotspotOpen);
 
     [Fact]
+    public void NoAppMayStartAVpnAroundTheFilteringDns()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext());
+        Assert.Contains(AndroidUserRestrictions.NoConfigVpn, plan.UserRestrictions);
+    }
+
+    [Fact]
+    public void InstallingFromUnknownSourcesStaysRestricted()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext());
+        Assert.Contains(AndroidUserRestrictions.NoInstallUnknownSources, plan.UserRestrictions);
+    }
+
+    [Fact]
+    public void AdminModeDoesNotLiftTheVpnOrSideloadRestrictions()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(adminModeActive: true));
+        Assert.Contains(AndroidUserRestrictions.NoConfigVpn, plan.UserRestrictions);
+        Assert.Contains(AndroidUserRestrictions.NoInstallUnknownSources, plan.UserRestrictions);
+    }
+
+    [Fact]
     public void TheHotspotIsRestrictedWhileTheGateIsClosed()
     {
         var plan = PolicyPlanBuilder.Build(DefaultContext(hotspotOpen: false));
@@ -64,12 +86,12 @@ public class PolicyPlanBuilderTests
     }
 
     [Fact]
-    public void Plan_AllowsSideloadingAndUninstalling()
+    public void Plan_RestrictsUnknownSourcesButAllowsUninstalling()
     {
         var plan = PolicyPlanBuilder.Build(DefaultContext());
 
-        // The owner may sideload a build and uninstall any app — these are NOT restricted.
-        Assert.DoesNotContain(AndroidUserRestrictions.NoInstallUnknownSources, plan.UserRestrictions);
+        // Unknown sources are restricted (owner's ruling, Dec 2026); uninstalling stays open.
+        Assert.Contains(AndroidUserRestrictions.NoInstallUnknownSources, plan.UserRestrictions);
         Assert.DoesNotContain(AndroidUserRestrictions.NoUninstallApps, plan.UserRestrictions);
     }
 

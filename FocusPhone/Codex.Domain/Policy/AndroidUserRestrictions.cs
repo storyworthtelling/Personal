@@ -16,6 +16,7 @@ public static class AndroidUserRestrictions
     public const string NoModifyAccounts = "no_modify_accounts";
     public const string NoControlApps = "no_control_apps";
     public const string NoConfigTethering = "no_config_tethering";
+    public const string NoConfigVpn = "no_config_vpn";
 
     // Restrictions cleared whenever the plan leaves them out. Android keeps a restriction added by
     // AddUserRestriction until it is cleared, so an earlier build's setting outlives the plan that

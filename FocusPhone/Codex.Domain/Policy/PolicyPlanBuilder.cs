@@ -14,13 +14,18 @@ public static class PolicyPlanBuilder
     public static PolicyPlan Build(PolicyContext context)
     {
         // Block escaping the lockdown (safe-boot bypasses the launcher; factory-reset wipes it) and
-        // keep time automatic. Sideloading (unknown sources) and uninstalling apps are deliberately
-        // NOT restricted — the owner may sideload a build and remove any app.
+        // keep time automatic. Uninstalling apps is deliberately NOT restricted.
         var restrictions = new HashSet<string>
         {
             AndroidUserRestrictions.NoSafeBoot,
             AndroidUserRestrictions.NoFactoryReset,
             AndroidUserRestrictions.NoConfigDateTime,
+            // A VPN (or an app's own private DNS) carries traffic around the filtering Private DNS below, so no
+            // app may start one. The silent update channel is a device-owner install and is not affected by
+            // unknown-sources, which stays restricted: the only way an app arrives outside the Play Store is the
+            // owner's own signed installer (ApkInstaller checks the package and signature).
+            AndroidUserRestrictions.NoConfigVpn,
+            AndroidUserRestrictions.NoInstallUnknownSources,
         };
         if (context.DebuggingLockedDown)
         {
