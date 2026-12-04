@@ -2,10 +2,22 @@ namespace Codex.Domain.Policy;
 
 /// <summary>What the phone can see right now about Wi-Fi and its own hotspot.</summary>
 /// <param name="WifiOn">The Wi-Fi switch is on.</param>
-/// <param name="WifiConnected">The phone is connected to a Wi-Fi network. Only networks the owner saved (or
-/// suggested through Plate) are ever joined on this phone, so a connection stands for a safe network.</param>
+/// <param name="WifiConnected">The phone is connected to a Wi-Fi network (only saved ones are ever joined).</param>
 /// <param name="HotspotRunning">The phone is hosting a hotspot (starting or running).</param>
-public readonly record struct HotspotFacts(bool WifiOn, bool WifiConnected, bool HotspotRunning);
+/// <param name="Sight">Whether a saved (trusted) network is in range, from the phone's own Wi-Fi scan.</param>
+public readonly record struct HotspotFacts(bool WifiOn, bool WifiConnected, bool HotspotRunning, SavedNetworkSight Sight);
+
+/// <summary>
+/// What the latest scan says about the owner's saved networks. <see cref="Unknown"/> is any look that could not
+/// be trusted (no location permission, location off, no scan yet): an empty scan result cannot be told apart
+/// from a refused one, so it never frees the hotspot.
+/// </summary>
+public enum SavedNetworkSight
+{
+    Unknown,
+    None,
+    Seen,
+}
 
 /// <summary>
 /// The hotspot gate's memory between looks. <see cref="Open"/> is the verdict; the two times are what the
@@ -19,8 +31,8 @@ public sealed record HotspotState(bool Open, DateTimeOffset? UnconnectedSince, D
 /// <summary>
 /// The owner's rule (Dec 2026): the hotspot may be used only while the Wi-Fi switch is on and the phone is
 /// finding no safe network to join. A saved network in range joins by itself within seconds of Wi-Fi coming
-/// on, so "Wi-Fi on and still connected to nothing" is how a phone that is finding none looks from outside;
-/// that needs no location permission, which a scan would (Flyleaf holds none).
+/// on, so the hotspot opens only when the phone is also connected to nothing and a scan sees none of the saved
+/// networks in range. A look that cannot be trusted counts as "might be one in range" and keeps it closed.
 ///
 /// Pure and clock-free: the head passes the time in. <see cref="Observe"/> is called on every change the head
 /// hears of and on every policy pass; it is idempotent for one instant.
@@ -43,7 +55,7 @@ public static class HotspotGate
 
     public static HotspotState Observe(HotspotState previous, HotspotFacts facts, DateTimeOffset now)
     {
-        var looking = facts.WifiOn && !facts.WifiConnected;
+        var looking = facts.WifiOn && !facts.WifiConnected && facts.Sight == SavedNetworkSight.None;
         DateTimeOffset? unconnectedSince = looking ? previous.UnconnectedSince ?? now : null;
         var settled = unconnectedSince is { } since && now - since >= SettleTime;
 
@@ -93,8 +105,16 @@ public static class HotspotGate
             return "Turn Wi-Fi on first. The hotspot opens when it can’t find a saved network.";
         }
 
-        return facts.WifiConnected
-            ? "Off while Wi-Fi is connected."
-            : "Looking for a saved network. The hotspot opens if none turns up.";
+        if (facts.WifiConnected)
+        {
+            return "Off while Wi-Fi is connected.";
+        }
+
+        return facts.Sight switch
+        {
+            SavedNetworkSight.Seen => "Off while a saved network is in range.",
+            SavedNetworkSight.Unknown => "Off because Flyleaf can’t check for saved networks right now.",
+            _ => "Looking for a saved network. The hotspot opens if none turns up.",
+        };
     }
 }

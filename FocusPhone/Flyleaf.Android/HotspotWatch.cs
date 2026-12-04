@@ -1,6 +1,7 @@
 using Android.App;
 using Android.Content;
 using Android.Net;
+using Android.Locations;
 using Android.Net.Wifi;
 using Android.OS;
 using Codex.Domain.Policy;
@@ -57,6 +58,7 @@ public static class HotspotWatch
 
         var filter = new IntentFilter();
         filter.AddAction(WifiManager.WifiStateChangedAction!);
+        filter.AddAction(WifiManager.ScanResultsAvailableAction!);
         filter.AddAction(ApStateAction);
         app.RegisterReceiver(new ChangeReceiver(), filter, ReceiverFlags.NotExported);
 
@@ -117,14 +119,14 @@ public static class HotspotWatch
         try
         {
             var wifi = (WifiManager)app.GetSystemService(Context.WifiService)!;
-            return new HotspotFacts(wifi.IsWifiEnabled, WifiConnected(app), running);
+            return new HotspotFacts(wifi.IsWifiEnabled, WifiConnected(app), running, SavedSight(app, wifi));
         }
         catch (Exception e)
         {
             // Facts that cannot be read must not free the hotspot: the gate sees Wi-Fi off, and the policy
             // pass that called it carries on rather than failing with it.
             HeadLog.Warn(Tag, "Couldn’t read the Wi-Fi state, so the hotspot stays off.", e);
-            return new HotspotFacts(WifiOn: false, WifiConnected: false, HotspotRunning: running);
+            return new HotspotFacts(false, false, running, SavedNetworkSight.Unknown);
         }
     }
 
@@ -144,6 +146,40 @@ public static class HotspotWatch
             }
         }
         return false;
+    }
+
+    // Which of the owner's saved networks the latest scan sees. Anything that could make a scan unreliable (no
+    // location permission, location off, a failure) is Unknown, which keeps the hotspot closed; an empty scan is
+    // Unknown too (SavedNetworks.Sight). The platform scans on its own while Wi-Fi is on, throttled; the latest
+    // results are read, never a fresh scan forced.
+    private static SavedNetworkSight SavedSight(Context app, WifiManager wifi)
+    {
+        try
+        {
+            if (app.CheckSelfPermission(Android.Manifest.Permission.AccessFineLocation) != Android.Content.PM.Permission.Granted)
+            {
+                return SavedNetworkSight.Unknown;
+            }
+
+            var location = (LocationManager)app.GetSystemService(Context.LocationService)!;
+            if (!location.IsLocationEnabled)
+            {
+                return SavedNetworkSight.Unknown;
+            }
+
+#pragma warning disable CA1422, CS0618
+            var saved = (wifi.ConfiguredNetworks ?? new List<WifiConfiguration>())
+                .Select(c => c.Ssid ?? string.Empty).ToList();
+#pragma warning restore CA1422, CS0618
+            var scanned = (wifi.ScanResults ?? new List<ScanResult>())
+                .Select(r => r.Ssid ?? string.Empty).ToList();
+            return SavedNetworks.Sight(saved, scanned);
+        }
+        catch (Exception e)
+        {
+            HeadLog.Warn(Tag, "Couldn’t look for saved networks, so the hotspot stays off.", e);
+            return SavedNetworkSight.Unknown;
+        }
     }
 
     private static int BootCount(Context app) =>

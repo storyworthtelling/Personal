@@ -7,10 +7,62 @@ public class HotspotGateTests
 {
     private static readonly DateTimeOffset Start = new(2026, 12, 4, 9, 0, 0, TimeSpan.Zero);
 
-    private static HotspotFacts Looking => new(WifiOn: true, WifiConnected: false, HotspotRunning: false);
-    private static HotspotFacts Connected => new(WifiOn: true, WifiConnected: true, HotspotRunning: false);
-    private static HotspotFacts WifiOff => new(WifiOn: false, WifiConnected: false, HotspotRunning: false);
-    private static HotspotFacts Running => new(WifiOn: false, WifiConnected: false, HotspotRunning: true);
+    private static HotspotFacts Looking => new(true, false, false, SavedNetworkSight.None);
+    private static HotspotFacts Connected => new(true, true, false, SavedNetworkSight.Seen);
+    private static HotspotFacts WifiOff => new(false, false, false, SavedNetworkSight.Unknown);
+    private static HotspotFacts Running => new(false, false, true, SavedNetworkSight.Unknown);
+    private static HotspotFacts SeenInRange => new(true, false, false, SavedNetworkSight.Seen);
+    private static HotspotFacts CannotTell => new(true, false, false, SavedNetworkSight.Unknown);
+
+    [Fact]
+    public void ASavedNetworkInRangeKeepsTheGateClosedHoweverLongTheWaitIs()
+    {
+        var state = HotspotState.Closed;
+        foreach (var minutes in new[] { 0, 2, 10, 120 })
+        {
+            state = HotspotGate.Observe(state, SeenInRange, Start.AddMinutes(minutes));
+            Assert.False(state.Open);
+        }
+        Assert.Null(state.UnconnectedSince);
+    }
+
+    [Fact]
+    public void NotBeingAbleToLookKeepsTheGateClosed()
+    {
+        var state = HotspotState.Closed;
+        foreach (var minutes in new[] { 0, 2, 10, 120 })
+        {
+            state = HotspotGate.Observe(state, CannotTell, Start.AddMinutes(minutes));
+            Assert.False(state.Open);
+        }
+    }
+
+    [Fact]
+    public void ASavedNetworkAppearingRestartsTheSettleClock()
+    {
+        var state = HotspotGate.Observe(HotspotState.Closed, Looking, Start);
+        state = HotspotGate.Observe(state, SeenInRange, Start.AddMinutes(1));
+        Assert.Null(state.UnconnectedSince);
+        state = HotspotGate.Observe(state, Looking, Start.AddMinutes(1));
+        state = HotspotGate.Observe(state, Looking, Start.AddMinutes(1) + HotspotGate.SettleTime - TimeSpan.FromSeconds(1));
+        Assert.False(state.Open);
+    }
+
+    [Fact]
+    public void WordsNameASavedNetworkInRange()
+    {
+        var words = HotspotGate.Words(HotspotState.Closed, SeenInRange);
+        Assert.NotNull(words);
+        Assert.Contains("in range", words);
+    }
+
+    [Fact]
+    public void WordsSayWhenTheSearchCannotRun()
+    {
+        var words = HotspotGate.Words(HotspotState.Closed, CannotTell);
+        Assert.NotNull(words);
+        Assert.Contains("can’t check", words);
+    }
 
     [Fact]
     public void TheGateStartsClosed()
@@ -182,13 +234,15 @@ public class HotspotGateTests
     }
 
     [Theory]
-    [InlineData(false, false, false)]
-    [InlineData(true, false, false)]
-    [InlineData(true, true, false)]
-    [InlineData(false, false, true)]
-    public void WordsCarryNoDigitsAndNoStraightApostrophes(bool wifiOn, bool connected, bool running)
+    [InlineData(false, false, false, SavedNetworkSight.Unknown)]
+    [InlineData(true, false, false, SavedNetworkSight.None)]
+    [InlineData(true, true, false, SavedNetworkSight.Seen)]
+    [InlineData(true, false, false, SavedNetworkSight.Seen)]
+    [InlineData(true, false, false, SavedNetworkSight.Unknown)]
+    [InlineData(false, false, true, SavedNetworkSight.Unknown)]
+    public void WordsCarryNoDigitsAndNoStraightApostrophes(bool wifiOn, bool connected, bool running, SavedNetworkSight sight)
     {
-        var facts = new HotspotFacts(wifiOn, connected, running);
+        var facts = new HotspotFacts(wifiOn, connected, running, sight);
         var words = HotspotGate.Words(HotspotState.Closed, facts);
         if (words is null)
         {
