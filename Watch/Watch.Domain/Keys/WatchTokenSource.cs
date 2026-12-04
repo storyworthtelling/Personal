@@ -86,9 +86,10 @@ public sealed record WatchTokenAnswer(AccessToken? Token, TokenFrom From, TokenT
 /// phone off (A15), and the phone's handover second (B3's <see cref="TokenHold"/>), so a watch whose account gives none still
 /// plays while the phone is on. Every token is held in memory only, in two <see cref="TokenHold"/>s, and never written down;
 /// one Google refused is let go wherever it is held (<see cref="Refused"/>). When neither can answer it says why
-/// (<see cref="TokenTrouble"/>). One ask at a time; safe from more than one thread. It logs nothing.
+/// (<see cref="TokenTrouble"/>). One ask at a time; safe from more than one thread. It logs nothing itself: each answer and each
+/// let-go is told to <see cref="TokenRoutes"/>, which says each outcome once (P14 C4).
 /// </summary>
-public sealed class WatchTokenSource(IWatchAccount account, IPhoneKeys phone, Func<DateTimeOffset> clock)
+public sealed class WatchTokenSource(IWatchAccount account, IPhoneKeys phone, Func<DateTimeOffset> clock, TokenRoutes? routes = null)
 {
     /// <summary>After the watch's account failed for a passing reason, it is not asked again within this.</summary>
     public static readonly TimeSpan AccountSpacing = TimeSpan.FromMinutes(1);
@@ -105,7 +106,15 @@ public sealed class WatchTokenSource(IWatchAccount account, IPhoneKeys phone, Fu
     private AccountTrouble? accountTrouble;
     private TokenTrouble phoneTrouble;
 
+    /// <summary>A token, and where from; each answer is told to the routes, when there are any (P14 C4).</summary>
     public async Task<WatchTokenAnswer> TokenAsync(CancellationToken cancel)
+    {
+        var answer = await AnswerAsync(cancel);
+        routes?.Answered(answer);
+        return answer;
+    }
+
+    private async Task<WatchTokenAnswer> AnswerAsync(CancellationToken cancel)
     {
         await oneAtATime.WaitAsync(cancel);
         try
@@ -154,8 +163,12 @@ public sealed class WatchTokenSource(IWatchAccount account, IPhoneKeys phone, Fu
             {
                 accountNotBefore = DateTimeOffset.MinValue;
             }
+            routes?.Refused(TokenFrom.Watch);
         }
-        handed.Forget(token);
+        if (handed.Forget(token))
+        {
+            routes?.Refused(TokenFrom.Phone);
+        }
     }
 
     /// <summary>The owner said OK on the consent screen: the watch's account is asked again at the next need.</summary>

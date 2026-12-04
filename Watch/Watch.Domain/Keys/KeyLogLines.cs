@@ -92,4 +92,18 @@ public static class KeyLogLines
         var typeName = failure.GetType().Name;
         return $"KEYS probe {step}: Failed {typeName}";
     }
+
+    // ---- the sign-in observed in use (P14 C4): the route and its outcome by fixed words and a count ----
+
+    public static string Route(TokenRouteSeen seen)
+    {
+        var (from, trouble, count) = (seen.From, seen.Trouble, seen.Count);
+        return $"KEYS route {from}: {trouble} (seen {count})";
+    }
+
+    public static string LetGo(TokenLetGo letGo)
+    {
+        var (from, count) = (letGo.From, letGo.Count);
+        return $"KEYS route {from}: a token Drive refused was let go (seen {count})";
+    }
 }

@@ -144,6 +144,13 @@ public static class WatchIdentity
     /// </summary>
     public const string WaveSourcePath = "/wave/source";
 
+    /// <summary>
+    /// Wave → Score, told and not answered (P14 C4, the owner's request): Wave's own log lines, batched, so the weekly log loop
+    /// sees what happens on the watch (<c>WristLogCodec</c>). Kept apart from <see cref="WavePaths"/>: it carries diagnostics,
+    /// not the library, and Score writes each line into its own log only after checking it again for anything payload-shaped.
+    /// </summary>
+    public const string WaveLogPath = "/wave/log";
+
     // ---- Score's half of Wave (P14 C1): the phone end of the same contracts, and of the handed-over token ----
 
     /// <summary>What Score advertises (its <c>android_wear_capabilities</c>), so Wave can find the phone that holds the library.</summary>

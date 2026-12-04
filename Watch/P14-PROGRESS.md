@@ -4239,3 +4239,96 @@ was extended, and `TheWaveWristWritesNoAddress` and its two rule theories are ne
 - **Not built:** the equalizer on the watch, the tile (W-6.1.7), cadence (W-6.1.9), and art in browse.
 - **Score still tells the wrist nothing unasked.** A library change shows at the next look; a queue change made on the phone
   shows while Now playing asks.
+
+## The log relay and the sign-in observed (the owner's addition to C4)
+
+The owner won't run the adb sign-in check, so the weekly log loop has to see the watch on its own.
+
+### What it is
+
+- **The sign-in, observed in use.** `Watch.Domain/Keys/TokenRoutes` is told every answer `WatchTokenSource` gives: the route
+  that answered (`Watch`, `Phone` or `None`) and what stood in the way (`ConsentOnWatch`, `NoAccountOnWatch`, `SignInOnPhone`,
+  `NoPhone`, `Unreachable`). It is also told each token Drive refused that the source let go, by where it was held. Each outcome
+  is said once per process, then at 10, 100, 1000 … with its count (`TokenRoutes.Worth`). The lines are
+  `KEYS route Phone: ConsentOnWatch (seen 10)` and `KEYS route Watch: a token Drive refused was let go (seen 1)`
+  (`KeyLogLines.Route`/`LetGo`). They carry a route, an outcome and a count, never a token, an account or an address.
+- **The wrist's log, relayed to Score.**
+  - Every `WaveLog` line is also held in `WaveSession.Logs`, a `WristLogRing` in memory, never on disk. It holds at most
+    200 lines and 32 KB; the oldest goes first, counted.
+  - Each line is made one line (a break written " | ", any other control character a space) and cut to 1,000 characters.
+  - `WaveLogRelay.Send` runs at the end of Now playing's ask, so only while the wrist is already talking to Score, and only
+    when the phone is near. It sends one batch (at most 100 lines and 24 KB) on the new frozen path `/wave/log`
+    (`WatchIdentity.WaveLogPath`), through the one bounded send.
+  - A batch that doesn't land is counted as dropped and never sent again. There is no retry and no loop. The count goes with
+    the next batch.
+  - The codec, `WristLogCodec`, is as strict as every Wave contract: `{v, kind:"lines", id, dropped, lines:[{level, at, text}]}`.
+    A newer `v` is refused first; a missing, extra or malformed field refuses the whole batch; 64 KB at most.
+- **Score's end.**
+  - `WaveListener` hears `/wave/log`. `WristLogs` runs each batch through the pure `Codex.Infrastructure/Wave/WristLogIntake`,
+    which refuses a newer or malformed batch and caps it at 100 lines.
+  - The intake checks every line again, whatever the wrist promised. A line holding `://`, `www.`, `Bearer`, `ya29.` or a run of
+    25 or more id characters with a digit (a Drive id's shape) is dropped and counted, never written.
+  - Each kept line is written through `HeadLog` under the new source `LogSources.Wave` ("Wave") as
+    `WRIST <the wrist's own time> <line>`, at its own level. So it rides Score's outbox and `LoopUploadWorker`, and
+    `LogLoopReader` digests it like any other source. The wrist's and Score's drop counts make one WARN line.
+
+### Tests written first
+
+- `Watch.Tests`: `WristLogCodecTests` (round trip, own path only, newer refused, thirteen malformed shapes, the caps, the
+  worst full batch within 64 KB, the wire form), `WristLogRingTests` (order, both caps, one line, the cut, blanks, batch bounds,
+  lost batches counted, defaults, no text in `ToString`), `TokenRoutesTests` (once then at powers of ten, the source tells its
+  routes, a let-go by route, the two lines), four new `WaveInvariantsTests` guards (the path frozen and apart, every line held,
+  the relay only when near with no loop, the routes observed) and `MergedLibraryTests.TheLogRelayIsNoLibraryContract`.
+- `Codex.Tests`: `WristLogIntakeTests` (kept, newer and malformed refused, each payload shape dropped and counted, plain lines
+  and digest ids left alone, the cap, levels, the three lines).
+- `RepoGuards.Tests`: `DashLogsCarryNoPayloadTests.Wave` — Score writes the relayed lines only through the intake, under
+  `LogSources.Wave`; the Score rule takes the intake's lines; `TheRouteRecordsHoldNoToken` holds the two route records to enums
+  and a count.
+- `Storyworthtelling.Diagnostics.Tests`: `LogSourcesTests.TheWristsLinesHaveASourceOfTheirOwn`.
+- `LogLoopReader.Tests`: `TheWristsLinesAreReadLikeAnyOther`, a characterisation test. It passed on the reader as it is, so the
+  reader needed no change.
+
+### Red
+
+- **`Watch.Tests`: 2285 tests, 46 failed.** By group: `TokenRoutesTests` 11, `WristLogCodecTests` 20, `WristLogRingTests` 11,
+  and `WaveInvariantsTests` 4.
+- **`Codex.Tests`** first did not compile: `CS0246`, `Fact` not found, because the new file lacked `using Xunit;`. With it:
+  **3804 tests, 16 failed**.
+- **`RepoGuards.Tests`: 501 tests, 3 failed.** **`Storyworthtelling.Diagnostics.Tests`: 248 tests, 1 failed.**
+  **`LogLoopReader.Tests`: 118 passed** (the characterisation test).
+
+### Green
+
+- **On the way:**
+  - The routes guard reads `new TokenRoutes(`, and a target-typed `new(` hid it; the field now names its type.
+  - RepoGuards' keys-line rule refused the two route records as parameters. It now allows them, with a guard of their own
+    that they hold only enums and a count.
+  - The wrist-log rule wants `Log.Warn(Tag, Shape(line, failure))` as written, so `Quiet` builds the shape twice rather than
+    keep it in a local.
+  - `NoKeysTests` read the intake test's invented Drive-id shape as a key. It is now assembled at run time, as `NoKeysTests`'
+    own samples are.
+- **`Watch/Watch.Tests`: 2285 passed. `FocusPhone/Codex.Tests`: 3804 passed. `RepoGuards.Tests`: 502 passed.
+  `Tools/FaceStudio.Tests`: 48 passed. `Storyworthtelling.Updates.Tests`: 195 passed. `Storyworthtelling.Diagnostics.Tests`:
+  248 passed. `Tools/LogLoopReader.Tests`: 118 passed.**
+- **Compiled here:** `Watch/Wave.Wear` **0 errors** (8 warnings, NU1603 as before); `FocusPhone/Score.Android` **0 errors**
+  (103 warnings, none in a line this addition wrote). dl.google.com was reachable. No package changed.
+
+### Decisions (each the owner's to overturn)
+
+- **`/wave/log` is kept out of `WavePaths` and outside the merged-library rule.** It carries diagnostics, not the library.
+  `MergedLibraryTests.TheLogRelayIsNoLibraryContract` still holds it to naming no service and carrying no source field.
+- **Each sign-in outcome is said at 1, 10, 100, 1000 …** in a process, with its count, rather than every time.
+- **The sizes:** a ring of 200 lines and 32 KB, a batch of 100 lines and 24 KB, a line of 1,000 characters. They are chosen,
+  not measured.
+- **Drop, don't retry.** A batch that doesn't land is counted and gone. The next ask sends the next batch.
+- **Score checks again.** The wrist's lines are already only `WaveLog`'s, but Score drops anything payload-shaped before it is
+  written. The Drive-id rule (25+ id characters with a digit) can catch a long harmless word with a digit; that costs a line, not
+  a leak.
+- **The wrist's own time leads each relayed line,** after Score's stamp, so a late batch still says when it happened.
+
+### Not done, not verified
+
+- **Built, device check pending — all of it:** the routes on a real watch's sign-in, the ring under real logging, `/wave/log`
+  reaching Score over the Data Layer, the lines reaching Score's outbox and Drive, and the reader digesting a real batch.
+- The relay rides only Now playing's ask. A wrist that never opens Wave with the phone near sends nothing, and the ring keeps
+  the latest 200 lines until it does.

@@ -210,6 +210,7 @@ public sealed class NowPlayingActivity : Activity
             }
             var head = WaveSession.Playback.Queue(WaveMedium.Music).Items.Count > 0 ? WaveMedium.Music : WaveMedium.Podcast;
             WristStarter.Ahead(context, head, null);
+            await WaveLogRelay.Send(context, found);
             return found;
         });
         asked.ContinueWith(

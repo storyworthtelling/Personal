@@ -224,6 +224,31 @@ public partial class DashLogsCarryNoPayloadTests
         Assert.True(IsWaveWristLine(call));
     }
 
+    [Fact]
+    public void TheWristsLinesArriveCheckedAgain()
+    {
+        // P14 C4, the owner's request: Score writes the wrist's relayed lines into its own log, under the source "Wave", only
+        // through the intake, which refuses a newer or malformed batch and drops any line shaped like an address, a Drive id
+        // or a token before it is written.
+        var score = string.Join("\n", Sources(ScoreListener).Select(source => Code(source.Text)));
+        var intake = Code(Read("FocusPhone/Codex.Infrastructure/Wave/WristLogIntake.cs"));
+
+        Assert.Contains("WristLogIntake.Take(", score, StringComparison.Ordinal);
+        Assert.Contains("LogSources.Wave", score, StringComparison.Ordinal);
+        Assert.Contains("WatchIdentity.WaveLogPath", score, StringComparison.Ordinal);
+        Assert.Contains("CarriesPayload(", intake, StringComparison.Ordinal);
+        Assert.Contains("WristLogCodec.Decode(", intake, StringComparison.Ordinal);
+        Assert.Contains("public const string Wave = \"Wave\";", Read("Storyworthtelling.Diagnostics/LogSources.cs"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("HeadLog.Info(LogSources.Wave, WristLogIntake.Line(line))")]
+    [InlineData("HeadLog.Warn(LogSources.Wave, WristLogIntake.Lost(taken.DroppedOnWrist, taken.Refused))")]
+    public void TheScoreRuleTakesTheIntakesLines(string call)
+    {
+        Assert.True(IsScoreLine(call));
+    }
+
     // A Score line: HeadLog.Info or Warn with a KeyLogLines or WaveLogLines line or a plain literal, or HeadLog.Quiet with a
     // plain literal and the exception.
     private static bool IsScoreLine(string call)
@@ -237,8 +262,9 @@ public partial class DashLogsCarryNoPayloadTests
         }
 
         var message = arguments[1];
+        // P14 C4: a line the wrist relayed is written through the intake, which refused anything shaped like a payload first.
         var line = message.StartsWith("KeyLogLines.", StringComparison.Ordinal) || message.StartsWith("WaveLogLines.", StringComparison.Ordinal)
-            || PlainLiteral().IsMatch(message);
+            || message.StartsWith("WristLogIntake.", StringComparison.Ordinal) || PlainLiteral().IsMatch(message);
         return name switch
         {
             "HeadLog.Info" or "HeadLog.Warn" => arguments.Count == 2 && line,

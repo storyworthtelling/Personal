@@ -76,6 +76,9 @@ internal sealed class ScoreLink : Java.Lang.Object, MessageClient.IOnMessageRece
     /// <summary>Tells Score something nothing answers (the watch's own position report), bounded; what stood in the way, if anything.</summary>
     public Task<WaveTrouble?> TellAsync(Context context, WaveMessage message) => DeliverAsync(context, message.Path, WaveCodec.Encode(message));
 
+    /// <summary>Tells Score something already encoded on a path of its own (the log relay, P14 C4), bounded like every send.</summary>
+    public Task<WaveTrouble?> TellAsync(Context context, string path, byte[] bytes) => DeliverAsync(context, path, bytes);
+
     /// <summary>An answer from Score, on Play services' listener thread: matched to the ask that waits for it.</summary>
     public void OnMessageReceived(IMessageEvent messageEvent)
     {

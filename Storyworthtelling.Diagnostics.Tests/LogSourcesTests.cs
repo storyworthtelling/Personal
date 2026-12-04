@@ -28,6 +28,13 @@ public class LogSourcesTests
     }
 
     [Fact]
+    public void TheWristsLinesHaveASourceOfTheirOwn()
+    {
+        // P14 C4: the lines Wave on the watch relays to Score, written into Score's log for the weekly loop.
+        Assert.Equal("Wave", LogSources.Wave);
+    }
+
+    [Fact]
     public void ASourceIsOneWord() =>
         Assert.Equal("Contract:hidden-apps", LogSources.Contract("hidden apps"));
 }

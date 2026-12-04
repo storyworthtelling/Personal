@@ -89,6 +89,21 @@ public partial class MergedLibraryTests
     }
 
     [Fact]
+    public void TheLogRelayIsNoLibraryContract()
+    {
+        // P14 C4: the wrist's own log lines cross on a path of their own, outside WavePaths, in a namespace of their own. They
+        // carry no item, no whereabouts and no library field: only a level, a moment and a line WaveLog already restricts.
+        Assert.Equal("Watch.Domain.Wave.Logs", typeof(Watch.Domain.Wave.Logs.WristLogCodec).Namespace);
+        Assert.DoesNotContain(WatchIdentity.WaveLogPath, WatchIdentity.WavePaths);
+        var fields = typeof(Watch.Domain.Wave.Logs.WristLogCodec).GetFields().Where(field => field.IsLiteral && field.FieldType == typeof(string))
+            .Select(field => (string)field.GetRawConstantValue()!)
+            .ToList();
+        Assert.DoesNotContain(SourceCodec.FileField, fields);
+        Assert.DoesNotContain(SourceCodec.AddressField, fields);
+        Assert.DoesNotContain(fields, word => ServiceWord().IsMatch(word));
+    }
+
+    [Fact]
     public void AStreamedTrackIsAnOwnedTrackThatNeedsThePhone()
     {
         // The same fields in the same order; the flag is the one difference the wire carries.

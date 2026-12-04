@@ -503,4 +503,51 @@ public class WaveInvariantsTests
             Assert.DoesNotMatch(@"Message|ToString|\$""|failure|error|Exception|\+", value);
         }
     }
+
+    // ---- the wrist's log reaches the loop (P14 C4, the owner's request) ----
+
+    [Fact]
+    public void TheLogPathIsFrozenAndApart()
+    {
+        // Diagnostics, not the library: kept out of WavePaths, as the sources path is, so the screens' contracts stay the
+        // merged-library rule's.
+        Assert.Equal("/wave/log", WatchIdentity.WaveLogPath);
+        Assert.DoesNotContain(WatchIdentity.WaveLogPath, WatchIdentity.WavePaths);
+        Assert.NotEqual(WatchIdentity.WaveSourcePath, WatchIdentity.WaveLogPath);
+    }
+
+    [Fact]
+    public void EveryWaveLineIsHeldForTheLoop()
+    {
+        // Every line Wave writes to logcat goes into the ring too, in memory, and is handed to Score by the one relay.
+        var log = Code(Wave("WaveLog.cs"));
+
+        Assert.Contains("WaveSession.Logs.Add(", log, StringComparison.Ordinal);
+        Assert.Contains("new WristLogRing(", Code(Wave("WaveSession.cs")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheRingGoesWhenThePhoneIsNear()
+    {
+        // Sent while Wave is already talking to Score and the phone is near; a batch that doesn't go is dropped, not retried.
+        var relay = Code(Wave("WaveLogRelay.cs"));
+
+        Assert.Contains("reach.Near", relay, StringComparison.Ordinal);
+        Assert.Contains("WaveSession.Logs.Take(", relay, StringComparison.Ordinal);
+        Assert.Contains("WaveSession.Logs.Lost(", relay, StringComparison.Ordinal);
+        Assert.Contains("WristLogCodec.Encode(", relay, StringComparison.Ordinal);
+        Assert.DoesNotContain("while", relay, StringComparison.Ordinal);
+        Assert.Contains("WaveLogRelay.Send(", Code(Wave("NowPlayingActivity.cs")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheTokenRoutesAreObserved()
+    {
+        // The sign-in observed in use: the one token source is built with its routes, and each is said by a KeyLogLines line.
+        var session = Code(Wave("WaveSession.cs"));
+
+        Assert.Contains("new TokenRoutes(", session, StringComparison.Ordinal);
+        Assert.Contains("KeyLogLines.Route(", session, StringComparison.Ordinal);
+        Assert.Contains("KeyLogLines.LetGo(", session, StringComparison.Ordinal);
+    }
 }

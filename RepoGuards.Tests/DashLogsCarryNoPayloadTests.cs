@@ -35,12 +35,14 @@ public partial class DashLogsCarryNoPayloadTests
     private const string KeyLines = "Watch/Watch.Domain/Keys/KeyLogLines.cs";
 
     // The sign-in check's lines (P14 C1, A83) are filled from a step, a fixed outcome or refusal word and a count, too.
-    private static readonly string[] KeyHoles = ["contract", "read.Version", "KeyCodec.Version", "reader", "outcome", "typeName", "step", "count", "refusal"];
+    private static readonly string[] KeyHoles = ["contract", "read.Version", "KeyCodec.Version", "reader", "outcome", "typeName", "step", "count", "refusal", "from", "trouble"];
 
     private static readonly string[] KeyParameters =
     [
         "string path", "Exception failure", "ContractRead<KeyMessage> read", "KeyEnd reader", "KeyOutcome outcome",
         "ProbeStep step", "ProbeOutcome outcome", "int count = 0", "GoogleRefusal refusal",
+        // P14 C4: the sign-in observed in use, by route, outcome and count (TokenRoutes.cs, held below to enums and a count).
+        "TokenRouteSeen seen", "TokenLetGo letGo",
     ];
 
     private const string Listener = "FocusPhone/Post.Android/Dash";
@@ -120,6 +122,18 @@ public partial class DashLogsCarryNoPayloadTests
         Assert.NotEmpty(holes);
         var other = holes.Where(hole => !KeyHoles.Contains(hole, StringComparer.Ordinal)).Distinct().ToList();
         Assert.True(other.Count == 0, "A keys log line filled from something other than a path, version, word or type name:\n" + string.Join("\n", other));
+    }
+
+    [Fact]
+    public void TheRouteRecordsHoldNoToken()
+    {
+        // P14 C4: the two records a route line takes carry a route, an outcome and a count, and nothing that could be a token.
+        var code = Code(Read("Watch/Watch.Domain/Keys/TokenRoutes.cs"));
+
+        Assert.Contains("public sealed record TokenRouteSeen(TokenFrom From, TokenTrouble Trouble, int Count);", code, StringComparison.Ordinal);
+        Assert.Contains("public sealed record TokenLetGo(TokenFrom From, int Count);", code, StringComparison.Ordinal);
+        Assert.Contains("TokenFrom", Read("Watch/Watch.Domain/Keys/WatchTokenSource.cs"), StringComparison.Ordinal);
+        Assert.Matches(@"public enum TokenFrom\s*\{", Read("Watch/Watch.Domain/Keys/WatchTokenSource.cs"));
     }
 
     [Fact]

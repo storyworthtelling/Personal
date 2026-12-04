@@ -6,16 +6,18 @@ using Codex.Domain.Updates;
 using Codex.Infrastructure.Wave;
 using Codex.Ui;
 using Score.Google;
+using Storyworthtelling.Diagnostics;
 using Watch.Domain;
 using Watch.Domain.Keys;
 using Watch.Domain.Updates;
+using Watch.Domain.Wave.Logs;
 
 namespace Score;
 
 /// <summary>
 /// Score's ear for Wave on the watch (P14 C1, C2): Play services binds it for a message on the handed-over token's path
 /// (<see cref="WatchIdentity.GoogleKeysPath"/>, B3), on every Wave path (<see cref="WatchIdentity.WavePaths"/>) and on the
-/// sources path (<see cref="WatchIdentity.WaveSourcePath"/>), sent by Wave, which carries Score's package and signature.
+/// sources path (<see cref="WatchIdentity.WaveSourcePath"/>) and the wrist's log (<see cref="WatchIdentity.WaveLogPath"/>, C4), sent by Wave, which carries Score's package and signature.
 /// Each message is taken off Play services' thread and waited for here, so the service and its process stay while it is
 /// answered, and never past its turn (<see cref="KeyReplies.TurnWait"/>, <see cref="WaveReplies.TurnWait"/>). Everything
 /// it does is <see cref="KeysCarrier"/>'s or <see cref="WaveCarrier"/>'s.
@@ -30,6 +32,7 @@ namespace Score;
 [IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.WaveLibraryPath)]
 [IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.WaveArtPath)]
 [IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.WaveSourcePath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.WaveLogPath)]
 public sealed class WaveListener : WearableListenerService
 {
     private const string Tag = "Wave";  // not copy: a log tag
@@ -56,6 +59,12 @@ public sealed class WaveListener : WearableListenerService
             return;
         }
 
+        if (string.Equals(path, WatchIdentity.WaveLogPath, StringComparison.Ordinal))
+        {
+            WristLogs.Write(bytes);
+            return;
+        }
+
         if (path is null || !(WatchIdentity.WavePaths.Contains(path, StringComparer.Ordinal) || path == WatchIdentity.WaveSourcePath))
         {
             return;
@@ -69,6 +78,39 @@ public sealed class WaveListener : WearableListenerService
         if (!waveTurn.Wait(WaveReplies.TurnWait))
         {
             HeadLog.Warn(Tag, "WAVE a message from the wrist ran past its turn; it finishes on its own");
+        }
+    }
+}
+
+/// <summary>
+/// The wrist's own log, relayed (P14 C4, the owner's request): each batch through <see cref="WristLogIntake"/>, which refuses a
+/// newer or malformed batch and drops any line shaped like an address, a Drive id or a token, and each kept line written into
+/// Score's own log under <see cref="LogSources.Wave"/>, so it rides Score's outbox to the weekly loop. Nothing is answered.
+/// </summary>
+internal static class WristLogs
+{
+    public static void Write(byte[]? bytes)
+    {
+        var taken = WristLogIntake.Take(bytes);
+        if (taken.Refusal != ContractRefusal.None)
+        {
+            HeadLog.Warn(LogSources.Wave, WristLogIntake.Refused(taken.Refusal));
+            return;
+        }
+        foreach (var line in taken.Lines)
+        {
+            if (line.Level == WristLevel.Warn)
+            {
+                HeadLog.Warn(LogSources.Wave, WristLogIntake.Line(line));
+            }
+            else
+            {
+                HeadLog.Info(LogSources.Wave, WristLogIntake.Line(line));
+            }
+        }
+        if (taken.DroppedOnWrist > 0 || taken.Refused > 0)
+        {
+            HeadLog.Warn(LogSources.Wave, WristLogIntake.Lost(taken.DroppedOnWrist, taken.Refused));
         }
     }
 }

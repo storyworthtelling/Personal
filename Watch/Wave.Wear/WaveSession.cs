@@ -1,6 +1,7 @@
 using Android.Content;
 using Watch.Domain.Keys;
 using Watch.Domain.Wave;
+using Watch.Domain.Wave.Logs;
 using Watch.Domain.Wave.Sources;
 
 namespace Wave.Wear;
@@ -8,7 +9,8 @@ namespace Wave.Wear;
 /// <summary>
 /// What Wave holds for the life of its process (P14 C3), in memory and nowhere else: where to fetch the items asked about
 /// (<see cref="HeldSources"/>), the library's words, the phone's last report and the two queues, what the watch heard and has
-/// not yet told Score, the one token source, and the one sentence the last act left to say. A process that ends forgets it
+/// not yet told Score, the one token source, Wave's own log lines until Score takes them, and the one sentence the last act
+/// left to say. A process that ends forgets it
 /// all, and the next one asks again. Nothing here is written down or logged.
 /// </summary>
 internal static class WaveSession
@@ -19,6 +21,9 @@ internal static class WaveSession
     private static DateTimeOffset? libraryCheckedAt;
 
     public static HeldSources Sources { get; } = new();
+
+    /// <summary>Wave's own log lines, held in memory until Score takes them (P14 C4, <see cref="WaveLogRelay"/>).</summary>
+    public static WristLogRing Logs { get; } = new WristLogRing();
 
     public static HeldLibrary Library { get; } = new();
 
@@ -79,13 +84,18 @@ internal static class WaveSession
         }
     }
 
+    // The sign-in observed in use (P14 C4): each route's outcome said once, then at 10, 100 …, by route and outcome only.
+    private static readonly TokenRoutes Routes = new TokenRoutes(
+        seen => WaveLog.Info(KeyLogLines.Route(seen)),
+        letGo => WaveLog.Warn(KeyLogLines.LetGo(letGo)));
+
     /// <summary>The one token source (A83): the watch's own account first, the phone's handover second.</summary>
     public static WatchTokenSource Tokens(Context context)
     {
         lock (Gate)
         {
             var application = context.ApplicationContext ?? context;
-            return tokens ??= new WatchTokenSource(new WatchGoogleAccount(application), new ScoreKeys(application), () => DateTimeOffset.UtcNow);
+            return tokens ??= new WatchTokenSource(new WatchGoogleAccount(application), new ScoreKeys(application), () => DateTimeOffset.UtcNow, Routes);
         }
     }
 
