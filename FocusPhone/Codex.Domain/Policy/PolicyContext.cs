@@ -37,7 +37,11 @@ public record PolicyContext(
     // Whether the hotspot may be used right now (HotspotGate: Wi-Fi on and no safe network found). Closed by
     // default, so a context built without an answer restricts the hotspot rather than freeing it; the head
     // always supplies the gate's own verdict.
-    bool HotspotOpen = false)
+    bool HotspotOpen = false,
+    // Apps the approved-apps rule holds back (AppAllowlist.Unapproved): installed, not the system's or the
+    // owner's, and either not yet approved in Admin mode or not from Play. Suspended like a never-visible
+    // app, but Admin mode releases one by approving it.
+    IReadOnlySet<string>? UnapprovedPackages = null)
 {
     // Every first-party app the owner ships lives under this namespace. Anything
     // matching it is known-good: the categorizer clears it outright so a
