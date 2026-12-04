@@ -121,6 +121,9 @@ public static class RecipeSource
     /// <summary>Read off a card through Plate; only the words were kept, never the picture.</summary>
     public const string Scanned = "scanned";
 
+    /// <summary>Read from a recipe page the owner linked to. The words were kept and the address was not.</summary>
+    public const string Linked = "NYT Cooking";
+
     private static readonly Regex Address = new(
         @"://|^\s*www\.|[a-z0-9-]+\.(com|net|org|io|co|uk|edu|gov|app)\b",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1));

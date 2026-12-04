@@ -8,4 +8,7 @@ public enum ScanOrigin
 {
     Scanned,
     Typed,
+
+    /// <summary>Read from a recipe page the owner linked to: the words only, never the page or its address.</summary>
+    Linked,
 }

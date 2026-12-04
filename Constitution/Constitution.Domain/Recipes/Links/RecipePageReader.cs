@@ -15,7 +15,7 @@ public sealed record RecipePageRead(RecipeReadPayload? Payload, string? Sentence
 /// </summary>
 public static class RecipePageReader
 {
-    public const string NotSignedInSentence = "NYT Cooking didn’t show the recipe. Check that this phone is signed in to NYT in Settings, then try the link again.";
+    public const string NotSignedInSentence = "NYT Cooking didn’t show the recipe. Sign in to NYT here, and the link is read again.";
 
     public const string NoRecipeSentence = "That page didn’t have a recipe on it.";
 
