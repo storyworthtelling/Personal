@@ -19,6 +19,8 @@ internal static class WaveSession
     private static WatchTokenSource? tokens;
     private static string? said;
     private static DateTimeOffset? libraryCheckedAt;
+    private static bool tempoOn;
+    private static int? cadence;
 
     public static HeldSources Sources { get; } = new();
 
@@ -61,6 +63,47 @@ internal static class WaveSession
             lock (Gate)
             {
                 libraryCheckedAt = value;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether the music on this watch follows the owner's steps (P14 C5, W-6.1.9), turned on and off on Match your steps and
+    /// held in memory only: a process that ends forgets it, and the tempo is the track's own again.
+    /// </summary>
+    public static bool TempoOn
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return tempoOn;
+            }
+        }
+        set
+        {
+            lock (Gate)
+            {
+                tempoOn = value;
+            }
+        }
+    }
+
+    /// <summary>The steps a minute last counted while the tempo followed them, for Match your steps to say, or null.</summary>
+    public static int? Cadence
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return cadence;
+            }
+        }
+        set
+        {
+            lock (Gate)
+            {
+                cadence = value;
             }
         }
     }

@@ -96,4 +96,26 @@ public class WaveLayoutTests
         Assert.Equal(DashLayout.UndoTitleCentre, WaveLayout.UndoTitleCentre, 9);
         Assert.Equal(DashLayout.UndoPromptCentre, WaveLayout.UndoPromptCentre, 9);
     }
+    // ---- P14 C5: the Now playing tile (mock: Tile: Now playing) ----
+
+    [Fact]
+    public void TheTilesPlacesAreTheMockups()
+    {
+        Assert.Equal(0.95, WaveLayout.TileWaveCentre, 9);
+        Assert.Equal(1.42, WaveLayout.TileTitleCentre, 9);
+        Assert.Equal(1.6, WaveLayout.TileLineCentre, 9);
+        Assert.Equal(1.2, WaveLayout.TileTextWidth, 9);
+    }
+
+    [Fact]
+    public void TheTilesWaveIsItsOwnTapAndSitsAboveTheTitle()
+    {
+        var highest = WaveLayout.TileWaveCentre - WaveGeometry.Loudest;
+        var lowest = WaveLayout.TileWaveCentre + WaveGeometry.Loudest + WaveGeometry.Stroke / 2;
+
+        Assert.True(lowest < WaveLayout.TileTitleCentre);
+        Assert.True(WaveLayout.TileBandTop <= highest && WaveLayout.TileBandBottom >= lowest);
+        Assert.True(WaveLayout.TileBandBottom < WaveLayout.TileTitleCentre);
+        Assert.True(WaveLayout.TileTitleCentre < WaveLayout.TileLineCentre);
+    }
 }

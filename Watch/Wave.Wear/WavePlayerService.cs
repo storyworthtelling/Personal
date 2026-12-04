@@ -1,6 +1,8 @@
+using Android;
 using Android.App;
 using Android.Content;
 using Android.Content.PM;
+using Android.Hardware;
 using Android.OS;
 using AndroidX.Media3.Common;
 using AndroidX.Media3.DataSource;
@@ -22,6 +24,12 @@ namespace Wave.Wear;
 /// plays it reports to Score, keeps each item's resume point in the shared queue, and counts for the taste profile
 /// (<see cref="WristListening"/>, sent as <see cref="SignalBatches"/>' batches), the watch's own plays only. Everything that
 /// touches the player runs on the main thread; what asks the phone runs on the pool.
+///
+/// <para>Cadence tempo (P14 C5, W-6.1.9): while it is on, music plays on the watch and the owner has said yes, the step counter
+/// is read and the meter's cadence handed to <see cref="CadenceTempo"/> each tick; a stretch is applied through Media3's
+/// playback parameters with the pitch kept, and a crossfade fades through to a queued track near the new tempo
+/// (<see cref="TempoFade"/>), the queue edited as a play next is. The decisions are the domain's; the step counter is let go
+/// the moment any of the three stops being true.</para>
 /// </summary>
 [Service(Name = WatchIdentity.WavePlayerName, Exported = true, ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
 [IntentFilter(["androidx.media3.session.MediaSessionService"])]
@@ -35,6 +43,15 @@ public sealed class WavePlayerService : MediaSessionService
     private static TaskCompletionSource<WavePlayerService> ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     private readonly WristListening listening = new(WaveSession.NewAct);
+    private readonly CadenceMeter meter = new CadenceMeter();
+    private readonly CadenceTempo tempo = new CadenceTempo();
+    private SensorManager? sensors;
+    private Steps? steps;
+    private Java.Lang.Runnable? fader;
+    private long fadeFrom;
+    private string? fadeTo;
+    private int fadeRate;
+    private bool faded;
     private IExoPlayer? player;
     private MediaSession? session;
     private WaveResolver? resolver;
@@ -115,8 +132,10 @@ public sealed class WavePlayerService : MediaSessionService
         session = new MediaSession.Builder(this, player).Build()!;
         AddSession(session);
 
+        sensors = GetSystemService(SensorService) as SensorManager;
         handler = new Handler(Looper.MainLooper!);
         ticker = new Java.Lang.Runnable(Tick);
+        fader = new Java.Lang.Runnable(Fade);
         handler.PostDelayed(ticker, (long)WaveWaits.Redraw.TotalMilliseconds);
         lock (Gate)
         {
@@ -145,9 +164,14 @@ public sealed class WavePlayerService : MediaSessionService
         }
         Leave(ended: false);
         KeepResume(send: false);
+        Unheard();
         if (handler is not null && ticker is not null)
         {
             handler.RemoveCallbacks(ticker);
+        }
+        if (handler is not null && fader is not null)
+        {
+            handler.RemoveCallbacks(fader);
         }
         session?.Release();
         session = null;
@@ -179,6 +203,7 @@ public sealed class WavePlayerService : MediaSessionService
             return;
         }
         Leave(ended: false);
+        StopFade();
         medium = start.Medium;
         fetchedAgain = null;
         var window = WristPlan.Window(WaveSession.Playback.Queue(start.Medium), start.Item, Held);
@@ -251,6 +276,7 @@ public sealed class WavePlayerService : MediaSessionService
         player?.Stop();
         player?.ClearMediaItems();
         Report();
+        NowPlayingTileService.Refresh(this);
     }
 
     // ---- the player's own events ----
@@ -276,6 +302,7 @@ public sealed class WavePlayerService : MediaSessionService
         Began();
         KeepResume(send: true);
         Report();
+        NowPlayingTileService.Refresh(this);
         WristStarter.Ahead(this, medium, id);
     }
 
@@ -289,7 +316,9 @@ public sealed class WavePlayerService : MediaSessionService
         {
             KeepResume(send: true);
         }
+        Listen();
         Report();
+        NowPlayingTileService.Refresh(this);
     }
 
     private void StateChanged(int state)
@@ -438,6 +467,7 @@ public sealed class WavePlayerService : MediaSessionService
             {
                 WaveSession.Signals.Kept(kept);
             }
+            await WaveLogRelay.Alongside(context);
         }).ContinueWith(
             static done => WaveLog.Quiet("WAVE telling what the wrist heard stopped", done.Exception!.GetBaseException()),
             CancellationToken.None,
@@ -476,7 +506,11 @@ public sealed class WavePlayerService : MediaSessionService
     {
         var report = WaveSession.Playback.Report(Now(), DateTimeOffset.UtcNow);
         var context = ApplicationContext!;
-        Task.Run(() => WaveSession.Link.TellAsync(context, report)).ContinueWith(
+        Task.Run(async () =>
+        {
+            await WaveSession.Link.TellAsync(context, report);
+            await WaveLogRelay.Alongside(context);
+        }).ContinueWith(
             static done => WaveLog.Quiet("WAVE reporting what plays stopped", done.Exception!.GetBaseException()),
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted,
@@ -489,6 +523,8 @@ public sealed class WavePlayerService : MediaSessionService
         {
             listening.At(Position(), DateTimeOffset.UtcNow);
         }
+        Listen();
+        FollowSteps();
         handler?.PostDelayed(ticker!, (long)WaveWaits.Redraw.TotalMilliseconds);
     }
 
@@ -501,9 +537,184 @@ public sealed class WavePlayerService : MediaSessionService
             return;
         }
         var speed = PodcastPlayback.For(medium, WaveSession.Library.Episode(id)?.Show, WaveSession.Playback.Settings, rate);
-        player.SetPlaybackSpeed(speed.Rate / (float)PlaybackRate.Recorded);
+        var applied = speed.Rate;
+        if (medium == WaveMedium.Music && WaveSession.TempoOn)
+        {
+            // A new track is stretched toward the tempo, as far as 5% (A84); before a tempo has settled it plays as started.
+            tempo.Arrived(TrackOf(id));
+            applied = tempo.Target is null ? speed.Rate : tempo.Rate;
+        }
+        Stretch(applied);
         player.SkipSilenceEnabled = speed.SkipSilence;
     }
+
+    // The speed in the wire's thousandths, the pitch kept: Media3 stretches rather than resamples when the pitch is 1.
+    private void Stretch(int thousandths)
+    {
+        if (player is not null)
+        {
+            player.PlaybackParameters = new PlaybackParameters(thousandths / (float)PlaybackRate.Recorded, 1f);
+        }
+    }
+
+    // ---- cadence tempo (P14 C5) ----
+
+    // The step counter is read only while tempo is on, music plays on the watch and the owner said yes; let go otherwise.
+    private void Listen()
+    {
+        var wanted = WaveSession.TempoOn
+            && medium == WaveMedium.Music
+            && player is { IsPlaying: true }
+            && CheckSelfPermission(Manifest.Permission.ActivityRecognition) == Permission.Granted;
+        if (wanted && steps is null && sensors?.GetDefaultSensor(SensorType.StepCounter) is { } counter)
+        {
+            steps = new Steps(meter);
+            if (!sensors.RegisterListener(steps, counter, SensorDelay.Normal))
+            {
+                WaveLog.Warn("WAVE the step counter didn’t answer");
+                steps = null;
+            }
+        }
+        else if (!wanted && steps is not null)
+        {
+            Unheard();
+        }
+    }
+
+    private void Unheard()
+    {
+        if (steps is not null)
+        {
+            sensors?.UnregisterListener(steps);
+            steps = null;
+        }
+        meter.Clear();
+        WaveSession.Cadence = null;
+    }
+
+    // One reading of the cadence, decided by the domain and applied here; turned off, the music goes back to as it was started.
+    private void FollowSteps()
+    {
+        if (player?.CurrentMediaItem?.MediaId is not { } id || fadeTo is not null)
+        {
+            return;
+        }
+        if (!WaveSession.TempoOn)
+        {
+            if (tempo.Target is not null)
+            {
+                tempo.Off();
+                Speed(id);
+            }
+            return;
+        }
+        if (steps is null || medium != WaveMedium.Music)
+        {
+            return;
+        }
+        var cadence = meter.StepsPerMinute(Elapsed());
+        WaveSession.Cadence = cadence;
+        var step = tempo.Heard(cadence, TrackOf(id), Queued(id), DateTimeOffset.UtcNow);
+        switch (step.Move)
+        {
+            case TempoMove.Stretch:
+                Stretch(step.Rate);
+                break;
+            case TempoMove.Crossfade when step.Next is { } next:
+                fadeTo = next;
+                fadeRate = step.Rate;
+                faded = false;
+                fadeFrom = SystemClock.ElapsedRealtime();
+                Fade();
+                break;
+        }
+    }
+
+    // One step of the fade through (5–6 s): down, over to the track near the tempo at the half, and up again.
+    private void Fade()
+    {
+        if (player is null || fadeTo is not { } next)
+        {
+            return;
+        }
+        var elapsed = TimeSpan.FromMilliseconds(SystemClock.ElapsedRealtime() - fadeFrom);
+        if (!faded && TempoFade.Switched(elapsed))
+        {
+            faded = true;
+            OverTo(next);
+        }
+        if (TempoFade.Done(elapsed))
+        {
+            StopFade();
+            return;
+        }
+        player.Volume = (float)TempoFade.Volume(elapsed);
+        handler?.PostDelayed(fader!, (long)TempoFade.Step.TotalMilliseconds);
+    }
+
+    private void StopFade()
+    {
+        if (handler is not null && fader is not null)
+        {
+            handler.RemoveCallbacks(fader);
+        }
+        fadeTo = null;
+        faded = false;
+        if (player is not null)
+        {
+            player.Volume = 1f;
+        }
+    }
+
+    // At the fade's middle: the track near the tempo goes next in the shared queue, as a play next does, and the player goes on
+    // to it at the new speed. The track faded away from is dropped from the count rather than counted as a skip.
+    private void OverTo(string next)
+    {
+        if (player?.CurrentMediaItem?.MediaId is not { } id)
+        {
+            return;
+        }
+        var change = QueueEdits.PlayNext(WaveSession.Playback.Queue(medium), next, id, WaveSide.Watch, DateTimeOffset.UtcNow);
+        if (change.Refusal != QueueRefusal.None)
+        {
+            return;
+        }
+        var held = WaveSession.Playback.Edited(change.Queue);
+        QueueChanged(held.Medium);
+        listening.Drop();
+        begun = null;
+        if (!player.HasNextMediaItem)
+        {
+            return;
+        }
+        player.SeekToNextMediaItem();
+        Stretch(fadeRate);
+        var context = ApplicationContext!;
+        Task.Run(async () =>
+        {
+            if ((await WaveSession.Link.AskAsync(context, held)).Answer is WaveQueue merged)
+            {
+                WaveSession.Playback.Heard(merged);
+            }
+        }).ContinueWith(
+            static done => WaveLog.Quiet("WAVE sending the tempo's queue stopped", done.Exception!.GetBaseException()),
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted,
+            TaskScheduler.Default);
+    }
+
+    private static TempoTrack? TrackOf(string id) => WaveSession.Library.Track(id) is { } track ? new TempoTrack(track.Id, track.Bpm) : null;
+
+    // The queued tracks after the one playing that the watch can play itself: what a crossfade may go to.
+    private static List<TempoTrack> Queued(string id)
+    {
+        var items = WaveSession.Playback.Queue(WaveMedium.Music).Items;
+        var at = items.ToList().FindIndex(entry => entry.Id == id);
+        return items.Skip(at + 1).Where(entry => Held(entry.Id)).Select(entry => TrackOf(entry.Id)).OfType<TempoTrack>().ToList();
+    }
+
+    // The step counter's own clock: elapsed real time, which its readings are stamped with.
+    private static TimeSpan Elapsed() => TimeSpan.FromTicks(SystemClock.ElapsedRealtimeNanos() / 100);
 
     // ---- the items ----
 
@@ -554,6 +765,22 @@ public sealed class WavePlayerService : MediaSessionService
             }
         }
         return 0;
+    }
+
+    // The step counter's readings, a running count since the watch started, stamped on the same clock as Elapsed.
+    private sealed class Steps(CadenceMeter meter) : Java.Lang.Object, ISensorEventListener
+    {
+        public void OnSensorChanged(SensorEvent? e)
+        {
+            if (e?.Values is { Count: > 0 } values)
+            {
+                meter.Add((long)values[0], TimeSpan.FromTicks(e.Timestamp / 100));
+            }
+        }
+
+        public void OnAccuracyChanged(Sensor? sensor, SensorStatus accuracy)
+        {
+        }
     }
 
     // The player's events, on the main thread, handed to the service.

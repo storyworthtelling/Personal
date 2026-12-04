@@ -71,4 +71,24 @@ public static class WaveLayout
 
     /// <summary>"Tap to undo", under that.</summary>
     public const double UndoPromptCentre = 1.4;
+
+    // ---- P14 C5: the Now playing tile (mock: Tile: Now playing) ----
+
+    /// <summary>The wave's resting line on the tile (mock: y = R × 0.95).</summary>
+    public const double TileWaveCentre = 0.95;
+
+    /// <summary>The title under it (mock: R × 1.42), or the sentence when nothing shows.</summary>
+    public const double TileTitleCentre = 1.42;
+
+    /// <summary>Where it plays, under the title (no mock draws it: the place line's own, a step lower).</summary>
+    public const double TileLineCentre = 1.6;
+
+    /// <summary>How wide the title may run (mock: fitted to R × 1.2).</summary>
+    public const double TileTextWidth = 1.2;
+
+    /// <summary>The top of the wave's own tap, which pauses or plays; above and below it a tap opens Now playing.</summary>
+    public const double TileBandTop = 0.5;
+
+    /// <summary>The bottom of the wave's own tap.</summary>
+    public const double TileBandBottom = 1.34;
 }

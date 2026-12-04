@@ -129,6 +129,40 @@ public static class WaveWords
         _ => null,
     };
 
+    // ---- the tile and cadence tempo (P14 C5) ----
+
+    /// <summary>The tile's name in the system's list of tiles (mock: Tile: Now playing).</summary>
+    public const string NowPlaying = "Now playing";
+
+    /// <summary>The tile's place line: the watch plays it.</summary>
+    public const string OnThisWatch = "On this watch";
+
+    /// <summary>The tile's place line: the phone plays it.</summary>
+    public const string OnYourPhone = "On your phone";
+
+    /// <summary>Browse's row and the screen's heading.</summary>
+    public const string MatchSteps = "Match your steps";
+
+    public const string TurnOn = "Turn on";
+
+    public const string TurnOff = "Turn off";
+
+    public const string AskAgain = "Ask again";
+
+    public const string CantCountSteps = "This watch can’t count your steps.";
+
+    public const string StepsOff = "Music on this watch follows your steps when you walk or run.";
+
+    /// <summary>The step counter refused, said where it happened.</summary>
+    public const string StepsRefused = "Your steps can’t be counted without your OK.";
+
+    public const string StepsWaiting = "Your music on this watch will follow your steps.";
+
+    public const string StepsStill = "Walk or run to set the tempo.";
+
+    /// <summary>The cadence, said plainly: "112 steps a minute".</summary>
+    public static string Steps(int perMinute) => $"{Quantities.Count(perMinute, "step")} a minute";
+
     /// <summary>The sign-in check's heading.</summary>
     public const string CheckHeading = "Sign-in check";
 

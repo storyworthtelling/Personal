@@ -41,6 +41,9 @@ public enum BrowseKind
 
     /// <summary>An episode, by its id: its choices.</summary>
     Episode,
+
+    /// <summary>Match your steps: cadence tempo, turned on and off (P14 C5).</summary>
+    Tempo,
 }
 
 /// <summary>Where a row leads: a list, or one song's or episode's choices.</summary>
@@ -81,7 +84,7 @@ public static class WaveBrowse
 {
     private static readonly IReadOnlyList<ItemChoice> Choices = [ItemChoice.Play, ItemChoice.PlayNext, ItemChoice.AddToEnd];
 
-    /// <summary>Browse's first page (mock: Browse), with Up next and the podcasts after the songs.</summary>
+    /// <summary>Browse's first page (mock: Browse), with Up next, the podcasts and Match your steps after the songs.</summary>
     public static BrowsePage Home() => new(
         string.Empty,
         [
@@ -93,6 +96,7 @@ public static class WaveBrowse
             Row(WaveWords.Songs, BrowseKind.Songs),
             new BrowseRow(WaveWords.UpNext, null, new BrowseTarget(BrowseKind.UpNext, nameof(WaveMedium.Music))),
             new BrowseRow(WaveWords.Podcasts, null, new BrowseTarget(BrowseKind.UpNext, nameof(WaveMedium.Podcast))),
+            Row(WaveWords.MatchSteps, BrowseKind.Tempo),
         ],
         null,
         [],

@@ -27,6 +27,8 @@ on:
       # a Flyleaf-only change runs them too (P14 release A fix round; WatchInvariantsTests keeps this list whole).
       - 'FocusPhone/Flyleaf.Android/**'
       - '.github/workflows/build-flyleaf.yml'
+      # Cadence tempo chooses as Score's Workout chooses, and the watch tests hold its rule and dial to Score's own (P14 C5).
+      - 'FocusPhone/Codex.Domain/Music/TempoPool.cs'
       - '.github/actions/dotnet/**'
       - '.github/workflows/build-watch.yml'
 

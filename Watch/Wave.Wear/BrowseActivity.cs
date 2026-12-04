@@ -15,7 +15,7 @@ namespace Wave.Wear;
 /// <see cref="HeldLibrary.Shelves"/>), so it opens at once and with the phone away. A song or an episode opens its choices:
 /// Play, Play next and Add to the end, each one edit of the shared queue (<see cref="QueueEdits"/>) sent as the queue is. A
 /// search is the system's dictation, matched here. Each page is handed only a name of the wrist's own for its step
-/// (<see cref="WaveSession.Steps"/>), so nothing the owner browses goes to the system to keep. Opened from Now playing's title.
+/// (<see cref="WaveSession.Steps"/>), so nothing the owner browses goes to the system to keep. Opened from Now playing's title; its last row is Match your steps (<see cref="TempoActivity"/>, P14 C5).
 /// </summary>
 [Activity(Name = WatchIdentity.WaveBrowseName, Exported = false)]
 public sealed class BrowseActivity : Activity
@@ -125,6 +125,9 @@ public sealed class BrowseActivity : Activity
                 break;
             case BrowseKind.UpNext:
                 StartActivity(UpNextActivity.For(this, Enum.Parse<WaveMedium>(target.Key)));
+                break;
+            case BrowseKind.Tempo:
+                StartActivity(TempoActivity.For(this));
                 break;
             default:
                 StartActivity(For(this, new BrowseStep(target, list)));

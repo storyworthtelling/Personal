@@ -41,6 +41,10 @@
          use. Only its HTTP source and a resolver are used: no cache, no download, no database (WaveInvariantsTests). -->
     <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer" />
     <PackageReference Include="Xamarin.AndroidX.Media3.Session" />
+    <!-- The Now playing tile (P14 C5, W-6.1.7): the documented Wear OS Tiles library, Microsoft's binding, as Dash's People
+         waiting tile uses it (rule 1), with the futures adapter its requests are answered through. -->
+    <PackageReference Include="Xamarin.AndroidX.Wear.Tiles" />
+    <PackageReference Include="Xamarin.AndroidX.Concurrent.Futures" />
     <!-- No GoogleAuthUtil: Microsoft's binding of play-services-auth-base (Xamarin.GooglePlayServices.Auth.Base 118.3.3.2)
          carries GoogleAuthException, UserRecoverableAuthException and TokenData, but not the GoogleAuthUtil class (P14 C1,
          read from the binding's own metadata). The check asks AccountManager, the path every suite head already uses. -->

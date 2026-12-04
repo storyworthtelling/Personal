@@ -27,8 +27,9 @@ public class WaveBrowseTests
         var home = WaveBrowse.Home();
 
         Assert.Equal(
-            ["Search by voice", "Playlists", "Artists", "Albums", "Genres", "Songs", "Up next", "Podcasts"],
+            ["Search by voice", "Playlists", "Artists", "Albums", "Genres", "Songs", "Up next", "Podcasts", "Match your steps"],
             home.Rows.Select(row => row.Label));
+        Assert.Equal(new BrowseTarget(BrowseKind.Tempo), home.Rows[8].Target);
         Assert.Equal(BrowseKind.Search, home.Rows[0].Target.Kind);
         Assert.Equal(new BrowseTarget(BrowseKind.UpNext, nameof(WaveMedium.Music)), home.Rows[6].Target);
         Assert.Equal(new BrowseTarget(BrowseKind.UpNext, nameof(WaveMedium.Podcast)), home.Rows[7].Target);

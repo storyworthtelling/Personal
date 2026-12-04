@@ -2,7 +2,7 @@
 <!--
   Wave's manifest (P14 C1, C3). Its screens and its player are declared by attributes under their frozen names
   (WatchIdentity); what no attribute expresses is here. WaveInvariantsTests reads this file: the package, the watch feature,
-  standalone, and the four permissions playing needs.
+  standalone, and the four permissions playing needs, and the step counter's (C5).
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.storyworthtelling.focusphone.audio">
   <!-- A watch app, by Wear OS's own marker. It also keeps this APK off the phone, where it would replace Score. -->
@@ -14,6 +14,10 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+  <!-- P14 C5: the step counter, for cadence tempo (W-6.1.9), asked for on Match your steps and read only while tempo is on and
+       music plays on the watch. The step counter needs no body sensors. -->
+  <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
   <application>
     <!-- Standalone: the owner's own music is to play with the phone off (A15, A83). -->

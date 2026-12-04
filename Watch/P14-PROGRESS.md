@@ -4332,3 +4332,115 @@ The owner won't run the adb sign-in check, so the weekly log loop has to see the
   reaching Score over the Data Layer, the lines reaching Score's outbox and Drive, and the reader digesting a real batch.
 - The relay rides only Now playing's ask. A wrist that never opens Wave with the phone near sends nothing, and the ring keeps
   the latest 200 lines until it does.
+
+# Chunk C5 · the Now playing tile (W-6.1.7), cadence tempo (W-6.1.9) and the log on the player's talk
+
+Every figure below is from a real run on 4 Dec 2026. As before, each red run was taken with the tests written and the new
+code present only as stubs: methods threw `NotImplementedException`, and new constants and words were zero or empty. The head's
+guards were written before any head file existed.
+
+## What it is
+
+**The pure half (`Watch/Watch.Domain/Wave`):**
+- `NowPlayingTile`: the tile is Now playing's own decision (`NowPlayingScreen.Of`) cut down to what a tile shows: the wave
+  (progress, volume, flat when paused, dimmed when it needs the phone), the title, and where it plays ("On this watch", "On your
+  phone", or "Needs your phone nearby"); with nothing queued, Now playing's sentence. No count, no service. A tap on the wave is
+  Now playing's tap (`WaveTaps.Tap`, `WaveTarget.PlayPause`); its click id carries the picture's version (`ToggleId`,
+  `IsToggle`), so one tap is acted on once. `Version` is a digest of what the picture shows; `Freshness` is a minute while
+  playing, fifteen otherwise.
+- `TempoMatch`: Score's Workout rule (`TempoPool`, held equal by a parity test): within 6 BPM, half and double time counting,
+  unknown tempo left out, nearest first.
+- `CadenceMeter` and `Gaits`: steps a minute from the step counter's running count over a ten-second window, unknown before five
+  seconds or after ten without a reading, reset when the count goes back; still under 60, walking from 60, running from 140.
+- `CadenceTempo`: one beat a step on Score's dial (90 to 180). Within 5% of the track playing (half or double time counting) it
+  stretches, pitch kept; otherwise it crossfades to a queued track near the new tempo, stretched the rest of the way; with none
+  near, it stretches as far as 5%. So it doesn't hunt: a cadence within 3% of the tempo changes nothing, a new one must hold
+  10 s, and changes are 20 s apart. Standing still keeps the tempo. `Arrived` stretches a new track toward the tempo; `Off`
+  goes back to as recorded.
+- `TempoFade`: 5.5 s, down on a cosine to the half, over to the new track, up on a sine.
+- `TempoScreen`: Match your steps' sentence and its one action (turn on, turn off, ask again).
+- `Logs/RelayPace`: at most one log batch a minute rides the player's talk, and only with lines held.
+- `WaveWords` (the C5 words), `WaveLayout` (the tile's places), `WaveBrowse` (Match your steps as Browse's last row),
+  `WatchIdentity.WaveTileName` and `WaveTempoName`.
+
+**The head (`Watch/Wave.Wear`):**
+- `NowPlayingTileService` (Microsoft's Tiles binding and the futures adapter, as Dash's People waiting tile): reads the watch's
+  player on the main thread, asks Score for the queues and, when the watch isn't playing, the position, all bounded by the
+  link; draws one picture (`WaveTilePicture`, tokens and the kit's wave geometry only, held in memory); three taps over it,
+  above and below the wave opening Now playing, the wave's band a `LoadAction` that pauses or plays. A tap is carried as Now
+  playing carries it (the watch's player, the phone's remote, a start, or a sentence).
+- `TempoActivity` (Match your steps, from Browse): asks for `ACTIVITY_RECOGNITION` on screen the first time it is turned on; a
+  refusal is said there with Ask again.
+- `WavePlayerService`: the step counter is registered only while tempo is on, music plays on the watch and the permission is
+  granted, and unregistered the moment any of those stops. Each tick hands the meter's cadence to `CadenceTempo.Heard`; a
+  stretch is `PlaybackParameters(rate, 1f)` (the pitch kept; `SetPlaybackSpeed` is gone, every speed now goes this way); a
+  crossfade fades the player's volume through `TempoFade.Volume` and at the half puts the near track next in the shared queue
+  (`QueueEdits.PlayNext`, held, the player told, sent on `wave/queue`) and goes on to it. A new track takes `Arrived`. Play
+  changes, transitions and a hand-off ask the tile to be drawn again.
+- `WaveLogRelay.Alongside`: after each position report and each batch of plays, paced by `RelayPace`, one reach and one send.
+- `WaveSession.TempoOn` and `Cadence`, in memory. The manifest asks for `ACTIVITY_RECOGNITION`; the csproj references
+  `Xamarin.AndroidX.Wear.Tiles` and `Xamarin.AndroidX.Concurrent.Futures`, both already central (Dash's), no version changed.
+
+## Tests written first
+
+New: `NowPlayingTileTests`, `TempoMatchTests`, `CadenceMeterTests`, `TempoFadeTests`, `CadenceTempoTests`, `TempoScreenTests`,
+`Logs/RelayPaceTests`. Grew: `WaveLayoutTests` (two), `WaveBrowseTests` (Home's last row), `WaveInvariantsTests` (ten: the names,
+the tile's registration and decision, the tile refreshed, the steps asked on screen, the counter held only while needed, the
+tempo decided in the domain, a stretch keeping the pitch, the log riding the player's talk, the permissions), and in RepoGuards
+`TheWavePlayerIsHeldToTheRule` takes the three new head files.
+
+## Red
+
+- **`Watch.Tests`** first did not compile: 2 × `CS0103` (`WatchFiles`, a missing `using Watch.Tests.Guard;`) and 1 × `CS0121`
+  (two `Feed` overloads ambiguous on `null`; the function overload became `Varying`). Then: **2379 tests, 95 failed, 2284
+  passed.** By class: `CadenceTempoTests` 21, `NowPlayingTileTests` 18, `CadenceMeterTests` 13, `TempoMatchTests` 13,
+  `WaveInvariantsTests` 10, `TempoScreenTests` 9, `RelayPaceTests` 4, `TempoFadeTests` 3, `WaveLayoutTests` 2,
+  `WatchInvariantsTests` 1, `WaveBrowseTests` 1.
+- **`RepoGuards.Tests`: 502 tests, 1 failed, 501 passed** (`TheWavePlayerIsHeldToTheRule`, the head files missing).
+- With the pure half built: **2379 tests, 11 failed** (two meter tests and nine head guards).
+
+## Green
+
+- **On the way:**
+  - The watch workflow's filter didn't cover `FocusPhone/Codex.Domain/Music/TempoPool.cs`, which the parity test reads; it does
+    now (`TheWatchWorkflowRunsWhenAnythingTheWatchTestsReadChanges`).
+  - Two meter tests failed because the fixture, not the meter, rounded counts per second; their rates are now ones whose ten
+    seconds are a whole count (a fixture fix, noted in the test).
+  - `TheSignInCheckHasNoLauncherEntry` allowed only the player's intent filter; it now allows the tile's too, which the system
+    binds a tile by.
+  - The tempo guard reads `new CadenceMeter(` and a target-typed `new()` hid it, as in C4; the fields name their types.
+  - The compiler found a tile tap typed `Box` where the builder returns a layout element, and a `??` that needed brackets.
+- **`Watch/Watch.Tests`: 2379 passed. `FocusPhone/Codex.Tests`: 3804 passed. `RepoGuards.Tests`: 502 passed.
+  `Tools/FaceStudio.Tests`: 48 passed. `Storyworthtelling.Updates.Tests`: 195 passed. `Storyworthtelling.Diagnostics.Tests`:
+  248 passed.**
+- **Compiled here** (`-p:AndroidSdkDirectory=/opt/android-sdk-min -p:AndroidUseApkSigner=false`): `Watch/Wave.Wear` **0 errors**
+  (the NU1603 Media3 warnings as before); `FocusPhone/Score.Android` **0 errors**. `check-dependency-graph.py` finds nothing
+  missing in Wave's graph. The built manifest carries the tile service with `@mipmap/ic_launcher` and the tile provider's
+  filter, `TempoActivity`, `ACTIVITY_RECOGNITION`, and the watch feature unchanged, so the workflow's ICON check (the launcher
+  entry's icon) and FORM check hold. dl.google.com was reachable. No package version changed.
+
+## Decisions made in this chunk (each the owner's to overturn)
+
+- **The tile:** no "Finding the song." (a tile gathers no library); "On this watch" / "On your phone" for where it plays; a tap on
+  the wave pauses or plays, a tap anywhere else opens Now playing; drawn again by the player on every play change and track, and
+  otherwise a minute while playing, fifteen while not.
+- **Cadence tempo:** one beat a step, clamped to 90–180; still under 60, running from 140; a 10 s meter window; a 3% band, 10 s
+  to settle, 20 s between changes. All chosen, not measured.
+- **The crossfade is a fade through, not an overlap.** One player and the memory budget (A17) allow one stream at a time.
+- **A crossfade goes only to the queued tracks after the one playing** that the watch can play itself; with none near, the track
+  is stretched to the 5% limit. A track that begins on its own is only stretched, up to 5%; crossfades come only from a change
+  of cadence.
+- **Standing still keeps the tempo.** A crossing is not the end of a run.
+- **Only `ACTIVITY_RECOGNITION` is asked for**, on Match your steps; the step counter needs no body sensors.
+- **Tempo on or off is held in memory only.** A new process starts with it off.
+- **Match your steps is Browse's last row.** No mockup draws it.
+- **A track faded away from is dropped from the listening count** rather than counted as a skip.
+- **The log rides the player's talk at most once a minute.**
+
+## Not done, not verified
+
+- **Built, device check pending — all of it:** the tile in the carousel on the 41 mm and 45 mm screens, its taps and its
+  refresh; the step counter's readings and timing on a Pixel Watch, the permission dialog on Wear OS 6, the stretch's sound with
+  the pitch kept, the fade and the queue edit reaching Score; the log batches on the player's talk reaching Score.
+- **Not built:** cadence for strength, cycling and rowing (release D); BPM measured on the watch (it uses the library's tempo,
+  and a track with none is never chosen).

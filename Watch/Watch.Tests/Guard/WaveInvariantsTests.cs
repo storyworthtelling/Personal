@@ -114,12 +114,13 @@ public class WaveInvariantsTests
     public void WaveAsksOnlyForWhatPlayingNeeds()
     {
         // P14 C3: the network to stream over (A17), a foreground media service to keep playing with the screen off, and the
-        // wake lock the player holds the network with. Nothing else: no storage, no location, no contacts.
+        // wake lock the player holds the network with; and (P14 C5) the step counter's permission, for cadence tempo. Nothing
+        // else: no body sensors, no storage, no location, no contacts.
         var manifest = Regex.Replace(Text(Wave("Properties", "AndroidManifest.xml")), "<!--.*?-->", string.Empty, RegexOptions.Singleline);
         var asked = Regex.Matches(manifest, @"<uses-permission android:name=""([^""]+)""").Select(match => match.Groups[1].Value).Order().ToList();
 
         Assert.Equal(
-            ["android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK", "android.permission.INTERNET", "android.permission.WAKE_LOCK"],
+            ["android.permission.ACTIVITY_RECOGNITION", "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK", "android.permission.INTERNET", "android.permission.WAKE_LOCK"],
             asked);
     }
 
@@ -136,7 +137,7 @@ public class WaveInvariantsTests
     [Fact]
     public void TheSignInCheckHasNoLauncherEntry()
     {
-        // The check stays adb's (C1); Now playing is the one launcher entry (C3), and the only filter is the player's own.
+        // The check stays adb's (C1); Now playing is the one launcher entry (C3).
         var code = WaveCode();
         var check = Code(Wave("SignInCheckActivity.cs"));
 
@@ -144,7 +145,10 @@ public class WaveInvariantsTests
         Assert.DoesNotContain("IntentFilter", check, StringComparison.Ordinal);
         Assert.Single(Regex.Matches(code, @"MainLauncher = true"));
         Assert.DoesNotContain("CategoryLauncher", code, StringComparison.Ordinal);
-        Assert.Equal(["[IntentFilter([\"androidx.media3.session.MediaSessionService\"])]"], Regex.Matches(code, @"\[IntentFilter\(.*?\)\]").Select(match => match.Value));
+        // The player's filter, and (P14 C5) the tile's, which the system binds a tile by.
+        Assert.Equal(
+            ["[IntentFilter([\"androidx.media3.session.MediaSessionService\"])]", "[IntentFilter([TileService.ActionBindTileProvider])]"],
+            Regex.Matches(code, @"\[IntentFilter\(.*?\)\]").Select(match => match.Value).Order(StringComparer.Ordinal));
         Assert.DoesNotContain("android.intent.category.LAUNCHER", Text(Wave("Properties", "AndroidManifest.xml")), StringComparison.Ordinal);
     }
 
@@ -549,5 +553,107 @@ public class WaveInvariantsTests
         Assert.Contains("new TokenRoutes(", session, StringComparison.Ordinal);
         Assert.Contains("KeyLogLines.Route(", session, StringComparison.Ordinal);
         Assert.Contains("KeyLogLines.LetGo(", session, StringComparison.Ordinal);
+    }
+    // ---- the tile and cadence tempo (P14 C5) ----
+
+    [Fact]
+    public void TheTileAndTempoNamesAreFrozen()
+    {
+        Assert.Equal("com.storyworthtelling.focusphone.audio.wave.NowPlayingTileService", WatchIdentity.WaveTileName);
+        Assert.Equal("com.storyworthtelling.focusphone.audio.wave.TempoActivity", WatchIdentity.WaveTempoName);
+        Assert.StartsWith(WatchIdentity.WavePackage + ".wave.", WatchIdentity.WaveTileName, StringComparison.Ordinal);
+        Assert.StartsWith(WatchIdentity.WavePackage + ".wave.", WatchIdentity.WaveTempoName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheTileIsRegisteredByItsName()
+    {
+        // The system binds a tile by its registered name and the tile provider's permission, and lists it with its icon.
+        var tile = Code(Wave("NowPlayingTileService.cs"));
+
+        Assert.Matches(@"Service\(Name = WatchIdentity\.WaveTileName,[^)]*Permission = ""com\.google\.android\.wearable\.permission\.BIND_TILE_PROVIDER""", tile);
+        Assert.Matches(@"Service\(Name = WatchIdentity\.WaveTileName,[^)]*Icon = ""@mipmap/ic_launcher""", tile);
+        Assert.Contains("[IntentFilter([TileService.ActionBindTileProvider])]", tile, StringComparison.Ordinal);
+        Assert.Matches(@"class NowPlayingTileService\s*:\s*TileService\b", tile);
+    }
+
+    [Fact]
+    public void TheTileIsNowPlayingsOwnDecision()
+    {
+        // What it shows is Now playing's decision; a tap on the wave is Now playing's tap, acted on once.
+        var tile = Code(Wave("NowPlayingTileService.cs"));
+
+        Assert.Contains("NowPlayingScreen.Of(", tile, StringComparison.Ordinal);
+        Assert.Contains("NowPlayingTile.Of(", tile, StringComparison.Ordinal);
+        Assert.Contains("NowPlayingTile.Toggle(", tile, StringComparison.Ordinal);
+        Assert.Contains("NowPlayingTile.IsToggle(", tile, StringComparison.Ordinal);
+        Assert.Contains("WatchIdentity.WaveNowPlayingName", tile, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePlayerAsksTheTileToBeDrawnAgain()
+    {
+        Assert.Contains("NowPlayingTileService.Refresh(", Code(Wave("WavePlayerService.cs")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheStepsAreAskedForOnScreen()
+    {
+        // The permission is asked on the Match your steps screen, and a refusal is said there (TempoScreen).
+        var tempo = Code(Wave("TempoActivity.cs"));
+
+        Assert.Contains("Activity(Name = WatchIdentity.WaveTempoName", tempo, StringComparison.Ordinal);
+        Assert.Contains("RequestPermissions(", tempo, StringComparison.Ordinal);
+        Assert.Contains("OnRequestPermissionsResult(", tempo, StringComparison.Ordinal);
+        Assert.Contains("Manifest.Permission.ActivityRecognition", tempo, StringComparison.Ordinal);
+        Assert.Contains("TempoScreen.Of(", tempo, StringComparison.Ordinal);
+        Assert.Contains("TempoActivity", Code(Wave("BrowseActivity.cs")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheStepCounterIsReadOnlyWhileItsNeeded()
+    {
+        // Only with the owner's OK, only while tempo is on and music plays on the watch; let go otherwise.
+        var player = Code(Wave("WavePlayerService.cs"));
+
+        Assert.Contains("SensorType.StepCounter", player, StringComparison.Ordinal);
+        Assert.Contains("Manifest.Permission.ActivityRecognition", player, StringComparison.Ordinal);
+        Assert.Contains("UnregisterListener(", player, StringComparison.Ordinal);
+        Assert.Contains("WaveSession.TempoOn", player, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheTempoIsDecidedInTheDomain()
+    {
+        var player = Code(Wave("WavePlayerService.cs"));
+
+        Assert.Contains("new CadenceMeter(", player, StringComparison.Ordinal);
+        Assert.Contains("new CadenceTempo(", player, StringComparison.Ordinal);
+        Assert.Contains(".Heard(", player, StringComparison.Ordinal);
+        Assert.Contains(".Arrived(", player, StringComparison.Ordinal);
+        Assert.Contains("TempoFade.Volume(", player, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStretchKeepsThePitch()
+    {
+        // A84: the track is stretched to the new tempo with its pitch kept, through Media3's own playback parameters.
+        var player = Code(Wave("WavePlayerService.cs"));
+
+        Assert.Matches(@"new PlaybackParameters\([^,()]+(?:\([^()]*\))?[^,()]*,\s*1f\)", player);
+        Assert.DoesNotContain("SetPlaybackSpeed(", player, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLogRidesThePlayersTalkToo()
+    {
+        // The gap C4 left: the wrist's log goes when the player tells Score where it is or what it heard, paced, never looped.
+        var player = Code(Wave("WavePlayerService.cs"));
+        var relay = Code(Wave("WaveLogRelay.cs"));
+
+        Assert.True(Regex.Matches(player, @"WaveLogRelay\.Alongside\(").Count >= 2, "The player relays the log on fewer than two of its talks.");
+        Assert.Contains("RelayPace.Due(", relay, StringComparison.Ordinal);
+        Assert.DoesNotContain("while", relay, StringComparison.Ordinal);
+        Assert.DoesNotContain("for (", relay, StringComparison.Ordinal);
     }
 }
