@@ -378,4 +378,129 @@ public class WaveInvariantsTests
 
         Assert.Matches($@"(?m)^\s+Watch/Wave\.Wear/Wave\.Wear\.csproj {Regex.Escape(WatchIdentity.WavePackage)}\s*$", workflow);
     }
+    // ---- browse, podcasts, queue edits and what a failure says (P14 C4) ----
+
+    [Fact]
+    public void TheBrowsingNamesAreFrozen()
+    {
+        Assert.Equal("com.storyworthtelling.focusphone.audio.wave.BrowseActivity", WatchIdentity.WaveBrowseName);
+        Assert.Equal("com.storyworthtelling.focusphone.audio.wave.UpNextActivity", WatchIdentity.WaveUpNextName);
+    }
+
+    [Fact]
+    public void BrowseAndUpNextAreRegisteredByTheirNames()
+    {
+        Assert.Matches(@"Activity\(Name = WatchIdentity\.WaveBrowseName,[^)]*Exported = false", Code(Wave("BrowseActivity.cs")));
+        Assert.Matches(@"Activity\(Name = WatchIdentity\.WaveUpNextName,[^)]*Exported = false", Code(Wave("UpNextActivity.cs")));
+    }
+
+    [Fact]
+    public void NowPlayingOpensBrowse()
+    {
+        Assert.Contains("BrowseActivity.For(", Code(Wave("NowPlayingActivity.cs")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BrowseReadsTheHeldLibrary()
+    {
+        // W-6.1.6: every list and every find is Watch.Domain's, over what the wrist holds in memory.
+        var code = Code(Wave("BrowseActivity.cs"));
+
+        Assert.Contains("WaveBrowse.Open(", code, StringComparison.Ordinal);
+        Assert.Contains("WaveSearch.Find(", code, StringComparison.Ordinal);
+        Assert.Contains("WaveSession.Library.Shelves", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VoiceSearchIsTheSystemsDictation()
+    {
+        // A19: by voice is the words the system's dictation heard, matched on the wrist; Wave runs no recognizer of its own.
+        var code = WaveCode();
+
+        Assert.Contains("RecognizerIntent.ActionRecognizeSpeech", code, StringComparison.Ordinal);
+        Assert.DoesNotContain("SpeechRecognizer", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLibraryIsGatheredAgainOnANewEdition()
+    {
+        var code = WaveCode();
+
+        Assert.Contains("LibraryRefresh.Due(", code, StringComparison.Ordinal);
+        Assert.Contains("LibraryRefresh.RefreshAsync(", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void QueueEditsGoThroughTheQueueContract()
+    {
+        // An edit is QueueEdits' and travels as the queue does (wave/queue), merged on both sides; a removal opens the Undo ring.
+        var code = WaveCode();
+        var upNext = Code(Wave("UpNextActivity.cs"));
+
+        Assert.Contains("QueueEdits.PlayNext(", code, StringComparison.Ordinal);
+        Assert.Contains("QueueEdits.AddToEnd(", code, StringComparison.Ordinal);
+        Assert.Contains("QueueEdits.Remove(", upNext, StringComparison.Ordinal);
+        Assert.Contains("new QueueUndo(", upNext, StringComparison.Ordinal);
+        Assert.Contains("UndoRingView", upNext, StringComparison.Ordinal);
+        Assert.Contains("UndoRingView.WindowFor(", upNext, StringComparison.Ordinal);
+        Assert.Contains("App = WatchApp.Wave", upNext, StringComparison.Ordinal);
+        Assert.Contains("WaveSession.Playback.Edited(", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePlayerFollowsThePhonesSpeed()
+    {
+        // W-6.1.3, A18: the phone's speed and skip-silence, a show's own where it has one, asked for on wave/settings.
+        var player = Code(Wave("WavePlayerService.cs"));
+
+        Assert.Contains("PodcastPlayback.For(", player, StringComparison.Ordinal);
+        Assert.Contains("SkipSilenceEnabled", player, StringComparison.Ordinal);
+        Assert.Contains("PodcastPlayback.ResumeFrom(", player, StringComparison.Ordinal);
+        Assert.Contains("new SettingsAsk()", WaveCode(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Media3SaysNothingToTheLog()
+    {
+        // ExoPlayer writes its own logcat line on a playback error, with the exception, whose message can carry the stream's
+        // address. Media3's log is turned off before the player exists.
+        var player = Code(Wave("WavePlayerService.cs"));
+        var off = player.IndexOf("Log.LogLevel = AndroidX.Media3.Common.Util.Log.LogLevelOff", StringComparison.Ordinal);
+
+        Assert.True(off >= 0, "Media3's log isn't turned off.");
+        Assert.Contains("SetLogStackTraces(false)", player, StringComparison.Ordinal);
+        Assert.True(off < player.IndexOf("new ExoPlayerBuilder(", StringComparison.Ordinal), "Media3's log is turned off after the player exists.");
+    }
+
+    [Fact]
+    public void NoFailureWordsReachTheWristOrTheLog()
+    {
+        // A failure's message, its Java causes and a fetch's DataSpec can name the address; none is read anywhere in Wave. Two
+        // reads are not a failure's words and are let be: a contract read's message (read.Message, source.Message), and the
+        // sign-in check's one classification of Google's refusal into a fixed word (GoogleRefusals.Of), which is never written.
+        var code = Regex.Replace(WaveCode(), @"\b(?:read|source)\.Message\b|GoogleRefusals\.Of\(failure\.Message\)", string.Empty);
+
+        foreach (var read in new[]
+        {
+            ".Message", "LocalizedMessage", "ErrorCodeName", "DataSpec", "PrintStackTrace", "GetStackTraceString", "JavaStackTrace",
+            ".StackTrace", "Throwable.ToString",
+        })
+        {
+            Assert.DoesNotContain(read, code, StringComparison.Ordinal);
+        }
+        Assert.Contains("WaveFailure.Shape(", Code(Wave("WaveLog.cs")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WhatTheLineSaysIsWaveWords()
+    {
+        // The quiet line's sentence is one of Wave's words or a decision's, never built from a failure.
+        var said = Regex.Matches(WaveCode(), @"Said\s*=\s*(?<value>[^;\n]+)").Select(match => match.Groups["value"].Value).ToList();
+
+        Assert.NotEmpty(said);
+        foreach (var value in said)
+        {
+            Assert.DoesNotMatch(@"Message|ToString|\$""|failure|error|Exception|\+", value);
+        }
+    }
 }

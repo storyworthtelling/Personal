@@ -1,5 +1,4 @@
-using System.Globalization;
-using System.Text;
+using Watch.Domain.Kit;
 
 namespace Watch.Domain.Dash;
 
@@ -43,21 +42,8 @@ public sealed class Rolodex
             .ToList();
     }
 
-    // A name as words to match: lower case, accents taken off, an apostrophe joining its word ("Juniper’s" is
-    // "junipers"), split at anything that is not a letter or a digit.
-    private static IReadOnlyList<string> Words(string text)
-    {
-        var plain = new StringBuilder(text.Length);
-        foreach (var character in text.Normalize(NormalizationForm.FormD))
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(character) == UnicodeCategory.NonSpacingMark || character is '\'' or '’' or 'ʼ')
-            {
-                continue;
-            }
-            plain.Append(char.IsLetterOrDigit(character) ? char.ToLowerInvariant(character) : ' ');
-        }
-        return plain.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-    }
+    // A name as words to match: the wrist's one reading (SearchWords).
+    private static IReadOnlyList<string> Words(string text) => SearchWords.Of(text);
 }
 
 /// <summary>One page asked of the phone (<paramref name="Page"/>), or what stood in the way of it.</summary>

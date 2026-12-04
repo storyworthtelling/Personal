@@ -21,6 +21,7 @@ public sealed class HeldPlayback
     private WavePosition? phone;
     private DateTimeOffset phoneAt;
     private long newest;
+    private WaveSettings? settings;
 
     /// <summary>The phone's report: held as the phone's state. A report naming the watch as the player is not the phone's and is left.</summary>
     public bool Heard(WavePosition report, DateTimeOffset now)
@@ -81,6 +82,28 @@ public sealed class HeldPlayback
             return queues[medium] = QueueMerge.Resumed(queues[medium], item, position, at);
         }
     }
+
+    /// <summary>The phone's playback settings (<c>wave/settings</c>), or null before any are heard.</summary>
+    public WaveSettings? Settings
+    {
+        get
+        {
+            lock (gate)
+            {
+                return settings;
+            }
+        }
+        set
+        {
+            lock (gate)
+            {
+                settings = value;
+            }
+        }
+    }
+
+    /// <summary>The wrist's own edit (<see cref="QueueEdits"/>), merged with the one held as any queue is; the merged one.</summary>
+    public WaveQueue Edited(WaveQueue edit) => Heard(edit);
 
     public override string ToString() => "HeldPlayback { [what plays, and the queues] }";
 }

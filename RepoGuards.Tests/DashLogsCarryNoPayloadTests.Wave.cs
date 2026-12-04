@@ -125,10 +125,59 @@ public partial class DashLogsCarryNoPayloadTests
 
         Assert.NotEmpty(calls);
         Assert.All(calls, call => Assert.Matches(@"^Log\.(?:Info|Warn)\(Tag, (?:line|Shape\(line, failure\))\)$", Regex.Replace(call, @"\s+", " ")));
-        Assert.Contains("GetType().FullName", code, StringComparison.Ordinal);
-        Assert.Contains(".StackTrace", code, StringComparison.Ordinal);
+        // P14 C4: the shape is WaveFailure's, types and frame lines only. A Java exception's own stack trace carries its
+        // causes' messages, which can hold a stream's address, so the raw trace is never written.
+        Assert.Contains("WaveFailure.Shape(failure)", code, StringComparison.Ordinal);
+        Assert.DoesNotContain(".StackTrace", code, StringComparison.Ordinal);
         Assert.DoesNotContain(".Message", code, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void TheWaveWristWritesNoAddress()
+    {
+        // P14 C4: a stream's address (a Drive file id, an episode's address) or a token never reaches a log or a screen. No
+        // failure's message or trace is read on the wrist, and Media3's own log, which writes a playback error whole, is off.
+        var sources = Sources(WaveWrist).ToList();
+        Assert.Contains(sources, source => source.Path.EndsWith("WavePlayerService.cs", StringComparison.Ordinal));
+
+        var leaks = sources.Where(source => !IsAddressFree(Code(source.Text))).Select(source => source.Path).ToList();
+        Assert.True(leaks.Count == 0, "A Wave wrist file reads a failure's words, which can carry an address:\n" + string.Join("\n", leaks));
+
+        var player = Code(Read("Watch/Wave.Wear/WavePlayerService.cs"));
+        Assert.Contains("Log.LogLevel = AndroidX.Media3.Common.Util.Log.LogLevelOff", player, StringComparison.Ordinal);
+        Assert.Contains("SetLogStackTraces(false)", player, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("WaveSession.Said = error.Message;")]
+    [InlineData("var words = failure.LocalizedMessage;")]
+    [InlineData("var place = refused.DataSpec.Uri;")]
+    [InlineData("var trace = failure.StackTrace;")]
+    [InlineData("var trace = Android.Util.Log.GetStackTraceString(error);")]
+    [InlineData("error.PrintStackTrace();")]
+    [InlineData("var trace = failure.JavaStackTrace;")]
+    public void TheAddressRuleSeesALeak(string code)
+    {
+        Assert.False(IsAddressFree(code));
+    }
+
+    [Theory]
+    [InlineData("WaveLog.Warn(\"WAVE the player stopped on an error\");")]
+    [InlineData("WaveSession.Said = WaveWords.CantPlay;")]
+    [InlineData("var shape = WaveFailure.Shape(failure);")]
+    [InlineData("if (read.Message is not { } message)")]
+    public void TheAddressRuleLeavesPlainLinesAlone(string code)
+    {
+        Assert.True(IsAddressFree(code));
+    }
+
+    // No failure's words: its message, its trace, a Java trace, or a fetch's DataSpec (which holds the address). A contract
+    // read's message (read.Message, source.Message) is not a failure's, and the sign-in check's one classification of
+    // Google's refusal into a fixed word (GoogleRefusals.Of) is never written, so those two are let be.
+    private static bool IsAddressFree(string code) =>
+        !Regex.IsMatch(
+            Regex.Replace(code, @"\b(?:read|source)\.Message\b|GoogleRefusals\.Of\(failure\.Message\)", string.Empty),
+            @"\.(?:Message|LocalizedMessage|StackTrace|JavaStackTrace|DataSpec)\b|GetStackTraceString|PrintStackTrace");
 
     [Theory]
     [InlineData("HeadLog.Info(Tag, $\"Handed {raw}\")")]

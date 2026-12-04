@@ -25,6 +25,7 @@ public sealed class HeldLibrary
     private readonly object gate = new();
     private readonly Dictionary<LibraryPart, IReadOnlyDictionary<string, WaveItem>> parts = [];
     private readonly Dictionary<LibraryPart, string> editions = [];
+    private LibraryShelves shelves = LibraryShelves.Empty;
 
     /// <summary>The item by its id, or null when it is not gathered (yet).</summary>
     public WaveItem? Item(string? id)
@@ -82,6 +83,49 @@ public sealed class HeldLibrary
         }
     }
 
+    /// <summary>
+    /// Holds one part gathered whole for browse (P14 C4): its shelf as the phone sent it, and, for tracks and episodes, Now
+    /// playing's words too, each in place of what that part held.
+    /// </summary>
+    public void Hold(GatheredPart gathered)
+    {
+        var part = gathered.Shelves;
+        lock (gate)
+        {
+            shelves = gathered.Part switch
+            {
+                LibraryPart.Tracks => shelves with { Tracks = part.Tracks },
+                LibraryPart.Playlists => shelves with { Playlists = part.Playlists },
+                _ => shelves with { Episodes = part.Episodes },
+            };
+        }
+        var items = gathered.Part switch
+        {
+            LibraryPart.Tracks => part.Tracks.Select(WaveItem.Of),
+            LibraryPart.Episodes => part.Episodes.Select(WaveItem.Of),
+            _ => [],
+        };
+        Hold(gathered.Part, gathered.Edition, items);
+    }
+
+    /// <summary>Everything gathered, as the phone sent it: what browse and search read.</summary>
+    public LibraryShelves Shelves
+    {
+        get
+        {
+            lock (gate)
+            {
+                return shelves;
+            }
+        }
+    }
+
+    /// <summary>The track by its id, as the phone sent it, or null.</summary>
+    public WaveTrack? Track(string? id) => id is null ? null : Shelves.Tracks.FirstOrDefault(track => track.Id == id);
+
+    /// <summary>The episode by its id, as the phone sent it, or null: its show names its own playback settings.</summary>
+    public WaveEpisode? Episode(string? id) => id is null ? null : Shelves.Episodes.FirstOrDefault(episode => episode.Id == id);
+
     public override string ToString() => $"HeldLibrary {{ {Count} items }}";
 }
 
@@ -110,7 +154,26 @@ public static class LibraryGathering
             throw new ArgumentException("Now playing gathers tracks and episodes; playlists are browse's.", nameof(part));
         }
 
-        var items = new List<WaveItem>();
+        var fetch = await GatherPartAsync(part, ask);
+        if (fetch.Gathered is not { } gathered)
+        {
+            return new LibraryFetch(null, null, fetch.Trouble);
+        }
+        var items = part == LibraryPart.Tracks
+            ? gathered.Shelves.Tracks.Select(WaveItem.Of).ToList()
+            : gathered.Shelves.Episodes.Select(WaveItem.Of).ToList();
+        return new LibraryFetch(items, gathered.Edition, null);
+    }
+
+    /// <summary>
+    /// One part gathered whole as the phone sent it, playlists included (P14 C4, browse): every page of one edition, started
+    /// again when the library changes under it, as <see cref="GatherAsync"/>.
+    /// </summary>
+    public static async Task<PartFetch> GatherPartAsync(LibraryPart part, Func<LibraryAsk, Task<LibraryAnswer>> ask)
+    {
+        var tracks = new List<WaveTrack>();
+        var playlists = new List<WavePlaylist>();
+        var episodes = new List<WaveEpisode>();
         string? edition = null;
         var pages = 0;
         var next = 0;
@@ -120,20 +183,22 @@ public static class LibraryGathering
             var answer = await ask(new LibraryAsk(part, next));
             if (answer.Page is null)
             {
-                return new LibraryFetch(null, null, answer.Trouble ?? WaveTrouble.Unreadable);
+                return new PartFetch(null, answer.Trouble ?? WaveTrouble.Unreadable);
             }
-            if (Read(part, answer.Page) is not { } page)
+            if (Shelf(part, answer.Page) is not { } page)
             {
-                return new LibraryFetch(null, null, WaveTrouble.Unreadable);
+                return new PartFetch(null, WaveTrouble.Unreadable);
             }
 
             if (page.Page != next || (next > 0 && (page.Edition != edition || page.Pages != pages)))
             {
                 if (++restarts > Restarts)
                 {
-                    return new LibraryFetch(null, null, WaveTrouble.Changing);
+                    return new PartFetch(null, WaveTrouble.Changing);
                 }
-                items.Clear();
+                tracks.Clear();
+                playlists.Clear();
+                episodes.Clear();
                 next = 0;
                 continue;
             }
@@ -143,20 +208,23 @@ public static class LibraryGathering
                 edition = page.Edition;
                 pages = page.Pages;
             }
-            items.AddRange(page.Items);
+            tracks.AddRange(page.Shelves.Tracks);
+            playlists.AddRange(page.Shelves.Playlists);
+            episodes.AddRange(page.Shelves.Episodes);
             if (next + 1 >= pages)
             {
-                return new LibraryFetch(items, edition, null);
+                return new PartFetch(new GatheredPart(part, edition!, new LibraryShelves(tracks, playlists, episodes)), null);
             }
             next++;
         }
     }
 
-    // A page of the part asked for, as items; any other page is no answer to it.
-    private static (int Page, int Pages, string Edition, IEnumerable<WaveItem> Items)? Read(LibraryPart part, WaveMessage page) => (part, page) switch
+    // A page of the part asked for, as a shelf; any other page is no answer to it.
+    private static (int Page, int Pages, string Edition, LibraryShelves Shelves)? Shelf(LibraryPart part, WaveMessage page) => (part, page) switch
     {
-        (LibraryPart.Tracks, LibraryTracks tracks) => (tracks.Page, tracks.Pages, tracks.Edition, tracks.Tracks.Select(WaveItem.Of)),
-        (LibraryPart.Episodes, LibraryEpisodes episodes) => (episodes.Page, episodes.Pages, episodes.Edition, episodes.Episodes.Select(WaveItem.Of)),
+        (LibraryPart.Tracks, LibraryTracks tracks) => (tracks.Page, tracks.Pages, tracks.Edition, LibraryShelves.Empty with { Tracks = tracks.Tracks }),
+        (LibraryPart.Playlists, LibraryPlaylists lists) => (lists.Page, lists.Pages, lists.Edition, LibraryShelves.Empty with { Playlists = lists.Playlists }),
+        (LibraryPart.Episodes, LibraryEpisodes episodes) => (episodes.Page, episodes.Pages, episodes.Edition, LibraryShelves.Empty with { Episodes = episodes.Episodes }),
         _ => null,
     };
 }

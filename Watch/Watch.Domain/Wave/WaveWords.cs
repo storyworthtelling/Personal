@@ -37,6 +37,81 @@ public static class WaveWords
     /// <summary>A track or episode whose title the library left blank (a label, not a sentence).</summary>
     public const string Untitled = "Untitled";
 
+    // ---- browse, podcasts and the queue (P14 C4; mock: Browse, Podcasts) ----
+
+    /// <summary>Browse's first row, in Wave's colour (mock: Browse).</summary>
+    public const string SearchByVoice = "Search by voice";
+
+    public const string Playlists = "Playlists";
+
+    public const string Artists = "Artists";
+
+    public const string Albums = "Albums";
+
+    public const string Genres = "Genres";
+
+    public const string Songs = "Songs";
+
+    /// <summary>The queue after what plays (mock: Podcasts' heading).</summary>
+    public const string UpNext = "Up next";
+
+    public const string Podcasts = "Podcasts";
+
+    /// <summary>The podcasts' last row: every show the owner follows.</summary>
+    public const string AllShows = "All shows";
+
+    public const string UnknownArtist = "Unknown artist";
+
+    public const string UnknownAlbum = "Unknown album";
+
+    public const string UnknownGenre = "Unknown genre";
+
+    /// <summary>An episode the owner has heard (a label).</summary>
+    public const string Heard = "Heard";
+
+    /// <summary>Under the Undo ring, as Dash's (mock: Filed, with Undo).</summary>
+    public const string TapToUndo = "Tap to undo";
+
+    public const string LibraryEmpty = "Your library is empty.";
+
+    /// <summary>Loading: the library's words are on their way.</summary>
+    public const string OpeningLibrary = "Opening your library.";
+
+    public const string NothingFound = "Nothing by that name.";
+
+    public const string NothingUpNext = "Nothing is up next.";
+
+    public const string QueueFull = "The queue is full.";
+
+    /// <summary>The watch has no dictation to search with.</summary>
+    public const string NoDictation = "This watch can’t listen for a search.";
+
+    /// <summary>The dictation's prompt.</summary>
+    public const string WhatToPlay = "What to play?";
+
+    /// <summary>A removal from the queue, said over the Undo ring.</summary>
+    public static string Removed(string title) => $"{title} removed.";
+
+    /// <summary>An episode's time left from its resume point: "38 min left".</summary>
+    public static string Left(TimeSpan left) => $"{Quantities.Duration(left)} left";
+
+    /// <summary>Why an edit of the queue didn't happen, or null when it did.</summary>
+    public static string? For(QueueRefusal refusal) => refusal switch
+    {
+        QueueRefusal.Full => QueueFull,
+        QueueRefusal.WrongKind => CantPlay,
+        _ => null,
+    };
+
+    /// <summary>A song's or an episode's choice.</summary>
+    public static string For(ItemChoice choice) => choice switch
+    {
+        ItemChoice.Play => "Play",
+        ItemChoice.PlayNext => "Play next",
+        ItemChoice.AddToEnd => "Add to the end",
+        _ => "Remove",
+    };
+
     /// <summary>Why a start on the watch plays nothing, or null when it plays.</summary>
     public static string? For(StartPlan plan) => plan switch
     {

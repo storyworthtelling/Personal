@@ -150,4 +150,53 @@ public class WaveWordsTests
         Assert.Contains("phone", WaveWords.PlaysOnPhone, StringComparison.Ordinal);
         Assert.DoesNotContain("stream", WaveWords.PlaysOnPhone, StringComparison.OrdinalIgnoreCase);
     }
+    [Fact]
+    public void BrowsingsWordsAreLabels()
+    {
+        // P14 C4 (mock: Browse, Podcasts): labels, sentence case, no full stop, each fitting one line.
+        foreach (var label in new[]
+        {
+            WaveWords.SearchByVoice, WaveWords.Playlists, WaveWords.Artists, WaveWords.Albums, WaveWords.Genres, WaveWords.Songs,
+            WaveWords.UpNext, WaveWords.Podcasts, WaveWords.AllShows, WaveWords.UnknownArtist, WaveWords.UnknownAlbum,
+            WaveWords.UnknownGenre, WaveWords.Heard, WaveWords.TapToUndo,
+        })
+        {
+            Assert.Equal(WatchTextVerdict.Fits, WatchText.Check(label));
+            Assert.False(label.EndsWith('.'), label);
+            Assert.True(char.IsUpper(label[0]), label);
+            Assert.Equal(label[0] + label[1..].ToLowerInvariant(), label);
+        }
+    }
+
+    [Fact]
+    public void BrowsingsSentencesAreOneSentence()
+    {
+        foreach (var sentence in new[]
+        {
+            WaveWords.LibraryEmpty, WaveWords.OpeningLibrary, WaveWords.NothingFound, WaveWords.NothingUpNext, WaveWords.QueueFull,
+            WaveWords.NoDictation, WaveWords.Removed("Low Tide"),
+        })
+        {
+            Assert.Equal(WatchTextVerdict.Fits, WatchText.Check(sentence));
+            Assert.EndsWith(".", sentence, StringComparison.Ordinal);
+            Assert.DoesNotContain("'", sentence, StringComparison.Ordinal);
+            Assert.DoesNotContain("!", sentence, StringComparison.Ordinal);
+        }
+        Assert.Equal("What to play?", WaveWords.WhatToPlay);
+    }
+
+    [Fact]
+    public void ARefusedEditSaysWhy()
+    {
+        Assert.Null(WaveWords.For(QueueRefusal.None));
+        Assert.Equal(WaveWords.QueueFull, WaveWords.For(QueueRefusal.Full));
+        Assert.Equal(WaveWords.CantPlay, WaveWords.For(QueueRefusal.WrongKind));
+    }
+
+    [Fact]
+    public void TimeLeftIsSaidInMinutes()
+    {
+        Assert.Equal("38 min left", WaveWords.Left(TimeSpan.FromMinutes(38)));
+        Assert.Equal("1 hr 4 min left", WaveWords.Left(TimeSpan.FromMinutes(64)));
+    }
 }

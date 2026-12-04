@@ -175,6 +175,13 @@ public static class WatchIdentity
     /// </summary>
     public const string WavePlayerName = "com.storyworthtelling.focusphone.audio.wave.WavePlayerService";
 
+
+    /// <summary>Browse (P14 C4, W-6.1.6): the library's lists, search by voice, and a song's or an episode's choices.</summary>
+    public const string WaveBrowseName = "com.storyworthtelling.focusphone.audio.wave.BrowseActivity";
+
+    /// <summary>Up next (P14 C4; mock: Podcasts): the queue after what plays, each item played or removed undo-first.</summary>
+    public const string WaveUpNextName = "com.storyworthtelling.focusphone.audio.wave.UpNextActivity";
+
     // ---- Post's half of Dash (P14 B2): the phone end of the same contracts ----
 
     /// <summary>What Post advertises (its <c>android_wear_capabilities</c>), so Dash can find the phone that carries the texts.</summary>
