@@ -76,6 +76,11 @@ public sealed class NowPlayingActivity : Activity
         line.Focusable = true;
         line.SetMinHeight((int)Math.Ceiling(WatchPaints.TouchTarget(this)));
         line.Click += (_, _) => Carry(scene is { } shown && face is { } drawn ? WaveTaps.Line(shown, drawn, WaveSession.NewAct()) : null);
+        // A tap on the title or the artist opens Browse (P14 C4).
+        title.Clickable = true;
+        artist.Clickable = true;
+        title.Click += (_, _) => StartActivity(BrowseActivity.For(this));
+        artist.Click += (_, _) => StartActivity(BrowseActivity.For(this));
         root.AddView(title, At(Px(WaveLayout.TextWidth), ViewGroup.LayoutParams.WrapContent, 0));
         root.AddView(artist, At(Px(WaveLayout.TextWidth), ViewGroup.LayoutParams.WrapContent, Px(WaveLayout.ArtistCentre) - artist.LineHeight / 2));
         root.AddView(line, At(Px(WaveLayout.LineWidth), (int)Math.Ceiling(WatchPaints.TouchTarget(this)), Px(WaveLayout.LineCentre) - (int)Math.Ceiling(WatchPaints.TouchTarget(this)) / 2));
@@ -199,6 +204,10 @@ public sealed class NowPlayingActivity : Activity
                 WaveSession.Playback.Heard(report, DateTimeOffset.UtcNow);
             }
             Gather(context);
+            if ((await WaveSession.Link.AskAsync(context, new SettingsAsk())).Answer is WaveSettings settings)
+            {
+                WaveSession.Playback.Settings = settings;
+            }
             var head = WaveSession.Playback.Queue(WaveMedium.Music).Items.Count > 0 ? WaveMedium.Music : WaveMedium.Podcast;
             WristStarter.Ahead(context, head, null);
             return found;
@@ -226,38 +235,30 @@ public sealed class NowPlayingActivity : Activity
             TaskScheduler.Default);
     }
 
-    // The library's words, gathered a part at a time once a process (and again after a gathering that didn't finish).
+    // The library's words (P14 C4, W-6.1.6): each part looked at every LibraryRefresh.Every while Wave is open, and gathered
+    // whole only when Score's edition of it changed; what was held stays until the new part is whole.
     private static void Gather(Context context)
     {
         lock (Gathering)
         {
-            if (gathering is { IsCompleted: false })
+            if (gathering is { IsCompleted: false } || !LibraryRefresh.Due(WaveSession.LibraryCheckedAt, DateTimeOffset.UtcNow))
             {
                 return;
             }
-            if (WaveSession.Library.Edition(LibraryPart.Tracks) is not null && WaveSession.Library.Edition(LibraryPart.Episodes) is not null)
-            {
-                return;
-            }
+            WaveSession.LibraryCheckedAt = DateTimeOffset.UtcNow;
             gathering = Task.Run(async () =>
             {
-                foreach (var part in new[] { LibraryPart.Tracks, LibraryPart.Episodes })
+                foreach (var part in LibraryRefresh.Parts)
                 {
-                    if (WaveSession.Library.Edition(part) is not null)
-                    {
-                        continue;
-                    }
-                    var fetch = await LibraryGathering.GatherAsync(part, async ask =>
+                    var looked = await LibraryRefresh.RefreshAsync(WaveSession.Library, part, async ask =>
                     {
                         var reply = await WaveSession.Link.AskAsync(context, ask);
                         return new LibraryAnswer(reply.Answer, reply.Trouble);
                     });
-                    if (fetch is { Items: { } items, Edition: { } edition })
+                    if (looked.Outcome == RefreshOutcome.Trouble)
                     {
-                        WaveSession.Library.Hold(part, edition, items);
-                    }
-                    else
-                    {
+                        // Looked at again at once next time, not in ten minutes.
+                        WaveSession.LibraryCheckedAt = null;
                         WaveLog.Warn("WAVE the library wasn’t gathered; it is asked for again next time");
                         return;
                     }

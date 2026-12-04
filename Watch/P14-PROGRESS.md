@@ -4092,3 +4092,150 @@ written before any head file existed.
   `Watch/Watch.Ui.Wear` and `Watch/Dash.Wear` **0 warnings, 0 errors**; `FocusPhone/Score.Android` 0 errors (218 warnings, C2's),
   `FocusPhone/Post.Android` 0 errors (65) and `FocusPhone/Flyleaf.Android` 0 errors (36), each built because it compiles
   `Watch.Domain`. `check-dependency-graph.py` finds nothing missing in Wave's graph. No package version changed.
+
+# Chunk C4 · Browse, podcasts and queue edits on the wrist (W-6.1.6, W-6.1.3, W-6.1.4), and no address in a log
+
+Every figure below is from a real run on 4 Dec 2026. As before, each red run was taken with the tests written and the new
+code present only as stubs: methods threw `NotImplementedException`, and new constants and words were zero or empty. The head's
+guards were written before any head file existed.
+
+## What it is
+
+**The pure half (`Watch/Watch.Domain`):**
+- `Kit/SearchWords`: the one way the wrist reads a name or a search as words: lower case, accents off, an apostrophe joining its
+  word, split at anything else. A find is a name in which every word said begins some word. Dash's Rolodex now reads through it.
+- `Wave/LibraryShelves` and `HeldLibrary.Hold(GatheredPart)`/`Shelves`/`Track`/`Episode`: the whole library the wrist holds,
+  tracks, playlists and episodes, in memory. `LibraryGathering.GatherPartAsync` gathers any part a page at a time.
+- `Wave/LibraryRefresh`: every ten minutes while Wave is open, each part's first page is asked, and only a new edition is
+  gathered whole. What was held stays until the new part is whole.
+- `Wave/WaveBrowse` and `Wave/WaveSearch`: Browse's pages (mock: Browse), plus Up next and the podcasts, and the finds for
+  words dictated, at most 40.
+- `Wave/QueueEdits` and `Wave/QueueUndo`: play next, add to the end, play now, play a list, and remove, each one
+  `QueueMerge.Edit` past the held queue. A removal is undo-first, put back once, where it stood, with its resume point.
+- `Wave/PodcastPlayback`: an episode plays at its show's own speed and skip-silence, else the phone's (`wave/settings`). It
+  resumes from the shared queue's point unless within 30 s of the end. `HeldPlayback.Settings` holds the phone's settings.
+- `Wave/UpNext`: Up next's rows (mock: Podcasts).
+- `Wave/WaveFailure`: a failure as the log writes it, its types and frame lines only. There is no message, no "Caused by:"
+  line, and no frame that holds an address.
+- `WaveLayout`: Browse, Up next and the ring's places. `WatchIdentity`: `WaveBrowseName` and `WaveUpNextName`.
+
+**The head (`Watch/Wave.Wear`) and the kit:**
+- `BrowseActivity`: lists from `WaveBrowse.Open` over the held shelves. Search by voice is the system's dictation, then
+  `WaveSearch.Find`. A song or an episode opens Play, Play next and Add to the end. Each page gets only an opaque name of the
+  wrist's own (`WaveSession.Steps`), so no artist, title or search goes into an intent's extras or the saved state.
+- `UpNextActivity`: the queue after what plays, with Play and Remove. Remove opens the kit's `UndoRingView` with
+  `App = WatchApp.Wave` (a new kit property, with `GlyphPainter.Wave`). The podcasts' list ends with All shows.
+- `WaveQueueSend`: an edit is held at once, the watch's player is told what is next (`WavePlayerService.QueueChanged`), and the
+  edit is sent on `wave/queue`, with Score's merged copy held in turn.
+- `NowPlayingActivity`: a tap on the title or the artist opens Browse. The library is looked at through `LibraryRefresh`, and
+  the settings are asked with `SettingsAsk`.
+- `WavePlayerService`:
+  - Media3's own log is turned off before the player exists (`LogLevelOff`, `SetLogStackTraces(false)`).
+  - Each item takes `PodcastPlayback.For`'s speed and `SkipSilenceEnabled`, and starts at `PodcastPlayback.ResumeFrom`.
+- `WaveLog`: writes `WaveFailure.Shape`, never the raw trace.
+
+## Tests written first
+
+New: `LibraryShelvesTests`, `LibraryRefreshTests`, `WaveBrowseTests`, `WaveSearchTests`, `QueueEditsTests`, `QueueUndoTests`,
+`PodcastPlaybackTests`, `UpNextTests`, `WaveFailureTests` and `Kit/SearchWordsTests`. Others grew: four new `WaveWordsTests`,
+three new `WaveLayoutTests`, and eleven new `WaveInvariantsTests` (the names, the registrations, browse over the held library,
+the system's dictation, the refresh, edits through the queue contract and the Wave ring, the player following the phone's
+speed, Media3's log off, no failure's words, the quiet line's words). In RepoGuards, `TheWaveWristsLogWritesTheLineAndTheShapeOnly`
+was extended, and `TheWaveWristWritesNoAddress` and its two rule theories are new.
+
+## Red 1 · the pure half and the head's guards (Watch.Domain)
+
+- **`Watch.Tests`: 2235 tests, 108 failed, 2127 passed.** By class:
+
+  | Class | Failed |
+  |---|---|
+  | `WaveBrowseTests` | 18 |
+  | `QueueEditsTests` | 16 |
+  | `WaveInvariantsTests` | 11 |
+  | `PodcastPlaybackTests` | 10 |
+  | `LibraryRefreshTests` | 9 |
+  | `WaveSearchTests` | 9 |
+  | `QueueUndoTests` | 7 |
+  | `LibraryShelvesTests` | 7 |
+  | `SearchWordsTests` | 6 |
+  | `UpNextTests` | 6 |
+  | `WaveFailureTests` | 5 |
+  | `WaveWordsTests` | 4 |
+
+  First errors: `NotImplementedException` 94, `Assert.Contains()` 4, `Assert.Equal()` 4, a head file not there 3,
+  `Assert.DoesNotContain()` 1, "Media3's log isn't turned off." 1, `Assert.DoesNotMatch()` 1.
+- **My own guards were wrong twice, and the guards were fixed, not the code:**
+  - `NoFailureWordsReachTheWristOrTheLog` caught `read.Message`/`source.Message`. Those are contract reads, not a failure's
+    words. It also caught the sign-in check's `GoogleRefusals.Of(failure.Message)`, which only classifies a refusal into a
+    fixed word. Both are now let be.
+  - `WhatTheLineSaysIsWaveWords` ran past a line's end into a lambda.
+  
+  Rerun: **2235 tests, 107 failed, 2128 passed.**
+- **`RepoGuards.Tests`: 498 tests, 2 failed, 496 passed** (`TheWaveWristWritesNoAddress`, `TheWaveWristsLogWritesTheLineAndTheShapeOnly`).
+
+## Red 2 · the list and ring places
+
+- **`Watch.Tests`** did not compile: 9 × `CS0117` (`WaveLayout` has no `BrowseFirst`, `BrowsePitch`, `ListTitleCentre`,
+  `ListFirst`, `ListPitch`, `ListWidth`, `UndoGlyphCentre`, `UndoTitleCentre`, `UndoPromptCentre`). With the pure half built
+  and the places added: **2238 tests, 9 failed** (the head's guards, before the head).
+
+## Green
+
+- **On the way:**
+  - The kit's `Path` was ambiguous beside `System.IO.Path`, and `LibraryShelves.Empty` is a static member, not "is it empty";
+    the compiler found both.
+  - My guard's bare `DataSpec` caught the resolver's own `ResolveDataSpec`, the one HTTP seam's required member. It now reads
+    `.DataSpec`, as RepoGuards' twin rule already did.
+  - RepoGuards' log-call rule read Media3's `Log.SetLogStackTraces(false)` as a log line. That one call turns logging off, so
+    the rule now lets it be.
+- **`Watch/Watch.Tests`: 2238 passed. `FocusPhone/Codex.Tests`: 3787 passed. `RepoGuards.Tests`: 498 passed.
+  `Tools/FaceStudio.Tests`: 48 passed. `Storyworthtelling.Updates.Tests`: 195 passed.**
+- **Compiled here** (`-p:AndroidSdkDirectory=/opt/android-sdk-min -p:AndroidUseApkSigner=false`):
+  - `Watch/Wave.Wear`: **0 errors**, 8 warnings, all NU1603 (the Media3 pin, as in C3).
+  - `Watch/Dash.Wear` (which takes the kit's ring and Rolodex change): **0 warnings, 0 errors**.
+  - `FocusPhone/Score.Android`: **0 errors** (220 warnings, none in a line this chunk wrote).
+  
+  dl.google.com was reachable. No package changed.
+
+## Decisions made in this chunk (each the owner's to overturn)
+
+- **Browse adds Up next and Podcasts** after the mockup's six rows, and the podcasts' Up next ends with All shows. No mockup
+  draws a way to the queue or the shows from Browse.
+- **A tap on Now playing's title or artist opens Browse.** The mockup draws no way in.
+- **A song or an episode opens its choices; a tap does not play at once.**
+  - Play on a song makes the music queue the list it was in (an album, a playlist, an artist's songs), from that song, and
+    starts it on the wrist.
+  - Play on an episode puts it at the front of the podcasts' queue.
+  - Success is Now playing.
+- **A removal is sent at once, and Undo is a later restore edit,** not a held send. The phone may show the item gone for the
+  ring's six seconds.
+- **The library is looked at every ten minutes** while Wave is open. A part is gathered whole only when its edition moved. A
+  look that hits trouble is retried at the next open, not in ten minutes.
+- **A resume point within 30 s of the end starts the episode again.**
+- **Until `wave/settings` is heard, the start's rate is kept.** The equalizer is not applied on the watch.
+- **Media3's own log is off on the watch.** A playback error is Wave's plain line alone.
+- **The words:** "Search by voice", "Playlists", "Artists", "Albums", "Genres", "Songs", "Up next", "Podcasts", "All shows",
+  "Play", "Play next", "Add to the end", "Remove", "Heard", "Tap to undo", "Unknown artist/album/genre", and these sentences:
+  - "Your library is empty."
+  - "Opening your library."
+  - "Nothing by that name."
+  - "Nothing is up next."
+  - "The queue is full."
+  - "This watch can’t listen for a search."
+  - "What to play?"
+  - "{title} removed."
+  - "{time} left"
+
+## Not done, not verified
+
+- **Built, device check pending — all of it:**
+  - browse and its scrolling on the 41 mm and 45 mm screens;
+  - the system's dictation on Wear OS 6;
+  - the Undo ring in Wave's glass;
+  - an edit reaching Score and coming back merged;
+  - `SkipSilenceEnabled` and the speed on the watch's player;
+  - Media3 staying silent in logcat;
+  - TalkBack on the rows.
+- **Not built:** the equalizer on the watch, the tile (W-6.1.7), cadence (W-6.1.9), and art in browse.
+- **Score still tells the wrist nothing unasked.** A library change shows at the next look; a queue change made on the phone
+  shows while Now playing asks.

@@ -46,6 +46,9 @@ public class UndoRingView : View
     /// <summary>Whether the act can still be taken back.</summary>
     public bool IsOpen => undo is not null && UndoWindow.IsOpen(Elapsed, window);
 
+    /// <summary>Whose glyph the ring goes round, in whose glass: Dash's unless the host says (Wave's queue removal, P14 C4).</summary>
+    public WatchApp App { get; set; } = WatchApp.Dash;
+
     /// <summary>Where the glyph's centre sits, as a fraction of the view's half-height from its top: 1, the default, is the middle.</summary>
     public double GlyphCentre { get; set; } = 1;
 
@@ -89,9 +92,16 @@ public class UndoRingView : View
 
         var radius = Math.Min(Width, Height) / 2f;
         var side = (float)(radius * GlyphGeometry.UndoGlyph);
-        var colour = WatchPaints.Glass(WatchApp.Dash, WatchPaints.Now());
+        var colour = WatchPaints.Glass(App, WatchPaints.Now());
         var centreY = (float)(Height / 2f * GlyphCentre);
-        GlyphPainter.Dash(canvas, Width / 2f, centreY, side, colour, 1);
+        if (App == WatchApp.Wave)
+        {
+            GlyphPainter.Wave(canvas, Width / 2f, centreY, side, colour, 1);
+        }
+        else
+        {
+            GlyphPainter.Dash(canvas, Width / 2f, centreY, side, colour, 1);
+        }
         RingPainter.Draw(
             canvas,
             Width / 2f,

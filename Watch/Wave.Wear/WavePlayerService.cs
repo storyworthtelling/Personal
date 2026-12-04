@@ -43,6 +43,7 @@ public sealed class WavePlayerService : MediaSessionService
     private WaveMedium medium;
     private string? begun;
     private string? fetchedAgain;
+    private int rate = PlaybackRate.Recorded;
 
     /// <summary>The player, if it is running.</summary>
     internal static WavePlayerService? Current
@@ -84,6 +85,10 @@ public sealed class WavePlayerService : MediaSessionService
     public override void OnCreate()
     {
         base.OnCreate();
+        // Media3 writes a playback error to logcat whole, its causes' messages and the stream's address with it: its log is
+        // off before the player exists (P14 C4), and Wave's own line says what happened.
+        AndroidX.Media3.Common.Util.Log.LogLevel = AndroidX.Media3.Common.Util.Log.LogLevelOff;
+        AndroidX.Media3.Common.Util.Log.SetLogStackTraces(false);
         resolver = new WaveResolver(WaveSession.Sources, WaveSession.Tokens(this));
         var http = new DefaultHttpDataSource.Factory()
             .SetConnectTimeoutMs((int)WaveWaits.Fetch.TotalMilliseconds)!
@@ -177,8 +182,10 @@ public sealed class WavePlayerService : MediaSessionService
         medium = start.Medium;
         fetchedAgain = null;
         var window = WristPlan.Window(WaveSession.Playback.Queue(start.Medium), start.Item, Held);
-        player.SetMediaItems(window.Select(Item).ToList(), 0, (long)start.From.TotalMilliseconds);
-        player.SetPlaybackSpeed(start.Rate / (float)PlaybackRate.Recorded);
+        var from = PodcastPlayback.ResumeFrom(start.From, Length(start.Item));
+        player.SetMediaItems(window.Select(Item).ToList(), 0, (long)from.TotalMilliseconds);
+        rate = start.Rate;
+        Speed(start.Item);
         player.PlayWhenReady = start.Playing;
         player.Prepare();
         WaveSession.Said = null;
@@ -213,6 +220,28 @@ public sealed class WavePlayerService : MediaSessionService
         }
     }
 
+    /// <summary>
+    /// The queue was edited on the wrist (P14 C4): the item after the one playing is the queue's next again, so a play next or
+    /// a removal is what follows. The item playing plays on, even when it was itself removed.
+    /// </summary>
+    internal void QueueChanged(WaveMedium edited)
+    {
+        if (player is null || edited != medium || player.CurrentMediaItem?.MediaId is not { } id)
+        {
+            return;
+        }
+        var after = player.CurrentMediaItemIndex + 1;
+        if (player.MediaItemCount > after)
+        {
+            player.RemoveMediaItems(after, player.MediaItemCount);
+        }
+        var window = WristPlan.Window(WaveSession.Playback.Queue(medium), id, Held);
+        if (window.Count > 1)
+        {
+            player.AddMediaItem(Item(window[1]));
+        }
+    }
+
     /// <summary>A move to the phone landed: the phone counts the play from here, and the watch lets it go (A20).</summary>
     internal void HandedToPhone()
     {
@@ -243,6 +272,7 @@ public sealed class WavePlayerService : MediaSessionService
         {
             player.AddMediaItem(Item(window[1]));
         }
+        Speed(id);
         Began();
         KeepResume(send: true);
         Report();
@@ -460,6 +490,19 @@ public sealed class WavePlayerService : MediaSessionService
             listening.At(Position(), DateTimeOffset.UtcNow);
         }
         handler?.PostDelayed(ticker!, (long)WaveWaits.Redraw.TotalMilliseconds);
+    }
+
+    // An item's speed and skip-silence (W-6.1.3, A18): an episode's show's own, else the phone's, as wave/settings said;
+    // music as it was started.
+    private void Speed(string id)
+    {
+        if (player is null)
+        {
+            return;
+        }
+        var speed = PodcastPlayback.For(medium, WaveSession.Library.Episode(id)?.Show, WaveSession.Playback.Settings, rate);
+        player.SetPlaybackSpeed(speed.Rate / (float)PlaybackRate.Recorded);
+        player.SkipSilenceEnabled = speed.SkipSilence;
     }
 
     // ---- the items ----

@@ -94,7 +94,7 @@ public partial class DashLogsCarryNoPayloadTests
         // so the wrist rule below reads every line they log; a title, a source and a token are never among them.
         var sources = Sources(WaveWrist).ToList();
 
-        foreach (var file in new[] { "NowPlayingActivity.cs", "WavePlayerService.cs", "WaveResolver.cs", "ScoreLink.cs", "WaveSession.cs" })
+        foreach (var file in new[] { "NowPlayingActivity.cs", "WavePlayerService.cs", "WaveResolver.cs", "ScoreLink.cs", "WaveSession.cs", "BrowseActivity.cs", "UpNextActivity.cs", "WaveQueueSend.cs" })
         {
             Assert.Contains(sources, source => source.Path.EndsWith(file, StringComparison.Ordinal));
         }
@@ -107,7 +107,9 @@ public partial class DashLogsCarryNoPayloadTests
         Assert.Contains(sources, source => source.Path == WaveWristLog);
 
         var other = sources.Where(source => source.Path != WaveWristLog)
-            .SelectMany(source => LogCall().Matches(Code(source.Text)).Select(match => $"{source.Path}: {match.Value}"))
+            // Media3's one setting that turns its own trace-writing off (P14 C4) is configuration, not a line: let be.
+            .SelectMany(source => LogCall().Matches(Code(source.Text).Replace("AndroidX.Media3.Common.Util.Log.SetLogStackTraces(false)", string.Empty, StringComparison.Ordinal))
+                .Select(match => $"{source.Path}: {match.Value}"))
             .ToList();
         Assert.True(other.Count == 0, "Wave on the wrist logs through WaveLog only:\n" + string.Join("\n", other));
 

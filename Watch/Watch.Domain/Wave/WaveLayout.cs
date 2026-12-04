@@ -42,4 +42,33 @@ public static class WaveLayout
 
     /// <summary>How long an edge's mark stays lit after its tap (mock: Next track, the right mark in Wave's glass).</summary>
     public static readonly TimeSpan MarkHold = TimeSpan.FromMilliseconds(Design.WatchTokens.Motion.FadeMs);
+
+    // ---- P14 C4: Browse, Up next and the Undo ring ----
+
+    /// <summary>Browse's first row (mock: Browse, R × 0.4) …</summary>
+    public const double BrowseFirst = 0.4;
+
+    /// <summary>… and one every R × 0.22 after it.</summary>
+    public const double BrowsePitch = 0.22;
+
+    /// <summary>A list's heading (mock: Podcasts, "Up next" at R × 0.3).</summary>
+    public const double ListTitleCentre = 0.3;
+
+    /// <summary>A list's first row (mock: Podcasts, R × 0.62) …</summary>
+    public const double ListFirst = 0.62;
+
+    /// <summary>… and one every R × 0.36 after it.</summary>
+    public const double ListPitch = 0.36;
+
+    /// <summary>How wide a row's quieter line may run (mock: Podcasts, fitted to R × 1.4).</summary>
+    public const double ListWidth = 1.4;
+
+    /// <summary>The Undo ring's glyph (mock: Filed, with Undo, as Dash draws it).</summary>
+    public const double UndoGlyphCentre = 0.62;
+
+    /// <summary>What was removed, under the ring.</summary>
+    public const double UndoTitleCentre = 1.18;
+
+    /// <summary>"Tap to undo", under that.</summary>
+    public const double UndoPromptCentre = 1.4;
 }

@@ -1,3 +1,4 @@
+using Watch.Domain.Dash;
 using Watch.Domain.Design;
 using Watch.Domain.Kit;
 using Watch.Domain.Wave;
@@ -65,5 +66,34 @@ public class WaveLayoutTests
         Assert.Equal(0.6, WatchTokens.Light.WaveAway, 9);
         Assert.Equal(0.6, WatchTokens.Light.WaveGhost, 9);
         Assert.True(WatchTokens.Light.WaveNeed > WatchTokens.Light.WaveLine, "What stands in the way reads louder than the line.");
+    }
+
+    // ---- P14 C4: Browse, Up next and the Undo ring ----
+
+    [Fact]
+    public void BrowseIsTheMockups()
+    {
+        // mock: Browse, the first row at R × 0.4 and one every R × 0.22.
+        Assert.Equal(0.4, WaveLayout.BrowseFirst, 9);
+        Assert.Equal(0.22, WaveLayout.BrowsePitch, 9);
+    }
+
+    [Fact]
+    public void UpNextIsTheMockups()
+    {
+        // mock: Podcasts, "Up next" at R × 0.3, the rows from R × 0.62 one every R × 0.36, the quieter line R × 1.4 wide.
+        Assert.Equal(0.3, WaveLayout.ListTitleCentre, 9);
+        Assert.Equal(0.62, WaveLayout.ListFirst, 9);
+        Assert.Equal(0.36, WaveLayout.ListPitch, 9);
+        Assert.Equal(1.4, WaveLayout.ListWidth, 9);
+    }
+
+    [Fact]
+    public void TheUndoRingSitsAsDashsDoes()
+    {
+        // mock: Filed, with Undo, the one drawing of the ring; Wave's removal draws it in the same places.
+        Assert.Equal(DashLayout.UndoGlyphCentre, WaveLayout.UndoGlyphCentre, 9);
+        Assert.Equal(DashLayout.UndoTitleCentre, WaveLayout.UndoTitleCentre, 9);
+        Assert.Equal(DashLayout.UndoPromptCentre, WaveLayout.UndoPromptCentre, 9);
     }
 }

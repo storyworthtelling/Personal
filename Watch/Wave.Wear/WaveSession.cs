@@ -16,6 +16,7 @@ internal static class WaveSession
     private static readonly Lock Gate = new();
     private static WatchTokenSource? tokens;
     private static string? said;
+    private static DateTimeOffset? libraryCheckedAt;
 
     public static HeldSources Sources { get; } = new();
 
@@ -32,6 +33,32 @@ internal static class WaveSession
     /// about again ahead of time, though a start still asks.
     /// </summary>
     public static System.Collections.Concurrent.ConcurrentDictionary<string, bool> Unfetchable { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Browse's pages (P14 C4), by an opaque name of the wrist's own: where each leads and the list it was opened from. A screen
+    /// is handed only the name, so no artist, title or search ever goes to the system to keep; a process that ends forgets them,
+    /// and a screen whose name is gone opens on Browse's first page.
+    /// </summary>
+    public static System.Collections.Concurrent.ConcurrentDictionary<string, BrowseStep> Steps { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>When the library's editions were last looked at (<see cref="LibraryRefresh.Due"/>), or null.</summary>
+    public static DateTimeOffset? LibraryCheckedAt
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return libraryCheckedAt;
+            }
+        }
+        set
+        {
+            lock (Gate)
+            {
+                libraryCheckedAt = value;
+            }
+        }
+    }
 
     /// <summary>The sentence the last act left for Now playing's quiet line, or null.</summary>
     public static string? Said
@@ -65,3 +92,6 @@ internal static class WaveSession
     /// <summary>A name of the wrist's own for a control, a batch or a sitting (1–64 of a–z 0–9 -).</summary>
     public static string NewAct() => "w-" + Guid.NewGuid().ToString("n")[..16];
 }
+
+/// <summary>One page of browse as the wrist holds it: where it leads, and the songs or episodes of the list it was opened from.</summary>
+internal sealed record BrowseStep(BrowseTarget Target, IReadOnlyList<string> List);

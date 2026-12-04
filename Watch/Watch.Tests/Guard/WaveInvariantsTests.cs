@@ -475,14 +475,14 @@ public class WaveInvariantsTests
     [Fact]
     public void NoFailureWordsReachTheWristOrTheLog()
     {
-        // A failure's message, its Java causes and a fetch's DataSpec can name the address; none is read anywhere in Wave. Two
+        // A failure's message, its Java causes and a fetch's DataSpec (read as .DataSpec; the resolver's own ResolveDataSpec is the one HTTP seam) can name the address; none is read anywhere in Wave. Two
         // reads are not a failure's words and are let be: a contract read's message (read.Message, source.Message), and the
         // sign-in check's one classification of Google's refusal into a fixed word (GoogleRefusals.Of), which is never written.
         var code = Regex.Replace(WaveCode(), @"\b(?:read|source)\.Message\b|GoogleRefusals\.Of\(failure\.Message\)", string.Empty);
 
         foreach (var read in new[]
         {
-            ".Message", "LocalizedMessage", "ErrorCodeName", "DataSpec", "PrintStackTrace", "GetStackTraceString", "JavaStackTrace",
+            ".Message", "LocalizedMessage", "ErrorCodeName", ".DataSpec", "PrintStackTrace", "GetStackTraceString", "JavaStackTrace",
             ".StackTrace", "Throwable.ToString",
         })
         {
