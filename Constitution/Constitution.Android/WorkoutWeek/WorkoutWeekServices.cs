@@ -47,11 +47,14 @@ public static class WorkoutWeekServices
     }
 
     /// <summary>The run, once it has its turn at the calendars; <see cref="GateResult{T}.Busy"/> when another placement run held them for the whole wait.</summary>
-    public static Task<GateResult<WorkoutWeekOutcome>> TryRunAsync(Context context, CancellationToken cancellation)
+    public static async Task<GateResult<WorkoutWeekOutcome>> TryRunAsync(Context context, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(context);
         cancellation.ThrowIfCancellationRequested();
-        return RunGate.Shared.RunAsync(token => RunAloneAsync(context, token), RunGate.DefaultWait, cancellation);
+
+        // The pairing is the household's, kept in the vault; ask for it before the gate is taken so a slow Drive never holds the calendars.
+        await RemarkablePairing.RefreshAsync(context, cancellation);
+        return await RunGate.Shared.RunAsync(token => RunAloneAsync(context, token), RunGate.DefaultWait, cancellation);
     }
 
     private static async Task<WorkoutWeekOutcome> RunAloneAsync(Context context, CancellationToken cancellation)

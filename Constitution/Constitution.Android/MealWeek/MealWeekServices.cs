@@ -113,6 +113,9 @@ public static class MealWeekServices
         cancellation.ThrowIfCancellationRequested();
 
         var appContext = context.ApplicationContext ?? context;
+
+        // The pairing is the household's, kept in the vault; a pass that delivers asks for it first (a pass with nothing due still reads nothing more: this returns at once unless the pairing is missing or refused).
+        await RemarkablePairing.RefreshAsync(appContext, cancellation);
         var folder = FolderOf(appContext);
         var prepared = Prepare(appContext) as MealWeekPreparation.Ready;
         var seams = new MealPassSeams(
