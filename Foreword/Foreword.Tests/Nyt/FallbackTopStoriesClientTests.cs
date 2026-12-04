@@ -41,7 +41,7 @@ public class FallbackTopStoriesClientTests
     }
 
     [Fact]
-    public async Task WhenBothFailTheError_NamesBoth()
+    public async Task WhenBothFailTheErrorNamesBoth()
     {
         var client = new FallbackTopStoriesClient(
             new Source(() => throw new HttpRequestException("first broke")),
