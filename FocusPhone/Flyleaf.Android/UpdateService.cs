@@ -271,6 +271,19 @@ public static class UpdateService
 
         foreach (var item in downloaded)
         {
+            // A new build of Flyleaf itself waits (SelfUpdateCoolOff), so a change that loosened the rules
+            // reaches the phone three days after it was published, not on the next poll.
+            var wait = SelfUpdateCoolOff.Decide(
+                item.Candidate.Package, PolicyContext.LauncherPackage, item.Asset.CreatedAt, DateTimeOffset.UtcNow);
+            if (wait.Waits && item.Candidate.VersionCode > InstalledVersionCodes(context, [item.Candidate.Package]).GetValueOrDefault(item.Candidate.Package))
+            {
+                var until = wait.Until is { } u ? $" until {u.ToLocalTime():MMM d}" : string.Empty;
+                HeadLog.Info(Tag, $"A new Flyleaf is held{until}.");
+                results.Add(new AppInstallResult(item.Candidate.Package, item.Candidate.VersionCode, InstallOutcome.Failed, $"A new Flyleaf waits{until}."));
+                DeleteQuietly(item.Path);
+                continue;
+            }
+
             var outcome = await InstallOneAsync(context, item, afterDownload[item.Asset.Id]);
             results.Add(outcome);
             // Remember every settled outcome so an unchanged asset isn't re-fetched;

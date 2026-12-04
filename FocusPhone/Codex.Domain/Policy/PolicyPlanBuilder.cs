@@ -65,6 +65,8 @@ public static class PolicyPlanBuilder
             .Where(package => package != context.SystemRecentsPackage)
             .ToHashSet(StringComparer.Ordinal);
         suspended.UnionWith(ownerBlocked);
+        // The approved-apps rule (AppAllowlist): an app the owner has not approved is held until Admin mode approves it.
+        suspended.UnionWith(context.UnapprovedPackages ?? new HashSet<string>(StringComparer.Ordinal));
         // A timed release (a title's window, Entertainment block) lifts the hold on its one service for
         // that window only: it leaves the suspend set here, and the release pass un-suspends it.
         suspended.ExceptWith(context.TimedReleasedPackages ?? new HashSet<string>(StringComparer.Ordinal));

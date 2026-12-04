@@ -13,7 +13,7 @@ namespace Codex.Infrastructure.Updates;
 // browser_download_url: the repo is private, so a token-authenticated GET of the
 // browser URL returns 404. The asset API endpoint, fetched with a Bearer token and
 // Accept: application/octet-stream, redirects to the signed blob and downloads.
-public record ReleaseAsset(string Name, string DownloadUrl, long Id = 0);
+public record ReleaseAsset(string Name, string DownloadUrl, long Id = 0, DateTimeOffset? CreatedAt = null);
 
 public record ReleaseInfo(string TagName, IReadOnlyList<ReleaseAsset> ApkAssets)
 {
@@ -72,7 +72,8 @@ public class GitHubReleaseClient
                 return new ReleaseAsset(
                     asset.GetProperty("name").GetString()!,
                     $"https://api.github.com/repos/{repo}/releases/assets/{id}",
-                    id);
+                    id,
+                    asset.TryGetProperty("created_at", out var created) && created.TryGetDateTimeOffset(out var when) ? when : null);
             })
             .ToList();
         var apkAssets = assets.Where(asset => asset.Name.EndsWith(".apk", StringComparison.OrdinalIgnoreCase)).ToList();

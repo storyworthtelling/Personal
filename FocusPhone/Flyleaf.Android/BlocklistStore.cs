@@ -34,6 +34,13 @@ public class BlocklistStore
             .Apply();
     }
 
+    // Numeric Google account ids that must sign in after any factory reset (FactoryResetGuard).
+    public IReadOnlyList<string> ResetProtectionAccounts
+    {
+        get => preferences.GetStringSet("resetProtectionAccounts", [])!.ToList();
+        set => preferences.Edit()!.PutStringSet("resetProtectionAccounts", value.ToList())!.Apply();
+    }
+
     public bool DebuggingLockedDown
     {
         get => preferences.GetBoolean(DebuggingLockedDownKey, false);

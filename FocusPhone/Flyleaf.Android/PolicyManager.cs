@@ -5,6 +5,7 @@ using Android.Content.PM;
 using Android.Net;
 using Android.OS;
 using Android.Util;
+using Codex.Domain.Apps;
 using Codex.Domain.Diagnostics;
 using Codex.Domain.Policy;
 using Codex.Ui;
@@ -65,7 +66,52 @@ public static class PolicyManager
             TimedReleasedPackages: Codex.Domain.Apps.TimedReleases.Active(new TimedReleaseStore(context).Load(), DateTimeOffset.UtcNow),
             BlockedPackages: store.Load().BlockedPackages.ToHashSet(StringComparer.Ordinal),
             // Every pass is a look at the hotspot gate (HotspotWatch keeps its memory between looks).
-            HotspotOpen: HotspotWatch.Observe(context).Open);
+            HotspotOpen: HotspotWatch.Observe(context).Open,
+            UnapprovedPackages: QueryUnapprovedPackages(context));
+    }
+
+    // The approved-apps rule: what is installed with a launcher entry, where it came from, and what the owner
+    // approved. The first pass approves what the phone already has from Play (never a never-visible app), so
+    // turning the rule on does not suspend what is already relied on.
+    internal static IReadOnlySet<string> QueryUnapprovedPackages(Context context)
+    {
+        var pm = context.PackageManager!;
+        var launcher = new Intent(Intent.ActionMain);
+        launcher.AddCategory(Intent.CategoryLauncher);
+        var installed = pm.QueryIntentActivities(launcher, PackageInfoFlags.MatchAll)
+            .Select(r => r.ActivityInfo!.PackageName!)
+            .Distinct()
+            .Select(package => new InstalledApp(package, SourceOf(pm, package)))
+            .ToList();
+        var exempt = installed.Select(a => a.Package).Where(PlayRating.IsExempt).ToHashSet(StringComparer.Ordinal);
+        var store = new ApprovedAppsStore(context);
+        if (!store.Seeded)
+        {
+            store.Seed(AppAllowlist.Seed(installed, QueryNeverVisiblePackages(context), exempt));
+        }
+
+        return AppAllowlist.Unapproved(installed, store.Load(), exempt);
+    }
+
+    internal static InstallSource SourceOf(PackageManager pm, string package)
+    {
+        try
+        {
+            var info = pm.GetApplicationInfo(package, PackageManager.ApplicationInfoFlags.Of(0));
+            if (info.Flags.HasFlag(ApplicationInfoFlags.System) || info.Flags.HasFlag(ApplicationInfoFlags.UpdatedSystemApp))
+            {
+                return InstallSource.System;
+            }
+
+            var installer = pm.GetInstallSourceInfo(package).InstallingPackageName;
+            return installer == PolicyContext.PlayStorePackage ? InstallSource.Play : InstallSource.Other;
+        }
+        catch (Exception)
+        {
+            // Not readable: treat it as not from Play, which holds it until the owner looks. Failing open here
+            // would let an app through exactly when the check cannot see it.
+            return InstallSource.Other;
+        }
     }
 
     // Every account type the device knows and the package registering it, for AccountLock.
@@ -235,6 +281,7 @@ public static class PolicyManager
         GrantPermissions(dpm, admin, plan, events);
         GrantSelfBluetoothPermission(dpm, admin, context, events);
         GrantSelfLocationForHotspotGate(dpm, admin, context, events);
+        ApplyResetProtection(dpm, admin, context, events);
         PinHomeActivity(dpm, admin, context);
         PinRestrictedBrowser(dpm, admin, context);
         HeadLog.Info(Tag, $"Policy applied: {plan.UserRestrictions.Count} restrictions, {installed.Length} packages suspended, {plan.PermissionGrants.Count} permission grants.");
@@ -403,6 +450,32 @@ public static class PolicyManager
     /// grants both to itself and keeps location on; a refusal leaves the gate's sight Unknown, which keeps the
     /// hotspot closed. Not verified on a device (Android 12+ limits what a device owner may grant itself).
     /// </summary>
+    // After any wipe, including one from recovery mode that no app can stop, the phone asks for the partner's
+    // Google account. With none entered the policy is cleared. Needs Android 11 and a device owner.
+    private static void ApplyResetProtection(DevicePolicyManager dpm, ComponentName admin, Context context, List<PolicyEvent> events)
+    {
+        try
+        {
+            var accounts = FactoryResetGuard.Accounts(new BlocklistStore(context).ResetProtectionAccounts);
+            if (!FactoryResetGuard.Enabled(accounts))
+            {
+                dpm.SetFactoryResetProtectionPolicy(admin, null);
+                return;
+            }
+
+            var policy = new FactoryResetProtectionPolicy.Builder()
+                .SetFactoryResetProtectionAccounts(accounts.ToList())!
+                .SetFactoryResetProtectionEnabled(true)!
+                .Build();
+            dpm.SetFactoryResetProtectionPolicy(admin, policy);
+        }
+        catch (Exception e)
+        {
+            HeadLog.Warn(Tag, $"Could not set factory reset protection: {e.GetType().Name}");
+            events.Add(Event(PolicyEventKind.ConfigFailed, "Couldn’t set reset protection."));
+        }
+    }
+
     private static void GrantSelfLocationForHotspotGate(DevicePolicyManager dpm, ComponentName admin, Context context, List<PolicyEvent> events)
     {
         foreach (var permission in new[] { Manifest.Permission.AccessFineLocation, Manifest.Permission.AccessBackgroundLocation })

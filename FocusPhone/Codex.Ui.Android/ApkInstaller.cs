@@ -62,7 +62,9 @@ public static class ApkInstaller
     private static readonly TimeSpan SilentTimeout = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan ConfirmedTimeout = TimeSpan.FromMinutes(10);
 
-    public static async Task InstallAsync(Context context, Stream apk)
+    /// <param name="allowSelf">False for a file the owner picked by hand: the installing app's own package then waits
+    /// for the update channel's cool-off (SelfUpdateCoolOff) rather than being replaceable on the spot.</param>
+    public static async Task InstallAsync(Context context, Stream apk, bool allowSelf = true)
     {
         // The form is read from the zip, which needs to seek. A picked file arrives as a content stream, whose seeking
         // is not something to rely on, so anything but a file on disk is copied to the cache first.
@@ -76,7 +78,7 @@ public static class ApkInstaller
                     await apk.CopyToAsync(copy);
                 }
                 using var seekable = File.OpenRead(staged);
-                await InstallAsync(context, seekable);
+                await InstallAsync(context, seekable, allowSelf);
             }
             finally
             {
@@ -86,7 +88,7 @@ public static class ApkInstaller
         }
 
         RefuseAnotherForm(apk);
-        RefuseAForeignApp(context, apk);
+        RefuseAForeignApp(context, apk, allowSelf);
 
         var installer = context.PackageManager!.PackageInstaller;
         var sessionParams = new PackageInstaller.SessionParams(PackageInstallMode.FullInstall);
@@ -159,7 +161,7 @@ public static class ApkInstaller
     // The silent installer is the device owner's, so it must never become a way to put any app on the phone
     // (owner's ruling, Dec 2026): the package must be in the suite's namespace AND signed by the same key as the
     // app doing the installing. A name alone proves nothing, since anyone can name a package.
-    private static void RefuseAForeignApp(Context context, Stream apk)
+    private static void RefuseAForeignApp(Context context, Stream apk, bool allowSelf)
     {
         var path = ((FileStream)apk).Name;
         var archive = context.PackageManager!.GetPackageArchiveInfo(path, PackageInfoFlags.SigningCertificates);
@@ -169,6 +171,13 @@ public static class ApkInstaller
             throw new ApkInstallException(
                 (int)PackageInstallStatus.FailureIncompatible,
                 "This isn’t one of your apps, so it isn’t installed.");
+        }
+
+        if (!allowSelf && package == context.PackageName)
+        {
+            throw new ApkInstallException(
+                (int)PackageInstallStatus.FailureIncompatible,
+                "A new version of this app comes only through the update channel, which waits a few days first.");
         }
 
         var own = context.PackageManager.GetPackageInfo(context.PackageName!, PackageInfoFlags.SigningCertificates);

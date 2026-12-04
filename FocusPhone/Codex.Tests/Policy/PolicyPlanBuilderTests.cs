@@ -13,7 +13,8 @@ public class PolicyPlanBuilderTests
         bool adminModeActive = false,
         IEnumerable<string>? blockedPackages = null,
         string? systemRecentsPackage = null,
-        bool hotspotOpen = false) =>
+        bool hotspotOpen = false,
+        IEnumerable<string>? unapprovedPackages = null) =>
         new(
             OwnPackages: PolicyContext.FocusPhonePackages,
             BrowserPackages: (browserPackages ?? ["com.android.chrome"]).ToHashSet(),
@@ -23,7 +24,30 @@ public class PolicyPlanBuilderTests
             AdminModeActive: adminModeActive,
             SystemRecentsPackage: systemRecentsPackage,
             BlockedPackages: blockedPackages?.ToHashSet(),
-            HotspotOpen: hotspotOpen);
+            HotspotOpen: hotspotOpen,
+            UnapprovedPackages: unapprovedPackages?.ToHashSet());
+
+    [Fact]
+    public void AnUnapprovedAppIsSuspended()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(unapprovedPackages: ["com.example.new"]));
+        Assert.Contains("com.example.new", plan.SuspendedPackages);
+    }
+
+    [Fact]
+    public void AdminModeDoesNotReleaseAnUnapprovedApp()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(adminModeActive: true, unapprovedPackages: ["com.example.new"]));
+        Assert.Contains("com.example.new", plan.SuspendedPackages);
+    }
+
+    [Fact]
+    public void TheOwnersAppsAndThePlayStoreAreNeverSuspendedForWantOfApproval()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(unapprovedPackages: [PolicyContext.PlayStorePackage, PolicyContext.SettingsPackage]));
+        Assert.DoesNotContain(PolicyContext.PlayStorePackage, plan.SuspendedPackages);
+        Assert.DoesNotContain(PolicyContext.SettingsPackage, plan.SuspendedPackages);
+    }
 
     [Fact]
     public void NoAppMayStartAVpnAroundTheFilteringDns()
