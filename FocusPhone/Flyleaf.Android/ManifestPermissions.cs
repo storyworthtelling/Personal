@@ -17,6 +17,11 @@ using Android;
 // force-closes a misbehaving app: reading/changing Wi-Fi state, enabling/disabling
 // Bluetooth, and killing an app's background processes.
 [assembly: UsesPermission(Manifest.Permission.AccessWifiState)]
+// The hotspot gate reads whether the phone is connected to a Wi-Fi network (HotspotWatch).
+[assembly: UsesPermission(Manifest.Permission.AccessNetworkState)]
+// The hotspot gate scans for the owner's saved networks (HotspotWatch); a scan returns nothing without these.
+[assembly: UsesPermission(Manifest.Permission.AccessFineLocation)]
+[assembly: UsesPermission(Manifest.Permission.AccessBackgroundLocation)]
 [assembly: UsesPermission(Manifest.Permission.ChangeWifiState)]
 [assembly: UsesPermission(Manifest.Permission.Bluetooth)]
 [assembly: UsesPermission(Manifest.Permission.BluetoothAdmin)]

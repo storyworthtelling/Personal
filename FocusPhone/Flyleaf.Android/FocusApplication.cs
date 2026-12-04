@@ -32,5 +32,7 @@ public class FocusApplication : Application
         // A timed release the reboot cut short gets its alarm back, so its service is closed at its end (Entertainment block).
         TimedReleaseController.OnProcessStart(this);
         UpdateService.Schedule(this);
+        // The hotspot opens only while Wi-Fi is on and the phone is finding no safe network (HotspotGate).
+        HotspotWatch.Start(this);
     }
 }

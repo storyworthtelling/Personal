@@ -27,6 +27,13 @@ public static class PolicyPlanBuilder
             restrictions.Add(AndroidUserRestrictions.NoDebuggingFeatures);
         }
 
+        // The hotspot is available only while Wi-Fi is on and the phone is finding no safe network to join
+        // (owner's ruling, Dec 2026; HotspotGate decides). Admin mode does not open it.
+        if (!context.HotspotOpen)
+        {
+            restrictions.Add(AndroidUserRestrictions.NoConfigTethering);
+        }
+
         // Accounts are added and removed only inside the owner's Admin session (owner's ruling, audit W7).
         // A token refresh or a consent screen for an existing account is not a modification, so the apps'
         // sign-ins keep working; adding a new account waits for Admin mode. An app that signs in by adding

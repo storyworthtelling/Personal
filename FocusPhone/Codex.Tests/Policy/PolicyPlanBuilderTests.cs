@@ -12,7 +12,8 @@ public class PolicyPlanBuilderTests
         IEnumerable<string>? neverVisiblePackages = null,
         bool adminModeActive = false,
         IEnumerable<string>? blockedPackages = null,
-        string? systemRecentsPackage = null) =>
+        string? systemRecentsPackage = null,
+        bool hotspotOpen = false) =>
         new(
             OwnPackages: PolicyContext.FocusPhonePackages,
             BrowserPackages: (browserPackages ?? ["com.android.chrome"]).ToHashSet(),
@@ -21,7 +22,35 @@ public class PolicyPlanBuilderTests
             NeverVisiblePackages: (neverVisiblePackages ?? []).ToHashSet(),
             AdminModeActive: adminModeActive,
             SystemRecentsPackage: systemRecentsPackage,
-            BlockedPackages: blockedPackages?.ToHashSet());
+            BlockedPackages: blockedPackages?.ToHashSet(),
+            HotspotOpen: hotspotOpen);
+
+    [Fact]
+    public void TheHotspotIsRestrictedWhileTheGateIsClosed()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(hotspotOpen: false));
+
+        Assert.Contains(AndroidUserRestrictions.NoConfigTethering, plan.UserRestrictions);
+        Assert.DoesNotContain(AndroidUserRestrictions.NoConfigTethering, AndroidUserRestrictions.ToClear(plan.UserRestrictions));
+    }
+
+    [Fact]
+    public void TheHotspotRestrictionIsLiftedWhileTheGateIsOpen()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(hotspotOpen: true));
+
+        Assert.DoesNotContain(AndroidUserRestrictions.NoConfigTethering, plan.UserRestrictions);
+        // The restriction stays on the device until it is cleared, so an open gate has to clear it.
+        Assert.Contains(AndroidUserRestrictions.NoConfigTethering, AndroidUserRestrictions.ToClear(plan.UserRestrictions));
+    }
+
+    [Fact]
+    public void AdminModeDoesNotOpenTheHotspot()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(adminModeActive: true, hotspotOpen: false));
+
+        Assert.Contains(AndroidUserRestrictions.NoConfigTethering, plan.UserRestrictions);
+    }
 
     [Fact]
     public void Plan_IncludesCoreRestrictions()

@@ -63,7 +63,9 @@ public static class PolicyManager
             SystemRecentsPackage: QuerySystemRecentsPackage(context),
             Authenticators: QueryAuthenticators(context),
             TimedReleasedPackages: Codex.Domain.Apps.TimedReleases.Active(new TimedReleaseStore(context).Load(), DateTimeOffset.UtcNow),
-            BlockedPackages: store.Load().BlockedPackages.ToHashSet(StringComparer.Ordinal));
+            BlockedPackages: store.Load().BlockedPackages.ToHashSet(StringComparer.Ordinal),
+            // Every pass is a look at the hotspot gate (HotspotWatch keeps its memory between looks).
+            HotspotOpen: HotspotWatch.Observe(context).Open);
     }
 
     // Every account type the device knows and the package registering it, for AccountLock.
@@ -232,6 +234,7 @@ public static class PolicyManager
         ApplyLoginBrowserConfig(context, dpm, admin, plan.LoginBrowser, events);
         GrantPermissions(dpm, admin, plan, events);
         GrantSelfBluetoothPermission(dpm, admin, context, events);
+        GrantSelfLocationForHotspotGate(dpm, admin, context, events);
         PinHomeActivity(dpm, admin, context);
         PinRestrictedBrowser(dpm, admin, context);
         HeadLog.Info(Tag, $"Policy applied: {plan.UserRestrictions.Count} restrictions, {installed.Length} packages suspended, {plan.PermissionGrants.Count} permission grants.");
@@ -391,6 +394,41 @@ public static class PolicyManager
         {
             HeadLog.Warn(Tag, $"Could not self-grant BLUETOOTH_CONNECT yet: {e.Message}");
             events.Add(Event(PolicyEventKind.GrantFailed, $"Couldn’t self-grant BLUETOOTH_CONNECT yet: {e.Message}"));
+        }
+    }
+
+    /// <summary>
+    /// The hotspot gate needs to see which saved networks are in range, and a Wi-Fi scan result is empty unless
+    /// the app holds location permission (in the background too) and device location is on. The device owner
+    /// grants both to itself and keeps location on; a refusal leaves the gate's sight Unknown, which keeps the
+    /// hotspot closed. Not verified on a device (Android 12+ limits what a device owner may grant itself).
+    /// </summary>
+    private static void GrantSelfLocationForHotspotGate(DevicePolicyManager dpm, ComponentName admin, Context context, List<PolicyEvent> events)
+    {
+        foreach (var permission in new[] { Manifest.Permission.AccessFineLocation, Manifest.Permission.AccessBackgroundLocation })
+        {
+            try
+            {
+                if (!dpm.SetPermissionGrantState(admin, context.PackageName!, permission, PermissionGrantState.Granted))
+                {
+                    HeadLog.Warn(Tag, $"Could not self-grant {permission} yet; will retry next policy pass.");
+                    events.Add(Event(PolicyEventKind.GrantFailed, $"Couldn’t self-grant {permission} yet (will retry)."));
+                }
+            }
+            catch (Java.Lang.Exception e)
+            {
+                HeadLog.Warn(Tag, $"Could not self-grant {permission} yet: {e.Message}");
+                events.Add(Event(PolicyEventKind.GrantFailed, $"Couldn’t self-grant {permission} yet: {e.Message}"));
+            }
+        }
+
+        try
+        {
+            dpm.SetLocationEnabled(admin, true);
+        }
+        catch (Java.Lang.Exception e)
+        {
+            HeadLog.Warn(Tag, $"Could not keep device location on: {e.Message}");
         }
     }
 
