@@ -63,7 +63,9 @@ public static class PolicyManager
             SystemRecentsPackage: QuerySystemRecentsPackage(context),
             Authenticators: QueryAuthenticators(context),
             TimedReleasedPackages: Codex.Domain.Apps.TimedReleases.Active(new TimedReleaseStore(context).Load(), DateTimeOffset.UtcNow),
-            BlockedPackages: store.Load().BlockedPackages.ToHashSet(StringComparer.Ordinal));
+            BlockedPackages: store.Load().BlockedPackages.ToHashSet(StringComparer.Ordinal),
+            // Every pass is a look at the hotspot gate (HotspotWatch keeps its memory between looks).
+            HotspotOpen: HotspotWatch.Observe(context).Open);
     }
 
     // Every account type the device knows and the package registering it, for AccountLock.

@@ -33,7 +33,11 @@ public record PolicyContext(
     // keyed on the package name, so it still names an app that is uninstalled and installed again. A block
     // is a true block, suspended by the plan, for any app that is not Google's or the owner's own
     // (HardBlock.OwnerBlocks); for those two it stays a shelf-only hide that leaves background work running.
-    IReadOnlySet<string>? BlockedPackages = null)
+    IReadOnlySet<string>? BlockedPackages = null,
+    // Whether the hotspot may be used right now (HotspotGate: Wi-Fi on and no safe network found). Closed by
+    // default, so a context built without an answer restricts the hotspot rather than freeing it; the head
+    // always supplies the gate's own verdict.
+    bool HotspotOpen = false)
 {
     // Every first-party app the owner ships lives under this namespace. Anything
     // matching it is known-good: the categorizer clears it outright so a
