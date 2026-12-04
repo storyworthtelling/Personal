@@ -383,9 +383,6 @@ public partial class SetupPage : BinderPage
             (CredentialIds.NytCookie, "New York Times — session cookie",
                 "Sign in at nytimes.com in a computer’s browser, then copy the NYT-S cookie from the browser’s site settings.",
                 () => CredentialStore.NytSessionCookie, v => { CredentialStore.NytSessionCookie = v; MarkChanged(ForewordVaultSection.NytCookie); }),
-            (CredentialIds.NytApiKey, "New York Times — API key",
-                "Used to fetch the top stories list.",
-                () => CredentialStore.NytApiKey, v => { CredentialStore.NytApiKey = v; MarkChanged(ForewordVaultSection.NytApiKey); }),
             // No Claude row: the key is the shared vault's, entered once in Folio, like every other app's.
         };
 

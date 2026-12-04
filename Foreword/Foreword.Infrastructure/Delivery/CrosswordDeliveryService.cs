@@ -91,7 +91,7 @@ public class CrosswordDeliveryService(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Top Stories API failed for {Date}", date);
+            logger.LogWarning(ex, "Story list failed for {Date}", date);
             return (crosswordBytes, Foreword.Domain.Delivery.BriefStatus.CrosswordOnly(Foreword.Domain.Delivery.BriefShortfall.NewsUnreachable));
         }
 

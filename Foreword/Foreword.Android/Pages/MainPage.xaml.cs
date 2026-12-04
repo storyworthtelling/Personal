@@ -199,10 +199,10 @@ public partial class MainPage : BinderPage
                 string.IsNullOrEmpty(CredentialStore.RemarkableDeviceToken)
                     ? "Not paired — documents are built and held until it is"
                     : "Paired"),
-            (!string.IsNullOrEmpty(CredentialStore.NytApiKey), "The New York Times",
-                string.IsNullOrEmpty(CredentialStore.NytApiKey)
-                    ? "Optional — feeds alone still make a brief"
-                    : "Top stories"),
+            (!string.IsNullOrEmpty(CredentialStore.NytSessionCookie), "The New York Times",
+                string.IsNullOrEmpty(CredentialStore.NytSessionCookie)
+                    ? "Needs your session cookie to read the articles in full"
+                    : "Signed in"),
         };
 
         var done = rows.Count(r => r.Done);
