@@ -127,6 +127,7 @@ public static class MauiProgram
         // logged-in page fetch the articles use. The Top Stories API is gone, so no key is involved.
         builder.Services.AddHttpClient<NytRssClient>()
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
+        builder.Services.AddSingleton<INytSessionReport, NytSessionNotifier>();
         builder.Services.AddSingleton<IArticlePageFetcher, WebViewPageFetcher>();
         builder.Services.AddTransient<NytFrontPageClient>();
         builder.Services.AddTransient<INytTopStoriesClient>(sp => new FallbackTopStoriesClient(

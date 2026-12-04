@@ -11,17 +11,27 @@ public class WebViewPageFetcher(ILogger<WebViewPageFetcher> logger) : IArticlePa
     // of PageReadiness.Patience, which is the time the article itself gets to fill in.
     private static readonly TimeSpan ChallengeAllowance = TimeSpan.FromSeconds(35);
     private static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(1);
+    private const string SiteAddress = "https://www.nytimes.com";
 
     public async Task<string> FetchPageHtmlAsync(string url)
     {
         var cookie = CredentialStore.NytSessionCookie;
-        if (!string.IsNullOrEmpty(cookie))
+        var jar = Webkit.CookieManager.Instance!;
+        jar.SetAcceptCookie(true);
+
+        // The jar is where NYT refreshes the session as pages are read, so the saved copy goes in only when the jar has none:
+        // putting it in every time would replace a refreshed session with the stale one.
+        var inJar = jar.GetCookie(SiteAddress);
+        if (NytCookie.ShouldSeed(inJar, cookie))
         {
             // Set against a real address: a bare ".nytimes.com" is not one the cookie jar can place it for.
-            Webkit.CookieManager.Instance!.SetAcceptCookie(true);
-            Webkit.CookieManager.Instance.SetCookie("https://www.nytimes.com",
-                $"NYT-S={cookie}; Domain=.nytimes.com; Path=/; Secure");
-            Webkit.CookieManager.Instance.Flush();
+            jar.SetCookie(SiteAddress, $"NYT-S={cookie}; Domain=.nytimes.com; Path=/; Secure");
+            jar.Flush();
+            logger.LogInformation("NYT session: set from the saved cookie (the web view had none)");
+        }
+        else
+        {
+            logger.LogInformation("NYT session: {Where}", NytCookie.Read(inJar) is null ? "none saved and none in the web view" : "using the web view's own");
         }
 
         logger.LogInformation("Navigating to {Url}", url);
@@ -67,6 +77,7 @@ public class WebViewPageFetcher(ILogger<WebViewPageFetcher> logger) : IArticlePa
                 {
                     case PageReadiness.Verdict.Ready:
                         logger.LogInformation("Page complete after {Seconds:0.0}s ({Length} chars)", clock.Elapsed.TotalSeconds, html.Length);
+                        KeepRefreshedSession(jar);
                         return html;
                     case PageReadiness.Verdict.GiveUp:
                         logger.LogWarning("Page still verifying access after {Seconds:0}s; taking it as it is: {Url}", clock.Elapsed.TotalSeconds, url);
@@ -84,6 +95,16 @@ public class WebViewPageFetcher(ILogger<WebViewPageFetcher> logger) : IArticlePa
                 webView?.Destroy();
                 webView = null;
             });
+        }
+    }
+
+    // NYT renews the session as pages are read; the renewed one is what to keep.
+    private void KeepRefreshedSession(Webkit.CookieManager jar)
+    {
+        if (NytCookie.Refreshed(jar.GetCookie(SiteAddress), CredentialStore.NytSessionCookie) is { } fresh)
+        {
+            CredentialStore.NytSessionCookie = fresh;
+            logger.LogInformation("NYT session: saved the renewed cookie");
         }
     }
 
