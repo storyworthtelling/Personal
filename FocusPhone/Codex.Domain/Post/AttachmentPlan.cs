@@ -34,6 +34,9 @@ public enum TapOutcome
 /// <summary>The decision a tap makes, with the one attachment to open when there is exactly one.</summary>
 public sealed record TapDecision(TapOutcome Outcome, AttachmentRef? Attachment);
 
+/// <summary>A picture or clip a thread draws in place, and whether it is a clip.</summary>
+public sealed record InlineMedia(AttachmentRef Attachment, bool IsVideo);
+
 /// <summary>
 /// What to do with an attachment, decided here rather than on the device.
 ///
@@ -105,6 +108,23 @@ public static class AttachmentPlan
         1 => new TapDecision(TapOutcome.Open, attachments[0]),
         _ => new TapDecision(TapOutcome.List, null),
     };
+
+    /// <summary>Most pictures and clips one message draws in a thread.</summary>
+    public const int MaxInlineMedia = 4;
+
+    /// <summary>
+    /// The pictures and clips a thread shows in place under a message, in the order they came. Anything the plan
+    /// refuses is left out whatever it calls itself, and so is everything that is not an image or a video.
+    /// </summary>
+    public static IReadOnlyList<InlineMedia> InlineMedia(IReadOnlyList<AttachmentRef> attachments) => attachments
+        .Where(attachment => For(attachment) != AttachmentAction.Refuse)
+        .Select(attachment => new InlineMedia(attachment, IsType(attachment, "video/")))
+        .Where(media => media.IsVideo || IsType(media.Attachment, "image/"))
+        .Take(MaxInlineMedia)
+        .ToList();
+
+    private static bool IsType(AttachmentRef attachment, string prefix) =>
+        (attachment.MimeType ?? string.Empty).StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A count in words, because a MIME type is not something to put on a button.</summary>
     public static string Label(IReadOnlyList<AttachmentRef> attachments) =>
