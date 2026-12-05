@@ -4444,3 +4444,70 @@ tempo decided in the domain, a stretch keeping the pitch, the log riding the pla
   the pitch kept, the fade and the queue edit reaching Score; the log batches on the player's talk reaching Score.
 - **Not built:** cadence for strength, cycling and rowing (release D); BPM measured on the watch (it uses the library's tempo,
   and a track with none is never chosen).
+
+# Release C fix round
+
+An independent review of release C (head af115d1, green) found thirteen issues. Each was fixed tests first, with the
+tests written and the new code present only as stubs (methods threw `NotImplementedException`), and every figure below is
+from a real run on 4 and 5 Dec 2026. One line per finding.
+
+- **1 · log lines on `/wave/log`.** `WaveLogLines.Contract` and `Sent` refused the relay's own path, and a line about
+  sending the ring went into the ring. Now the path has its lines (its codec's own version) and `HeldForScore` keeps a line
+  about the relay's send out of the ring (`WaveLog.Info/Warn(line, held)`). Red: `Watch.Tests` 2383, 4 failed. Green:
+  2383 passed.
+- **2 · resume points.** A track left mid-play kept no point and a track arriving by itself started from 0. Now
+  `WristResume` decides (a point kept after the first 10 s, the point kept for the item left on every transition, the item
+  arrived at sought to its point on an Auto or Seek transition). Red (with 9): `Watch.Tests` 2394, 11 failed. Green: 2394
+  passed. **Known limit:** the look-ahead buffers the next item from its start, and the seek at the transition throws that
+  buffer away, so a resumed item fetches again.
+- **3 · a phone edit dated at the ask.** `WaveQueues.Current` minted the phone's edit at the moment the wrist asked, so it
+  beat a wrist edit made in between. Score's `QueueStore.Save` now stamps when the order changed (`WaveQueues.ChangedAt`) and
+  the edit is dated by that. Red (with 5): `Codex.Tests` 3813, 8 failed. Green: 3813 passed. **Known limit:** a queue saved
+  before this change has no time and falls back to the ask's.
+- **4 · a start when Score isn't running.** `ScorePlayers` found no player and the start was lost. A start on the phone
+  (`WaveRemotes.Wakes`) now binds Score's `PlaybackService` with a `MediaController` first (`ScorePlayers.ConnectAsync`,
+  `WaveReplies.ConnectWait` 8 s, held 10 s). Red: `Codex.Tests` 3817, 4 failed. Green: 3817 passed. Built, device check
+  pending (the bind from a background listener on Android 14+).
+- **5 · the splice over the window.** The wrist's edit replaced Score's whole queue with the 500-item window. `WaveQueues.Heard`
+  now splices the window's slots in order, keeps what lies outside it, and puts items pushed off a full window right after
+  it. Red and green with 3. **Known limit:** items newly in the window past the wrist's copy reach the wrist at its next ask.
+- **6 · the background start.** `ReadyAsync`'s `StartService` from the tile could throw `IllegalStateException`
+  unguarded. It is caught and waited on with the player's own wait, and the tile opens Now playing instead when a start
+  needs the player and it isn't up (`NowPlayingTile.TapOpens`). Red: `Watch.Tests` 2397, 3 failed. Green: 2397 passed.
+  Built, device check pending.
+- **7 · a rebuffer read as a pause.** `OnIsPlayingChanged` drove the resume point, the report and the tile, so every
+  rebuffer looked like a pause. `OnPlayWhenReadyChanged` now drives them, `OnIsPlayingChanged` only the count and the step
+  counter, and the tile is drawn once a change settles (`WaveWaits.TileSettles`, 1 s). Red: `Watch.Tests` 2399, 2 failed.
+  Green: 2399 passed (on the way: the guard's own regex stopped at the first closing brace; it now reads to the next
+  method).
+- **8 · the poll flooded the log, the relay unpaced.** Now playing's five-second ask wrote lines on both sides every time,
+  and `WaveLogRelay.Send` went on every ask. The poll and its answers (`WavePoll.Is`, `WavePoll.Answers`) say all went well
+  in logcat only, on the wrist and in Score's `Said`, and every relay send shares one pace (`WaveLogRelay.Paced`, a batch a
+  minute). Red: `Watch.Tests` 2403, 5 failed; `Codex.Tests` 3818, 1 failed. Green: 2403 and 3818 passed.
+- **9 · an episode's point.** An episode's point reached the shared queue only when it stopped. It is now sent every 3
+  minutes while it plays (`WristResume.Due`). Red and green with 2.
+- **10 · Match your steps rebuilt every second.** The screen cleared and built its rows on every tick. `TempoScreen.Rebuilds`
+  says when the rows change (the button's words or act); otherwise only the sentence is said again. Red: `Watch.Tests`
+  2406, 3 failed. Green: 2406 passed.
+- **11 · a fade that didn't happen.** A refused play next, or a player with nothing after the track, left `CadenceTempo`'s
+  rate at the crossfade's. `CadenceTempo.Unfaded` stretches the track playing toward the tempo as far as 5% and keeps that
+  rate, and `OverTo` calls it on both ways out. Red: `Watch.Tests` 2409, 3 failed. Green: 2409 passed (on the way: the
+  track faded from is no longer dropped from the count when the player had nowhere to go).
+- **12 · a bare host, and the disk guard.** `WristLogIntake.CarriesPayload` let `media.example.com` through. It now drops a
+  bare host (lowercase labels ending in a known top-level domain, or three labels or more), leaving stack frames alone,
+  since a frame's package always runs on into a class. Red: `Codex.Tests` 3826, 5 failed. Green: 3826 passed. A dotted run
+  of digits (an address's shape) is dropped too; no wrist line carries one. **Partly not reproduced:** `CacheDir` and
+  `FilesDir` were already in `NothingIsWrittenToDisk`. `GetSharedPreferences`, `PreferenceManager`,
+  `OpenOrCreateDatabase`, `SQLiteDatabase` and `SQLiteOpenHelper` were added, and passed at once, since nothing in Wave
+  uses them.
+- **13 · Browse's pages grew without end.** A screen the system ends without finishing never forgot its page. Pages are now
+  held by `BrowsePages` (in memory, capped at 32, the oldest going first). Red: `Watch.Tests` 2415, 5 failed. Green: 2415
+  passed.
+- **On the way, RepoGuards.** Wave's log rule (`DashLogsCarryNoPayloadTests`) went red, 3 failed of 502, from finding 1's
+  held flag and finding 8's `Said` and poll classifiers. The classifiers moved to `WavePoll`, so `WaveLogLines` takes no
+  message again. The rule now reads the held flag as a bool (`WaveLog`'s own signature, held) and each `Said` as a `HeadLog`
+  line. Green: 509 passed.
+
+**Totals at the end:** `Watch.Tests` 2415, `Codex.Tests` 3826, `RepoGuards.Tests` 509, `FaceStudio.Tests` 48,
+`Storyworthtelling.Updates.Tests` 195, `Storyworthtelling.Diagnostics.Tests` 248, `LogLoopReader.Tests` 118, all passed.
+`Wave.Wear` and `Score.Android` compile. Not verified on a device: all of it.

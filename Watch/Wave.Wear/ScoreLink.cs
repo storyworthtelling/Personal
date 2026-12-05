@@ -61,7 +61,7 @@ internal sealed class ScoreLink : Java.Lang.Object, MessageClient.IOnMessageRece
     public async Task<WaveReply> AskAsync(Context context, WaveMessage ask)
     {
         var ticket = WaveExchange.Awaits(ask) ?? throw new ArgumentException("Nothing answers this message; it is told, not asked.", nameof(ask));
-        var answer = await WaitedAsync(context, ticket, ask.Path, WaveCodec.Encode(ask), WaveExchange.WaitFor(ask), WaveLogLines.Routine(ask));
+        var answer = await WaitedAsync(context, ticket, ask.Path, WaveCodec.Encode(ask), WaveExchange.WaitFor(ask), WavePoll.Is(ask));
         return answer.Trouble is { } trouble ? new WaveReply(null, trouble) : new WaveReply(answer.Wave, answer.Wave is null ? WaveTrouble.Unreadable : null);
     }
 
@@ -75,7 +75,7 @@ internal sealed class ScoreLink : Java.Lang.Object, MessageClient.IOnMessageRece
 
     /// <summary>Tells Score something nothing answers (the watch's own position report), bounded; what stood in the way, if anything.</summary>
     public Task<WaveTrouble?> TellAsync(Context context, WaveMessage message) =>
-        DeliverAsync(context, message.Path, WaveCodec.Encode(message), WaveLogLines.Routine(message));
+        DeliverAsync(context, message.Path, WaveCodec.Encode(message), WavePoll.Is(message));
 
     /// <summary>Tells Score something already encoded on a path of its own (the log relay, P14 C4), bounded like every send.</summary>
     public Task<WaveTrouble?> TellAsync(Context context, string path, byte[] bytes) => DeliverAsync(context, path, bytes);
@@ -110,7 +110,7 @@ internal sealed class ScoreLink : Java.Lang.Object, MessageClient.IOnMessageRece
             return;
         }
         // An answer to the screens' routine asks says so in logcat only (fix round, finding 8).
-        WaveLog.Info(WaveLogLines.Receipt(path, read, WaveEnd.Wave), !WaveLogLines.RoutineAnswer(message));
+        WaveLog.Info(WaveLogLines.Receipt(path, read, WaveEnd.Wave), !WavePoll.Answers(message));
         if (WaveExchange.Answers(message) is { } ticket)
         {
             Settle(ticket, new Heard(message, null, null));

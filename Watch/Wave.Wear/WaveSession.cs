@@ -44,9 +44,10 @@ internal static class WaveSession
     /// <summary>
     /// Browse's pages (P14 C4), by an opaque name of the wrist's own: where each leads and the list it was opened from. A screen
     /// is handed only the name, so no artist, title or search ever goes to the system to keep; a process that ends forgets them,
-    /// and a screen whose name is gone opens on Browse's first page.
+    /// and a screen whose name is gone opens on Browse's first page. Capped (<see cref="BrowsePages{TPage}.Most"/>), since a
+    /// screen the system ends without finishing never forgets its own.
     /// </summary>
-    public static System.Collections.Concurrent.ConcurrentDictionary<string, BrowseStep> Steps { get; } = new(StringComparer.Ordinal);
+    public static BrowsePages<BrowseStep> Steps { get; } = new();
 
     /// <summary>When the library's editions were last looked at (<see cref="LibraryRefresh.Due"/>), or null.</summary>
     public static DateTimeOffset? LibraryCheckedAt

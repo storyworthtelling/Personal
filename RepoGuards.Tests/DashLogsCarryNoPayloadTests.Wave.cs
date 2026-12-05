@@ -64,7 +64,9 @@ public partial class DashLogsCarryNoPayloadTests
         var sources = Sources(ScoreListener).ToList();
         Assert.Contains(sources, source => source.Path.EndsWith("WaveListener.cs", StringComparison.Ordinal));
 
-        var calls = sources.SelectMany(source => LogCalls(Code(source.Text)).Select(call => (source.Path, Call: call))).ToList();
+        // The release C fix round (finding 8): the carrier says a line through its one Said, logcat for the wrist's routine talk
+        // and HeadLog otherwise; Said's body is those two calls with its own parameter, and each Said is read as a HeadLog line.
+        var calls = sources.SelectMany(source => LogCalls(WithoutSaid(Code(source.Text))).Concat(SaidCalls(Code(source.Text))).Select(call => (source.Path, Call: call))).ToList();
         Assert.NotEmpty(calls);
         var other = calls.Where(entry => !IsScoreLine(entry.Call)).Select(entry => $"{entry.Path}: {entry.Call}").ToList();
 
@@ -72,6 +74,44 @@ public partial class DashLogsCarryNoPayloadTests
             "Score's listener logs a KeyLogLines or WaveLogLines line or a plain literal through HeadLog, and an exception only by its shape:\n"
             + string.Join("\n", other));
     }
+
+    [Fact]
+    public void ScoresSaidWritesOnlyItsLine()
+    {
+        var carrier = Code(Read(ScoreListener + "/WaveCarrier.cs"));
+        var said = SaidBody().Match(carrier);
+
+        Assert.True(said.Success);
+        Assert.Equal(
+            ["Log.Debug(Tag, line)", "HeadLog.Info(Tag, line)"],
+            LogCalls(said.Value).Select(call => Regex.Replace(call, @"\s+", " ")).ToList());
+        Assert.NotEmpty(SaidCalls(carrier));
+    }
+
+    [Theory]
+    [InlineData("Said(routine, $\"Sent {raw}\")")]
+    [InlineData("Said(routine, source.File)")]
+    public void TheScoreRuleSeesAPayloadThroughSaid(string call)
+    {
+        Assert.All(SaidCalls(call), line => Assert.False(IsScoreLine(line)));
+    }
+
+    // The carrier's code with Said's own body taken out.
+    private static string WithoutSaid(string code) => SaidBody().Replace(code, string.Empty);
+
+    // Each Said(routine, line) call, read as the HeadLog line it writes when it isn't routine.
+    private static IEnumerable<string> SaidCalls(string code) =>
+        CallsOf(WithoutSaid(code), SaidCall()).Select(call =>
+        {
+            var arguments = Arguments(call[(call.IndexOf('(') + 1)..^1]);
+            return arguments.Count == 2 ? $"HeadLog.Info(Tag, {arguments[1]})" : call;
+        });
+
+    [GeneratedRegex(@"private static void Said\(bool routine, string line\)\s*\{.*?\n    \}", RegexOptions.Singleline)]
+    private static partial Regex SaidBody();
+
+    [GeneratedRegex(@"\bSaid\s*\(")]
+    private static partial Regex SaidCall();
 
     [Fact]
     public void ScoresWaveCarrierIsHeldToTheRule()
@@ -128,6 +168,9 @@ public partial class DashLogsCarryNoPayloadTests
 
         Assert.NotEmpty(calls);
         Assert.All(calls, call => Assert.Matches(@"^Log\.(?:Info|Warn)\(Tag, (?:line|Shape\(line, failure\))\)$", Regex.Replace(call, @"\s+", " ")));
+        // The release C fix round (finding 1): a line's second argument says only whether the ring keeps it, a bool.
+        Assert.Contains("public static void Info(string line, bool held)", code, StringComparison.Ordinal);
+        Assert.Contains("public static void Warn(string line, bool held)", code, StringComparison.Ordinal);
         // P14 C4: the shape is WaveFailure's, types and frame lines only. A Java exception's own stack trace carries its
         // causes' messages, which can hold a stream's address, so the raw trace is never written.
         Assert.Contains("WaveFailure.Shape(failure)", code, StringComparison.Ordinal);
@@ -217,6 +260,16 @@ public partial class DashLogsCarryNoPayloadTests
     }
 
     [Theory]
+    [InlineData("WaveLog.Info(WaveLogLines.Sent(path), \"held\")")]
+    [InlineData("WaveLog.Info(WaveLogLines.Sent(path), raw.Length > 0)")]
+    public void TheWaveWristRuleSeesAPayloadBesideTheFlag(string call)
+    {
+        Assert.False(IsWaveWristLine(call));
+    }
+
+    [Theory]
+    [InlineData("WaveLog.Info(WaveLogLines.Sent(path), held && !routine)")]
+    [InlineData("WaveLog.Info(WaveLogLines.Receipt(path, read, WaveEnd.Wave), !WavePoll.Answers(message))")]
     [InlineData("WaveLog.Info(KeyLogLines.Probe(ProbeStep.Accounts, ProbeOutcome.Found, count))")]
     [InlineData("WaveLog.Warn(KeyLogLines.ProbeRefused(step, GoogleRefusals.Of(text)))")]
     [InlineData("WaveLog.Quiet(\"KEYS probe a step stopped\", failure)")]
@@ -289,13 +342,20 @@ public partial class DashLogsCarryNoPayloadTests
         var message = arguments[0];
         var line = message.StartsWith("KeyLogLines.", StringComparison.Ordinal) || message.StartsWith("WaveLogLines.", StringComparison.Ordinal)
             || PlainLiteral().IsMatch(message);
+        // The release C fix round (finding 1): Info and Warn may say whether the ring keeps the line, a bool (WaveLog's own
+        // signature, held above): words, negation and conjunction, no literal and no string.
+        var flag = arguments.Count == 1 || (arguments.Count == 2 && HeldFlag().IsMatch(arguments[1]));
         return name switch
         {
-            "WaveLog.Info" or "WaveLog.Warn" => arguments.Count == 1 && line,
+            "WaveLog.Info" or "WaveLog.Warn" => flag && line,
             "WaveLog.Quiet" => arguments.Count == 2 && PlainLiteral().IsMatch(message),
             _ => false,
         };
     }
+
+    // Whether the ring keeps a line: names, member reads and one call's parenthesised name, joined by !, && and ||.
+    [GeneratedRegex(@"^!?[A-Za-z][\w.]*(?:\(\w+\))?(?:\s*(?:&&|\|\|)\s*!?[A-Za-z][\w.]*(?:\(\w+\))?)*$")]
+    private static partial Regex HeldFlag();
 
     // A call to the Wave wrist's one log.
     [GeneratedRegex(@"\bWaveLog\s*\.\s*\w+\s*\(")]

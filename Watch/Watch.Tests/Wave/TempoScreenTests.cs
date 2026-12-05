@@ -74,4 +74,24 @@ public class TempoScreenTests
             Assert.DoesNotMatch("(?i)tidal|drive|spotify|google|score|wave|please", words);
         }
     }
+
+    [Fact]
+    public void ANewCountRedrawsOnlyTheSentence()
+    {
+        // Fix round, finding 10: the once-a-second redraw rebuilds the rows only when the button changes.
+        var before = TempoScreen.Of(true, StepAccess.Granted, true, true, 120);
+        var after = TempoScreen.Of(true, StepAccess.Granted, true, true, 140);
+
+        Assert.False(TempoScreen.Rebuilds(before, after));
+    }
+
+    [Fact]
+    public void ANewButtonRebuildsTheRows()
+    {
+        var on = TempoScreen.Of(true, StepAccess.Granted, true, true, 120);
+        var off = TempoScreen.Of(true, StepAccess.Granted, false, true, 120);
+
+        Assert.True(TempoScreen.Rebuilds(on, off));
+        Assert.True(TempoScreen.Rebuilds(null, on));
+    }
 }

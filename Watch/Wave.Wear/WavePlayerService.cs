@@ -758,18 +758,22 @@ public sealed class WavePlayerService : MediaSessionService
         var change = QueueEdits.PlayNext(WaveSession.Playback.Queue(medium), next, id, WaveSide.Watch, DateTimeOffset.UtcNow);
         if (change.Refusal != QueueRefusal.None)
         {
+            Unfaded(id);
             return;
         }
         var held = WaveSession.Playback.Edited(change.Queue);
         QueueChanged(held.Medium);
-        listening.Drop();
-        begun = null;
-        if (!player.HasNextMediaItem)
+        if (player.HasNextMediaItem)
         {
-            return;
+            listening.Drop();
+            begun = null;
+            player.SeekToNextMediaItem();
+            Stretch(fadeRate);
         }
-        player.SeekToNextMediaItem();
-        Stretch(fadeRate);
+        else
+        {
+            Unfaded(id);
+        }
         var context = ApplicationContext!;
         Task.Run(async () =>
         {
@@ -782,6 +786,16 @@ public sealed class WavePlayerService : MediaSessionService
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted,
             TaskScheduler.Default);
+    }
+
+    // The fade didn't move the player (fix round, finding 11): the track playing is stretched as the tempo now says, so the
+    // tempo's rate is the player's own.
+    private void Unfaded(string id)
+    {
+        if (tempo.Unfaded(TrackOf(id)) is { Move: TempoMove.Stretch } step)
+        {
+            Stretch(step.Rate);
+        }
     }
 
     private static TempoTrack? TrackOf(string id) => WaveSession.Library.Track(id) is { } track ? new TempoTrack(track.Id, track.Bpm) : null;

@@ -218,6 +218,7 @@ public class WaveInvariantsTests
             "SimpleCache", "CacheDataSource", "CacheWriter", "CacheDir", "ExternalCacheDir", "DownloadManager", "DownloadService", "DownloadHelper",
             "StandaloneDatabaseProvider", "DatabaseProvider", "FileDataSource", "DefaultDataSource", "RandomAccessFile", "FileStream", "File.Create",
             "File.Open", "File.Write", "OpenFileOutput", "FileOutputStream", "Java.IO.File", "FilesDir", "GetExternalFilesDir", "MediaStore",
+            "GetSharedPreferences", "PreferenceManager", "OpenOrCreateDatabase", "SQLiteDatabase", "SQLiteOpenHelper",
         })
         {
             Assert.DoesNotContain(writer, code, StringComparison.Ordinal);
@@ -621,6 +622,25 @@ public class WaveInvariantsTests
     }
 
     [Fact]
+    public void TheTempoScreenIsBuiltOnce()
+    {
+        // Fix round, finding 10: the once-a-second tick says the sentence again and builds the rows only when they change.
+        var tempo = Code(Wave("TempoActivity.cs"));
+
+        Assert.Contains("TempoScreen.Rebuilds(", tempo, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BrowsePagesAreCapped()
+    {
+        // Fix round, finding 13: the pages are the domain's capped keeper, not an open dictionary.
+        var session = Code(Wave("WaveSession.cs"));
+
+        Assert.Contains("BrowsePages<BrowseStep> Steps", session, StringComparison.Ordinal);
+        Assert.DoesNotContain("ConcurrentDictionary<string, BrowseStep>", session, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheStepCounterIsReadOnlyWhileItsNeeded()
     {
         // Only with the owner's OK, only while tempo is on and music plays on the watch; let go otherwise.
@@ -642,6 +662,16 @@ public class WaveInvariantsTests
         Assert.Contains(".Heard(", player, StringComparison.Ordinal);
         Assert.Contains(".Arrived(", player, StringComparison.Ordinal);
         Assert.Contains("TempoFade.Volume(", player, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFadeThatDidntHappenIsSaid()
+    {
+        // Fix round, finding 11: a refused play next, or no next item, tells the tempo, and its stretch is applied.
+        var player = Code(Wave("WavePlayerService.cs"));
+        var over = Regex.Match(player, @"private void OverTo\(string next\)(?<body>.*?)\n    private ", RegexOptions.Singleline).Groups["body"].Value;
+
+        Assert.Equal(2, Regex.Matches(over, @"Unfaded\(").Count);
     }
 
     [Fact]
@@ -715,8 +745,8 @@ public class WaveInvariantsTests
         // Finding 8: the screens' five-second ask writes its routine lines to logcat only, and the ring rides it paced.
         var link = Code(Wave("ScoreLink.cs"));
 
-        Assert.Contains("WaveLogLines.Routine(", link, StringComparison.Ordinal);
-        Assert.Contains("WaveLogLines.RoutineAnswer(", link, StringComparison.Ordinal);
+        Assert.Contains("WavePoll.Is(", link, StringComparison.Ordinal);
+        Assert.Contains("WavePoll.Answers(", link, StringComparison.Ordinal);
         foreach (var screen in new[] { "NowPlayingActivity.cs", "NowPlayingTileService.cs" })
         {
             Assert.DoesNotContain("WaveLogRelay.Send(", Code(Wave(screen)), StringComparison.Ordinal);

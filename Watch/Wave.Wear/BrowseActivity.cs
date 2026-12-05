@@ -35,14 +35,14 @@ public sealed class BrowseActivity : Activity
     private static Intent For(Context context, BrowseStep step)
     {
         var name = WaveSession.NewAct();
-        WaveSession.Steps[name] = step;
+        WaveSession.Steps.Keep(name, step);
         return new Intent(context, typeof(BrowseActivity)).PutExtra(StepExtra, name);
     }
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
-        if (Intent?.GetStringExtra(StepExtra) is { } name && WaveSession.Steps.TryGetValue(name, out var held))
+        if (Intent?.GetStringExtra(StepExtra) is { } name && WaveSession.Steps.Find(name) is { } held)
         {
             step = held;
         }
@@ -55,7 +55,7 @@ public sealed class BrowseActivity : Activity
     {
         if (IsFinishing && Intent?.GetStringExtra(StepExtra) is { } name)
         {
-            WaveSession.Steps.TryRemove(name, out _);
+            WaveSession.Steps.Forget(name);
         }
         base.OnDestroy();
     }

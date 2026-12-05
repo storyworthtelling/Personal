@@ -48,12 +48,14 @@ public static partial class WristLogIntake
         return new WristLogTaken(kept, refused, batch.Dropped, ContractRefusal.None);
     }
 
-    /// <summary>Whether a line holds anything shaped like an address, a host, a token or a Drive id.</summary>
+    /// <summary>Whether a line holds anything shaped like an address, a host (a bare one too: lowercase labels ending in a known
+    /// top-level domain, or three labels or more; a stack frame's package always runs on into a class, so it isn't one), a token or a Drive id.</summary>
     public static bool CarriesPayload(string text) =>
         text.Contains("://", StringComparison.Ordinal)
         || text.Contains("www.", StringComparison.OrdinalIgnoreCase)
         || text.Contains("Bearer", StringComparison.OrdinalIgnoreCase)
         || text.Contains("ya29.", StringComparison.Ordinal)
+        || Host().IsMatch(text)
         || LongRun().Matches(text).Any(run => run.Value.Any(char.IsAsciiDigit));
 
     /// <summary>A kept line as Score writes it: the wrist's own time, then its words.</summary>
@@ -64,6 +66,11 @@ public static partial class WristLogIntake
 
     public static string Lost(int dropped, int refused) =>
         $"WAVE log lines from the wrist: {dropped} dropped on the wrist, {refused} refused here";
+
+    // A bare host: lowercase labels joined by dots, not running on into another word or dot-and-word (so java.io.IOException and
+    // androidx.media3.exoplayer.ExoPlayerImpl stay frames), ending in a known top-level domain or three labels or more long.
+    [GeneratedRegex(@"(?<![\w.-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|net|org|io|dev|app|co|uk|us|me|fm|tv|info|biz|edu|gov|cloud|ai|example)(?![\w-])(?!\.[\w-])|(?<![\w.-])[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?){2,}(?![\w-])(?!\.[\w-])")]
+    private static partial Regex Host();
 
     // A run of 25 or more id characters: a Drive id is 28 to 44 of them.
     [GeneratedRegex("[A-Za-z0-9_-]{25,}")]

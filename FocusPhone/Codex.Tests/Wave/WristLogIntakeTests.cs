@@ -51,6 +51,11 @@ public class WristLogIntakeTests
     [InlineData("WAVE header Bearer invented-token-for-the-tests")]
     [InlineData("WAVE token ya29.invented-token-for-the-tests")]
     [InlineData("WAVE the host was www.example.com")]
+    [InlineData("WAVE fetching from media.example.com stopped")]
+    [InlineData("WAVE example.org refused the stream")]
+    [InlineData("WAVE cdn.example.net:443 timed out")]
+    [InlineData("WAVE the feed at feeds.invented.example would not open")]
+    [InlineData("WAVE it stopped at example.com.")]
     public void ALineCarryingAPayloadIsDroppedAndCounted(string text)
     {
         var taken = WristLogIntake.Take(Encode(0, "KEYS route Phone: None (seen 1)", text));
@@ -76,6 +81,9 @@ public class WristLogIntakeTests
     [InlineData("WAVE stopped: System.InvalidOperationException < System.IO.IOException |   at Wave.Wear.WavePlayerService.Failed(PlaybackException error)")]
     [InlineData("WAVE an item t4fdb749d751c0767 is named by its digest")]
     [InlineData("WAVE queue asked: Answered 3")]
+    [InlineData("WAVE stopped: Java.IO.IOException < java.io.IOException | at androidx.media3.exoplayer.ExoPlayerImplInternal.handleMessage")]
+    [InlineData("WAVE stopped: Java.Lang.IllegalStateException | at android.app.ContextImpl.startServiceCommon")]
+    [InlineData("WAVE the player stopped on an error. It goes on next time.")]
     public void PlainLinesAreNotTakenForPayloads(string text)
     {
         Assert.False(WristLogIntake.CarriesPayload(text));

@@ -203,30 +203,30 @@ public class WaveLogLinesTests
     public void ThePollIsRoutine()
     {
         // Now playing asks for the queues, the position and the settings every five seconds while it is on screen.
-        Assert.True(WaveLogLines.Routine(new QueueAsk(WaveMedium.Music)));
-        Assert.True(WaveLogLines.Routine(new PositionAsk()));
-        Assert.True(WaveLogLines.Routine(new SettingsAsk()));
-        Assert.True(WaveLogLines.Routine(Messages["playing"]));
+        Assert.True(WavePoll.Is(new QueueAsk(WaveMedium.Music)));
+        Assert.True(WavePoll.Is(new PositionAsk()));
+        Assert.True(WavePoll.Is(new SettingsAsk()));
+        Assert.True(WavePoll.Is(Messages["playing"]));
     }
 
     [Fact]
     public void WhatTheOwnerDidIsNotRoutine()
     {
-        Assert.False(WaveLogLines.Routine(MusicQueue));
-        Assert.False(WaveLogLines.Routine(Messages["play an item"]));
-        Assert.False(WaveLogLines.Routine(Messages["signals"]));
-        Assert.False(WaveLogLines.Routine(Messages["art"]));
-        Assert.False(WaveLogLines.Routine(new LibraryAsk(LibraryPart.Tracks, 0)));
+        Assert.False(WavePoll.Is(MusicQueue));
+        Assert.False(WavePoll.Is(Messages["play an item"]));
+        Assert.False(WavePoll.Is(Messages["signals"]));
+        Assert.False(WavePoll.Is(Messages["art"]));
+        Assert.False(WavePoll.Is(new LibraryAsk(LibraryPart.Tracks, 0)));
     }
 
     [Fact]
     public void ThePollsAnswersAreRoutine()
     {
-        Assert.True(WaveLogLines.RoutineAnswer(MusicQueue));
-        Assert.True(WaveLogLines.RoutineAnswer(Messages["playing"]));
-        Assert.True(WaveLogLines.RoutineAnswer(Messages["settings"]));
-        Assert.False(WaveLogLines.RoutineAnswer(Messages["art"]));
-        Assert.False(WaveLogLines.RoutineAnswer(new RemoteDone("ctl-1", RemoteOutcome.Done)));
+        Assert.True(WavePoll.Answers(MusicQueue));
+        Assert.True(WavePoll.Answers(Messages["playing"]));
+        Assert.True(WavePoll.Answers(Messages["settings"]));
+        Assert.False(WavePoll.Answers(Messages["art"]));
+        Assert.False(WavePoll.Answers(new RemoteDone("ctl-1", RemoteOutcome.Done)));
     }
 }
 

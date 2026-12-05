@@ -244,7 +244,7 @@ public class WaveListenerGuardTests
         // lines go to logcat only, and a refusal or a miss still reaches the record.
         var carrier = Code($"{Score}/Wave/WaveCarrier.cs");
 
-        Assert.Contains("WaveLogLines.Routine(", carrier, StringComparison.Ordinal);
+        Assert.Contains("WavePoll.Is(", carrier, StringComparison.Ordinal);
         Assert.Contains("Android.Util.Log.Debug(", carrier, StringComparison.Ordinal);
     }
 

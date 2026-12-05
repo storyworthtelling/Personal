@@ -14,7 +14,7 @@ namespace Wave.Wear;
 /// Match your steps (P14 C5, W-6.1.9, A84, A85): cadence tempo turned on and off, reached from Browse. Turning it on asks for
 /// the step counter here, on screen, the first time; a refusal is said here, where it happened, with the way to ask again
 /// (<see cref="TempoScreen"/>). While it is on and music plays on the watch, the player reads the steps and the screen says
-/// what they come to, once a second. Whether it is on is held in memory only (<see cref="WaveSession.TempoOn"/>).
+/// what they come to, once a second: the sentence only, the rows built again only when the button changes. Whether it is on is held in memory only (<see cref="WaveSession.TempoOn"/>).
 /// </summary>
 [Activity(Name = WatchIdentity.WaveTempoName, Exported = false)]
 public sealed class TempoActivity : Activity
@@ -25,6 +25,7 @@ public sealed class TempoActivity : Activity
     private Handler? handler;
     private Java.Lang.Runnable? redraw;
     private bool refused;
+    private TempoView? shown;
 
     public static Intent For(Context context) => new(context, typeof(TempoActivity));
 
@@ -84,6 +85,13 @@ public sealed class TempoActivity : Activity
         var playingHere = WavePlayerService.Current?.Now() is { Playing: true, Medium: WaveMedium.Music };
         var view = TempoScreen.Of(sensor, Access(), WaveSession.TempoOn, playingHere, WaveSession.Cadence);
 
+        if (!TempoScreen.Rebuilds(shown, view))
+        {
+            screen.Say(view.Sentence);
+            shown = view;
+            return;
+        }
+        shown = view;
         screen.Clear();
         screen.Heading(WaveWords.MatchSteps);
         screen.Say(view.Sentence);

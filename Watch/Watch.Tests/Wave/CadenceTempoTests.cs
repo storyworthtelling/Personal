@@ -139,6 +139,32 @@ public class CadenceTempoTests
     }
 
     [Fact]
+    public void AFadeThatDidntHappenStretchesWhatPlays()
+    {
+        // Fix round, finding 11: the queue refused the track or the player had nowhere to go, so the track faded from plays on;
+        // it is stretched toward the tempo as far as 5%, and the rate kept is the one asked of the player.
+        var tempo = SettledAt110(new TempoTrack(Playing, 110));
+        Feed(tempo, 160, 11, 40, new TempoTrack(Playing, 110), [new(Quick, 156)]);
+
+        var step = tempo.Unfaded(new TempoTrack(Playing, 110));
+
+        Assert.Equal(new TempoStep(TempoMove.Stretch, 1050, null), step);
+        Assert.Equal(1050, tempo.Rate);
+        Assert.Equal(TempoMove.Hold, tempo.Arrived(new TempoTrack(Playing, 110)).Move);
+    }
+
+    [Fact]
+    public void AFadeThatDidntHappenIsAlwaysApplied()
+    {
+        // The crossfade's rate was never applied, so even a rate equal to it is asked of the player again.
+        var tempo = SettledAt110(new TempoTrack(Playing, 110));
+        Feed(tempo, 160, 11, 40, new TempoTrack(Playing, 110), [new(Half, 80)]);
+
+        Assert.Equal(new TempoStep(TempoMove.Stretch, PlaybackRate.Recorded, null), tempo.Unfaded(new TempoTrack(Playing, 0)));
+        Assert.Equal(TempoStep.Hold, tempo.Unfaded(null));
+    }
+
+    [Fact]
     public void ABigMoveWithNothingNearStretchesAsFarAsFivePercent()
     {
         var tempo = SettledAt110(new TempoTrack(Playing, 110));

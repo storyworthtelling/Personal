@@ -47,4 +47,11 @@ public static class TempoScreen
             ? new TempoView(WaveWords.StepsRefused, WaveWords.AskAgain, TempoAction.TurnOn)
             : new TempoView(WaveWords.StepsOff, WaveWords.TurnOn, TempoAction.TurnOn);
     }
+
+    /// <summary>
+    /// Whether the screen's rows are built again (fix round, finding 10): only when the button's words or act change. A new step
+    /// count, once a second, only changes the sentence.
+    /// </summary>
+    public static bool Rebuilds(TempoView? shown, TempoView next) =>
+        shown is null || shown.Label != next.Label || shown.Action != next.Action;
 }

@@ -59,7 +59,7 @@ internal static class WaveCarrier
                     HeadLog.Warn(Tag, WaveLogLines.Receipt(path, read, WaveEnd.Score));
                     return;
                 }
-                var routine = WaveLogLines.Routine(message);
+                var routine = WavePoll.Is(message);
                 Said(routine, WaveLogLines.Receipt(path, read, WaveEnd.Score));
                 ran = await OneAtATime.TryRunAsync(() => CarryAsync(context, node, message, routine, deadline), deadline.Cut(DateTimeOffset.UtcNow, WaveReplies.GateWait));
             }

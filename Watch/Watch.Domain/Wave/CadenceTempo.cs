@@ -99,6 +99,22 @@ public sealed class CadenceTempo
         return Stretched(rate);
     }
 
+    /// <summary>
+    /// A crossfade that didn't happen (fix round, finding 11): the queue refused the track near the tempo, or the player had
+    /// nothing after the one playing, so that one plays on. It is stretched toward the tempo as far as 5% (as recorded when it
+    /// isn't measured), and that rate, never the crossfade's, is the one kept. Always a move, since the crossfade's rate was
+    /// never applied. The tempo stands: the runner's cadence is what it was.
+    /// </summary>
+    public TempoStep Unfaded(TempoTrack? playing)
+    {
+        if (playing is null)
+        {
+            return TempoStep.Hold;
+        }
+        Rate = Target is { } target && TempoMatch.Effective(playing.Bpm, target) is > 0 and var natural ? Within(target, natural) : Recorded;
+        return new TempoStep(TempoMove.Stretch, Rate, null);
+    }
+
     /// <summary>Tempo turned off: the music goes back to as recorded, and the tempo is forgotten.</summary>
     public TempoStep Off()
     {
