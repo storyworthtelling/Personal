@@ -205,8 +205,8 @@ public class ReviewProcessorTests : IDisposable
         // Default round table (release H): the host hands to Hugo Hook once, then closes.
         claude.Setup(c => c.RoundTableHost(
                 It.IsAny<IReadOnlyList<Review>>(), It.IsAny<RoundTable>(), It.IsAny<IReadOnlyList<RoundTableCue>>(),
-                It.IsAny<int>(), It.IsAny<StoryLength>(), It.IsAny<CancellationToken>()))
-            .Returns((IReadOnlyList<Review> reviews, RoundTable _, IReadOnlyList<RoundTableCue> _, int _, StoryLength _, CancellationToken _) =>
+                It.IsAny<int>(), It.IsAny<StoryLength>(), It.IsAny<RoundTablePassage?>(), It.IsAny<CancellationToken>()))
+            .Returns((IReadOnlyList<Review> reviews, RoundTable _, IReadOnlyList<RoundTableCue> _, int _, StoryLength _, RoundTablePassage? _, CancellationToken _) =>
             {
                 hostCalls++;
                 roundTablePanel = reviews;
@@ -215,8 +215,8 @@ public class ReviewProcessorTests : IDisposable
                     : new HostMove("That’s the show.", "", "", "", true));
             });
         claude.Setup(c => c.RoundTableSpeak(
-                It.IsAny<Persona>(), It.IsAny<IReadOnlyList<Review>>(), It.IsAny<RoundTable>(), It.IsAny<RoundTableCue>(), It.IsAny<CancellationToken>()))
-            .Returns((Persona persona, IReadOnlyList<Review> _, RoundTable _, RoundTableCue _, CancellationToken _) =>
+                It.IsAny<Persona>(), It.IsAny<IReadOnlyList<Review>>(), It.IsAny<RoundTable>(), It.IsAny<RoundTableCue>(), It.IsAny<RoundTablePassage?>(), It.IsAny<CancellationToken>()))
+            .Returns((Persona persona, IReadOnlyList<Review> _, RoundTable _, RoundTableCue _, RoundTablePassage? _, CancellationToken _) =>
             {
                 speakCalls++;
                 return Task.FromResult($"{persona.ReaderName} says the gate scene sold them.");
@@ -662,16 +662,17 @@ public class ReviewProcessorTests : IDisposable
         var table = RoundTableCodec.Read(context.BookAnalyses.Single(a => a.NovelId == id).RoundTableJson);
         Assert.True(table.Closed);
 
-        // The panel agrees (every reader scored 7), so the show goes straight to the open discussion. The host
-        // asks to close early on every move after the first; each early close raises the next agenda topic
-        // instead, and every reader has their chance in that round, so only once every topic has had its
-        // round does the show close.
+        // The show runs part by part (owner's ruling): overall thoughts, characters, each chapter (here, the
+        // manuscript's scenes), then themes and thesis. The host asks to close early on every move after the
+        // first; each early close raises the next part instead, so each part gets one round and every reader
+        // speaks in it; only once the last part has had its round does the show close.
         var agenda = table.Agenda.Select(item => item.Topic).ToList();
-        Assert.Equal(["Structure", "Themes", "Characters"], agenda.Take(3));
-        Assert.Contains("Pacing", agenda);
+        Assert.Equal(["Overall thoughts", "Characters"], agenda.Take(2));
+        Assert.Equal("Themes and thesis", agenda[^1]);
+        Assert.True(agenda.Count > 3);
         Assert.Equal(agenda, table.Covered);
-        Assert.Equal(PersonaCatalogue.Readers.Count * (1 + agenda.Count), speakCalls);
-        Assert.Equal(1 + agenda.Count, table.Rounds);
+        Assert.Equal(PersonaCatalogue.Readers.Count * agenda.Count, speakCalls);
+        Assert.Equal(agenda.Count, table.Rounds);
         Assert.Equal(agenda, table.Turns.Where(turn => turn.Speaker == RoundTablePlan.HostId && turn.Topic.Length > 0)
             .Select(turn => turn.Topic).Distinct());
         Assert.Equal("Goodnight, everyone.", table.Turns[^1].Words);
@@ -690,7 +691,7 @@ public class ReviewProcessorTests : IDisposable
     {
         var failed = false;
         claude.Setup(c => c.RoundTableSpeak(
-                It.IsAny<Persona>(), It.IsAny<IReadOnlyList<Review>>(), It.IsAny<RoundTable>(), It.IsAny<RoundTableCue>(), It.IsAny<CancellationToken>()))
+                It.IsAny<Persona>(), It.IsAny<IReadOnlyList<Review>>(), It.IsAny<RoundTable>(), It.IsAny<RoundTableCue>(), It.IsAny<RoundTablePassage?>(), It.IsAny<CancellationToken>()))
             .Returns(() =>
             {
                 speakCalls++;

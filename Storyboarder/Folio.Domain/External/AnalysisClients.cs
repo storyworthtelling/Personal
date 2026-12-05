@@ -189,6 +189,7 @@ public interface IClaudeAnalysisClient
         IReadOnlyList<Folio.Domain.Reading.RoundTableCue> owed,
         int roundsLeft,
         Folio.Domain.Text.StoryLength length,
+        Folio.Domain.Reading.RoundTablePassage? passage,
         CancellationToken cancellationToken);
 
     /// <summary>
@@ -201,6 +202,7 @@ public interface IClaudeAnalysisClient
         IReadOnlyList<Review> reviews,
         Folio.Domain.Reading.RoundTable table,
         Folio.Domain.Reading.RoundTableCue cue,
+        Folio.Domain.Reading.RoundTablePassage? passage,
         CancellationToken cancellationToken);
 
     /// <summary>The host closes the show and says where the readers ended up, without ruling (R32).</summary>

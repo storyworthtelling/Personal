@@ -2166,6 +2166,36 @@ public sealed class ReviewProcessor : IPipelineStep
             .ToList();
     }
 
+    // The chapters (or scenes) the round table goes through, with where each lies in the manuscript.
+    private static async Task<IReadOnlyList<RoundTableUnit>> RoundTableUnits(
+        FolioDbContext db, Novel novel, StoryLength length, CancellationToken cancellationToken)
+    {
+        var chapters = (await db.Chapters.Where(c => c.NovelId == novel.Id).OrderBy(c => c.Number).ToListAsync(cancellationToken))
+            .Select(c => new RoundTableUnit(
+                string.IsNullOrWhiteSpace(c.Label) ? $"Chapter {c.Number}" : c.Label.Trim(), c.StartOffset, c.EndOffset))
+            .ToList();
+        var scenes = (await db.Scenes.Where(s => s.NovelId == novel.Id).OrderBy(s => s.Number).ToListAsync(cancellationToken))
+            .Select(s => new RoundTableUnit($"Scene {s.Number}", s.StartOffset, s.EndOffset))
+            .ToList();
+        return RoundTableAgenda.UnitsFor(length, chapters, scenes);
+    }
+
+    // The words of the chapter or scene under discussion; none for a part about the book as a whole. A very long
+    // chapter is cut at a generous length so one call stays within reach.
+    private const int RoundTablePassageLimit = 60_000;
+
+    private static async Task<RoundTablePassage?> RoundTablePassageOf(
+        FolioDbContext db, Guid novelId, AgendaItem? part, CancellationToken cancellationToken)
+    {
+        if (part is not { Kind: AgendaKind.Unit } || part.End <= part.Start)
+            return null;
+        var start = part.Start;
+        var length = Math.Min(part.End - part.Start, RoundTablePassageLimit);
+        var text = await db.SourceTexts.Where(source => source.NovelId == novelId)
+            .Select(source => source.FullText.Substring(start, length)).FirstOrDefaultAsync(cancellationToken);
+        return string.IsNullOrWhiteSpace(text) ? null : new RoundTablePassage(part.Topic, text.Trim());
+    }
+
     // One turn of the round table: the host's move, a reader's turn on its cue, or the close. The table is
     // saved after every turn; a failed call is retried on its own, so the show resumes rather than restarts.
     private async Task<ProcessResult> RoundTableTurn(
@@ -2174,11 +2204,12 @@ public sealed class ReviewProcessor : IPipelineStep
         var reviews = await ReadReaders(db, novel.Id, cancellationToken);
         var length = ManuscriptLength.Classify(novel.WordCount);
         var table = RoundTableCodec.Read(analysis.RoundTableJson);
-        // The agenda and cap are fixed as the show begins (owner's ruling: disagreements first, then structure,
-        // themes, characters and whatever else the reads raised).
+        // The agenda is fixed as the show begins (owner's ruling): overall thoughts, characters, each chapter (each
+        // scene of a short story), then themes and thesis.
         if (table.Turns.Count == 0 && table.Agenda.Count == 0)
-            table = RoundTablePlan.Begin(RoundTableAgenda.For(await ReadSections(db, novel.Id, cancellationToken)), RoundTablePlan.RoundCap(length));
-        var step = RoundTablePlan.Next(table, reviews, length);
+            table = RoundTablePlan.Begin(RoundTableAgenda.For(
+                await ReadSections(db, novel.Id, cancellationToken), await RoundTableUnits(db, novel, length, cancellationToken)));
+        var step = RoundTablePlan.Next(table, reviews);
         if (reviews.Count == 0 || step.Kind == RoundTableStepKind.Done)
         {
             // Nobody to talk: the table closes empty rather than holding the report.
@@ -2195,15 +2226,18 @@ public sealed class ReviewProcessor : IPipelineStep
             switch (step.Kind)
             {
                 case RoundTableStepKind.HostTurn:
+                    var direction = RoundTablePlan.Direction(table, reviews);
                     var move = await claude.RoundTableHost(
                         reviews, table, RoundTablePlan.Owed(table, reviews),
-                        RoundTablePlan.RoundsLeft(table, length), length, cancellationToken);
+                        RoundTablePlan.RoundsLeft(table), length,
+                        await RoundTablePassageOf(db, novel.Id, direction.Raise ?? direction.Current, cancellationToken), cancellationToken);
                     table = RoundTablePlan.Apply(table, move, reviews);
                     break;
                 case RoundTableStepKind.ReaderTurn:
                     var cued = table with { Next = step.Cue };
                     var words = await claude.RoundTableSpeak(
-                        PersonaCatalogue.ById(step.Cue!.Speaker), reviews, cued, step.Cue, cancellationToken);
+                        PersonaCatalogue.ById(step.Cue!.Speaker), reviews, cued, step.Cue,
+                        await RoundTablePassageOf(db, novel.Id, RoundTablePlan.Current(table), cancellationToken), cancellationToken);
                     table = RoundTablePlan.Spoken(cued, words);
                     break;
                 default:

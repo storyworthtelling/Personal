@@ -1282,8 +1282,10 @@ public sealed class ProjectService
         {
             ScenesJudged = await db.Scenes.CountAsync(s => s.NovelId == novel.Id && s.JudgementJson != null, cancellationToken),
             ScenesTotal = await db.Scenes.CountAsync(s => s.NovelId == novel.Id, cancellationToken),
-            RoundTableRounds = table.Rounds,
-            RoundTableCap = table.Cap > 0 ? table.Cap : RoundTablePlan.RoundCap(ManuscriptLength.Classify(novel.WordCount)),
+            RoundTableTracked = true,
+            RoundTablePart = RoundTablePlan.Current(table)?.Topic ?? string.Empty,
+            RoundTablePartNumber = table.Covered.Count,
+            RoundTableParts = table.Agenda.Count,
             RoundTableClosed = table.Closed,
         });
         return (reads, step);

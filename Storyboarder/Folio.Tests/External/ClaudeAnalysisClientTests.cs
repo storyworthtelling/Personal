@@ -1660,9 +1660,9 @@ public class ClaudeAnalysisClientTests
         handler.EnqueueOk(Reply("{\"says\":\"Welcome.\",\"next\":\"agent\",\"ask\":\"What sold you?\",\"answering\":\"\",\"close\":false}"));
         handler.EnqueueOk(Reply("Hugo Hook: The opening line sold me."));
 
-        var move = await client.RoundTableHost(RoundTablePanel, RoundTable.Empty, [], 15, StoryLength.ShortStory, CancellationToken.None);
+        var move = await client.RoundTableHost(RoundTablePanel, RoundTable.Empty, [], 15, StoryLength.ShortStory, null, CancellationToken.None);
         var table = RoundTablePlan.Apply(RoundTable.Empty, move, RoundTablePanel);
-        var said = await client.RoundTableSpeak(PersonaCatalogue.ById("agent"), RoundTablePanel, table, table.Next!, CancellationToken.None);
+        var said = await client.RoundTableSpeak(PersonaCatalogue.ById("agent"), RoundTablePanel, table, table.Next!, null, CancellationToken.None);
 
         var host = SystemOf(handler.RequestBodies[0]);
         var speaker = SystemOf(handler.RequestBodies[1]);
@@ -1693,10 +1693,10 @@ public class ClaudeAnalysisClientTests
         handler.EnqueueOk(Reply("Me too, Hugo."));
         var table = RoundTablePlan.Apply(RoundTable.Empty, new HostMove("Welcome.", "agent", "Hugo?", "", false), RoundTablePanel);
 
-        await client.RoundTableSpeak(PersonaCatalogue.ById("agent"), RoundTablePanel, table, table.Next!, CancellationToken.None);
+        await client.RoundTableSpeak(PersonaCatalogue.ById("agent"), RoundTablePanel, table, table.Next!, null, CancellationToken.None);
         table = RoundTablePlan.Spoken(table, "I liked it.");
         await client.RoundTableSpeak(PersonaCatalogue.ById("harsh-critic"), RoundTablePanel, table,
-            new RoundTableCue("harsh-critic", "Come in.") { MayPass = true }, CancellationToken.None);
+            new RoundTableCue("harsh-critic", "Come in.") { MayPass = true }, null, CancellationToken.None);
 
         var first = UserBlocksOf(handler.RequestBodies[0]);
         var second = UserBlocksOf(handler.RequestBodies[1]);
@@ -1719,75 +1719,95 @@ public class ClaudeAnalysisClientTests
         var table = RoundTablePlan.Apply(RoundTable.Empty, new HostMove("Welcome.", "agent", "Hugo?", "", false), RoundTablePanel);
 
         var passed = await client.RoundTableSpeak(PersonaCatalogue.ById("harsh-critic"), RoundTablePanel, table,
-            new RoundTableCue("harsh-critic", "Come in.") { MayPass = true }, CancellationToken.None);
+            new RoundTableCue("harsh-critic", "Come in.") { MayPass = true }, null, CancellationToken.None);
 
         Assert.Equal(string.Empty, passed);
         Assert.Contains("PASS", UserBlocksOf(handler.RequestBodies[0])[^1].Text);
         await Assert.ThrowsAsync<InvalidOperationException>(() => client.RoundTableSpeak(
-            PersonaCatalogue.ById("agent"), RoundTablePanel, table, table.Next!, CancellationToken.None));
+            PersonaCatalogue.ById("agent"), RoundTablePanel, table, table.Next!, null, CancellationToken.None));
     }
 
     [Fact]
-    public async Task TheHostIsToldTheRoundsLeftAndTheRebuttalsStillOwed()
+    public async Task TheHostIsToldTheRoundsLeftOnThePartAndTheRebuttalsStillOwed()
     {
         var (client, handler) = Create();
         handler.EnqueueOk(Reply("{\"says\":\"Nick?\",\"next\":\"harsh-critic\",\"ask\":\"Answer Hugo.\",\"answering\":\"agent\",\"close\":false}"));
+        var table = RoundTablePlan.Begin(RoundTableAgenda.For([], [new RoundTableUnit("Chapter One", 0, 10)]))
+            with { Covered = ["Overall thoughts"], Turns = [new RoundTableTurn(RoundTablePlan.HostId, "Hello.") { Topic = "Overall thoughts" }] };
 
-        var move = await client.RoundTableHost(RoundTablePanel, RoundTable.Empty,
-            RoundTablePlan.Owed(RoundTable.Empty, RoundTablePanel), 9, StoryLength.ShortStory, CancellationToken.None);
+        var move = await client.RoundTableHost(RoundTablePanel, table,
+            RoundTablePlan.Owed(table, RoundTablePanel), RoundTablePlan.RoundsLeft(table), StoryLength.ShortStory, null, CancellationToken.None);
 
         var user = UserOf(handler.RequestBodies[0]);
-        Assert.Contains("ROUNDS LEFT: about 9", user);
+        Assert.Contains("THE PART YOU ARE IN: Overall thoughts", user);
+        Assert.Contains("You have 2 rounds left", user);
         Assert.Contains("Nick Picker should answer Hugo Hook", user);
         Assert.Equal("agent", move.Answering);
     }
 
-    /// <summary>
-    /// The first move opens the show: a welcome, and, where the panel landed close together, saying so and
-    /// going into the first topic — never "we've aired the splits" when there were none.
-    /// </summary>
+    /// <summary>The first move opens the show on the overall thoughts, and says so when the panel landed close together.</summary>
     [Fact]
     public async Task TheFirstMoveOpensTheShowAndSaysWhenThereWereNoSplits()
     {
         var (client, handler) = Create();
-        handler.EnqueueOk(Reply("{\"says\":\"Welcome!\",\"next\":\"agent\",\"ask\":\"Hugo?\",\"answering\":\"\",\"close\":false,\"topic\":\"Structure\"}"));
+        handler.EnqueueOk(Reply("{\"says\":\"Welcome!\",\"next\":\"agent\",\"ask\":\"Hugo?\",\"answering\":\"\",\"close\":false}"));
         var agreeing = new[] { RoundTablePanel[0], RoundTablePanel[1] with { Score = 7 } };
-        var table = RoundTablePlan.Begin([new AgendaItem("Structure", "The middle sags.")], 15);
+        var table = RoundTablePlan.Begin(RoundTableAgenda.For([], []));
 
-        await client.RoundTableHost(agreeing, table, [], 15, StoryLength.ShortStory, CancellationToken.None);
+        await client.RoundTableHost(agreeing, table, [], 3, StoryLength.ShortStory, null, CancellationToken.None);
 
         var user = UserOf(handler.RequestBodies[0]);
         Assert.Contains("THE SHOW IS STARTING", user);
+        Assert.Contains("overall thoughts", user);
         Assert.Contains("landed close together", user);
-        Assert.Contains("no wide score splits", user);
-        Assert.DoesNotContain("have been aired", user);
+        Assert.Contains("THE PART YOU ARE OPENING: Overall thoughts", user);
     }
 
-    /// <summary>
-    /// The host is told which part of the show it is in (owner's ruling): the disagreements, then the open
-    /// discussion through the agenda, with what is still to raise and why; it names its topic.
-    /// </summary>
+    /// <summary>When the part is done the host is told to move on, and to which part; the agenda is listed in order.</summary>
     [Fact]
-    public async Task TheHostIsToldThePartOfTheShowAndTheAgendaAndNamesItsTopic()
+    public async Task TheHostIsToldToMoveOnWhenThePartIsDoneAndSeesTheWholeAgenda()
     {
         var (client, handler) = Create();
-        handler.EnqueueOk(Reply("{\"says\":\"Structure.\",\"next\":\"agent\",\"ask\":\"Hugo?\",\"answering\":\"\",\"close\":false,\"topic\":\"Structure\"}"));
+        handler.EnqueueOk(Reply("{\"says\":\"Characters.\",\"next\":\"agent\",\"ask\":\"Hugo?\",\"answering\":\"\",\"close\":false,\"topic\":\"Characters\"}"));
         var agreeing = new[] { RoundTablePanel[0], RoundTablePanel[1] with { Score = 7 } };
-        var table = RoundTablePlan.Begin(
-            [new AgendaItem("Structure", "The middle sags."), new AgendaItem("Themes", ""), new AgendaItem("Characters", "")], 15)
-            with { Covered = ["Themes"], Turns = [new RoundTableTurn(RoundTablePlan.HostId, "Hello.")] };
+        var table = RoundTablePlan.Begin(RoundTableAgenda.For([], [new RoundTableUnit("Chapter One", 0, 10)]))
+            with
+            {
+                Covered = ["Overall thoughts"],
+                Turns = [new RoundTableTurn(RoundTablePlan.HostId, "Hello.") { Topic = "Overall thoughts" }, new RoundTableTurn("agent", "Liked it.")],
+            };
 
-        var move = await client.RoundTableHost(agreeing, table, [], 15, StoryLength.ShortStory, CancellationToken.None);
+        var move = await client.RoundTableHost(agreeing, table, [], 2, StoryLength.ShortStory, null, CancellationToken.None);
 
         var user = UserOf(handler.RequestBodies[0]);
-        Assert.Contains("OPEN DISCUSSION", user);
-        Assert.DoesNotContain("THE SHOW IS STARTING", user);
-        Assert.Contains("Structure (still to raise): The middle sags.", user);
-        Assert.Contains("Themes (raised)", user);
-        Assert.Contains("2 agenda topics still to raise", user);
-        Assert.Contains("Never thank the panel", user);
-        Assert.Contains("disagreements", SystemOf(handler.RequestBodies[0])[1].Text);
-        Assert.Equal("Structure", move.Topic);
+        Assert.Contains("MOVE ON NOW", user);
+        Assert.Contains("Raise the next part: Characters", user);
+        Assert.Contains("- Overall thoughts (raised)", user);
+        Assert.Contains("- Chapter One (still to raise)", user);
+        Assert.Contains("never ask what the author should fix", user);
+        Assert.Contains("standing work", SystemOf(handler.RequestBodies[0])[1].Text);
+        Assert.Equal("Characters", move.Topic);
+    }
+
+    /// <summary>The words of the chapter under discussion follow the transcript, so its cached prefix is undisturbed.</summary>
+    [Fact]
+    public async Task TheChapterUnderDiscussionIsSentAfterTheTranscript()
+    {
+        var (client, handler) = Create();
+        handler.EnqueueOk(Reply("The gate scene lands."));
+        var table = RoundTablePlan.Begin([]) with
+        {
+            Turns = [new RoundTableTurn(RoundTablePlan.HostId, "Chapter two.")],
+        };
+
+        await client.RoundTableSpeak(PersonaCatalogue.ById("agent"), RoundTablePanel, table,
+            new RoundTableCue("agent", "Go."), new RoundTablePassage("The Gate", "Aldric stood at the gate."), CancellationToken.None);
+
+        var blocks = UserBlocksOf(handler.RequestBodies[0]);
+        var passage = blocks.FindIndex(block => block.Text.Contains("Aldric stood at the gate."));
+        Assert.True(passage > blocks.FindIndex(block => block.Text.Contains("Chapter two.")));
+        Assert.Contains("The Gate", blocks[passage].Text);
+        Assert.False(blocks[passage].Cached);
     }
 
     [Fact]
@@ -1797,7 +1817,7 @@ public class ClaudeAnalysisClientTests
         handler.EnqueueOk(Reply("Let’s begin!"));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            client.RoundTableHost(RoundTablePanel, RoundTable.Empty, [], 15, StoryLength.ShortStory, CancellationToken.None));
+            client.RoundTableHost(RoundTablePanel, RoundTable.Empty, [], 15, StoryLength.ShortStory, null, CancellationToken.None));
     }
 
     [Fact]
