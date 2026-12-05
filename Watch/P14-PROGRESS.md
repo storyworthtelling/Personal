@@ -4581,7 +4581,7 @@ codec and the rules log nothing) and its new partial `….Beat.cs` holds `BeatLo
   `EveryMessageRoundTrips`, `EveryMessageCarriesAnIntegerV`, `EveryMessageTravelsOnABeatPath`, `AnUnknownFieldRefusesTheMessage`,
   `AKindIsReadOnlyOnItsOwnPath` (×10 each), `TodayKeepsEveryField`, `ARestDayIsTheDayAlone`, `ASkipSaysWhatWasSkipped`,
   `TheSessionKeepsEveryField`, `ASeriesIsPairsOfSecondsAndReadings`, `LengthsAndInstantsAreMilliseconds`, `TheDayIsADate`,
-  `ANewerVersionIsRefused`, `ANewerVersionIsRefusedBeforeItsKindIsRead`, `AMalformedMessageIsUnreadable` ×80,
+  `ANewerVersionIsRefused`, `ANewerVersionIsRefusedBeforeItsKindIsRead`, `AMalformedMessageIsUnreadable` ×78, `ASessionEndsAfterItBeganAndWithinTheLongest` ×2 (its instants worked out from the fixture: the leak scan reads thirteen typed digits as a card number),
   `AnUnknownFieldInsideAnItemRefusesTheMessage` ×4, `ABirthdateNeverRidesOnToday` ×3, `ADuplicatedFieldRefusesTheMessage`,
   `NothingIsUnreadable` ×6, `NoOtherPathReadsABeatMessage` ×6, `TooLargeIsUnreadable`, `PastALimitIsUnreadable` ×7,
   `TheFullestMessagesFitTheBudget`, `TheLimitsAreTheDecidedOnes`, `TheWordsAreFrozen`, `TheWireNamesAreFrozen`,

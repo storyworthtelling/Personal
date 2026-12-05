@@ -222,8 +222,6 @@ public class BeatCodecTests
     [InlineData("session", "id", "\"Beat One\"")]
     [InlineData("session", "workout", "\"beat-1\"")]
     [InlineData("session", "start", "-1")]
-    [InlineData("session", "end", "1773470000000")]
-    [InlineData("session", "end", "1773493200001")]
     [InlineData("session", "ended", "\"abandoned\"")]
     [InlineData("session", "heart/0", "[5]")]
     [InlineData("session", "heart/0", "[5,92,1]")]
@@ -251,6 +249,17 @@ public class BeatCodecTests
 
         Assert.Equal(ContractRefusal.Unreadable, read.Refusal);
         Assert.Null(read.Message);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(6 * 3_600_000 + 1)]
+    public void ASessionEndsAfterItBeganAndWithinTheLongest(long millisecondsAfterStart)
+    {
+        // Instants are computed from the fixture rather than typed out: a run of thirteen digits reads as a card number.
+        var end = (T0.ToUnixTimeMilliseconds() + millisecondsAfterStart).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal(ContractRefusal.Unreadable, Decode(WatchIdentity.BeatSessionPath, Changed("session", "end", end)).Refusal);
     }
 
     [Theory]
