@@ -61,6 +61,9 @@ public partial class TheWatchHoldsNoVaultTests
         // Wave (P14 C1) signs in with the watch's own account or takes the phone's handed token; it never opens a vault (A83).
         Assert.Contains(files, file => file.Path == "Watch/Wave.Wear/Wave.Wear.csproj");
         Assert.Contains(files, file => file.Path == "Watch/Watch.Domain/Keys/WatchTokenSource.cs");
+        // Beat (P14 D3) asks Constitution for today and hands the session back; it holds no key of any kind.
+        Assert.Contains(files, file => file.Path == "Watch/Beat.Wear/Beat.Wear.csproj");
+        Assert.Contains(files, file => file.Path == "Watch/Beat.Wear/ConstitutionLink.cs");
 
         var named = files.Where(file => VaultWord().IsMatch(file.Code)).Select(file => file.Path).ToList();
 

@@ -98,6 +98,10 @@ public class UndoRingView : View
         {
             GlyphPainter.Wave(canvas, Width / 2f, centreY, side, colour, 1);
         }
+        else if (App == WatchApp.Beat)
+        {
+            GlyphPainter.Beat(canvas, Width / 2f, centreY, side, colour, 1);
+        }
         else
         {
             GlyphPainter.Dash(canvas, Width / 2f, centreY, side, colour, 1);

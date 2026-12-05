@@ -44,7 +44,7 @@ HEADS = [
      "projects": ["Foreword/Foreword.Android/Foreword.Android.csproj"]},
     {"head": "watch", "workflow": "build-watch.yml", "workload": "android",
      "projects": ["Watch/Point.Installer/Point.Installer.csproj", "Watch/Dash.Wear/Dash.Wear.csproj",
-                  "Watch/Wave.Wear/Wave.Wear.csproj"]},
+                  "Watch/Wave.Wear/Wave.Wear.csproj", "Watch/Beat.Wear/Beat.Wear.csproj"]},
 ]
 
 # Reach every head: not in any head's own filter, or the machinery that runs them all.

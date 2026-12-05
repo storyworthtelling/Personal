@@ -1219,6 +1219,8 @@ public class WatchInvariantsTests
         Assert.Matches($@"(?m)^\s+Watch/Point\.Installer/Point\.Installer\.csproj {Regex.Escape(WatchIdentity.InstallerPackage)}\s*$", workflow);
         Assert.Matches($@"(?m)^\s+Watch/Dash\.Wear/Dash\.Wear\.csproj {Regex.Escape(WatchIdentity.DashPackage)}\s*$", workflow);
         Assert.Matches($@"(?m)^\s+Watch/Dash\.Wear/Dash\.Wear\.csproj {Regex.Escape(WatchIdentity.DashPackage)}\s*$", workflow);
+        Assert.Matches($@"(?m)^\s+Watch/Wave\.Wear/Wave\.Wear\.csproj {Regex.Escape(WatchIdentity.WavePackage)}\s*$", workflow);
+        Assert.Matches($@"(?m)^\s+Watch/Beat\.Wear/Beat\.Wear\.csproj {Regex.Escape(WatchIdentity.BeatPackage)}\s*$", workflow);
         Assert.Contains($"FACE_PACKAGE: {WatchIdentity.FacePackage}", workflow, StringComparison.Ordinal);
     }
 

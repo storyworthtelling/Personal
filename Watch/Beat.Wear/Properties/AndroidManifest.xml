@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Beat's manifest (P14 D3). Its screens and its ear are declared by attributes under their frozen names (WatchIdentity); what
+  no attribute expresses is here. BeatWearInvariantsTests reads this file: the package, the watch feature, its two permissions
+  and that it is not standalone.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.storyworthtelling.constitution">
+  <!-- A watch app, by Wear OS's own marker. It also keeps this APK off the phone, where it would replace Constitution. -->
+  <uses-feature android:name="android.hardware.type.watch" />
+
+  <!-- The rest's own buzz at its end (WD §7, O4): granted at install, with no prompt. -->
+  <uses-permission android:name="android.permission.VIBRATE" />
+
+  <!-- Texts held during a set (A26): the watch's Do Not Disturb, turned to priority for the set. Declaring it only lets the
+       owner grant it (a setup step); until then Beat leaves Do Not Disturb alone and its log says so. -->
+  <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
+  <application>
+    <!-- Not standalone: it is nothing without Constitution's plan on the phone (A25). -->
+    <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />
+  </application>
+</manifest>

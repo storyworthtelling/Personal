@@ -204,9 +204,9 @@ public class VersionCodeTests
         Assert.Equal(["band 1: com.storyworthtelling.focusphone.launcher, "
             + "com.storyworthtelling.focusphone.audio, com.storyworthtelling.focusphone.communication, "
             + "com.storyworthtelling.focusphone.camera, com.storyworthtelling.ledger",
-            // Every watch APK (PC4): the installer, Dash (B4), Wave (C1) and the face, all built by build-watch.yml.
+            // Every watch APK (PC4): the installer, Dash (B4), Wave (C1), Beat (D3) and the face, all built by build-watch.yml.
             "band 11: com.storyworthtelling.focusphone.launcher, com.storyworthtelling.focusphone.communication, com.storyworthtelling.focusphone.audio, "
-            + "com.storyworthtelling.watch.point"], shared);
+            + "com.storyworthtelling.constitution, com.storyworthtelling.watch.point"], shared);
     }
 
     /// <summary>

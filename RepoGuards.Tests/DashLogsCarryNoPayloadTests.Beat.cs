@@ -18,10 +18,14 @@ public partial class DashLogsCarryNoPayloadTests
 
     private const string ConstitutionBeatRules = "Constitution/Constitution.Infrastructure/Beat";
 
-    private static readonly string[] BeatHoles = ["contract", "read.Version", "BeatCodec.Version", "reader", "outcome", "count", "typeName"];
+    private const string BeatWrist = "Watch/Beat.Wear";
+
+    private const string BeatWristLog = "Watch/Beat.Wear/BeatLog.cs";
+
+    private static readonly string[] BeatHoles = ["contract", "read.Version", "BeatCodec.Version", "reader", "outcome", "count", "typeName", "wristEvent"];
 
     private static readonly string[] BeatParameters =
-        ["string path", "Exception failure", "ContractRead<BeatMessage> read", "BeatEnd reader", "BeatOutcome outcome", "int count = 0"];
+        ["string path", "Exception failure", "ContractRead<BeatMessage> read", "BeatEnd reader", "BeatOutcome outcome", "int count = 0", "BeatWristEvent wristEvent"];
 
     [Fact]
     public void TheBeatLinesAreFilledFromNoPayload()
@@ -77,6 +81,87 @@ public partial class DashLogsCarryNoPayloadTests
 
         Assert.True(calls.Count == 0, "The phone's Beat rules hold sessions and the birthdate's limits; they log nothing:\n" + string.Join("\n", calls));
     }
+
+    [Fact]
+    public void TheBeatWristLogsOnlyBeatLines()
+    {
+        // P14 D3: the wrist holds a finished session (heart, cadence, sets) until Constitution keeps it, and today's plan in
+        // memory; its log holds neither. Every line goes through BeatLog, as a BeatLogLines line or a plain literal.
+        var sources = Sources(BeatWrist).ToList();
+        Assert.Contains(sources, source => source.Path == BeatWristLog);
+        foreach (var file in new[] { "ConstitutionLink.cs", "HandBack.cs", "PendingSessions.cs", "QuietHold.cs", "SessionActivity.cs", "TodayActivity.cs", "PhoneNearListener.cs" })
+        {
+            Assert.Contains(sources, source => source.Path.EndsWith(file, StringComparison.Ordinal));
+        }
+
+        var other = sources.Where(source => source.Path != BeatWristLog)
+            .SelectMany(source => LogCall().Matches(Code(source.Text)).Select(match => $"{source.Path}: {match.Value}"))
+            .ToList();
+        Assert.True(other.Count == 0, "Beat on the wrist logs through BeatLog only:\n" + string.Join("\n", other));
+
+        var calls = sources.SelectMany(source => CallsOf(Code(source.Text), BeatWristCall()).Select(call => (source.Path, Call: call))).ToList();
+        Assert.NotEmpty(calls);
+        var payload = calls.Where(entry => !IsBeatWristLine(entry.Call)).Select(entry => $"{entry.Path}: {entry.Call}").ToList();
+        Assert.True(payload.Count == 0, "A Beat wrist log line that could carry a payload:\n" + string.Join("\n", payload));
+    }
+
+    [Fact]
+    public void TheBeatWristsLogWritesTheLineAndTheShapeOnly()
+    {
+        var code = Code(Read(BeatWristLog));
+        var calls = LogCalls(code).ToList();
+
+        Assert.NotEmpty(calls);
+        Assert.All(calls, call => Assert.Matches(@"^Log\.(?:Info|Warn)\(Tag, (?:line|Shape\(line, failure\))\)$", Regex.Replace(call, @"\s+", " ")));
+        Assert.Contains("GetType().FullName", code, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Message", code, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("BeatLog.Info($\"Sent {session.Id}\")")]
+    [InlineData("BeatLog.Info(exercise.Name)")]
+    [InlineData("BeatLog.Warn(\"Held \" + count)")]
+    [InlineData("BeatLog.Quiet(BeatLogLines.Sent(path), failure)")]
+    [InlineData("BeatLog.Info(BeatLogLines.Sent(path), bpm)")]
+    public void TheBeatWristRuleSeesAPayload(string call)
+    {
+        Assert.False(IsBeatWristLine(call));
+    }
+
+    [Theory]
+    [InlineData("BeatLog.Info(BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.Kept))")]
+    [InlineData("BeatLog.Warn(BeatLogLines.Wrist(BeatWristEvent.QuietNoAccess))")]
+    [InlineData("BeatLog.Quiet(\"BEAT a session would not seal\", failure)")]
+    public void TheBeatWristRuleLeavesItsLinesAlone(string call)
+    {
+        Assert.True(IsBeatWristLine(call));
+    }
+
+    // A Beat wrist line: BeatLog.Info or Warn with a BeatLogLines line or a plain literal, or BeatLog.Quiet with a plain literal
+    // and the exception.
+    private static bool IsBeatWristLine(string call)
+    {
+        var open = call.IndexOf('(');
+        var name = Regex.Replace(call[..open], @"\s", string.Empty);
+        var arguments = Arguments(call[(open + 1)..^1]);
+        if (call.Contains("$\"", StringComparison.Ordinal) || arguments.Count == 0)
+        {
+            return false;
+        }
+
+        var message = arguments[0];
+        var line = message.StartsWith("BeatLogLines.", StringComparison.Ordinal) && !message.Contains('+', StringComparison.Ordinal)
+            || PlainLiteral().IsMatch(message);
+        return name switch
+        {
+            "BeatLog.Info" or "BeatLog.Warn" => arguments.Count == 1 && line,
+            "BeatLog.Quiet" => arguments.Count == 2 && PlainLiteral().IsMatch(message),
+            _ => false,
+        };
+    }
+
+    [GeneratedRegex(@"\bBeatLog\s*\.\s*\w+\s*\(")]
+    private static partial Regex BeatWristCall();
 
     // A Constitution Beat line: HeadLog.Info or Warn with a BeatLogLines line or a plain literal, or HeadLog.Quiet with a plain
     // literal and the exception; never an interpolation, a concatenation or a value.

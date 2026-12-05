@@ -52,6 +52,46 @@ public enum BeatOutcome
     HealthFailed,
 }
 
+/// <summary>What happened on the wrist itself (P14 D3), said by a word and a count.</summary>
+public enum BeatWristEvent
+{
+    /// <summary>Sessions held on the watch, waiting for Constitution to keep them.</summary>
+    HeldOnWatch,
+
+    /// <summary>Held sessions tried again.</summary>
+    Retried,
+
+    /// <summary>Held sessions let go unsent, past the most a watch holds.</summary>
+    LetGo,
+
+    /// <summary>A held session that would not open (its key gone, or the file damaged): let go.</summary>
+    Unopenable,
+
+    /// <summary>A finished session that could not be sealed and written down: it is tried once from memory and then lost.</summary>
+    NotSealed,
+
+    /// <summary>A set began and Beat has no access to Do Not Disturb, so texts are not held.</summary>
+    QuietNoAccess,
+
+    /// <summary>Do Not Disturb turned to priority for a set.</summary>
+    QuietHeld,
+
+    /// <summary>Do Not Disturb put back after a set.</summary>
+    QuietReleased,
+
+    /// <summary>The owner changed Do Not Disturb during the set: theirs is left alone.</summary>
+    QuietLeftAlone,
+
+    /// <summary>The platform refused Do Not Disturb's change.</summary>
+    QuietRefused,
+
+    /// <summary>A rest ran out and its buzz was played.</summary>
+    RestBuzzed,
+
+    /// <summary>A rest ran out and the platform refused the buzz.</summary>
+    RestNotBuzzed,
+}
+
 /// <summary>
 /// Beat's log lines, for both ends: the contract and the outcome, a version, a count, an exception's type name, and never
 /// anything from a message (the suite's contract rule, plan §2.5, §5): no exercise, no heart rate, no cadence, no distance,
@@ -88,6 +128,9 @@ public static class BeatLogLines
         var typeName = failure.GetType().Name;
         return $"CONTRACT {contract}: not sent, {typeName}";
     }
+
+    public static string Wrist(BeatWristEvent wristEvent, int count = 0) =>
+        count > 0 ? $"BEAT wrist: {wristEvent} {count}" : $"BEAT wrist: {wristEvent}";
 
     public static string Outcome(string path, BeatOutcome outcome, int count = 0)
     {

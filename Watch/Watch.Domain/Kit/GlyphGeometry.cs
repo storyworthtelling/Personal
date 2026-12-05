@@ -29,6 +29,15 @@ public static class GlyphGeometry
     /// <summary>Straight pieces the glyph's sine is drawn with (mock: 40).</summary>
     public const int WaveSegments = 40;
 
+    /// <summary>
+    /// Beat: one heartbeat trace (mock: <c>glyph("Beat")</c>), flat, up, down through the middle and flat again, each corner
+    /// as a fraction of the side across and down.
+    /// </summary>
+    public static readonly IReadOnlyList<(double X, double Y)> BeatTrace = [(0.22, 0.52), (0.4, 0.52), (0.47, 0.32), (0.55, 0.7), (0.61, 0.52), (0.78, 0.52)];
+
+    /// <summary>The trace's stroke: 7.5% of the glyph's width (mock).</summary>
+    public const double BeatStroke = 0.075;
+
     /// <summary>A glyph's glow in its own colour, as a fraction of its side.</summary>
     public const double Glow = 0.12;
 

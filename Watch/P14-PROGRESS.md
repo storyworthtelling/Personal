@@ -4774,3 +4774,112 @@ is read from the record's name, not confirmed in Health Connect's documentation 
 - **Not verified on a device:** all of it. The listener hearing the watch, the bounded answers landing, Health Connect taking the
   four records (and whether it accepts a heart-rate series of a full session in one record), the roster's birthdate on a real
   phone, and the limits against a real heart.
+
+# Chunk D3 · Beat on the watch: today's workout, the session, the hand-back (W-7.1.2 to W-7.1.6)
+
+## What it is
+
+`Watch/Beat.Wear`, Constitution's package (`com.storyworthtelling.constitution`, PC1), band 11, not standalone, a line in
+`WATCH_HEADS`, the upload and publish lists, `pr-heads.py` and `SuiteVersionBands`.
+
+- **Today's workout** (`TodayActivity`, the launcher entry, `WatchIdentity.BeatTodayActivityName`): asks Constitution on
+  `/beat/today` (`ConstitutionLink`, the node advertising `constitution-beat`, every Data Layer call bounded by `BeatWaits`, one
+  listener through `OneEar`), holds the answer in memory only (`TodayHold`, asked again after 10 minutes), and draws it as the
+  mockup does (`TodayScreen`): the kind's title, "35 min · 5 exercises", Start, the morning's change; "Rest day" with no Start;
+  one plain sentence while asking or when the phone can't be reached or answered unreadably.
+- **The session** (`SessionActivity`, not exported, the screen kept on, swipe-to-dismiss off in its theme) runs `SessionRun`
+  (`LiveSession`, in memory): a set is the exercise, "Set 2 of 3", the reps or the time to hold and "Tap anywhere when done"; a
+  rest is the ring running down, the time left (rounded up) and what's next; the rest's end buzzes `RestEnd` once
+  (`WatchBuzz`, logged `RestBuzzed`/`RestNotBuzzed`); Stop is undo-first through the kit's `UndoRingView` in Beat's glass;
+  Done says how long and how many exercises (`SessionScreen`), then Sending, then Sent or Waiting.
+- **The hand-back** (`HandBack`, `PendingSessions`): at Done or Stop the session is built by `SessionRecord` (whole seconds,
+  cut to 6 h, readings in range and strictly rising, each series thinned by `SeriesThinning` to 1,440 points, sets and marks
+  capped), sealed under an AndroidKeyStore AES-GCM key (`beat-pending-seal`) into app-private `files/beat-pending/<id>.sealed`
+  (written to `.part`, then moved), sent on `/beat/session`, and deleted only on a `kept` naming its id (A29). Held sessions are
+  tried again when Beat opens (`HandBackCue.Opened`) and when Constitution's phone comes near (`PhoneNearListener`, a
+  `WearableListenerService` on `constitution-beat`'s capability change), paced by `HandBackPace`.
+- **Texts held during a set** (`QuietHold` over the pure `QuietSets`): the watch's own Do Not Disturb set to priority as a set
+  begins and put back as it ends, only with the owner's grant and only when it was All before; Beat remembers that it turned it on
+  (`beatQuiet` preferences, written before the change), so an open after a crash mid-set puts it back.
+- **Logs**: every send, answer, refusal, retry, let-go, unopenable file, seal failure, Do Not Disturb move and rest buzz through
+  `BeatLogLines` (the new `Wrist(BeatWristEvent, count)`) or a plain literal; `BeatLog.Quiet` writes a literal and the exception's
+  shape. `DashLogsCarryNoPayloadTests` (Beat) holds the wrist to that.
+- **Icon** from FaceStudio (`BeatIcon`, the kit's `GlyphGeometry.BeatTrace` in Beat's glass), committed; the face step's
+  `git diff --exit-code` now covers `Watch/Beat.Wear/Resources`.
+
+## Tests written first
+
+`Watch.Tests/Beat`: `SessionRecordTests` (including the longest session, 6 h at 1 Hz with every set and mark, ≤ 64 KB and
+decoding equal), `SeriesThinningTests`, `HandBackPaceTests`, `TodayHoldTests`, `TodayScreenTests`, `SessionScreenTests`,
+`SessionPulseTests`, `QuietSetsTests`, `BeatWristLinesTests`, `BeatWaitsTests`, `BeatLayoutTests`; `Watch.Tests/Kit/BeatGlyphTests`;
+`Watch.Tests/Guard/BeatWearInvariantsTests` (frozen names, manifest, the two permissions, the components, the link's bounded calls,
+waits off the main thread, the sealed store and its one remover, the writers, the buzz, the session screen, fonts and icon, no
+Health Services, no copied ids); `WatchInvariantsTests` and `WatchA11yTests` extended. `FaceStudio.Tests/BeatIconTests`.
+`Storyworthtelling.Updates.Tests`: `SuiteVersionBandsTests.BeatKeepsConstitutionsPhoneBand`, `CiHygieneTests.Watch` (the face
+step's diff), `VersionCodeTests` (band 11's list). `RepoGuards.Tests`: `PullRequestBuildCheckTests` (13 projects),
+`TheWatchHoldsNoVaultTests` (Beat's csproj and link read), `DashLogsCarryNoPayloadTests.Beat` (the wrist's lines).
+
+## Red
+
+- `Watch.Tests`, first run: **did not compile**, 13 errors (no `QuietFilter`, `BeatTrouble`, the new `WatchIdentity` names).
+- `Watch.Tests`, with the domain and before the head: 2740 tests, **19 failed** (18 `BeatWearInvariantsTests`,
+  `TheWatchWorkflowChecksEveryFrozenPackage`).
+- `BeatWaitsTests`: **did not compile** (12 errors) before `BeatWaits`; `SessionScreenTests`: **did not compile** (2 × CS0117) before
+  `Stopping` and `TapToUndo`.
+- `FaceStudio.Tests`: **did not compile** (15 errors) before `BeatIcon`.
+- `Storyworthtelling.Updates.Tests`: 201 tests, **2 failed** (`BeatKeepsConstitutionsPhoneBand`, `MainBuildsEveryWatchAppAndTheFace`),
+  then **1 failed** (`NoTwoAppsShareABandUnlessTheyShareAWorkflow`) once Beat took band 11.
+- `RepoGuards.Tests`: 532 tests, **7 failed** (4 × the PR head count, 2 Beat wrist log tests, `ThePassphraseNeverReachesTheWatch`), then
+  **1 failed** (`FixedWordingTests`: "would not" spelled out in two log literals).
+
+## Green
+
+- `Watch.Tests` **2743 passed**. `FaceStudio.Tests` **57 passed**. `Storyworthtelling.Updates.Tests` **201 passed**.
+  `RepoGuards.Tests` **532 passed**. `Constitution.Tests` **7900 passed** and `Codex.Tests` **3917 passed** (both read `WatchIdentity`).
+- `Beat.Wear` **compiles** (Debug, 0 warnings; dl.google.com was reachable for the Wearable binding's payloads).
+  `check-dependency-graph.py Watch/Beat.Wear`: nothing missing. `leakscan --ci`: no personal-data shapes.
+
+## Decisions made (each the owner's to overturn)
+
+- **Ease off waits for D4.** `SessionPulse` is wired (rests begin and end, marks kept, `ExertionWatch` only when today carried
+  limits) but no heart reading arrives until Health Services does, so D3 never buzzes Ease off and sends empty heart and cadence
+  series. The Health Services binding is not referenced (no dependency trap to check; `BeatWearInvariantsTests` holds it out).
+- **Calls through, texts held only in a set (A26) is the watch's own Do Not Disturb at priority**, the one lever an app has on
+  Wear OS. It needs `ACCESS_NOTIFICATION_POLICY` granted by hand; without it nothing changes and `QuietNoAccess` is logged once a
+  process. Beat changes the filter only when it was All, and puts back only what it changed. **Whether calls ring through
+  depends on the owner's priority settings** (calls from anyone, or from contacts), and whether texts are held depends on the
+  Messages app's notifications not being priority conversations. Neither is enforceable from Beat. Dash's own text buzz plays at
+  notification usage, so priority mutes it in a set.
+- **The live session is in memory only.** A process death mid-session loses it; only a finished session is written down. The
+  screen is kept on and doesn't swipe away to give the platform less reason. Back leaves the screen; Today hands straight back.
+- **Stop ends the session as it stood when Stop was tapped**, after the undo ring empties.
+- **No timer for retries:** a held session is tried on Done, when Beat opens and when the phone comes near, never on a schedule.
+  `HandBackPace` spaces the opens and comes-near (1, 2, 4 … to 30 minutes after failures); the 30 most recent are kept and the
+  oldest let go, counted in the log. Failures are counted in memory only, so a new process tries everything at once.
+- **A file that won't open is let go** (a keystore key lost with the app's data, or a damaged file), counted as `Unopenable`.
+- **The log relay to Constitution is not built.** Wave's relay rides `WristLogCodec` on `WaveLogPath` into Score's intake in
+  FocusPhone's `Codex.Infrastructure`; Constitution has no intake and Beat has no ring buffer. Beat's lines go to logcat only for
+  now; a relay is a fix-round item (a `/beat/log` path, an intake under `Constitution.Infrastructure/Beat`, the same address and
+  token filters).
+- **The rest mock's text line ("Lee · 1 text") is not drawn:** Beat can't see texts. The bpm line is hidden while no readings arrive.
+- **Words:** "Stopping" over Stop's ring and "Tap to undo" under it (no mockup draws Stop).
+
+## Un-evidenced constants
+
+`HandBackPace` (1 minute least, 30 minutes most, 30 held), `TodayHold.Fresh` (10 minutes), `BeatWaits` (find 5 s, deliver 10 s,
+today 20 s, kept 30 s, ticker 250 ms), the series cap of 1,440 points (the contract's), Stop's place at 1.7 of the radius and
+the Today quiet line at 1.68.
+
+## Owner setup steps
+
+- Grant Beat Do Not Disturb access: `adb shell cmd notification allow_dnd com.storyworthtelling.constitution` (or the watch's
+  Settings → Apps → Special app access → Do Not Disturb access). Without it texts are not held in a set.
+- On the watch, set Do Not Disturb's priority to let calls through (from anyone, or from contacts) so a call rings in a set.
+- Constitution's phone app must be on the D2 build so `constitution-beat` is advertised and `/beat/today` is answered.
+
+## Not done, not verified
+
+- Heart rate, Ease off, runs and walks (D4), the log relay (fix round), a live session surviving a process death.
+- **Not verified on a device — all of it:** the Data Layer both ways, the keystore seal on a Pixel Watch, the capability-change
+  listener waking Beat, Do Not Disturb changing under the owner's grant and calls and texts behaving as above, the rest buzz,
+  the screens on the 41 mm and 45 mm faces, TalkBack, and the first `build-watch.yml` run with Beat in it.

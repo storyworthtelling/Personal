@@ -146,6 +146,7 @@ public static class SuiteVersionBands
         new("com.storyworthtelling.focusphone.launcher", WatchBand, 0, ApkForm.Watch),
         new("com.storyworthtelling.focusphone.communication", WatchBand, 0, ApkForm.Watch),
         new("com.storyworthtelling.focusphone.audio", WatchBand, 0, ApkForm.Watch),
+        new("com.storyworthtelling.constitution", WatchBand, 0, ApkForm.Watch),
         new("com.storyworthtelling.watch.point", WatchBand, 0, ApkForm.Watch),
     ];
 }

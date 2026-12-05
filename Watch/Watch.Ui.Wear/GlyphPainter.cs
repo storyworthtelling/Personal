@@ -6,7 +6,7 @@ namespace Watch.Ui.Wear;
 
 /// <summary>
 /// Draws an app's glyph (WD §3, family A), glowing in its colour: Dash's one short horizontal dash with round ends, and
-/// Wave's one full sine wave, the first crest rising (as FaceStudio's icon draws it).
+/// Wave's one full sine wave, the first crest rising, and Beat's heartbeat trace (as FaceStudio's icons draw them).
 /// </summary>
 public static class GlyphPainter
 {
@@ -34,6 +34,27 @@ public static class GlyphPainter
             else
             {
                 path.LineTo(x, y);
+            }
+        }
+        canvas.DrawPath(path, paint);
+    }
+
+    public static void Beat(Canvas canvas, float centreX, float centreY, float side, Oklch colour, double alpha)
+    {
+        using var paint = WatchPaints.Stroke(colour, (float)(side * GlyphGeometry.BeatStroke), alpha, (float)(side * GlyphGeometry.Glow));
+        using var path = new Android.Graphics.Path();
+        var left = centreX - side / 2;
+        var top = centreY - side / 2;
+        for (var index = 0; index < GlyphGeometry.BeatTrace.Count; index++)
+        {
+            var (x, y) = GlyphGeometry.BeatTrace[index];
+            if (index == 0)
+            {
+                path.MoveTo(left + (float)(side * x), top + (float)(side * y));
+            }
+            else
+            {
+                path.LineTo(left + (float)(side * x), top + (float)(side * y));
             }
         }
         canvas.DrawPath(path, paint);

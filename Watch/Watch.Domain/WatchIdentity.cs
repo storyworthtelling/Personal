@@ -223,6 +223,33 @@ public static class WatchIdentity
     /// </summary>
     public const string BeatListenerName = "com.storyworthtelling.constitution.BeatListener";
 
+    // ---- Beat's registered names on the watch (P14 D3): its screens, its ear and what it keeps ----
+
+    /// <summary>Today's workout, Beat's first screen and its launcher entry (W-7.1.2, A25).</summary>
+    public const string BeatTodayActivityName = "com.storyworthtelling.constitution.beat.TodayActivity";
+
+    /// <summary>The session: a set, a rest and Done (W-7.1.3).</summary>
+    public const string BeatSessionActivityName = "com.storyworthtelling.constitution.beat.SessionActivity";
+
+    public static readonly IReadOnlyList<string> BeatComponents = [BeatTodayActivityName, BeatSessionActivityName];
+
+    /// <summary>
+    /// Beat's ear for Constitution's phone coming within reach (<see cref="ConstitutionCapability"/> changing), so a session
+    /// still held is tried again (A29). Not a screen, so not among <see cref="BeatComponents"/>.
+    /// </summary>
+    public const string BeatPhoneNearListenerName = "com.storyworthtelling.constitution.beat.PhoneNearListener";
+
+    /// <summary>The keystore alias of the key that seals a finished session while it waits for Constitution (A29).</summary>
+    public const string BeatPendingSealAlias = "beat-pending-seal";
+
+    /// <summary>The folder under the app's own files where those sealed sessions wait.</summary>
+    public const string BeatPendingFolder = "beat-pending";
+
+    /// <summary>Beat's preferences file: only whether Beat itself turned on Do Not Disturb for a set.</summary>
+    public const string BeatQuietPreferences = "beatQuiet";
+
+    public const string BeatQuietHeldKey = "held";
+
     // ---- Post's half of Dash (P14 B2): the phone end of the same contracts ----
 
     /// <summary>What Post advertises (its <c>android_wear_capabilities</c>), so Dash can find the phone that carries the texts.</summary>
