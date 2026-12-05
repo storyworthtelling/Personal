@@ -10,6 +10,7 @@ using Constitution.Domain.Groceries;
 using Constitution.Domain.Meals.Screens;
 using Constitution.Domain.Notices;
 using Constitution.Domain.Recipes;
+using Constitution.Domain.Recipes.Links;
 using Constitution.Domain.Recipes.Screens;
 using Constitution.Domain.Today;
 using Constitution.MealsTab;
@@ -58,6 +59,9 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
     private bool keeping;
     private bool cameraBusy;
     private bool typing;
+    private bool signingIn;
+    private Android.Webkit.WebView? signInWeb;
+    private string? linkAddress;
     private InstallRole role = InstallRole.Unknown;
     private RecipePickerModel? picker;
     private RecipeBoxRead? read;
@@ -149,9 +153,8 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
     /// </summary>
     public event Action<string>? PrimaryActionRequested;
 
-    // The partner's camera row is live where the phone has a camera (D105); the paste row waits on written permission (PC8, D82), so
-    // the picker is built without it.
-    private RecipePickerModel Picker() => picker ??= RecipePickerModel.For(role, cameraCanRead: HasCamera(), pasteAllowed: false);
+    // The partner's camera row is live where the phone has a camera (D105); the paste row reads an NYT Cooking link by code (D181).
+    private RecipePickerModel Picker() => picker ??= RecipePickerModel.For(role, cameraCanRead: HasCamera(), pasteAllowed: true);
 
     private bool HasCamera() => Host.PackageManager?.HasSystemFeature(PackageManager.FeatureCameraAny) == true;
 
@@ -164,6 +167,11 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
     protected override View BuildPage()
     {
         boxPage = null;
+        if (signingIn && signInWeb is not null)
+        {
+            return new NytSignInPage(Host, signInWeb);
+        }
+
         if (typing)
         {
             return new PickerTypedPage(Host, typed);
@@ -236,6 +244,13 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
 
     public override View? BuildBottomBar()
     {
+        if (signingIn)
+        {
+            var notNow = PaperUi.SecondaryButton(Host, RecipePasteText.NotNowAction, EndSignIn);
+            var done = PaperUi.PrimaryButton(Host, RecipePasteText.SignedInAction, SignedIn);
+            return PaperUi.BottomBar(Host, notNow, done);
+        }
+
         if (typing)
         {
             var letGo = PaperUi.SecondaryButton(Host, TypedEntry.LetGoAction, LetGoOfTyping);
@@ -531,6 +546,9 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
                 // Both phones photograph the pages; the owner's in Plate, the partner's in its own camera (D176).
                 StartCamera();
                 break;
+            case PickerSource.Paste:
+                PasteLink();
+                break;
             case PickerSource.TypeIn:
                 OpenTyping();
                 break;
@@ -540,6 +558,130 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
                 RaiseChanged();
                 break;
         }
+    }
+
+    // ---- reading a recipe from a link (D181) ----
+
+    // The link is the one on the clipboard, which the Cooking app's Share button or a long press on the address puts there. The page is
+    // read once, now, off the UI thread; the recipe is parsed by code and fills the same three boxes a scan does.
+    private void PasteLink()
+    {
+        if (reading)
+        {
+            return;
+        }
+
+        var clip = (Host.GetSystemService(Context.ClipboardService) as ClipboardManager)?.PrimaryClip;
+        var text = clip is { ItemCount: > 0 } ? clip.GetItemAt(0)?.CoerceToText(Host) : null;
+        var link = RecipeLink.Read(text);
+        if (link.Address is null)
+        {
+            HeadLog.Info("RecipeLink", clip is null ? "Paste: the clipboard was empty or unreadable" : "Paste: the clipboard held no recipe link");
+            notice = RecipePasteText.CopyFirstSentence;
+            RaiseChanged();
+            return;
+        }
+
+        HeadLog.Info("RecipeLink", "Paste: a recipe link was on the clipboard");
+        ReadLink(link.Address);
+    }
+
+    private void ReadLink(string address)
+    {
+        linkAddress = address;
+        reading = true;
+        notice = RecipePasteText.ReadingSentence;
+        RaiseChanged();
+        var fetcher = new RecipePageFetcher(Host);
+        _ = Task.Run(async () =>
+        {
+            string? html = null;
+            Exception? failure = null;
+            try
+            {
+                html = await fetcher.FetchAsync(address).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or InvalidOperationException)
+            {
+                HeadLog.Warn("RecipeLink", "Read: failed with " + e.GetType().Name);
+                failure = e;
+            }
+            finally
+            {
+                Host.RunOnUiThread(() => PageRead(html, failure));
+            }
+        });
+    }
+
+    private void PageRead(string? html, Exception? failure)
+    {
+        reading = false;
+        if (html is null)
+        {
+            notice = RecipePasteText.NotReadPrefix + PlainError.Describe(failure ?? new HttpRequestException(), "NYT Cooking");
+            RaiseChanged();
+            return;
+        }
+
+        var page = RecipePageReader.Read(html);
+        HeadLog.Info("RecipeLink", "Parse: " + (page.Payload is { } read
+            ? $"a recipe, {read.Ingredients.Count} ingredients, {read.Steps.Count} steps"
+            : page.Sentence == RecipePageReader.NotSignedInSentence ? "signed out"
+            : page.Sentence == RecipePageReader.NoRecipeSentence ? "no recipe data on the page"
+            : page.Sentence == RecipePageReader.TooLongSentence ? "recipe too long" : "not read"));
+        if (page.Payload is { } payload)
+        {
+            typed.FillFromPage(payload);
+            typing = true;
+            notice = null;
+            linkAddress = null;
+        }
+        else if (page.Sentence == RecipePageReader.NotSignedInSentence)
+        {
+            // Signed out: NYT's own sign-in opens here, and the same link is read again once it is done.
+            signInWeb = NytSignInPage.Open(Host);
+            signingIn = true;
+            notice = page.Sentence;
+        }
+        else
+        {
+            notice = page.Sentence;
+        }
+
+        RaiseChanged();
+    }
+
+    private void SignedIn()
+    {
+        if (!NytSignInPage.IsSignedIn())
+        {
+            notice = RecipePasteText.NotYetSentence;
+            RaiseChanged();
+            return;
+        }
+
+        var address = linkAddress;
+        EndSignIn();
+        if (address is not null)
+        {
+            ReadLink(address);
+        }
+    }
+
+    /// <summary>The shell is going: a half-finished sign-in's web view is let go with it.</summary>
+    public void Release()
+    {
+        signInWeb?.Destroy();
+        signInWeb = null;
+    }
+
+    private void EndSignIn()
+    {
+        signingIn = false;
+        signInWeb?.Destroy();
+        signInWeb = null;
+        notice = null;
+        RaiseChanged();
     }
 
     // ---- photographing the pages (C-6.5.2, D105, D176) ----

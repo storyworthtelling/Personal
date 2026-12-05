@@ -145,7 +145,7 @@ public sealed class VaultSync
     /// <summary>The launch restore: at most every six hours, at once when a credential is missing or refused (efficiency §24).</summary>
     public Task RestoreAtLaunchAsync(CancellationToken cancellationToken) =>
         Storyworthtelling.Maui.Health.LaunchRestore.RunAsync(
-            () => [CredentialStore.NytApiKey, CredentialStore.RemarkableDeviceToken, CredentialStore.MapsApiKey],
+            () => [CredentialStore.RemarkableDeviceToken, CredentialStore.MapsApiKey],
             RestoreAsync, cancellationToken);
 
     // Whose phone this is is inferred from the account that owns the shared vault, so every read of

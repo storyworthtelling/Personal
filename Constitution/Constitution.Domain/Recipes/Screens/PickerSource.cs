@@ -11,7 +11,7 @@ public enum PickerSource
     /// <summary>The partner's phone: its own camera, one photo per page, read by Claude.</summary>
     Camera,
 
-    /// <summary>Waiting on written permission (PC8); a row only when it is allowed.</summary>
+    /// <summary>An NYT Cooking link on the clipboard, read by code (D181); a row only when the head can fetch the page.</summary>
     Paste,
 
     /// <summary>Typing the card in. Needs nothing from any other app, so it is always there.</summary>
@@ -33,9 +33,9 @@ public static class RecipePickerText
 
     public const string CannotReadSubtitle = "This phone has no camera, so type the card in instead.";
 
-    public const string PasteTitle = "Paste an NYT Cooking link";
+    public const string PasteTitle = "Paste a link";
 
-    public const string PasteSubtitle = "From the Cooking app’s Share button";
+    public const string PasteSubtitle = "Copy the NYT Cooking link first";
 
     public const string TypeInTitle = "Type it in";
 

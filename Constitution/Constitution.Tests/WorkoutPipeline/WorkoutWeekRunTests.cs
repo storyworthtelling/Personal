@@ -114,7 +114,14 @@ public sealed class WorkoutWeekRunTests : IDisposable
         Assert.Empty(rig.Tablet.Calls);
         Assert.Empty(rig.Learning.AssessmentWeeks);
         Assert.Empty(rig.Expected.Outstanding());
-        Assert.Equal(["workout week not planned, calendars unreadable"], rig.Log.Phrases);
+        // The run's line, then each calendar that could not be read and why (these sentences are none the classifier knows, so the reason is said to be unknown).
+        Assert.Equal(
+            [
+                "workout week not planned, calendars unreadable",
+                "workout week own calendar unreadable, reason unknown",
+                "workout week family calendar unreadable, reason unknown",
+            ],
+            rig.Log.Phrases);
     }
 
     [Fact]
@@ -141,6 +148,12 @@ public sealed class WorkoutWeekRunTests : IDisposable
         Assert.Empty(report.Plan.PlanFor(Lee)!.Sessions);
         Assert.NotNull(report.Plan.PlanFor(Lee)!.NothingBecause);
         Assert.DoesNotContain(rig.Writer.All, item => item.Person == Lee);
+
+        // The report says whose calendar it was and why, and the trail names the calendar and its cause, so a person with no sessions is not mistaken for a rest day.
+        var problem = Assert.Single(report.CalendarProblems);
+        Assert.Equal(Lee, problem.Person);
+        Assert.Equal("Lee hasn’t shared a calendar.", problem.Calendar.Reason);
+        Assert.Contains("workout week own calendar unreadable, reason unknown", rig.Log.Phrases);
     }
 
     [Fact]

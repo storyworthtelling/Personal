@@ -9,6 +9,7 @@ using Constitution.Infrastructure.Workouts;
 using Constitution.WeeklyMeals;
 using Constitution.WorkoutWeek;
 using Constitution.ReadBack;
+using Constitution.Services;
 
 
 namespace Constitution.SaturdayDigest;
@@ -42,6 +43,9 @@ public static class DigestServices
         ArgumentNullException.ThrowIfNull(context);
         cancellation.ThrowIfCancellationRequested();
         var appContext = context.ApplicationContext ?? context;
+
+        // The pairing is the household's, kept in the vault; ask for it before the gate is taken.
+        await RemarkablePairing.RefreshAsync(appContext, cancellation);
         return await RunGate.Shared.RunAsync(token => RunAloneAsync(appContext, token), RunGate.DefaultWait, cancellation);
     }
 

@@ -109,6 +109,31 @@ public class NytArticleClientTests
         Assert.Empty(article.Body);
     }
 
+    [Fact]
+    public async Task GetArticle_DropsTheVerifyingNoticeAndSaysTheArticleWasCut()
+    {
+        var client = CreateClient(MinimalHtml("Title", [
+            "First paragraph.",
+            "We are having trouble retrieving the article content.",
+            "Please enable JavaScript in your browser settings.",
+            "Thank you for your patience while we verify access.",
+            "Already a subscriber? Log in.",
+            "Want all of the Times? Subscribe."]));
+
+        var article = await client.GetArticle(ArticleUrl);
+
+        Assert.Equal(["First paragraph."], article.Body.OfType<TextBlock>().Select(b => b.Text));
+        Assert.True(article.Cut);
+    }
+
+    [Fact]
+    public async Task GetArticle_IsNotCutWhenThereIsNoNotice()
+    {
+        var client = CreateClient(MinimalHtml("Title", ["First paragraph."]));
+
+        Assert.False((await client.GetArticle(ArticleUrl)).Cut);
+    }
+
     private static string MinimalHtml(string title, string[] paragraphs)
     {
         var paras = string.Join("\n", paragraphs.Select(p => $"<p>{p}</p>"));

@@ -78,4 +78,62 @@ public class AttachmentPlanTests
 
         Assert.Equal(expected, AttachmentPlan.Label(files));
     }
+
+    // A picture in a thread is the reason the message matters, so a tap on it opens it rather than doing nothing
+    // and leaving it behind a long-press menu.
+    [Fact]
+    public void ATapOnOneAttachmentOpensIt()
+    {
+        var only = File("dog.jpg", "image/jpeg");
+
+        var tap = AttachmentPlan.OnTap([only]);
+
+        Assert.Equal(TapOutcome.Open, tap.Outcome);
+        Assert.Same(only, tap.Attachment);
+    }
+
+    [Fact]
+    public void ATapOnSeveralAttachmentsListsThem()
+    {
+        var tap = AttachmentPlan.OnTap([File("a.jpg", "image/jpeg"), File("b.mp4", "video/mp4")]);
+
+        Assert.Equal(TapOutcome.List, tap.Outcome);
+        Assert.Null(tap.Attachment);
+    }
+
+    [Fact]
+    public void ATapOnAMessageWithNothingAttachedDoesNothing()
+    {
+        Assert.Equal(TapOutcome.None, AttachmentPlan.OnTap([]).Outcome);
+    }
+
+    // Opening a correspondence shows its pictures and clips where they arrived, so which attachments draw inline is
+    // decided here: images and video only, never a refused file, in the order they came.
+    [Fact]
+    public void OnlyPicturesAndClipsDrawInline()
+    {
+        var photo = File("dog.jpg", "image/jpeg");
+        var clip = File("walk.mp4", "video/mp4");
+
+        var inline = AttachmentPlan.InlineMedia([photo, File("notes.pdf", "application/pdf"), clip, File("card.vcf", "text/x-vcard")]);
+
+        Assert.Equal([photo, clip], inline.Select(media => media.Attachment));
+        Assert.Equal([false, true], inline.Select(media => media.IsVideo));
+    }
+
+    [Fact]
+    public void ARefusedFileNeverDrawsEvenIfItClaimsToBeAPicture()
+    {
+        Assert.Empty(AttachmentPlan.InlineMedia([File("dog.jpg.exe", "image/jpeg")]));
+    }
+
+    // A message of twenty pictures must not decode twenty bitmaps for one row.
+    [Fact]
+    public void AtMostFourDrawInline()
+    {
+        var many = Enumerable.Range(0, 9).Select(n => File($"{n}.jpg", "image/jpeg")).ToList();
+
+        Assert.Equal(AttachmentPlan.MaxInlineMedia, AttachmentPlan.InlineMedia(many).Count);
+        Assert.Equal(4, AttachmentPlan.MaxInlineMedia);
+    }
 }

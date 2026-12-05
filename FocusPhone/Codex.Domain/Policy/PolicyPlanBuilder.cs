@@ -14,17 +14,29 @@ public static class PolicyPlanBuilder
     public static PolicyPlan Build(PolicyContext context)
     {
         // Block escaping the lockdown (safe-boot bypasses the launcher; factory-reset wipes it) and
-        // keep time automatic. Sideloading (unknown sources) and uninstalling apps are deliberately
-        // NOT restricted — the owner may sideload a build and remove any app.
+        // keep time automatic. Uninstalling apps is deliberately NOT restricted.
         var restrictions = new HashSet<string>
         {
             AndroidUserRestrictions.NoSafeBoot,
             AndroidUserRestrictions.NoFactoryReset,
             AndroidUserRestrictions.NoConfigDateTime,
+            // A VPN (or an app's own private DNS) carries traffic around the filtering Private DNS below, so no
+            // app may start one. The silent update channel is a device-owner install and is not affected by
+            // unknown-sources, which stays restricted: the only way an app arrives outside the Play Store is the
+            // owner's own signed installer (ApkInstaller checks the package and signature).
+            AndroidUserRestrictions.NoConfigVpn,
+            AndroidUserRestrictions.NoInstallUnknownSources,
         };
         if (context.DebuggingLockedDown)
         {
             restrictions.Add(AndroidUserRestrictions.NoDebuggingFeatures);
+        }
+
+        // The hotspot is available only while Wi-Fi is on and the phone is finding no safe network to join
+        // (owner's ruling, Dec 2026; HotspotGate decides). Admin mode does not open it.
+        if (!context.HotspotOpen)
+        {
+            restrictions.Add(AndroidUserRestrictions.NoConfigTethering);
         }
 
         // Accounts are added and removed only inside the owner's Admin session (owner's ruling, audit W7).
@@ -40,11 +52,21 @@ public static class PolicyPlanBuilder
         var suspended = new HashSet<string>(context.BrowserPackages);
         suspended.UnionWith(context.OtherHomePackages);
         // The never-visible categories (games/social/dating/gambling/short-form) are hard-suspended
-        // and never released — not by the Admin blocklist, not by the allowlist below. The owner's
-        // manual per-app block is deliberately NOT suspended here: a blocked app is only kept off
-        // the shelf (ShelfSceneBuilder filters it out of the tray), so a block never interrupts a
-        // background function (sync, alarms, notifications) the owner still relies on.
+        // and never released — not by the Admin blocklist, not by the allowlist below.
         suspended.UnionWith(context.NeverVisiblePackages);
+        // The owner's manual block is a true block for every app that is not Google's or the owner's own:
+        // suspended, so the Play Store's Open button and Gemini's "open" cannot start it either. Flyleaf
+        // remembers the block by package name, so an uninstall and reinstall is suspended again on the next
+        // pass (PackageWatcher). A blocked Google or suite app stays only off the shelf (ShelfSceneBuilder),
+        // so a block never interrupts a background function the owner still relies on. Only Admin mode
+        // releases it (UnlockActivity), which removes it from this set.
+        // The recents provider is never part of it: suspended, leaving any app would open the suspension dialog.
+        var ownerBlocked = HardBlock.OwnerBlocks(context.BlockedPackages ?? new HashSet<string>(StringComparer.Ordinal))
+            .Where(package => package != context.SystemRecentsPackage)
+            .ToHashSet(StringComparer.Ordinal);
+        suspended.UnionWith(ownerBlocked);
+        // The approved-apps rule (AppAllowlist): an app the owner has not approved is held until Admin mode approves it.
+        suspended.UnionWith(context.UnapprovedPackages ?? new HashSet<string>(StringComparer.Ordinal));
         // A timed release (a title's window, Entertainment block) lifts the hold on its one service for
         // that window only: it leaves the suspend set here, and the release pass un-suspends it.
         suspended.ExceptWith(context.TimedReleasedPackages ?? new HashSet<string>(StringComparer.Ordinal));
@@ -64,6 +86,9 @@ public static class PolicyPlanBuilder
         // by the install watcher is actively released on the next policy pass —
         // omitting it from the suspend set alone would not un-suspend it.
         var runnable = new HashSet<string>(PolicyContext.AllowlistedPackages);
+        // ...except one the owner has blocked: the allowlist keeps an app from being quarantined by default,
+        // it is not a promise against the owner's own explicit block.
+        runnable.ExceptWith(ownerBlocked);
         // The login browser is NOT part of that always-on allowlist: keeping it runnable for the
         // lifetime of the allowlisted apps let any of them open Chrome for an ordinary in-app link
         // (Maps opening a business's website), not just an OAuth sign-in. It is un-suspended only
@@ -72,6 +97,7 @@ public static class PolicyPlanBuilder
         if (context.AdminModeActive)
         {
             runnable.UnionWith(PolicyContext.LoginBrowserPackages);
+            runnable.ExceptWith(ownerBlocked);
         }
         // The recents provider (Pixel Launcher on a Pixel) runs the swipe-up gesture and the
         // back-to-home animation even though Flyleaf is the pinned home. Suspended with the other

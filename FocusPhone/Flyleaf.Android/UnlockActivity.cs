@@ -187,6 +187,8 @@ public class UnlockActivity : Activity
         delayParams.BottomMargin = PaperTheme.Dp(this, DesignTokens.Space.X3);
         content!.AddView(DelayRow(), delayParams);
         AddContentButton(PaperUi.SecondaryButton(this, "Unblock apps…", ShowBlockedApps));
+        AddContentButton(PaperUi.SecondaryButton(this, "Approve apps…", ShowApproveApps));
+        AddContentButton(PaperUi.SecondaryButton(this, "Reset protection…", ShowResetProtection));
         AddContentButton(PaperUi.SecondaryButton(this, "Review policy log…", ShowPolicyLog));
         AddContentButton(PaperUi.SecondaryButton(this, "Set update token…", ShowUpdateTokenPrompt));
         // "Install from GitHub now" moved to the non-admin Settings panel (LauncherSettingsActivity) —
@@ -293,6 +295,54 @@ public class UnlockActivity : Activity
         store!.Save(machine);
         inlineStatus = $"Admin mode delay set to {UnlockDelayText.Format(delay)}. It applies to the next request.";
         Render();
+    }
+
+    // An app the owner added waits here until it is approved. Only an app from Play can be approved: its rating
+    // is read from its Play listing, which a sideloaded app does not have.
+    private void ShowApproveApps()
+    {
+        var pm = PackageManager!;
+        var waiting = PolicyManager.QueryUnapprovedPackages(this)
+            .Where(p => PolicyManager.SourceOf(pm, p) == Codex.Domain.Policy.InstallSource.Play)
+            .OrderBy(p => p)
+            .ToArray();
+        if (waiting.Length == 0)
+        {
+            inlineStatus = "No apps are waiting for approval.";
+            Render();
+            return;
+        }
+
+        var store = new ApprovedAppsStore(this);
+        ActionCard.Show(this, overlay, "Approve which app?", null,
+            [.. waiting.Select(package => new CardAction(package, () =>
+            {
+                store.Approve(package);
+                PolicyManager.ApplyCurrentPolicy(this);
+                inlineStatus = $"Approved {package}.";
+                Render();
+            }))]);
+    }
+
+    // The numeric Google account id of the person whose account must sign in after any reset. Blank clears it.
+    private void ShowResetProtection()
+    {
+        var store = new BlocklistStore(this);
+        ActionCard.AskText(this, overlay, "Reset protection", "The numeric Google account id that must sign in after a reset. Leave it blank to turn this off.",
+            "Account id", string.Join(", ", store.ResetProtectionAccounts), "Save", text =>
+            {
+                var ids = Codex.Domain.Policy.FactoryResetGuard.Accounts(text.Split(',', ';', ' '));
+                if (ids.Any(id => !Codex.Domain.Policy.FactoryResetGuard.IsGoogleId(id)))
+                {
+                    return "An account id is only digits.";
+                }
+
+                store.ResetProtectionAccounts = ids;
+                PolicyManager.ApplyCurrentPolicy(this);
+                inlineStatus = ids.Count == 0 ? "Reset protection is off." : "Reset protection is on.";
+                Render();
+                return null;
+            });
     }
 
     private void ShowBlockedApps()
@@ -415,7 +465,7 @@ public class UnlockActivity : Activity
                 Render();
                 return;
             }
-            await ApkInstaller.InstallAsync(this, input);
+            await ApkInstaller.InstallAsync(this, input, allowSelf: false);
             pendingApkInstall?.Succeeded();
         }
         catch (Exception e)

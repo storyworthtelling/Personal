@@ -246,6 +246,44 @@ public class ArchiveBackupSyncTests : IDisposable
         Assert.True(sealedDrive.Reads - readsBefore <= 2, $"read the backup {sealedDrive.Reads - readsBefore} times");
     }
 
+    // Another writer (the partner's phone, or a second process) moves the backup between our read and our write.
+    // The write is refused as a conflict, which the sync used to report as NotConfirmed and leave for the next run;
+    // it now reads again, merges what the other writer added and writes once more.
+    [Fact]
+    public async Task AWriterThatMovesTheBackupBetweenReadAndWriteIsMergedAndRetriedOnce()
+    {
+        sealedDrive.Content = VaultEnvelope.Write(ArchiveSnapshotCodec.Encode(new ArchiveSnapshot([Filed("m1")], Now)), Pass);
+        filing.SaveGhost(Filed("m2"));
+        var racing = new RacingDriveTextFile(sealedDrive, VaultEnvelope.Write(ArchiveSnapshotCodec.Encode(new ArchiveSnapshot([Filed("m1"), Filed("m3")], Now)), Pass));
+
+        var result = await new ArchiveBackupSync(racing, legacyDrive, () => Pass).SyncAsync(filing, Now, default);
+
+        Assert.Equal(ArchiveSyncOutcome.Synced, result.Outcome);
+        Assert.Equal(["m1", "m2", "m3"], LocalIds());
+        Assert.Equal(3, SealedSnapshot().Ghosts.Count);
+    }
+
+    // Writes a rival's content right after the first download of the backup, so the revision has moved by write time.
+    private sealed class RacingDriveTextFile(InMemoryDriveTextFile inner, string rival) : Storyworthtelling.Voice.IDriveTextFile, Storyworthtelling.Voice.IDriveFileRevision
+    {
+        private bool raced;
+
+        public async Task<string?> ReadAsync(CancellationToken cancellationToken)
+        {
+            var content = await inner.ReadAsync(cancellationToken);
+            if (!raced)
+            {
+                raced = true;
+                await inner.WriteAsync(rival, cancellationToken);
+            }
+            return content;
+        }
+
+        public Task WriteAsync(string content, CancellationToken cancellationToken) => inner.WriteAsync(content, cancellationToken);
+
+        public Task<string?> RevisionAsync(CancellationToken cancellationToken) => inner.RevisionAsync(cancellationToken);
+    }
+
     // Holds every download of the backup until released, and says when the first and second arrive.
     private sealed class GatedDriveTextFile(InMemoryDriveTextFile inner) : Storyworthtelling.Voice.IDriveTextFile, Storyworthtelling.Voice.IDriveFileRevision
     {

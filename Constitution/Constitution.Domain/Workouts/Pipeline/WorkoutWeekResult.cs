@@ -76,7 +76,20 @@ public sealed record WorkoutWeekReport(
     IReadOnlyList<DayNote> DayNotes,
     IReadOnlyList<string> PeopleWithUnreadableCalendars,
     PlacementRun Placement,
-    IReadOnlyList<DocumentOutcome> Documents);
+    IReadOnlyList<DocumentOutcome> Documents)
+{
+    /// <summary>The adults whose pages this phone puts on its tablet; empty when none is set, in which case no page is ever made.</summary>
+    public IReadOnlyList<string> DeliveredFor { get; init; } = [];
+
+    /// <summary>
+    /// Each calendar that could not be read, and whose week it left out. A planned week can still hold these: one adult's calendar failing closed
+    /// plans nothing for them while the other adult is planned, so without this a person with no sessions looks the same as a rest day.
+    /// </summary>
+    public IReadOnlyList<PersonCalendarProblem> CalendarProblems { get; init; } = [];
+}
+
+/// <summary>One calendar that could not be read and the adult whose free time it left unknown.</summary>
+public sealed record PersonCalendarProblem(string Person, UnreadableCalendar Calendar);
 
 /// <summary>The typed result of one run: it planned the week, or it planned nothing and says why.</summary>
 public abstract record WorkoutWeekOutcome

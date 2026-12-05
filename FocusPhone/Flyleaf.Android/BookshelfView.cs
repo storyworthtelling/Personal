@@ -737,11 +737,16 @@ public class BookshelfView : View, IDrawnControls
     // ---- Hit testing ----
 
     /// <summary>A book is a control the tap watch cannot see by its flags (it is painted, not a view).</summary>
-    public bool HasControlAt(float x, float y) => HitTest(x, y) is not null;
+    public bool HasControlAt(float x, float y) => HasControlAt(x, y, longPress: false);
+
+    public bool HasControlAt(float x, float y, bool longPress) =>
+        HitNode(x, y) is { } node && ShelfAccess.Answers(node.Kind, longPress);
 
     // A touch goes to the book whose widened box it lands in; between two slim spines, the nearer (ShelfAccess).
     private PlacedItem? HitTest(float x, float y) =>
-        ShelfAccess.At(nodes, x, y) is { } node ? ItemFor(node) : null;
+        HitNode(x, y) is { } node ? ItemFor(node) : null;
+
+    private ShelfNode? HitNode(float x, float y) => ShelfAccess.At(nodes, x, y);
 
     private PlacedItem? ItemFor(ShelfNode node)
     {

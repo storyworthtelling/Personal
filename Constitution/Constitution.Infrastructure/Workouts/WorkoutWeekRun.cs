@@ -5,6 +5,7 @@ using Constitution.Domain.Placement;
 using Constitution.Domain.ReadBack;
 using Constitution.Domain.Workouts;
 using Constitution.Domain.Workouts.Pipeline;
+using Constitution.Infrastructure.Calendar;
 using Constitution.Infrastructure.Documents;
 
 namespace Constitution.Infrastructure.Workouts;
@@ -148,6 +149,14 @@ public sealed class WorkoutWeekRun(WorkoutWeekSeams seams)
             new PlacementRequest(first, busy, request.HouseholdEvents, placed) { Options = request.Placement },
             cancellation);
 
+        // A calendar that could not be read leaves its adult out of the plan (fail closed) while the others are planned, so it is said, once each, in the
+        // trail: without it a person with no sessions reads in the log exactly as a rest day does.
+        var problems = busy.SelectMany(item => item.Unreadable.Select(calendar => new PersonCalendarProblem(item.Person, calendar))).ToList();
+        foreach (var cause in problems.Select(item => (item.Calendar.Source, Cause: CalendarCauses.Of(item.Calendar.Reason))).Distinct())
+        {
+            seams.Log.Outcome(WorkoutWeekTrail.CalendarCausePhrase(cause.Source, cause.Cause));
+        }
+
         var context = new DayContext(request, learning, phased, sore.Adjustments, reads, adapted, new PlacementIndex(placed, issued), placement, zone);
         var documents = new List<DocumentOutcome>();
         var days = Enumerable.Range(0, request.DeliverAheadDays + 1).Select(today.AddDays).Where(day => day >= first && day <= last).ToList();
@@ -178,7 +187,11 @@ public sealed class WorkoutWeekRun(WorkoutWeekSeams seams)
             travelled.Notes,
             busy.Where(item => !item.IsComplete).Select(item => item.Person).ToList(),
             placement,
-            documents)));
+            documents)
+        {
+            DeliveredFor = deliverFor,
+            CalendarProblems = problems,
+        }));
     }
 
     // The base plan is re-derived on every run, so what the owner did to it on the Workouts tab is applied to it here, before
@@ -244,6 +257,17 @@ public sealed class WorkoutWeekRun(WorkoutWeekSeams seams)
     private WorkoutWeekOutcome Finish(WorkoutWeekOutcome outcome)
     {
         seams.Log.Outcome(WorkoutWeekTrail.LogPhrase(outcome));
+
+        // Which calendar and why, once each, so the log says more than "calendars unreadable": a calendar nobody set up reads differently
+        // from one Google refused, and the log loop can tell them apart.
+        if (outcome is WorkoutWeekOutcome.NotPlanned notPlanned)
+        {
+            foreach (var cause in notPlanned.Unreadable.Select(calendar => (calendar.Source, Cause: CalendarCauses.Of(calendar.Reason))).Distinct())
+            {
+                seams.Log.Outcome(WorkoutWeekTrail.CalendarCausePhrase(cause.Source, cause.Cause));
+            }
+        }
+
         return outcome;
     }
 

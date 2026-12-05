@@ -5,6 +5,7 @@ using Android.Content.PM;
 using Android.Net;
 using Android.OS;
 using Android.Util;
+using Codex.Domain.Apps;
 using Codex.Domain.Diagnostics;
 using Codex.Domain.Policy;
 using Codex.Ui;
@@ -62,7 +63,55 @@ public static class PolicyManager
             AdminModeActive: adminModeActive,
             SystemRecentsPackage: QuerySystemRecentsPackage(context),
             Authenticators: QueryAuthenticators(context),
-            TimedReleasedPackages: Codex.Domain.Apps.TimedReleases.Active(new TimedReleaseStore(context).Load(), DateTimeOffset.UtcNow));
+            TimedReleasedPackages: Codex.Domain.Apps.TimedReleases.Active(new TimedReleaseStore(context).Load(), DateTimeOffset.UtcNow),
+            BlockedPackages: store.Load().BlockedPackages.ToHashSet(StringComparer.Ordinal),
+            // Every pass is a look at the hotspot gate (HotspotWatch keeps its memory between looks).
+            HotspotOpen: HotspotWatch.Observe(context).Open,
+            UnapprovedPackages: QueryUnapprovedPackages(context));
+    }
+
+    // The approved-apps rule: what is installed with a launcher entry, where it came from, and what the owner
+    // approved. The first pass approves what the phone already has from Play (never a never-visible app), so
+    // turning the rule on does not suspend what is already relied on.
+    internal static IReadOnlySet<string> QueryUnapprovedPackages(Context context)
+    {
+        var pm = context.PackageManager!;
+        var launcher = new Intent(Intent.ActionMain);
+        launcher.AddCategory(Intent.CategoryLauncher);
+        var installed = pm.QueryIntentActivities(launcher, PackageInfoFlags.MatchAll)
+            .Select(r => r.ActivityInfo!.PackageName!)
+            .Distinct()
+            .Select(package => new InstalledApp(package, SourceOf(pm, package)))
+            .ToList();
+        var exempt = installed.Select(a => a.Package).Where(PlayRating.IsExempt).ToHashSet(StringComparer.Ordinal);
+        var store = new ApprovedAppsStore(context);
+        if (!store.Seeded)
+        {
+            store.Seed(AppAllowlist.Seed(installed, QueryNeverVisiblePackages(context), exempt));
+        }
+
+        return AppAllowlist.Unapproved(installed, store.Load(), exempt);
+    }
+
+    internal static InstallSource SourceOf(PackageManager pm, string package)
+    {
+        try
+        {
+            var info = pm.GetApplicationInfo(package, PackageManager.ApplicationInfoFlags.Of(0));
+            if (info.Flags.HasFlag(ApplicationInfoFlags.System) || info.Flags.HasFlag(ApplicationInfoFlags.UpdatedSystemApp))
+            {
+                return InstallSource.System;
+            }
+
+            var installer = pm.GetInstallSourceInfo(package).InstallingPackageName;
+            return installer == PolicyContext.PlayStorePackage ? InstallSource.Play : InstallSource.Other;
+        }
+        catch (Exception)
+        {
+            // Not readable: treat it as not from Play, which holds it until the owner looks. Failing open here
+            // would let an app through exactly when the check cannot see it.
+            return InstallSource.Other;
+        }
     }
 
     // Every account type the device knows and the package registering it, for AccountLock.
@@ -133,47 +182,26 @@ public static class PolicyManager
             events.Add(Event(PolicyEventKind.ConfigFailed, "Couldn’t disable the status bar (not permitted in the current state)."));
         }
 
-        // Skipped, not attempted, while there is no active network: the platform throws a bare,
-        // uninformative RuntimeException for this call before the DNS-resolver stack is up (early
-        // after boot/provisioning, or mid Wi-Fi transition), and ApplyCurrentPolicy is invoked from
-        // several places (HomeActivity, UnlockActivity, PackageWatcher) that never wait for
-        // connectivity — so this was firing, and failing, on every single pass while offline. It is
-        // retried on the very next pass once a network is up, same as the exception-driven retry below.
-        if (!HasActiveNetwork(context))
-        {
-            HeadLog.Info(Tag, $"Skipping private DNS this pass: no active network yet.");
-        }
-        else
+        // The DNS call resolves the host, which the platform refuses on the main thread
+        // (NetworkOnMainThreadException) and HomeActivity applies policy from OnCreate, so it runs on
+        // its own thread and records its own audit events when it is done.
+        var privateDnsContext = context.ApplicationContext ?? context;
+        Task.Run(() =>
         {
             try
             {
-                // Returns a PrivateDnsSet result (it does not throw for a non-serving host): NoError,
-                // ErrorFailureSetting, or ErrorHostNotServing. The old code ignored it, so a silent
-                // HostNotServing looked like success while the family DNS never applied (adult/SafeSearch
-                // went unenforced). Record the specific outcome so a real on-device failure is diagnosable.
-                var result = dpm.SetGlobalPrivateDnsModeSpecifiedHost(admin, plan.PrivateDnsHost);
-                if (result != PrivateDnsSet.NoError)
+                var privateDnsEvents = new List<PolicyEvent>();
+                ApplyPrivateDns(privateDnsContext, plan, privateDnsEvents);
+                if (privateDnsEvents.Count > 0)
                 {
-                    var reason = result == PrivateDnsSet.ErrorHostNotServing
-                        ? "host isn’t serving DNS-over-TLS (unreachable now)"
-                        : "the platform rejected the setting";
-                    HeadLog.Warn(Tag, $"Private DNS not set to {plan.PrivateDnsHost}: {reason} ({result}).");
-                    events.Add(Event(PolicyEventKind.ConfigFailed,
-                        $"Private DNS not set to {plan.PrivateDnsHost}: {reason} ({result})."));
+                    new PolicyAuditStore(privateDnsContext).Append(privateDnsEvents);
                 }
             }
-            catch (Java.Lang.Exception e)
+            catch (Exception e)
             {
-                // A thrown exception (vs the result code above) is usually an invalid host or a transient
-                // state; retried on the next pass. The device logged a bare "RuntimeException" with no
-                // message, so surface the full chain — a RuntimeException from DevicePolicyManager typically
-                // WRAPS a more specific cause (ServiceSpecificException / SecurityException) whose message
-                // names the real reason. Include the cause's type and message so the next log is diagnosable.
-                var detail = DescribeThrowable(e);
-                HeadLog.Warn(Tag, $"Could not set private DNS to {plan.PrivateDnsHost} yet: {detail}");
-                events.Add(Event(PolicyEventKind.ConfigFailed, $"Couldn’t set private DNS to {plan.PrivateDnsHost} yet: {detail}"));
+                HeadLog.Warn(Tag, $"Private DNS pass failed: {Storyworthtelling.Diagnostics.ExceptionShape.Describe(e)}");
             }
-        }
+        });
 
         // Show again anything an earlier build hid. Not gated on IsInstalled: a hidden package
         // reports as not installed, which is exactly the state being undone. Harmless when the
@@ -252,6 +280,8 @@ public static class PolicyManager
         ApplyLoginBrowserConfig(context, dpm, admin, plan.LoginBrowser, events);
         GrantPermissions(dpm, admin, plan, events);
         GrantSelfBluetoothPermission(dpm, admin, context, events);
+        GrantSelfLocationForHotspotGate(dpm, admin, context, events);
+        ApplyResetProtection(dpm, admin, context, events);
         PinHomeActivity(dpm, admin, context);
         PinRestrictedBrowser(dpm, admin, context);
         HeadLog.Info(Tag, $"Policy applied: {plan.UserRestrictions.Count} restrictions, {installed.Length} packages suspended, {plan.PermissionGrants.Count} permission grants.");
@@ -261,6 +291,54 @@ public static class PolicyManager
         events.Add(Event(PolicyEventKind.Applied,
             $"{plan.UserRestrictions.Count} restrictions · {installed.Length} suspended · {toRelease.Length} released · {plan.PermissionGrants.Count} grants · admin {(plan.LoginBrowser.BlockNonAllowlisted ? "on" : "off")}"));
         new PolicyAuditStore(context).Append(events);
+    }
+
+    private static void ApplyPrivateDns(Context context, PolicyPlan plan, List<PolicyEvent> events)
+    {
+        var dpm = (DevicePolicyManager)context.GetSystemService(Context.DevicePolicyService)!;
+        var admin = AdminComponent(context);
+
+        // Skipped, not attempted, while there is no active network: the platform throws a bare,
+        // uninformative RuntimeException for this call before the DNS-resolver stack is up (early
+        // after boot/provisioning, or mid Wi-Fi transition), and ApplyCurrentPolicy is invoked from
+        // several places (HomeActivity, UnlockActivity, PackageWatcher) that never wait for
+        // connectivity — so this was firing, and failing, on every single pass while offline. It is
+        // retried on the very next pass once a network is up, same as the exception-driven retry below.
+        if (!HasActiveNetwork(context))
+        {
+            HeadLog.Info(Tag, $"Skipping private DNS this pass: no active network yet.");
+        }
+        else
+        {
+            try
+            {
+                // Returns a PrivateDnsSet result (it does not throw for a non-serving host): NoError,
+                // ErrorFailureSetting, or ErrorHostNotServing. The old code ignored it, so a silent
+                // HostNotServing looked like success while the family DNS never applied (adult/SafeSearch
+                // went unenforced). Record the specific outcome so a real on-device failure is diagnosable.
+                var result = dpm.SetGlobalPrivateDnsModeSpecifiedHost(admin, plan.PrivateDnsHost);
+                if (result != PrivateDnsSet.NoError)
+                {
+                    var reason = result == PrivateDnsSet.ErrorHostNotServing
+                        ? "host isn’t serving DNS-over-TLS (unreachable now)"
+                        : "the platform rejected the setting";
+                    HeadLog.Warn(Tag, $"Private DNS not set to {plan.PrivateDnsHost}: {reason} ({result}).");
+                    events.Add(Event(PolicyEventKind.ConfigFailed,
+                        $"Private DNS not set to {plan.PrivateDnsHost}: {reason} ({result})."));
+                }
+            }
+            catch (Java.Lang.Exception e)
+            {
+                // A thrown exception (vs the result code above) is usually an invalid host or a transient
+                // state; retried on the next pass. The device logged a bare "RuntimeException" with no
+                // message, so surface the full chain — a RuntimeException from DevicePolicyManager typically
+                // WRAPS a more specific cause (ServiceSpecificException / SecurityException) whose message
+                // names the real reason. Include the cause's type and message so the next log is diagnosable.
+                var detail = DescribeThrowable(e);
+                HeadLog.Warn(Tag, $"Could not set private DNS to {plan.PrivateDnsHost} yet: {detail}");
+                events.Add(Event(PolicyEventKind.ConfigFailed, $"Couldn’t set private DNS to {plan.PrivateDnsHost} yet: {detail}"));
+            }
+        }
     }
 
     private static PolicyEvent Event(PolicyEventKind kind, string summary) =>
@@ -280,7 +358,7 @@ public static class PolicyManager
                 .ToList();
             chain.Add(new JavaThrowableLink(t.Class.Name, t.Message, frames));
         }
-        return JavaThrowableText.Describe(chain);
+        return JavaThrowableText.Describe(chain, Storyworthtelling.Diagnostics.ExceptionShape.Describe(e));
     }
 
     /// <summary>
@@ -363,6 +441,67 @@ public static class PolicyManager
         {
             HeadLog.Warn(Tag, $"Could not self-grant BLUETOOTH_CONNECT yet: {e.Message}");
             events.Add(Event(PolicyEventKind.GrantFailed, $"Couldn’t self-grant BLUETOOTH_CONNECT yet: {e.Message}"));
+        }
+    }
+
+    /// <summary>
+    /// The hotspot gate needs to see which saved networks are in range, and a Wi-Fi scan result is empty unless
+    /// the app holds location permission (in the background too) and device location is on. The device owner
+    /// grants both to itself and keeps location on; a refusal leaves the gate's sight Unknown, which keeps the
+    /// hotspot closed. Not verified on a device (Android 12+ limits what a device owner may grant itself).
+    /// </summary>
+    // After any wipe, including one from recovery mode that no app can stop, the phone asks for the partner's
+    // Google account. With none entered the policy is cleared. Needs Android 11 and a device owner.
+    private static void ApplyResetProtection(DevicePolicyManager dpm, ComponentName admin, Context context, List<PolicyEvent> events)
+    {
+        try
+        {
+            var accounts = FactoryResetGuard.Accounts(new BlocklistStore(context).ResetProtectionAccounts);
+            if (!FactoryResetGuard.Enabled(accounts))
+            {
+                dpm.SetFactoryResetProtectionPolicy(admin, null);
+                return;
+            }
+
+            var policy = new FactoryResetProtectionPolicy.Builder()
+                .SetFactoryResetProtectionAccounts(accounts.ToList())!
+                .SetFactoryResetProtectionEnabled(true)!
+                .Build();
+            dpm.SetFactoryResetProtectionPolicy(admin, policy);
+        }
+        catch (Exception e)
+        {
+            HeadLog.Warn(Tag, $"Could not set factory reset protection: {e.GetType().Name}");
+            events.Add(Event(PolicyEventKind.ConfigFailed, "Couldn’t set reset protection."));
+        }
+    }
+
+    private static void GrantSelfLocationForHotspotGate(DevicePolicyManager dpm, ComponentName admin, Context context, List<PolicyEvent> events)
+    {
+        foreach (var permission in new[] { Manifest.Permission.AccessFineLocation, Manifest.Permission.AccessBackgroundLocation })
+        {
+            try
+            {
+                if (!dpm.SetPermissionGrantState(admin, context.PackageName!, permission, PermissionGrantState.Granted))
+                {
+                    HeadLog.Warn(Tag, $"Could not self-grant {permission} yet; will retry next policy pass.");
+                    events.Add(Event(PolicyEventKind.GrantFailed, $"Couldn’t self-grant {permission} yet (will retry)."));
+                }
+            }
+            catch (Java.Lang.Exception e)
+            {
+                HeadLog.Warn(Tag, $"Could not self-grant {permission} yet: {e.Message}");
+                events.Add(Event(PolicyEventKind.GrantFailed, $"Couldn’t self-grant {permission} yet: {e.Message}"));
+            }
+        }
+
+        try
+        {
+            dpm.SetLocationEnabled(admin, true);
+        }
+        catch (Java.Lang.Exception e)
+        {
+            HeadLog.Warn(Tag, $"Could not keep device location on: {e.Message}");
         }
     }
 

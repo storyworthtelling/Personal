@@ -141,7 +141,7 @@ public class ScanSourceTests
     {
         var page = Read("Constitution.Android/MealsTab/PickerTypedPage.cs");
 
-        foreach (var member in new[] { "entry.PageHeading", "TypedEntry.ReadNote", "entry.FromPhotos", "TypedEntry.TitleLabel", "TypedEntry.IngredientsLabel", "TypedEntry.StepsLabel" })
+        foreach (var member in new[] { "entry.PageHeading", "entry.ReadNoteText", "TypedEntry.TitleLabel", "TypedEntry.IngredientsLabel", "TypedEntry.StepsLabel" })
         {
             Assert.Contains(member, page, StringComparison.Ordinal);
         }

@@ -28,7 +28,20 @@ public record PolicyContext(
     // The streaming services a timed release has lifted for the title now playing (TimedReleases). A
     // release takes its package out of the hard suspension for the window only; the next pass after it
     // closes suspends it again.
-    IReadOnlySet<string>? TimedReleasedPackages = null)
+    IReadOnlySet<string>? TimedReleasedPackages = null,
+    // Every package the owner has blocked from the shelf, as Flyleaf remembers them (BlocklistStore). It is
+    // keyed on the package name, so it still names an app that is uninstalled and installed again. A block
+    // is a true block, suspended by the plan, for any app that is not Google's or the owner's own
+    // (HardBlock.OwnerBlocks); for those two it stays a shelf-only hide that leaves background work running.
+    IReadOnlySet<string>? BlockedPackages = null,
+    // Whether the hotspot may be used right now (HotspotGate: Wi-Fi on and no safe network found). Closed by
+    // default, so a context built without an answer restricts the hotspot rather than freeing it; the head
+    // always supplies the gate's own verdict.
+    bool HotspotOpen = false,
+    // Apps the approved-apps rule holds back (AppAllowlist.Unapproved): installed, not the system's or the
+    // owner's, and either not yet approved in Admin mode or not from Play. Suspended like a never-visible
+    // app, but Admin mode releases one by approving it.
+    IReadOnlySet<string>? UnapprovedPackages = null)
 {
     // Every first-party app the owner ships lives under this namespace. Anything
     // matching it is known-good: the categorizer clears it outright so a

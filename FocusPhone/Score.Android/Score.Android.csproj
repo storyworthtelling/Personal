@@ -48,5 +48,10 @@
          2.9.1 refuses by an exact range (NU1107), so the head takes LiveData 2.11 itself. No central version: with
          transitive pinning one would be forced on every head (OneBuildSettingTests.LiveDataIsNotPinnedForEveryone). -->
     <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData" VersionOverride="2.11.0.1" />
+    <!-- The player also builds its JSON reader with com.google.gson.GsonBuilder, which the .aar does not carry and
+         nothing else in the graph supplies. Without it the Player constructor threw ClassNotFound, the player
+         stayed null, the TIDAL session never came up and Play did nothing
+         (ScoreCrashGuardTests.ScorePackagesTheGsonRuntimeThePlayerBuildsItsJsonWith). -->
+    <PackageReference Include="GoogleGson" />
   </ItemGroup>
 </Project>

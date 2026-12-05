@@ -137,18 +137,31 @@ public sealed class ScanConfirmModel
     public ScanOrigin Origin => origin;
 
     /// <summary>The small label over the card.</summary>
-    public string Label => origin == ScanOrigin.Typed ? "Just typed" : "Just scanned";
+    public string Label => origin switch
+    {
+        ScanOrigin.Typed => "Just typed",
+        ScanOrigin.Linked => "Just read from the page",
+        _ => "Just scanned",
+    };
 
     /// <summary>The line under the header: what is and is not kept.</summary>
-    public string StatusSentence => origin == ScanOrigin.Typed
-        ? "Check the words, then keep the card."
-        : "The picture isn’t kept, only the words.";
+    public string StatusSentence => origin switch
+    {
+        ScanOrigin.Typed => "Check the words, then keep the card.",
+        ScanOrigin.Linked => "The page isn’t kept, only the words.",
+        _ => "The picture isn’t kept, only the words.",
+    };
 
     /// <summary>The page's primary action, pinned in the bar.</summary>
     public string KeepAction => "Looks right";
 
     /// <summary>The page's secondary action: read the card again.</summary>
-    public string ScanAgainAction => origin == ScanOrigin.Typed ? "Type again" : "Scan again";
+    public string ScanAgainAction => origin switch
+    {
+        ScanOrigin.Typed => "Type again",
+        ScanOrigin.Linked => "Read the link again",
+        _ => "Scan again",
+    };
 
     // ---- the draft ----
 
@@ -386,7 +399,12 @@ public sealed class ScanConfirmModel
         Ingredients.Select(draft => new Ingredient(draft.Quantity, draft.Unit, draft.Name)),
         Steps.Select(draft => new RecipeStep(draft.Text, draft.Minutes, active: false)),
         Servings,
-        origin == ScanOrigin.Typed ? RecipeSource.Typed : RecipeSource.Scanned,
+        origin switch
+        {
+            ScanOrigin.Typed => RecipeSource.Typed,
+            ScanOrigin.Linked => RecipeSource.Linked,
+            _ => RecipeSource.Scanned,
+        },
         forKids: false);
 
     private string TextOf(ScanLineKind kind, int index) =>

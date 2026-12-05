@@ -227,11 +227,22 @@ public static class MealPassPlan
         return outcome switch
         {
             // A week the lease holder kept but could not share is only tried: the other phone has nothing to send from until it is in the household file (D128).
-            MealWeekOutcome.Planned planned => planned.Report.Publication is not WeekPlanPublication.NotPublished,
+            // Not settled while its sheet has not reached the tablet (nowhere to send it, or the tablet refused): the week is kept and the retry is idempotent
+            // (documents follow the kept week, calendar keys dedupe, redelivery has its own rules), so asking again costs nothing, and settling would leave the
+            // owner with a planned week and no paper for good, with nothing in the log to say so.
+            MealWeekOutcome.Planned planned => planned.Report.Publication is not WeekPlanPublication.NotPublished && !SheetUndelivered(planned.Report.Documents),
             MealWeekOutcome.NotPlanned notPlanned => notPlanned.Because == MealNotPlannedBecause.NotThePlanner,
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "This kind of outcome has no answer on whether it settles; add one here."),
         };
     }
+
+    // Null documents means the run was given no means to deliver (not a failure to). Stopped, or a page that was not built or not taken, is.
+    private static bool SheetUndelivered(MealDocumentsResult? documents) => documents switch
+    {
+        MealDocumentsResult.Stopped => true,
+        MealDocumentsResult.Done done => done.Documents.Any(document => document.Verdict is MealDocumentVerdict.NotDelivered or MealDocumentVerdict.NotBuilt),
+        _ => false,
+    };
 
     /// <summary>
     /// <paramref name="tabletPerson"/> is the adult whose tablet this phone has (null: none, so no recipe is ever due) and <paramref name="delivered"/> looks a page up in the record of

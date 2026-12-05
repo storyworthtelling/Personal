@@ -190,6 +190,32 @@ public class MealPassPlanTests
         }
     }
 
+    private static MealDocumentOutcome Doc(MealDocumentVerdict verdict) =>
+        new("Meals", Constitution.Domain.Delivery.DeliveryKind.Workout, "Sam", new DateOnly(2026, 11, 29), verdict);
+
+    [Fact]
+    public void AWeekWhoseSheetNeverReachedTheTabletIsNotSettledSoTheNextPassTriesAgain()
+    {
+        var stopped = new MealDocumentsResult.Stopped(MealDocumentsStoppedBecause.NoTablet, "No adult has this phone’s tablet.");
+        Assert.False(MealPassPlan.Settles(new MealWeekOutcome.Planned(Report() with { Documents = stopped })));
+
+        foreach (var verdict in new[] { MealDocumentVerdict.NotDelivered, MealDocumentVerdict.NotBuilt })
+        {
+            var done = new MealDocumentsResult.Done([Doc(MealDocumentVerdict.Delivered), Doc(verdict)], null, 0);
+            Assert.False(MealPassPlan.Settles(new MealWeekOutcome.Planned(Report() with { Documents = done })), verdict.ToString());
+        }
+    }
+
+    [Fact]
+    public void AWeekWhoseSheetLandedOrWasLeftAloneOnPurposeIsSettled()
+    {
+        foreach (var verdict in new[] { MealDocumentVerdict.Delivered, MealDocumentVerdict.Replaced, MealDocumentVerdict.Unchanged, MealDocumentVerdict.TooLate, MealDocumentVerdict.Kept, MealDocumentVerdict.NotHere, MealDocumentVerdict.NotYet })
+        {
+            var done = new MealDocumentsResult.Done([Doc(verdict)], null, 0);
+            Assert.True(MealPassPlan.Settles(new MealWeekOutcome.Planned(Report() with { Documents = done })), verdict.ToString());
+        }
+    }
+
     internal static MealWeekReport Report() =>
         new(WeekOf(NextSunday), Constitution.Domain.Workouts.PlanOrigin.RulesOnly, null, [], null, true, MealRecordSave.Saved, false);
 }

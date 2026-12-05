@@ -29,6 +29,12 @@ public class TrailLevelTests
     [InlineData("body bed sleep: login refused earlier, not asked")]
     [InlineData("vault restore failed: HttpRequestException")]
     [InlineData("meal photo: not deleted")]
+    [InlineData("workout document not delivered: HttpRequestException, will try again")]
+    [InlineData("workout document not built: InvalidOperationException")]
+    [InlineData("workout week not planned, not configured")]
+    [InlineData("workout week not planned, no one to plan")]
+    [InlineData("meal week not planned, recipe box too small")]
+    [InlineData("workout week family calendar unreadable, not set")]
     public void AFailureIsAProblem(string phrase) => Assert.True(TrailLevel.IsProblem(phrase), phrase);
 
     [Theory]
@@ -41,5 +47,7 @@ public class TrailLevelTests
     [InlineData("sync skipped, not signed in")]
     [InlineData("meal photo: deleted")]
     [InlineData("body read sleep: bed only, 1 reading")]
+    [InlineData("meal week not planned, not the planner this week")]
+    [InlineData("meal week not planned, planning not ready yet")]
     public void AnOrdinaryOutcomeIsNot(string phrase) => Assert.False(TrailLevel.IsProblem(phrase), phrase);
 }

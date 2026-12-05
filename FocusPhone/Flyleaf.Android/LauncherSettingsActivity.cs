@@ -295,8 +295,9 @@ public class LauncherSettingsActivity : Activity
             () => OpenSystemPanel(Android.Provider.Settings.ActionBluetoothSettings, "Bluetooth settings"));
 
         // Fully-editable hotspot SSID/password is system-privileged; the tether panel is the reachable
-        // path (confirm on-device — it may show a read-only SSID under the lockdown).
-        AddNavRow(card, "Set up a hotspot (name + password)…", null,
+        // path (confirm on-device — it may show a read-only SSID under the lockdown). The line under it
+        // says why the hotspot is unavailable while it is (HotspotGate), and nothing while it is not.
+        AddNavRow(card, "Set up a hotspot (name + password)…", HotspotWatch.Words(this),
             () => OpenSystemPanel("android.settings.TETHER_SETTINGS", "hotspot settings",
                 fallback: Android.Provider.Settings.ActionWirelessSettings));
     }

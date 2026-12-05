@@ -26,9 +26,9 @@ internal sealed class PickerTypedPage : ScrollView
         AddView(column, new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
         column.AddView(PaperUi.Heading(context, entry.PageHeading));
-        if (entry.FromPhotos)
+        if (entry.ReadNoteText is { } note)
         {
-            column.AddView(PaperUi.BodyMuted(context, TypedEntry.ReadNote));
+            column.AddView(PaperUi.BodyMuted(context, note));
         }
 
         column.AddView(Labelled(context, TypedEntry.TitleLabel, entry.Title, 1, text => entry.Title = text));

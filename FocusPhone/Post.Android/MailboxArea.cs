@@ -1077,6 +1077,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
             var tapped = openItems[e.Position];
             if (tapped.Kind != TimelineItemKind.Email)
             {
+                // A text with a picture or video opens it; anything else has nothing to open.
+                Attachments.OnTap(Host, Overlay, tapped);
                 return;
             }
             var reader = new Intent(Host, typeof(MailReaderActivity));
@@ -1178,7 +1180,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
 
         if (openListView is not null)
         {
-            openListView.Adapter = new PaperListAdapter(Host, BuildOpenRows(), openSelection.IsActive, url => LinkOpener.Open(Host, url));
+            openListView.Adapter = new PaperListAdapter(Host, BuildOpenRows(), openSelection.IsActive, url => LinkOpener.Open(Host, url), LoadMedia);
         }
 
         // The shell reads Title fresh only on a render, so a rename mid-load (the contact
@@ -1203,14 +1205,49 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         return sender is null ? "" : sender + " · ";
     }
 
-    private List<PaperListRow> BuildOpenRows() => openItems
-        .Select(item => new PaperListRow(
-            TimelineItemFormatter.Describe(item),
-            SenderPrefix(item)
-            + $"{(item.Incoming ? "←" : "→")} {RelativeTime.Format(item.TimestampUtc.LocalDateTime, DateTime.Now)}",
-            Picked: openSelection.Contains(item.SourceId),
-            Links: item.Kind != TimelineItemKind.Email))
-        .ToList();
+    // What each drawn picture or clip belongs to, by slot key, so the adapter's loader can find its message.
+    private readonly Dictionary<string, (TimelineItem Item, AttachmentRef Attachment)> openMedia = new(StringComparer.Ordinal);
+
+    private List<PaperListRow> BuildOpenRows()
+    {
+        openMedia.Clear();
+        return openItems
+            .Select(item => new PaperListRow(
+                TimelineItemFormatter.Describe(item),
+                SenderPrefix(item)
+                + $"{(item.Incoming ? "←" : "→")} {RelativeTime.Format(item.TimestampUtc.LocalDateTime, DateTime.Now)}",
+                Picked: openSelection.Contains(item.SourceId),
+                Links: item.Kind != TimelineItemKind.Email,
+                Media: MediaSlotsFor(item)))
+            .ToList();
+    }
+
+    // A text's pictures and clips draw under it; an email's attachments stay behind its own page.
+    private List<MediaSlot>? MediaSlotsFor(TimelineItem item)
+    {
+        if (item.Kind != TimelineItemKind.Message)
+        {
+            return null;
+        }
+        var slots = new List<MediaSlot>();
+        foreach (var media in AttachmentPlan.InlineMedia(item.Attachments))
+        {
+            var key = MediaThumbnails.KeyOf(item, media.Attachment);
+            openMedia[key] = (item, media.Attachment);
+            slots.Add(new MediaSlot(key, media.IsVideo));
+        }
+        return slots.Count == 0 ? null : slots;
+    }
+
+    private void LoadMedia(MediaSlot slot, Action<Android.Graphics.Bitmap?> done)
+    {
+        if (!openMedia.TryGetValue(slot.Key, out var found))
+        {
+            done(null);
+            return;
+        }
+        MediaThumbnails.Load(Host, found.Item, found.Attachment, slot.IsVideo, done);
+    }
 
     // Repaints the list, the chooser row, and the channel-action row in place after a
     // local change that does not need a fresh read from the source — a pick, an
@@ -1220,7 +1257,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     {
         if (openListView is not null)
         {
-            openListView.Adapter = new PaperListAdapter(Host, BuildOpenRows(), openSelection.IsActive, url => LinkOpener.Open(Host, url));
+            openListView.Adapter = new PaperListAdapter(Host, BuildOpenRows(), openSelection.IsActive, url => LinkOpener.Open(Host, url), LoadMedia);
         }
         BuildChooserRow();
         BuildActionRow();

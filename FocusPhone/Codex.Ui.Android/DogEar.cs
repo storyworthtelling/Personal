@@ -291,15 +291,29 @@ public static class DogEar
 
         handler.PostDelayed(() =>
         {
+            if (!IsLive(host))
+            {
+                return;
+            }
+
             var current = host.FindViewWithTag(HostTag);
             current?.Animate()!.Alpha(0f).SetDuration(DesignTokens.Motion.QuickMs)
                 .WithEndAction(new Java.Lang.Runnable(() =>
                 {
+                    if (!IsLive(host) || !IsLive(current))
+                    {
+                        return;
+                    }
+
                     host.RemoveView(current);
                     RepaintNotices(context, host);
                 }))!.Start();
         }, (long)window.TotalMilliseconds);
     }
+
+    // The fade runs on a timer, so the screen may be gone by then: a view whose Java object has been released has a
+    // zero handle, and touching its managed peer throws ObjectDisposedException.
+    private static bool IsLive(View? view) => view is not null && view.Handle != IntPtr.Zero;
 
     private static void Dismiss(FrameLayout host)
     {

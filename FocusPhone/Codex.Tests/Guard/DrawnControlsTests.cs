@@ -42,7 +42,7 @@ public class DrawnControlsTests
         Assert.Contains(TouchHandlingViews(), v => v.Path == "FocusPhone/Flyleaf.Android/BookshelfView.cs");
         var shelf = LogLoopSource.File("FocusPhone/Flyleaf.Android/BookshelfView.cs");
 
-        Assert.Matches(new Regex(@"public bool HasControlAt\(float x, float y\)\s*=>\s*HitTest\(x, y\) is not null;"), shelf);
+        Assert.Matches(new Regex(@"public bool HasControlAt\(float x, float y, bool longPress\)\s*=>\s*HitNode\(x, y\) is \{ \} node && ShelfAccess\.Answers\(node\.Kind, longPress\);"), shelf);
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public class DrawnControlsTests
         var watch = LogLoopSource.File("FocusPhone/Codex.Ui.Android/Diagnostics/TapWatch.cs");
 
         Assert.Contains("view is IDrawnControls drawn", watch, StringComparison.Ordinal);
-        Assert.Contains("drawn.HasControlAt(x - origin[0], y - origin[1])", watch, StringComparison.Ordinal);
+        Assert.Contains("drawn.HasControlAt(x - origin[0], y - origin[1], longPress)", watch, StringComparison.Ordinal);
         Assert.Contains("interface IDrawnControls", LogLoopSource.File("FocusPhone/Codex.Ui.Android/Diagnostics/IDrawnControls.cs"), StringComparison.Ordinal);
     }
 
