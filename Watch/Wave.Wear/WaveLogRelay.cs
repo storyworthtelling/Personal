@@ -22,17 +22,34 @@ internal static class WaveLogRelay
     /// </summary>
     public static async Task Alongside(Context context)
     {
+        if (Claim())
+        {
+            await Send(context, await WaveSession.Link.ReachAsync(context));
+        }
+    }
+
+    /// <summary>
+    /// The screens' own ask (Now playing every few seconds, the tile when drawn) carries the log on the same pace as the
+    /// player's talk (the release C fix round, finding 8), with the reach the ask already found.
+    /// </summary>
+    public static async Task Paced(Context context, WaveReach reach)
+    {
+        if (reach.Near && Claim())
+        {
+            await Send(context, reach);
+        }
+    }
+
+    // One batch a minute at most, whoever asks: the first caller due claims the minute.
+    private static bool Claim()
+    {
         var now = DateTimeOffset.UtcNow;
         var last = Interlocked.Read(ref lastAlongside);
         if (!RelayPace.Due(WaveSession.Logs.Count, last == long.MinValue ? null : new DateTimeOffset(last, TimeSpan.Zero), now))
         {
-            return;
+            return false;
         }
-        if (Interlocked.CompareExchange(ref lastAlongside, now.UtcTicks, last) != last)
-        {
-            return;
-        }
-        await Send(context, await WaveSession.Link.ReachAsync(context));
+        return Interlocked.CompareExchange(ref lastAlongside, now.UtcTicks, last) == last;
     }
 
     /// <summary>Sends the oldest held lines when the phone is near and nothing is already on its way. Never on the main thread.</summary>

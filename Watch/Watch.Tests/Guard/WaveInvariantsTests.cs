@@ -541,7 +541,7 @@ public class WaveInvariantsTests
         Assert.Contains("WaveSession.Logs.Lost(", relay, StringComparison.Ordinal);
         Assert.Contains("WristLogCodec.Encode(", relay, StringComparison.Ordinal);
         Assert.DoesNotContain("while", relay, StringComparison.Ordinal);
-        Assert.Contains("WaveLogRelay.Send(", Code(Wave("NowPlayingActivity.cs")), StringComparison.Ordinal);
+        Assert.Contains("WaveLogRelay.Paced(", Code(Wave("NowPlayingActivity.cs")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -680,6 +680,48 @@ public class WaveInvariantsTests
         Assert.Contains("WristResume.Leaving(", player, StringComparison.Ordinal);
         Assert.Contains("WristResume.Worth(", player, StringComparison.Ordinal);
         Assert.Contains("WristResume.Due(", player, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePlayerIsNeverStartedUnguarded()
+    {
+        // Finding 6: a start Android refuses from the background is said, never a crash; and the tile opens Now playing
+        // rather than start the player from the background.
+        var player = Code(Wave("WavePlayerService.cs"));
+        var tile = Code(Wave("NowPlayingTileService.cs"));
+
+        Assert.Contains("catch (Java.Lang.IllegalStateException", player, StringComparison.Ordinal);
+        Assert.Contains("NowPlayingTile.TapOpens(", tile, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARebufferIsNotAPause()
+    {
+        // Finding 7: the player's going quiet to fetch is not the owner's pause. The point, the report and the tile follow
+        // play-when-ready, and the tile's refresh is settled through one delayed ask.
+        var player = Code(Wave("WavePlayerService.cs"));
+        var changed = Regex.Match(player, @"private void PlayingChanged\(bool playing\)(?<body>.*?)\n    private ", RegexOptions.Singleline).Groups["body"].Value;
+
+        Assert.Contains("public void OnPlayWhenReadyChanged(bool playWhenReady, int reason) => service.PlayingChanged(playWhenReady);", player, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnIsPlayingChanged(bool isPlaying) => service.PlayingChanged(", player, StringComparison.Ordinal);
+        Assert.Contains("WaveWaits.TileSettles", player, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(player, @"NowPlayingTileService\.Refresh\("));
+        Assert.Contains("RefreshTile()", changed, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ThePollIsNotTheRecord()
+    {
+        // Finding 8: the screens' five-second ask writes its routine lines to logcat only, and the ring rides it paced.
+        var link = Code(Wave("ScoreLink.cs"));
+
+        Assert.Contains("WaveLogLines.Routine(", link, StringComparison.Ordinal);
+        Assert.Contains("WaveLogLines.RoutineAnswer(", link, StringComparison.Ordinal);
+        foreach (var screen in new[] { "NowPlayingActivity.cs", "NowPlayingTileService.cs" })
+        {
+            Assert.DoesNotContain("WaveLogRelay.Send(", Code(Wave(screen)), StringComparison.Ordinal);
+            Assert.Contains("WaveLogRelay.Paced(", Code(Wave(screen)), StringComparison.Ordinal);
+        }
     }
 }
 

@@ -238,6 +238,17 @@ public class WaveListenerGuardTests
     }
 
     [Fact]
+    public void TheWristsPollIsNotTheRecord()
+    {
+        // The release C fix round, finding 8: the wrist asks every five seconds while Now playing is on screen; those turns'
+        // lines go to logcat only, and a refusal or a miss still reaches the record.
+        var carrier = Code($"{Score}/Wave/WaveCarrier.cs");
+
+        Assert.Contains("WaveLogLines.Routine(", carrier, StringComparison.Ordinal);
+        Assert.Contains("Android.Util.Log.Debug(", carrier, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void WaveMessagesAreTakenOneAtATime()
     {
         // The keys and the Wave paths each have their gate; a Wave message is answered one at a time like Post's.

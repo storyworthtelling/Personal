@@ -61,7 +61,7 @@ internal sealed class ScoreLink : Java.Lang.Object, MessageClient.IOnMessageRece
     public async Task<WaveReply> AskAsync(Context context, WaveMessage ask)
     {
         var ticket = WaveExchange.Awaits(ask) ?? throw new ArgumentException("Nothing answers this message; it is told, not asked.", nameof(ask));
-        var answer = await WaitedAsync(context, ticket, ask.Path, WaveCodec.Encode(ask), WaveExchange.WaitFor(ask));
+        var answer = await WaitedAsync(context, ticket, ask.Path, WaveCodec.Encode(ask), WaveExchange.WaitFor(ask), WaveLogLines.Routine(ask));
         return answer.Trouble is { } trouble ? new WaveReply(null, trouble) : new WaveReply(answer.Wave, answer.Wave is null ? WaveTrouble.Unreadable : null);
     }
 
@@ -74,7 +74,8 @@ internal sealed class ScoreLink : Java.Lang.Object, MessageClient.IOnMessageRece
     }
 
     /// <summary>Tells Score something nothing answers (the watch's own position report), bounded; what stood in the way, if anything.</summary>
-    public Task<WaveTrouble?> TellAsync(Context context, WaveMessage message) => DeliverAsync(context, message.Path, WaveCodec.Encode(message));
+    public Task<WaveTrouble?> TellAsync(Context context, WaveMessage message) =>
+        DeliverAsync(context, message.Path, WaveCodec.Encode(message), WaveLogLines.Routine(message));
 
     /// <summary>Tells Score something already encoded on a path of its own (the log relay, P14 C4), bounded like every send.</summary>
     public Task<WaveTrouble?> TellAsync(Context context, string path, byte[] bytes) => DeliverAsync(context, path, bytes);
@@ -108,7 +109,8 @@ internal sealed class ScoreLink : Java.Lang.Object, MessageClient.IOnMessageRece
             SettleOn(path, new Heard(null, null, WaveTrouble.Unreadable));
             return;
         }
-        WaveLog.Info(WaveLogLines.Receipt(path, read, WaveEnd.Wave));
+        // An answer to the screens' routine asks says so in logcat only (fix round, finding 8).
+        WaveLog.Info(WaveLogLines.Receipt(path, read, WaveEnd.Wave), !WaveLogLines.RoutineAnswer(message));
         if (WaveExchange.Answers(message) is { } ticket)
         {
             Settle(ticket, new Heard(message, null, null));
@@ -124,14 +126,14 @@ internal sealed class ScoreLink : Java.Lang.Object, MessageClient.IOnMessageRece
         _ => string.Empty,
     };
 
-    private async Task<Heard> WaitedAsync(Context context, WaveTicket ticket, string path, byte[] bytes, TimeSpan wait)
+    private async Task<Heard> WaitedAsync(Context context, WaveTicket ticket, string path, byte[] bytes, TimeSpan wait, bool routine = false)
     {
         var waiter = new Waiting(ticket, new TaskCompletionSource<Heard>(TaskCreationOptions.RunContinuationsAsynchronously));
         var registering = Listen(context, waiter);
         try
         {
             await HeardAsync(registering);
-            if (await DeliverAsync(context, path, bytes) is { } trouble)
+            if (await DeliverAsync(context, path, bytes, routine) is { } trouble)
             {
                 return new Heard(null, null, trouble);
             }
@@ -151,7 +153,7 @@ internal sealed class ScoreLink : Java.Lang.Object, MessageClient.IOnMessageRece
         }
     }
 
-    private async Task<WaveTrouble?> DeliverAsync(Context context, string path, byte[] bytes)
+    private async Task<WaveTrouble?> DeliverAsync(Context context, string path, byte[] bytes, bool routine = false)
     {
         // A line about the relay's own send goes to logcat only, never back into the ring it carried (fix round, finding 1).
         var held = WaveLogLines.HeldForScore(path);
@@ -164,7 +166,7 @@ internal sealed class ScoreLink : Java.Lang.Object, MessageClient.IOnMessageRece
         try
         {
             await BoundedAsync(WearableClass.GetMessageClient(context).SendMessageAsync(node, path, bytes), WaveWaits.Deliver);
-            WaveLog.Info(WaveLogLines.Sent(path), held);
+            WaveLog.Info(WaveLogLines.Sent(path), held && !routine);
             return null;
         }
         catch (Exception failure) when (failure is Java.Lang.Exception or TimeoutException)

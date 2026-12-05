@@ -59,8 +59,9 @@ internal static class WaveCarrier
                     HeadLog.Warn(Tag, WaveLogLines.Receipt(path, read, WaveEnd.Score));
                     return;
                 }
-                HeadLog.Info(Tag, WaveLogLines.Receipt(path, read, WaveEnd.Score));
-                ran = await OneAtATime.TryRunAsync(() => CarryAsync(context, node, message, deadline), deadline.Cut(DateTimeOffset.UtcNow, WaveReplies.GateWait));
+                var routine = WaveLogLines.Routine(message);
+                Said(routine, WaveLogLines.Receipt(path, read, WaveEnd.Score));
+                ran = await OneAtATime.TryRunAsync(() => CarryAsync(context, node, message, routine, deadline), deadline.Cut(DateTimeOffset.UtcNow, WaveReplies.GateWait));
             }
             if (!ran)
             {
@@ -76,7 +77,21 @@ internal static class WaveCarrier
         }
     }
 
-    private static async Task CarryAsync(Context context, string? node, WaveMessage message, RunDeadline deadline)
+    // The wrist's routine talk (Now playing's five-second ask, the player's reports) is said in logcat only, so the weekly
+    // record holds what the owner did and what failed (the release C fix round, finding 8); the rest reaches the record.
+    private static void Said(bool routine, string line)
+    {
+        if (routine)
+        {
+            Android.Util.Log.Debug(Tag, line);
+        }
+        else
+        {
+            HeadLog.Info(Tag, line);
+        }
+    }
+
+    private static async Task CarryAsync(Context context, string? node, WaveMessage message, bool routine, RunDeadline deadline)
     {
         // The player is asked only for a message that needs it: a hop onto the service's thread, bounded.
         var player = message is PositionAsk or WaveRemote
@@ -87,13 +102,13 @@ internal static class WaveCarrier
         switch (WaveInbox.Turn(message, reads, Positions, Remotes, WaveReads.Art(context), conditions))
         {
             case WaveAnswer answer:
-                HeadLog.Info(Tag, WaveLogLines.Outcome(answer.Path, answer.Outcome, answer.Count));
-                await SendAsync(context, node, answer.Path, WaveCodec.Encode(answer.Reply), deadline);
+                Said(routine, WaveLogLines.Outcome(answer.Path, answer.Outcome, answer.Count));
+                await SendAsync(context, node, answer.Path, WaveCodec.Encode(answer.Reply), deadline, routine);
                 break;
             case QueueTurn queue:
                 await WaveReads.KeepAsync(context, queue, deadline.Cut(DateTimeOffset.UtcNow, WaveReplies.PlayerWait));
-                HeadLog.Info(Tag, WaveLogLines.Outcome(queue.Path, message is WaveQueue ? WaveOutcome.Merged : WaveOutcome.Answered, queue.Reply.Items.Count));
-                await SendAsync(context, node, queue.Path, WaveCodec.Encode(queue.Reply), deadline);
+                Said(routine, WaveLogLines.Outcome(queue.Path, message is WaveQueue ? WaveOutcome.Merged : WaveOutcome.Answered, queue.Reply.Items.Count));
+                await SendAsync(context, node, queue.Path, WaveCodec.Encode(queue.Reply), deadline, routine);
                 break;
             case RemoteTurn remote:
                 var went = await CarryOutAsync(context, remote, reads, deadline);
@@ -202,7 +217,7 @@ internal static class WaveCarrier
     }
 
     // Once, on the node that asked, waited for a bounded time; a miss is counted and dropped, never queued or tried again.
-    private static async Task SendAsync(Context context, string? node, string path, byte[] bytes, RunDeadline deadline)
+    private static async Task SendAsync(Context context, string? node, string path, byte[] bytes, RunDeadline deadline, bool routine = false)
     {
         if (string.IsNullOrEmpty(node))
         {
@@ -214,7 +229,7 @@ internal static class WaveCarrier
         {
             await WristSend.OnceAsync(context, node, path, bytes, deadline.Cut(DateTimeOffset.UtcNow, WaveReplies.ReplyWait));
             Replies.Landed();
-            HeadLog.Info(Tag, WaveLogLines.Sent(path));
+            Said(routine, WaveLogLines.Sent(path));
         }
         catch (Exception e) when (e is Java.Lang.Exception or TimeoutException)
         {

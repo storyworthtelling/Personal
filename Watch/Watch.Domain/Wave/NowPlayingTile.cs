@@ -57,6 +57,12 @@ public static class NowPlayingTile
     /// <summary>What a tap on the wave comes to: Now playing's own tap on its middle.</summary>
     public static WaveAct? Toggle(WaveScene scene, NowPlayingFace face, string act) => WaveTaps.Tap(scene, face, WaveTarget.PlayPause, act);
 
+    /// <summary>
+    /// Whether the wave's tap opens Now playing instead of acting from the tile (the release C fix round, finding 6): a tap that
+    /// would start the watch's player while it isn't running, since Android refuses a service started with nothing in front.
+    /// </summary>
+    public static bool TapOpens(WaveAct? toggle, bool playerUp) => toggle is StartHere && !playerUp;
+
     /// <summary>The wave's tap for a picture of this version.</summary>
     public static string ToggleId(string version) => TogglePrefix + version;
 

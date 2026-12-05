@@ -52,4 +52,12 @@ public class WaveWaitsTests
         Assert.True(WaveWaits.Token <= WaveWaits.Fetch);
         Assert.True(WaveWaits.Redraw < WaveWaits.PositionEvery);
     }
+
+    [Fact]
+    public void TheTileIsDrawnOnceAChangeSettles()
+    {
+        // The release C fix round, finding 7: a run of player changes asks the tile to be drawn once, a moment after the last.
+        Assert.InRange(WaveWaits.TileSettles, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(3));
+    }
 }
+

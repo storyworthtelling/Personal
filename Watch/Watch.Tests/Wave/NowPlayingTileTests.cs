@@ -202,4 +202,27 @@ public class NowPlayingTileTests
         Assert.Equal(WaveVolume.AmplitudeFor(60), NowPlayingTile.Amplitude(Tile(Scene(watch: Playing(WaveSide.Watch, volume: 60)))));
         Assert.Equal(WaveGeometry.Quietest, NowPlayingTile.Amplitude(Tile(Scene(watch: Playing(WaveSide.Watch, volume: 0)))));
     }
+
+    // ---- the release C fix round, finding 6: a tile can't start the player from the background ----
+
+    [Fact]
+    public void AStartWithThePlayerDownOpensNowPlaying()
+    {
+        // Android refuses a service started with nothing in front: the wave's tap opens Now playing, where the start is made.
+        var scene = Scene(music: MusicQueue);
+        var toggle = NowPlayingTile.Toggle(scene, NowPlayingScreen.Of(scene), "w-1");
+
+        Assert.True(NowPlayingTile.TapOpens(toggle, playerUp: false));
+        Assert.False(NowPlayingTile.TapOpens(toggle, playerUp: true));
+    }
+
+    [Fact]
+    public void APauseOrAPhoneControlStaysOnTheTile()
+    {
+        Assert.False(NowPlayingTile.TapOpens(new ActHere(HereCommand.Pause), playerUp: false));
+        Assert.False(NowPlayingTile.TapOpens(new TellPhone(new WaveRemote("w-1", RemoteCommand.Pause)), playerUp: false));
+        Assert.False(NowPlayingTile.TapOpens(new SayWhy(WaveWords.NeedsPhone), playerUp: false));
+        Assert.False(NowPlayingTile.TapOpens(null, playerUp: false));
+    }
 }
+

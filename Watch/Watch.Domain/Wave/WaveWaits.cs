@@ -41,4 +41,7 @@ public static class WaveWaits
 
     /// <summary>The player's service coming up after the screen starts it.</summary>
     public static readonly TimeSpan PlayerReady = TimeSpan.FromSeconds(5);
+
+    /// <summary>How long after the player's last change the tile is asked to be drawn again: a run of changes asks once (fix round, finding 7).</summary>
+    public static readonly TimeSpan TileSettles = TimeSpan.FromSeconds(1);
 }

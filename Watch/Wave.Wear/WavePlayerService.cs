@@ -57,6 +57,7 @@ public sealed class WavePlayerService : MediaSessionService
     private WaveResolver? resolver;
     private Handler? handler;
     private Java.Lang.Runnable? ticker;
+    private Java.Lang.Runnable? redrawer;
     private WaveMedium medium;
     private string? begun;
     private string? fetchedAgain;
@@ -89,10 +90,25 @@ public sealed class WavePlayerService : MediaSessionService
             waiting = ready.Task;
         }
         var application = context.ApplicationContext ?? context;
-        new Handler(Looper.MainLooper!).Post(() => application.StartService(new Intent(application, typeof(WavePlayerService))));
+        var refused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        new Handler(Looper.MainLooper!).Post(() =>
+        {
+            try
+            {
+                application.StartService(new Intent(application, typeof(WavePlayerService)));
+            }
+            catch (Java.Lang.IllegalStateException failure)
+            {
+                // Android refuses a service started from the background (a tile with nothing in front): said, and the start
+                // comes to nothing rather than ending the app (the release C fix round, finding 6).
+                WaveLog.Quiet("WAVE the player couldn’t be started from the background", failure);
+                refused.TrySetResult();
+            }
+        });
         try
         {
-            return await waiting.WaitAsync(WaveWaits.PlayerReady);
+            var first = await Task.WhenAny(waiting, refused.Task).WaitAsync(WaveWaits.PlayerReady);
+            return first == waiting ? await waiting : null;
         }
         catch (TimeoutException failure)
         {
@@ -138,6 +154,7 @@ public sealed class WavePlayerService : MediaSessionService
         handler = new Handler(Looper.MainLooper!);
         ticker = new Java.Lang.Runnable(Tick);
         fader = new Java.Lang.Runnable(Fade);
+        redrawer = new Java.Lang.Runnable(() => NowPlayingTileService.Refresh(this));
         handler.PostDelayed(ticker, (long)WaveWaits.Redraw.TotalMilliseconds);
         lock (Gate)
         {
@@ -174,6 +191,10 @@ public sealed class WavePlayerService : MediaSessionService
         if (handler is not null && fader is not null)
         {
             handler.RemoveCallbacks(fader);
+        }
+        if (handler is not null && redrawer is not null)
+        {
+            handler.RemoveCallbacks(redrawer);
         }
         session?.Release();
         session = null;
@@ -282,7 +303,7 @@ public sealed class WavePlayerService : MediaSessionService
         player?.Stop();
         player?.ClearMediaItems();
         Report();
-        NowPlayingTileService.Refresh(this);
+        RefreshTile();
     }
 
     // ---- the player's own events ----
@@ -322,23 +343,42 @@ public sealed class WavePlayerService : MediaSessionService
         Speed(id);
         Began();
         Report();
-        NowPlayingTileService.Refresh(this);
+        RefreshTile();
         WristStarter.Ahead(this, medium, id);
     }
 
+    // The owner's play or pause (play-when-ready), not the player going quiet to fetch: the point, the report and the tile
+    // follow it (the release C fix round, finding 7).
     private void PlayingChanged(bool playing)
     {
-        if (playing)
-        {
-            Began();
-        }
-        else
+        if (!playing)
         {
             KeepResume(send: true);
         }
         Listen();
         Report();
-        NowPlayingTileService.Refresh(this);
+        RefreshTile();
+    }
+
+    // Sound actually coming out or stopping, a rebuffer included: the count begins and the step counter follows.
+    private void Moving(bool playing)
+    {
+        if (playing)
+        {
+            Began();
+        }
+        Listen();
+    }
+
+    // The tile is asked once a run of changes settles, not once per change.
+    private void RefreshTile()
+    {
+        if (handler is null || redrawer is null)
+        {
+            return;
+        }
+        handler.RemoveCallbacks(redrawer);
+        handler.PostDelayed(redrawer, (long)WaveWaits.TileSettles.TotalMilliseconds);
     }
 
     private void StateChanged(int state)
@@ -829,7 +869,9 @@ public sealed class WavePlayerService : MediaSessionService
     {
         public void OnMediaItemTransition(MediaItem? mediaItem, int reason) => service.Transitioned(mediaItem, reason);
 
-        public void OnIsPlayingChanged(bool isPlaying) => service.PlayingChanged(isPlaying);
+        public void OnIsPlayingChanged(bool isPlaying) => service.Moving(isPlaying);
+
+        public void OnPlayWhenReadyChanged(bool playWhenReady, int reason) => service.PlayingChanged(playWhenReady);
 
         public void OnPlaybackStateChanged(int playbackState) => service.StateChanged(playbackState);
 

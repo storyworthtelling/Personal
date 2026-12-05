@@ -65,12 +65,15 @@ public sealed class NowPlayingTileService : TileService
                 await CarryAsync(context, NowPlayingTile.Toggle(before, shown, WaveSession.NewAct()));
             }
             var (scene, face) = await SceneAsync(context);
-            return (Face: NowPlayingTile.Of(face), Scene: scene);
+            // A tap that would start the player while it is down opens Now playing instead: Android refuses a service started
+            // from a tile with nothing in front (the release C fix round, finding 6).
+            var opens = NowPlayingTile.TapOpens(NowPlayingTile.Toggle(scene, face, WaveSession.NewAct()), WavePlayerService.Current is not null);
+            return (Face: NowPlayingTile.Of(face), Opens: opens);
         }).ContinueWith(asked =>
         {
             try
             {
-                completer.Set(Tile(context, asked.Result.Face, widthDp, heightDp, density));
+                completer.Set(Tile(context, asked.Result.Face, asked.Result.Opens, widthDp, heightDp, density));
             }
             catch (Exception failure)
             {
@@ -116,7 +119,7 @@ public sealed class NowPlayingTileService : TileService
             {
                 WaveSession.Playback.Heard(report, DateTimeOffset.UtcNow);
             }
-            await WaveLogRelay.Send(context, reach);
+            await WaveLogRelay.Paced(context, reach);
         }
         var phone = WaveSession.Playback.Phone(DateTimeOffset.UtcNow);
         var scene = new WaveScene(
@@ -182,7 +185,7 @@ public sealed class NowPlayingTileService : TileService
 
     // One picture filling the round screen, its version a digest of what it shows; over it, three taps in a column: above the
     // wave opens Now playing, the wave's band pauses or plays, and below it opens Now playing.
-    private static TileBuilders.Tile Tile(Context context, WaveTileFace face, int widthDp, int heightDp, float density)
+    private static TileBuilders.Tile Tile(Context context, WaveTileFace face, bool opens, int widthDp, int heightDp, float density)
     {
         var width = Math.Max(1, (int)Math.Round(widthDp * density));
         var height = Math.Max(1, (int)Math.Round(heightDp * density));
@@ -211,7 +214,9 @@ public sealed class NowPlayingTileService : TileService
             .SetWidth(DimensionBuilders.Expand()!)!
             .SetHeight(DimensionBuilders.Expand()!)!
             .AddContent(Tap(DimensionBuilders.Dp(topDp)!, NowPlayingTile.OpenId, open, face.Description))!
-            .AddContent(Tap(DimensionBuilders.Dp(bandDp)!, NowPlayingTile.ToggleId(version), toggle, face.Description))!
+            .AddContent(opens
+                ? Tap(DimensionBuilders.Dp(bandDp)!, NowPlayingTile.OpenId, open, face.Description)
+                : Tap(DimensionBuilders.Dp(bandDp)!, NowPlayingTile.ToggleId(version), toggle, face.Description))!
             .AddContent(Tap(DimensionBuilders.Expand()!, NowPlayingTile.OpenId, open, face.Description))!
             .Build()!;
         var root = new LayoutElementBuilders.Box.Builder()
