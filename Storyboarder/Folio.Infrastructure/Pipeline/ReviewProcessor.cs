@@ -2209,6 +2209,15 @@ public sealed class ReviewProcessor : IPipelineStep
         if (table.Turns.Count == 0 && table.Agenda.Count == 0)
             table = RoundTablePlan.Begin(RoundTableAgenda.For(
                 await ReadSections(db, novel.Id, cancellationToken), await RoundTableUnits(db, novel, length, cancellationToken)));
+        // Held only for a book whose readers average 6.5 or higher (owner's ruling): below that the table
+        // closes empty before it begins, and nothing is spent on it.
+        if (table.Turns.Count == 0 && !RoundTableGate.Allows(reviews))
+        {
+            analysis.RoundTableJson = RoundTableCodec.Write(table with { Summary = new RoundTableSummary([], []) });
+            await db.SaveChangesAsync(cancellationToken);
+            return ProcessResult.DidWork(novel.Id);
+        }
+
         var step = RoundTablePlan.Next(table, reviews);
         if (reviews.Count == 0 || step.Kind == RoundTableStepKind.Done)
         {
