@@ -226,3 +226,26 @@ and brings it back (marked **⚠ finding**). No personal data: people are Sam, L
   her watch, F the device run; one PR per release.
 - **A77 — The technical finding and the plan are approved as they stand.** Build starts with release A.
 - **A78** — The owner installs the Point installer on the watch once, from a PC with adb.
+
+## 18. During release B
+
+- **A79 — The watch never holds the vault passphrase** (retires A38 and W-5.1.8). The watch holds only
+  what it needs, handed over or asked for; `TheWatchHoldsNoVaultTests` keeps the vault off it.
+- **A80 — New texts from the watch use the whole Rolodex**, crossing as names and digest ids; the number
+  is found on the phone at send time.
+- **A81 — People waiting draws no unread mark** (WATCH-DESIGN wins over the mockup).
+- **A82 — No number reaches the wrist as a name**; anyone the phone's book can't name is "Unknown number".
+
+## 19. Before release C (Wave)
+
+- **A83 — Drive music must keep working with the phone off** (A15 stands over the 45-minute handed-over
+  token). Wave signs in with **the watch's own Google account** for a `drive.readonly` token (one
+  consent screen on the watch the first time); nothing secret is copied from the phone. Whether Wear OS
+  issues tokens this way is checked on the device first; the phone's handover (B3) stays as the
+  fallback. The vault and its passphrase stay off the watch (A79).
+- **A84 — Tempo uses both modes.** When cadence moves by **up to 5%**, the current track is stretched to
+  the new tempo with its pitch kept; a bigger move crossfades over 5–6 s to a track near the new BPM,
+  chosen as Score's Workout chooses (A21).
+- **A85 — Cadence tempo splits across releases.** Release C: Wave reads cadence from the watch's own step
+  sensor, for running and walking. Release D: strength's plan band, and cycling and rowing cadence from
+  Beat's sessions.

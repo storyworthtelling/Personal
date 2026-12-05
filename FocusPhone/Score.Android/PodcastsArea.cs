@@ -783,24 +783,7 @@ public sealed class PodcastsArea : ScoreArea
     /// art of its own.</summary>
     public const string FeedIdExtraKey = "score.podcast.feedId";
 
-    private static MediaItem BuildItem(Episode episode)
-    {
-        // The description rides along so the Playing area can show notes without
-        // reaching back into podcast state for the episode behind the media id. The feed id
-        // rides along the same way, so Now Playing can fall back to the feed's own artwork.
-        var extras = new Android.OS.Bundle();
-        extras.PutString(FeedIdExtraKey, episode.FeedId);
-        var metadata = new MediaMetadata.Builder()
-            .SetTitle(episode.Title)!
-            .SetDescription(episode.Description)!
-            .SetExtras(extras)!
-            .Build()!;
-        return new MediaItem.Builder()
-            .SetMediaId(episode.Id)!
-            .SetUri(episode.AudioUrl)!
-            .SetMediaMetadata(metadata)!
-            .Build()!;
-    }
+    private static MediaItem BuildItem(Episode episode) => ScoreMediaItems.ForEpisode(episode);
 
     // ---- Queue arrangement ----
 

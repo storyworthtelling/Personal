@@ -3320,3 +3320,1194 @@ by `DashWaits.Find`) and observes it, never fire-and-forget.
 - `leakscan --ci` over the round's diff (from 72a9c58d): "no personal-data shapes in the added lines".
 - `CLAUDE.md`'s Watch section now describes release B (Dash, the contracts and their paths, Post's listener, relay and
   send road, the owner's rulings, the tile, the buzz and the screening, the tests and build, what isn't verified).
+
+---
+
+# Release C · Wave
+
+# Chunk C1 · the Wave contracts, the sign-in decision (A83), and Score's half of the token handover
+
+Every figure below is from a real run on 28 Nov 2026. As before, each red run was taken with the tests written and the new
+code present only as stubs: methods threw `NotImplementedException`, new constants were empty strings or zero (the seven
+Wave paths, the capabilities, the registered names, every limit and wait, the line's words). The codec's own wire words were
+written with the stub (they are its vocabulary), so `TheWireNamesAreFrozen` passed on it. There is no playback UI in C1.
+
+## What it is
+
+**The contracts, in `Watch/Watch.Domain/Wave`** (BCL only, read by both ends), in B1's style:
+- `WatchIdentity` gained the seven paths as literals (`WavePaths`): `/wave/queue`, `/wave/position`, `/wave/remote`,
+  `/wave/signals`, `/wave/settings` (the plan's five) and `/wave/library`, `/wave/art`, which E6 needs to show the whole library
+  (A17, A19) and the small square of art (A55). Also Score's half: `ScoreCapability` (`score-player`, advertised by Score's
+  `values/wear.xml`), `WaveCapability` (`wave-wrist`, for a later chunk: nothing advertises it yet), `WaveListenerName` (Score's
+  listener) and `WaveSignInCheckName`.
+- `WaveMessages`: `wave/library` an ask by part and page, and pages of tracks (id, title, artist, album, album artist, genre,
+  track and disc number, length, tempo, and `phone`), playlists (id, name, its tracks by id) and podcast episodes (id, show by id
+  and title, title, published, length, played), each page carrying its count and edition as the Rolodex does; `wave/queue` an
+  ask by medium and the queue (medium, items each with its resume point and when it was taken, revision, by, at); `wave/position`
+  an ask and the report (who plays, medium, item, position, playing, rate in thousandths, volume 0–100; or nothing playing; a
+  run number and a moment); `wave/remote` a control named by the wrist (play, optionally a queue item; pause; next; previous;
+  seek to a position; volume to a level; move to a side) and its answer (`done`, `nothing`, `unknown`, `failed`); `wave/signals`
+  a batch of what the wrist heard (track, Score's five passive signals, local hour, sitting, moment) and Score's answer (how many
+  it kept); `wave/settings` an ask and the phone's settings (default speed and skip-silence, each show's own, the equalizer on or
+  off and its band gains in millibels); `wave/art` an ask by a track or episode id and the JPEG.
+- `WaveCodec`: UTF-8 JSON, `{v, kind, …}`, read for the path it came on; as strict as `KeyCodec`: each kind carries exactly its
+  own fields once each, items too, so a field the codec did not name (a service, a source, a file id) refuses the whole message.
+  A newer `v` is refused first; a missing, mistyped, duplicated, unknown, over-long, out-of-range or misplaced field, a queue
+  item of the other medium, a repeated queue item or a message over 64 KB is unreadable. A field-less ask (position, settings)
+  is whatever its path asks for, as Dash's are.
+- `WaveIds`: a track `t`, playlist `l`, show `s`, episode `p` and edition `e`, each sixteen hex digits of a SHA-256 over the
+  letter and Score's key, so no Drive file id, streaming id or feed address is what the watch holds, and a streamed track and an
+  owned one are named the same way. The wrist names its own controls, batches and sittings (1–64 of `a–z 0–9 -`).
+- `WaveLimits` (chosen, not measured; each page's fullest form, every name at its longest in three-byte characters, fits the
+  64 KB Dash keeps): 40 tracks, 5 playlists of at most 500 tracks, 50 episodes a page, 1,000 pages a part; 500 queue items; 100
+  signals a batch; 200 shows; 16 bands of ±3,000 mB; 100 characters a title, 80 a name, 40 a genre; track numbers to 999, discs
+  to 99, tempo to 400; speed 500–3,000 thousandths (Score's 0.5× to 3×); volume 0–100; 24 h the longest length; art 24 KB.
+- `WaveLogLines`: `CONTRACT wave/queue: received v1` / `refused v2, newer than Wave reads` / `refused, unreadable` / `sent v1` /
+  `not sent, TimeoutException`, and `WAVE wave/art: Unfetched`, `WAVE wave/settings: Unreached 4`. Every method takes a Wave
+  path and throws on anything else; a failure is its type's name only.
+- `WaveWaits`: find the phone 5 s, hand it a message 10 s, the keys answer 50 s (past Score's own 45 s turn), the watch's own
+  account 30 s, a screen the check opens 3 min. Chosen, not measured.
+
+**W-6.1.4's rules (pure):**
+- `QueueMerge`: one queue on both devices (A18). An edit is one revision past what its side had heard (a Lamport count), so an
+  edit made after hearing wins whatever the clocks say; between edits made apart at one revision the later moment wins, then the
+  phone. The order is the winner's whole; each item's resume point is the later of the two taken for it, and taking one is no
+  revision at all, so the player's ticks never undo the other side's reorder. Merging is the same either way round and changes
+  nothing when repeated; three copies merge the same in any order while no edit drops an item (an item an edit drops takes its
+  resume point with it). An edit keeps each id once, only its medium's kind, and at most 500. `Next` is what plays after an item.
+- `PlaybackOwner`: whoever starts playback owns it (A20); the phone plays anything it starts; the watch plays what it starts with
+  headphones; started on the watch with no headphones, it plays on the phone if the phone is near ("the one paired to the
+  headphones plays"), else nothing, and says why; a track that plays only through the phone always plays there, or needs the
+  phone nearby (A62). A move is one tap: the side playing pauses and the other takes it up where it is now, carried forward by
+  the hearer's own clock at the playing speed, never past the end; it needs the phone near either way (to hand over to, or to
+  pause), headphones on the watch to move there, and a phone-only track stays on the phone. Either device controls the other
+  (`Route`). Reports are a run (`Seq`), the phone's on a tie. The quiet line on the watch is the mockups' own: "Play on phone"
+  (the watch plays, the phone is near), "Playing on phone" (owned or streamed, the same), "Needs your phone nearby"; a tap on the
+  first two moves it.
+
+**The merged library on the watch (A73, W-6.1.5):** `MergedLibraryTests.NoServiceNamedOnTheWatch` reads every Wave message's
+fields and values, the codec's words, every public Wave type and member and the paths and lines for any word that names where
+a track lives (TIDAL, Drive, stream, service, provider, owned, local, file, source and the rest). A streamed track has the same
+fields in the same order as an owned one; its one difference is `phone: true`.
+
+**The sign-in decision (A83), in `Watch/Watch.Domain/Keys`:** `WatchTokenSource` asks the watch's own Google account first (the
+`IWatchAccount` seam), so Drive music plays with the phone off (A15), and the phone's handover second (B3's `TokenHold`, over the
+`IPhoneKeys` seam). Both tokens are held in memory only, in two `TokenHold`s; the watch's for the phone's reuse window (45
+minutes), since the platform says nothing of a token's life; a refused one (`Refused`, a 401) is let go wherever it is held and
+the platform told to forget it. The watch's account is asked again a minute after a passing failure, fifteen after "no account"
+or a refusal, and, after Google asked for consent, not until the owner said OK on the wrist (`Consented`). One ask at a time.
+With no token it says why (`TokenTrouble`, said plainly by `WaveWords`): your OK on this watch, no Google account on this watch,
+sign in again on your phone, no phone, or can't be reached; the watch's own trouble rides beside a token the phone handed, so
+the app can offer the consent screen. `SignInProbe` holds the check's steps and outcomes, `GoogleRefusals` the few refusal words
+Google's errors carry (matched, never logged), and `KeyLogLines` the check's lines (`KEYS probe Accounts: Found 1`,
+`KEYS probe AccountManager: Refused Unregistered`, `KEYS probe Consent: Failed IOException`). Nothing asks for, stores or logs the
+vault passphrase, and no token is written down (`TheWatchHoldsNoVaultTests`, `WaveInvariantsTests.TheWristWritesNoTokenDown`).
+
+**Score's half of the handover (B3 left it to C):**
+- `Codex.Infrastructure/Wave/WristKeys` (pure): an ask on `/keys/google` is answered; the watch's half arriving at the phone, or
+  a refused message, is not. `Plan`: the first ask fetches; an ask crossing the last handover (within a minute) is handed the
+  same token; any later one forgets the last first and fetches a fresh one, since the wrist asks again only when it has none, its
+  own is nearly done, or Google refused it, and a refused token must never be handed back. `Answer`: the phone's reuse window
+  (45 minutes) less what has passed since the fetch, in whole seconds (a clock that stepped back hands no more than the window),
+  or `TokenNone` `sign-in` / `failed`; something of no token's shape is never handed. `KeyReplies`: the turn 45 s, the gate 15 s,
+  the fetch 20 s, the answer 10 s; a missed answer is counted and dropped.
+- `Score.Android/Wave/WaveListener`: a `WearableListenerService` registered as `…audio.WaveListener`, hearing
+  `/keys/google` alone (the `wave/*` paths join as the relay lands), taking each ask off Play services' thread and waiting for it
+  at most its turn; `KeysCarrier` reads it with `KeyCodec`, carries out `WristKeys`' plan one ask at a time (the `UpdateRunGate`),
+  fetches through `WristTokenSource` bounded, and answers once on the node that asked. It logs `KeyLogLines` and plain literals
+  only; an exception by its shape.
+- `Score.Android/Google/WristTokenSource`: a token type of its own, `oauth2:…/drive.readonly` alone, apart from Score's full-Drive
+  one, through the shared kit's `DeviceAccountTokens`; a refused sign-in is reported on Score's Google-account health, and Score's
+  sign-in (and so Settings' "Sign in again") now also asks for this type's consent, since Android keys a consent by the
+  token-type string. Refusing it there leaves Score's own Drive working.
+- `Score.Android.csproj` takes `Xamarin.GooglePlayServices.Wearable` (and LiveData 2.11 beside WorkManager, as Post and
+  Flyleaf do), so Score now compiles here only while dl.google.com is reachable.
+
+**Wave on the watch, `Watch/Wave.Wear`:** Score's package (PC1), band 11, android-arm and android-arm64, standalone, Plex Mono as
+assets, no permission of its own, no launcher entry and no icon yet; a line in `WATCH_HEADS`, in the upload and the publish, and
+in the FONT CHECK's "draws words" branch. Its one screen is the sign-in check, `SignInCheckActivity` (exported, so adb can start
+it, with no intent filter): the Google accounts the watch lets Wave see, by count; with none, the system's account picker if the
+watch has one; a read-only Drive token through AccountManager with no screen (`WatchGoogleAccount`, the real `IWatchAccount`);
+the consent screen if Google asks for one, then a second ask; the phone's handover (`ScoreKeys`, the real `IPhoneKeys`: finds
+`score-player`, near before cloud, listens before it asks, every call bounded); and `WatchTokenSource`'s verdict. Each step is a
+sentence on the screen and a `KEYS probe …` line in logcat under the tag `Wave`; a token that comes is dropped, never shown. **Play
+services' GoogleAuthUtil is not asked:** Microsoft's binding of play-services-auth-base (`Xamarin.GooglePlayServices.Auth.Base`
+118.3.3.2), read from its own metadata, carries `GoogleAuthException`, `UserRecoverableAuthException` and `TokenData` but not the
+`GoogleAuthUtil` class, so no package was added.
+
+**Guards extended:** `DashLogsCarryNoPayloadTests` (partial `….Wave.cs`) holds `WaveLogLines`, Score's listener and Wave's
+`WaveLog` to Dash's rule, and the check's lines to the keys lines' (a step, an outcome or refusal word, a count); its folders now
+take `Watch.Domain/Wave` and `Codex.Infrastructure/Wave`. `TheWatchHoldsNoVaultTests` reads Score's half for the vault, sees Wave's
+project, adds `OnlyScoreAnswersTheKeys` (no other phone code, Flyleaf's and Post's included, names the keys contract) and lets
+`Codex.Tests/Wave` read a token's header to check it. `WatchA11yTests` reads `Wave.Wear` (no views of its own yet).
+`FrozenInvariantsTests` allows Wave beside Score's one phone csproj and freezes the listener's name; the band table and its tests
+record Wave at band 11 beside Score's band 1.
+
+## Tests written first
+
+- `Watch/Watch.Tests/Wave/WaveCodecTests.cs` (fixtures in `WaveFixtures.cs`, 33 messages, invented music and shows):
+  `EveryMessageRoundTrips`, `EveryMessageCarriesAnIntegerV`, `EveryMessageTravelsOnAWavePath`, `AnUnknownFieldRefusesTheMessage`,
+  `AKindIsReadOnlyOnItsOwnPath` (×33 each), `ATrackKeepsEveryField`, `ATracksTagsMayBeBlank`, `APlaylistKeepsItsOrder`,
+  `AnEpisodeKeepsEveryField`, `AQueueKeepsItsOrderAndResumePoints`, `APositionKeepsEveryField`,
+  `NothingPlayingIsTheRunAndTheMomentAlone`, `EachControlCarriesOnlyWhatItNeeds` ×8, `AControlKeepsWhatItCarries`,
+  `TheSignalsKeepEveryField`, `TheSettingsKeepEveryField`, `ArtIsItsJpeg`, `AnInstantIsMilliseconds`, `WordsAreWrittenAsThemselves`,
+  `ANewerVersionIsRefused`, `ANewerVersionIsRefusedBeforeItsKindIsRead`, `AMalformedMessageIsUnreadable` ×90,
+  `AnUnknownFieldInsideAnItemRefusesTheMessage` ×6, `ADuplicatedFieldRefusesTheMessage`, `NothingIsUnreadable` ×6,
+  `NoOtherPathReadsAWaveMessage` ×5, `TooLargeIsUnreadable`, `PastALimitIsUnreadable` ×12, `TheFullestMessagesFitTheBudget`,
+  `TheLimitsAreTheDecidedOnes`, `TheWordsAreFrozen`, `TheWireNamesAreFrozen`.
+- `Wave/MergedLibraryTests.cs`: **`NoServiceNamedOnTheWatch`**, `AStreamedTrackIsAnOwnedTrackThatNeedsThePhone`,
+  `TheIdsHideWhereATrackLives`, `AStreamedTrackPlaysThroughThePhone`, `WithThePhoneAwayAStreamedTrackStaysAndSaysWhy`,
+  `PlayingOnThePhoneLooksTheSameEitherWay`, `AStreamedTrackStaysOnThePhone`, `TheGuardSeesAService`.
+- `Wave/QueueMergeTests.cs` (25): `AnEmptyQueueIsRevisionZero`, `AnEditIsOnePastWhatItHeard`, `AnEditKeepsEachIdOnce`,
+  `AnEditIsCutToTheLimit`, `AnEditKeepsTheResumePointsOfWhatItKeeps`, `AnEditKeepsOnlyItsMediumsItems`,
+  `AResumePointNeverMakesARevision`, `AnOlderResumePointChangesNothing`, `AResumePointForAnItemNotQueuedChangesNothing`,
+  `AResumePointIsNeverPastTheLongest`, `TheLaterEditWins`, `AnEditMadeAfterHearingWinsWhateverTheClocks`,
+  `EditsMadeApartAgreeOnBothSides`, `AtTheSameMomentThePhonesEditWins`, `ATickNeverUndoesTheOthersReorder`,
+  `TheLaterResumePointWinsEitherWay`, `AnItemTheLaterEditDroppedTakesItsResumePointWithIt`, `MergingIsTheSameEitherWay`,
+  `MergingAgainChangesNothing`, `ThreeCopiesMergeTheSameInAnyOrder`, `TwoMediaAreTwoQueues`, `NextIsTheItemAfter`,
+  `SameSeesEveryDifference`, `AMergedQueueStillReads`.
+- `Wave/PlaybackOwnerTests.cs` (42 with rows): `WhoeverStartsItOwnsIt` ×2, `TheOneWithTheHeadphonesPlays`,
+  `WithoutHeadphonesOrThePhoneNothingPlays`, `WithThePhoneAwayTheWatchPlaysWhatItCan`, `ThePhonePlaysAnythingItStarts`,
+  `AMoveIsOneTap`, `AMoveCarriesTheSpeed`, `APausedMoveStaysPaused`, `AMoveToWhereItPlaysIsNoMove`, `NothingPlayingIsNothingToMove`,
+  `AMoveNeedsThePhoneNear` ×2, `AMoveNeedsHeadphonesOnTheWatch`, `AMoveNeverRunsPastTheEnd`, `EitherDeviceControlsTheOther` ×6,
+  `WithNothingPlayingAControlActsHere`, `PlayingCarriesForward`, `PausedStaysPut`, `WhereIsNeverPastTheEnd`,
+  `AClockThatStepsBackMovesNothing`, `TheLaterReportWins`, `OnATieThePhonesReportWins`, `NothingPlayingOnATieIsNoNewer`,
+  `TheRunGoesOnFromWhatWasHeard`, `TheLineSaysWhereItPlays` ×8, `ATapOnTheLineMovesIt` ×4.
+- `Wave/WaveIdsTests.cs`, `Wave/WaveLogLinesTests.cs`, `Wave/WaveWordsTests.cs`, `Wave/WaveWaitsTests.cs` (the digests worked out
+  apart in Python; the lines over sentinel titles, names and ids; the words; the waits).
+- `Keys/WatchTokenSourceTests.cs` (22 with rows): `TheWatchsOwnAccountComesFirst`, `TheWatchsTokenIsHeldForTheLongestHold`,
+  `WithNoAccountThePhoneHandsOneOver`, `AHandedTokenIsHeldForItsLife`, `AConsentOnTheWatchIsSaid`,
+  `WhileTheWatchWantsConsentThePhonesTokenPlays`, `ConsentIsNotAskedForAgainUntilGiven`, `AFailedAccountIsAskedAgainAfterItsSpacing`,
+  `AnAccountWithNoneIsCheckedAgainLater` ×2, `TheSpacingsAreTheDecidedOnes`, `ThePhoneIsAskedAtMostOnceAMinute`,
+  `NeitherAnsweringSaysWhy` ×6, `ThePhoneSayingNoneLetsGoWhatItHanded`, `ARefusedTokenIsForgottenAndTheWatchTold`,
+  `ARefusedHandedTokenIsForgotten`, `ATokenRefusedAfterAnotherCameIsNotForgotten`, `OneAskAtATime`,
+  `TheSourceKeepsNothingButMemory`, `TheAnswerNeverSaysTheToken`.
+- `Keys/SignInProbeTests.cs`: `ARefusalIsNamedByItsWord` ×12, `TheProbeLinesSayTheStepAndWhatItFound`, `TheStepsRunInTheirOrder`,
+  `TheVerdictSaysWhereTheTokenCameFrom`, `ThePhonesAnswerIsAnOutcome` ×3, `AHandedTokenIsIssuedAndNoPhoneIsNoPhone`,
+  `NoProbeLineCarriesAToken`.
+- `Guard/WaveInvariantsTests.cs` (16): `WavePathsAreFrozen`, `EveryWavePathIsItsOwn`, `ScoresHalfIsFrozen`,
+  `TheSignInChecksNameIsFrozen`, `WaveIsScoresPackage`, `WaveIsAWatchApp`, `WaveAsksForNoPermissionYet`,
+  `TheSignInCheckIsRegisteredByItsName`, `TheSignInCheckHasNoLauncherEntry`, `TheWristWritesNoTokenDown`,
+  `TheWristAsksForAReadOnlyDriveTokenOnly`, `TheWristNeverWritesATokenOrAnAccountToTheLog`, `TheCheckWaitsOffTheMainThread`,
+  `TheIdsAreNotCopiedIntoWave`, `WaveCarriesPlexMono`, `TheWatchWorkflowBuildsWave`.
+- `FocusPhone/Codex.Tests/Wave/WristKeysTests.cs` (20 with rows) and `Guard/WaveListenerGuardTests.cs` (21 with rows:
+  `ScoreRegistersItsListenerByName`, `ScoreAdvertisesItsCapability`, `TheListenerCarriesThePureDecisions` ×9,
+  `TheListenerWorksOffTheMainThread`, `TheListenerTakesOneAskAtATime`, `EveryDataLayerWaitIsBounded`,
+  `AMissedAnswerIsCountedAndDropped`, `TheWristIsHandedOnlyAReadOnlyToken`, `ScoresSignInAsksForTheWristsTokenToo`,
+  `TheWristsTokenIsHeldInMemoryOnly`, `TheWatchsPathsAreNotCopied`, `ScoreTakesTheDataLayerBinding`); `FrozenInvariantsTests`:
+  `WaveListenerComponentNameIsFrozen`, and `AudioCsprojDeclaresFrozenApplicationId` rewritten as Post's is.
+- `RepoGuards.Tests`: `DashLogsCarryNoPayloadTests.Wave.cs` (`TheWaveLinesAreFilledFromNoPayload`, `TheWaveLinesTakeNoMessage`,
+  `ScoresListenerLogsOnlyItsLines`, `TheWaveWristLogsOnlyItsLines`, `TheWaveWristsLogWritesTheLineAndTheShapeOnly`, and the
+  rules' self-tests ×14); `TheWatchHoldsNoVaultTests.OnlyScoreAnswersTheKeys`.
+- `Storyworthtelling.Updates.Tests`: `SuiteVersionBandsTests.WaveKeepsScoresPhoneBand`; `EveryWatchApkIsInTheWatchBand` and
+  `VersionCodeTests.NoTwoAppsShareABandUnlessTheyShareAWorkflow` name Wave.
+
+## Red 1 · the contracts, the rules, the token source, Score's half and the head's guards
+
+- **`Watch.Tests`: 1771 tests, 442 failed, 1329 passed** (release B's 1292; 479 new, of which 37 passed on the stubs:
+  `EveryMessageTravelsOnAWavePath` ×33, since every stub path was the empty string and so was every message's;
+  `TheIdsAreNotCopiedIntoWave`, with no Wave sources yet; `TheWireNamesAreFrozen`, the codec's words being in the stub;
+  `TheSourceKeepsNothingButMemory`, read from the stub's shape; `TheGuardSeesAService`, pure). The 442: `WaveCodecTests` 272,
+  `PlaybackOwnerTests` 42, `WaveIdsTests` 27, `WatchTokenSourceTests` 24, `QueueMergeTests` 24, `WaveInvariantsTests` 15,
+  `SignInProbeTests` 14, `WaveLogLinesTests` 12, `MergedLibraryTests` 7, `WaveWordsTests` 5. First errors: `NotImplementedException`
+  416, "Watch/Wave.Wear has no sources." 6, `Assert.Throws() Failure: Exception type was not an exact match` 5, `Values differ` 4,
+  `Strings differ` 4, the head's csproj and manifest missing 2 each, and one each of `OverflowException` and
+  `ArgumentOutOfRangeException` (zero limits making a negative count) and `Assert.Matches()`.
+- **`FocusPhone/Codex.Tests`: 3609 tests, 39 failed, 3570 passed.** The 39: `WristKeysTests` 19, `WaveListenerGuardTests` 19,
+  `FrozenInvariantsTests.WaveListenerComponentNameIsFrozen` 1. First errors: `NotImplementedException` 18,
+  "FocusPhone/Score.Android/Wave has no sources." 14, `FileNotFoundException` 2 (`wear.xml`, `WristTokenSource.cs`),
+  `Assert.Contains()` 2, and one each of `Strings differ`, `Values differ` (the zero waits) and `Assert.Single()`. A first attempt
+  did not compile (the two new files lacked `using Xunit;` and `Watch.Domain.Updates`) and is not counted.
+- **`RepoGuards.Tests`: 480 tests, 8 failed:** `TheWaveLinesAreFilledFromNoPayload` (`Assert.NotEmpty`: the stub makes no line),
+  `ScoresListenerLogsOnlyItsLines`, `TheWaveWristLogsOnlyItsLines`, `TheWaveWristsLogWritesTheLineAndTheShapeOnly`
+  (`DirectoryNotFoundException`), `ThePassphraseNeverReachesTheWatch`, `ThePhonesWatchHalvesNameNoVault`, `OnlyScoreAnswersTheKeys`
+  (`Assert.Contains() Failure: Filter not matched`), and `ATokenLeavesOnlyAsAHeader`, a real finding against this chunk's own test:
+  `Codex.Tests/Wave/WristKeysTests.cs` reads a handed token's header to check it, and the guard's list of test folders now takes it.
+- **`Storyworthtelling.Updates.Tests`: 195 tests, 3 failed:** `EveryWatchApkIsInTheWatchBand`, `WaveKeepsScoresPhoneBand`
+  (`Collections differ`), `NoTwoAppsShareABandUnlessTheyShareAWorkflow`. `FaceStudio.Tests`: 38 passed (nothing of it changed).
+
+## Red 2 · the check's phone step, its verdict, and Wave's waits
+
+Written when the check's head was planned to ask the phone as well (it tests both legs of `WatchTokenSource` on the device):
+**`Watch.Tests`: 1780 tests, 19 failed, 1761 passed**: the 11 head guards still waiting for the head, `SignInProbeTests` 5
+(`NotImplementedException`: `ThePhonesAnswerIsAnOutcome` ×3, `AHandedTokenIsIssuedAndNoPhoneIsNoPhone`,
+`TheVerdictSaysWhereTheTokenCameFrom`), `WaveWaitsTests` 2 (the zero waits), `WaveWordsTests.ThePhonesStepAndTheVerdictAreSaid` 1
+(`Strings differ`). `TheStepsRunInTheirOrder` passed: the enum is the shape. **Red 3** (the check's heading and its "stopped"
+line): `WaveWordsTests` 7, 1 failed (`TheCheckSaysItsOwnWords`, the empty stub), then 7 of 7.
+
+## Green
+
+- **On the way:** the codec's first cut let an item carry `v` and `kind` (one field check served the message and its items);
+  now a message is `Exactly` its fields and an item `Only` its own. `TheListenerTakesOneAskAtATime` asked for `new UpdateRunGate()`
+  and the listener said `new()`; it now names the type. `TheWristAsksForAReadOnlyDriveTokenOnly` stripped the scope's `//` as a
+  comment; it reads the sources whole. The wrist's log guard caught `WaveLog.Info(done ? "…" : "…")`, a line chosen by a
+  condition rather than a plain literal; it is two calls. The GoogleAuthUtil step left the check (above), with its line in
+  `SignInProbeTests` and its sentence.
+- **`Watch/Watch.Tests`: 1781 passed, 0 failed. `Tools/FaceStudio.Tests`: 38 passed. `FocusPhone/Codex.Tests`: 3609 passed.
+  `RepoGuards.Tests`: 480 passed. `Storyworthtelling.Updates.Tests`: 195 passed** (no workflow filter needed a change:
+  `build-watch.yml` takes `Watch/**`, `build-flyleaf.yml` and `test-focusphone.yml` already take `Watch/Watch.Domain/**`, and
+  `log-loop-guard.yml`, which runs RepoGuards, has no path filter).
+- **Probes, once green:** `Watch/Wave.Wear/Probe.cs` (an interpolated `WaveLog.Info`, `Android.Util.Log.Warn`, a `vault-key`
+  literal, `GetSharedPreferences`), `FocusPhone/Score.Android/Wave/Probe.cs` (`HeadLog.Info("Wave", raw + " passphrase")`) and
+  `FocusPhone/Flyleaf.Android/KeysProbe.cs` (`WatchIdentity.GoogleKeysPath`): the two RepoGuards classes, 88 tests, 5 failed
+  (`OnlyScoreAnswersTheKeys`, `ScoresListenerLogsOnlyItsLines`, `ThePhonesWatchHalvesNameNoVault`,
+  `ThePassphraseNeverReachesTheWatch`, `TheWaveWristLogsOnlyItsLines`), each naming its probe; `WaveInvariantsTests` 16, 1 failed
+  (`TheWristWritesNoTokenDown`). The probes were removed.
+
+## Decisions made in this chunk (each the owner's to overturn)
+
+- **No Drive file id crosses yet, and W-6.1.2 will need one.** C1's messages name every item by a digest. With the phone off
+  (A83) the watch must already hold where to fetch each owned track (its Drive file id) and each episode (its enclosure
+  address), so W-6.1.2 needs a `wave/source` contract, held on the watch before the phone goes off. A file id is no
+  credential (reading it takes a token for an account it is shared with), but it is a stable name for the owner's file; it will
+  cross on its own path, apart from the library pages that drive the screens, and never into a log. No TIDAL token ever
+  crosses: TIDAL plays through the phone (A62).
+- **The codec is as strict as the keys codec,** not Dash's: no field rides beside a track, so the merged-library rule cannot be
+  broken by a field the codec did not know.
+- **The one difference between a streamed track and an owned one is `phone: true`,** a capability, not a name: the wrist needs it
+  to say "Needs your phone nearby" (A73) and to send the track to the phone to play (A62).
+- **One queue is a last-writer-wins order with per-item resume points.** Edits made apart keep the later one's order whole; the
+  earlier one's are not woven in (an add-wins merge is the alternative, at more wire and more rules). An item the winning edit
+  dropped takes its resume point with it; Score's own progress book keeps a podcast's place on the phone regardless.
+- **What plays now is not in the queue but in the position report,** so a player moving on to the next track is no edit and
+  never fights the other side's reorder; "up next" is the queue after it (`QueueMerge.Next`).
+- **Reports and edits are runs (Lamport counts), carried forward by the hearer's own clock,** so the two devices' clocks never
+  have to agree; the phone wins a tie.
+- **Started on the watch without headphones, a track plays on the phone if the phone is near** ("the one paired to the
+  headphones plays", A20); with neither, nothing plays and the wrist says why. **A move needs the phone near either way,** since a
+  move to the watch must pause the phone. **The phone playing out of reach reads "Needs your phone nearby"** on the watch.
+- **The watch's own account first, the phone second; memory only.** The watch's token is held 45 minutes (the platform gives
+  no life); its account is asked again after a minute (a passing failure), fifteen (no account, a refusal) or the owner's OK
+  (consent). With no token, the trouble said is the one the owner can do most about: consent on the watch, then no account on
+  the watch, then sign in on the phone, then no phone. All chosen, not measured.
+- **Score hands every ask a fresh token, unless it crosses the last (within a minute),** so a token Google refused on the wrist is
+  never handed back; the cost is one more AccountManager fetch per ask, about every forty minutes while the wrist streams.
+- **The wrist's token is a read-only type of Score's own, and Score's sign-in asks for its consent too:** one more consent
+  screen at sign-in on a phone that has not granted it. A refusal of it is reported on Score's Google-account health, so
+  Settings' "Sign in again" (which asks for both) is offered.
+- **No GoogleAuthUtil** (not in the binding), and so no new dependency.
+- **Wave's head lands now with only the sign-in check, exported, with no launcher entry and no icon,** because the check must run
+  as Score's package signed with the suite's key for the watch's account to answer Score's OAuth client. It joins
+  `build-watch.yml`, so a manual run on the branch signs it; on main it publishes to `watch-latest` (release C merges whole).
+  Standalone is declared true, since its own music is to play with the phone off.
+- **`wave/art` is in the contract now** (24 KB), beside the library, for the small square on Now playing (A55).
+- **The limits, the waits and the spacings are chosen, not measured.**
+
+## Not done, not verified
+
+- **Nothing here has met a watch or the Data Layer.** Unverified: whether Wear OS lets Wave see the watch's Google account (and
+  whether the system account picker exists on the watch), whether the watch's Google authenticator issues an `oauth2:` read-only
+  Drive token to an app on the watch at all, and with how many consent screens; whether Score's OAuth client (package and the
+  suite key's SHA-1) covers the watch's APK, and whether the Cloud project's consent screen lists `drive.readonly`; whether
+  AccountManager hands back a cached token near the end of its hour (the 401 path forgets it either way); the second consent at
+  Score's sign-in; Score's listener being bound for `/keys/google` and the answer landing on the asking node; the 50 s keys wait.
+  The check is how the owner finds out (below); if Wear OS will not issue the token at all, `WatchTokenSource` already falls back
+  to the phone, and A83's phone-off Drive music is not possible on this watch.
+- **Not built in C1:** the player (W-6.1.1), streaming and its HTTP seam (W-6.1.2, which adds the one `BearerHeader()` reader to
+  `TheWatchHoldsNoVaultTests`' list, and the sources contract), podcasts (W-6.1.3), the queue and remote carried out on either
+  device (W-6.1.4's Android half), browse and voice search (W-6.1.6), the tile (W-6.1.7), the listening recorder (W-6.1.8) and
+  cadence (W-6.1.9). Score answers no `wave/*` path yet: its listener hears `/keys/google` alone. Wave does not yet advertise
+  `wave-wrist`.
+- **Score now compiles here only while dl.google.com is reachable** (the Wearable binding's aars).
+
+## How the owner runs the sign-in check on the watch
+
+1. **Build it signed.** On GitHub, Actions → "Build watch APKs" → Run workflow, on this branch. When it finishes, download the
+   **Watch-Android** artifact and take `com.storyworthtelling.focusphone.audio-Signed.apk` (Wave). It must be this signed build: a
+   build signed any other way is not Score's OAuth client, and Google would refuse it for that reason alone.
+2. **For the phone step, put this branch's Score on the phone** (Actions → "Build Flyleaf APKs" → Run workflow, on this
+   branch; artifact **Flyleaf-Android**, `com.storyworthtelling.focusphone.audio-Signed.apk`; on the locked phone, Flyleaf’s
+   Settings → Install APK from Downloads…).
+   Then in Score, Settings → sign in with Google again, and say OK to the second, read-only consent if one appears. Without
+   this, the check's phone step reads "Your phone didn’t answer.", since main's Score does not listen for it.
+3. **On the watch,** turn on Developer options (Settings → System → About → tap the build number seven times), then ADB debugging
+   and Wireless debugging; pair and connect from the PC used for the installer (`adb pair <ip>:<pairing port>`, then
+   `adb connect <ip>:<port>`).
+4. `adb install Watch-Android/…/com.storyworthtelling.focusphone.audio-Signed.apk` (the watch has no app under Score's package
+   yet, so this is a new install).
+5. `adb logcat -c`, then
+   `adb shell am start -n com.storyworthtelling.focusphone.audio/com.storyworthtelling.focusphone.audio.wave.SignInCheckActivity`.
+6. Read the screen (the crown scrolls it). If an account picker or a consent screen opens, answer it as you would.
+7. `adb logcat -d -s Wave` and send the `KEYS probe …` and `CONTRACT keys/google …` lines: they carry no token and no account.
+   The verdict line says which token Wave would use (`FromWatch`, `FromPhone` or `Neither`); `Refused Unregistered` on the
+   AccountManager step means the package and signature are not registered for Drive on the Cloud project.
+8. Optionally, `adb uninstall com.storyworthtelling.focusphone.audio` on the watch afterwards; left in place, the Point installer
+   updates it as it would any Wave build (one signature).
+
+## Chunk C1 totals
+
+- `Watch.Tests`: **1781 passed, 0 failed** (1292 before). `Tools/FaceStudio.Tests`: 38 passed. `FocusPhone/Codex.Tests`: **3609
+  passed**. `RepoGuards.Tests`: **480 passed**. `Storyworthtelling.Updates.Tests`: **195 passed**. `Tools/LogLoopReader.Tests`:
+  117 passed. `leakscan --ci` over the chunk's diff: "no personal-data shapes in the added lines".
+- **Compiled here** (`-p:AndroidSdkDirectory=/opt/android-sdk-min -p:AndroidUseApkSigner=false`, the Wearable aars fetched from
+  dl.google.com): `Watch/Wave.Wear`, `Watch/Watch.Ui.Wear`, `Watch/Dash.Wear` and `Watch/Point.Installer`, each **0 warnings, 0
+  errors**; `FocusPhone/Score.Android` 0 errors (220 warnings, none naming a file this chunk added or changed: the TIDAL binding's
+  generator warnings and the restore's), `FocusPhone/Post.Android` 0 errors (65 warnings) and `FocusPhone/Flyleaf.Android` 0
+  errors (36), each built because it compiles `Watch.Domain` or `Codex.Infrastructure`. Score's restore changed by one NU1608
+  each way (LiveData.Core's went; Tracing.Ktx 1.3 beside Tracing 2.0 came, as on Post since B2), and
+  `check-dependency-graph.py` finds nothing missing in Score's or Wave's graph.
+
+# Chunk C2 · Score's side of the Wave contracts, the sources contract, and one play counted once
+
+Every figure below is from a real run on 29 Nov 2026. As in C1, each red run was taken with the tests written and the new code
+present only as stubs: methods threw `NotImplementedException`, the new waits were zero. The sources codec's wire words and the
+path's literal were written with the stub (they are its vocabulary), so the tests that read only those passed on it. C2 is
+Score's half, in the shape B2 gave Post's half of Dash; nothing on the watch asks these paths yet.
+
+## What it is
+
+**The sources contract (`Watch/Watch.Domain/Wave/Sources`), the merged-library rule's one named exception (W-6.1.2, A83):**
+- `/wave/source` (`WatchIdentity.WaveSourcePath`), kept out of `WavePaths`, which drive the screens. Wave asks by a track's or an
+  episode's digest, one at a time (`SourceAsk`); Score answers an owned track's Drive file id (`TrackSource`: `file`, and for a
+  hidden-track part the shared file's `start` and `length`), an episode's audio address (`EpisodeSource`: `address`), or why not
+  (`NoSource`: `phone` — it plays only through the phone, A62; `unknown`).
+- `SourceCodec`: as strict as `WaveCodec` (each kind exactly its fields, a newer `v` refused first), read on the sources path
+  only, 8 KB a message. A file is a Drive file id's shape alone (1–128 of `A–Z a–z 0–9 - _`), so no other key (a `tidal:` id, a
+  `drive://` address) can ride in its place; an address is an absolute http or https address of at most 2,048 characters. Every
+  source's `ToString` is a redaction.
+- `HeldSources`: the watch's hold, memory only, for Wave's process (the session), at most 500 (one queue's worth), the one least
+  recently asked for let go first; a refusal lets go of what was held.
+- `WaveLogLines` takes the sources path (its receipt, `sent`, `not sent` and outcome lines), and never what crossed on it.
+- `MergedLibraryTests.TheSourcesAreTheOneException` holds it: only `Watch.Domain.Wave.Sources` may name where a track lives, its
+  path is not a screens' path, and the library's codec knows none of its fields, so no page, queue or position can carry one.
+- `ArtFit` (A55): the small square cut from the middle, at most 192 pixels, sides halved to 48, JPEG qualities 80 to 40, within
+  the 24 KB `WaveLimits.ArtBytes`.
+
+**Score's pure half (`FocusPhone/Codex.Infrastructure/Wave`):**
+- `WaveLibrary` over a `ScoreShelf` (the catalogue cache's owned tracks, the saved TIDAL tracks, the playlists, the
+  subscriptions, their cached episodes and which are done): the one merged library Score shows (`LibraryMerge`, owned files
+  winning), in the catalogue's order, 40 tracks, 5 playlists or 50 episodes a page, each part with its edition. A streamed track
+  differs from an owned one by `phone` alone (A73). A pulled track, an episode with no audio and an unsubscribed show's episodes
+  are left out; a rules playlist is read from the library as Score's screens read it; a nameless playlist is left out; tags are
+  one line and cut to the wire (`WaveText`), blank stays blank; a number past the wire is unknown (0). It is also the index:
+  digest to Score's track or episode, media id to medium and digest.
+- `WaveQueues` (A18, W-6.1.4): Score's two stored queues as `WaveQueue`s with the progress book's resume points, and the edit each
+  is (`QueueEdit`, kept beside the queue by `QueueEditCodec`). An order that is no longer the edit Score last held is a phone
+  edit, one revision on, made now. A wrist edit is merged by `QueueMerge`; only one that won is written back, and an item Score
+  cannot name leaves as a phone edit of its own. Resume points later than the book's are written.
+- `PositionBook` and `WavePositions`: Score's report of its player, one past the newest sent or heard, and the wrist's newest held
+  with when the phone heard it.
+- `WaveRemotes` (A19, A20, A62): play (what the phone holds, or a queue item started by Score's own rules: an episode from where
+  it was left less the catch-up rewind, a track from its start, its queue pruned before the index is taken as `QueueStart` does),
+  pause, next, previous, seek (never past the end), the phone's volume, a move to the watch (the phone pauses and its recorder
+  lets the play go; a streamed track stays, `failed`) and a move to the phone (the wrist's playback taken up where it is now, in
+  its queue when it is there, paused if it was). `RemoteBook`: a control heard again is answered as it went, never done twice.
+- `WaveSettingsRelay`: the default speed and skip-silence, each show set apart from it, the equalizer curve in force.
+- `WaveSources`: the sources answer; a streamed track's is always `phone`, whatever its id looks like.
+- `ArtRelay`: the picture by Score's own precedence (the owner's override for the album, else the track's own; a show's art for
+  an episode), and an answer only for a JPEG that fits.
+- `WaveSignalsIntake` (W-6.1.8): each signal for a track the library holds becomes the recorder's own `ListeningEvent`, tags from
+  Score's track, in a sitting of the wrist's (`wave:<sitting>`); `SignalsKept` says how many of the batch the history now holds.
+- `WaveInbox`: each message a turn (an answer, a queue to keep then answer, a control to carry out then answer, signals to add,
+  a picture to read, or nothing), each store read only for a message that needs it. `WaveReplies`: the turn 45 s, the gate 15 s,
+  the player's thread 5 s, a picture 10 s, the answer 10 s; a library read serves a minute.
+
+**One play counted once (`FocusPhone/Codex.Domain/Music`):**
+- `ListeningOnce.Admit`: the one rule every listening event passes, from the phone's recorder and from the wrist, so a batch heard
+  twice is held once, and a record of the same track from the other device within 15 minutes either side is the same play: the
+  first record stands, whichever arrives first. Events of one device are never taken for the other's.
+- `MusicListeningRecorder.HandOver`/`TakeOver`: a play handed to the watch is dropped here, uncounted (the paused item left
+  behind is not taken for a new play), and one taken up from the watch is tracked from where it was, so a moved play is counted
+  by the device that finishes or leaves it.
+
+**Score's head (`FocusPhone/Score.Android`):**
+- `Wave/WaveListener` hears the seven Wave paths and the sources path beside `/keys/google` (intent filters by
+  `WatchIdentity` name), takes each off Play services' thread and waits for it at most its turn.
+- `Wave/WaveCarrier`: one at a time (its own `UpdateRunGate`), it reads the message for its path, asks `WaveInbox`, carries the
+  turn out through `Wave/WaveReads` (the library, read once a minute; the queue stores and the edit beside each; the progress
+  book; the settings; the equalizer; the art lookup) and the playback service, and answers once on the node that asked through
+  `Wave/WristSend`, the one bounded send both carriers now share. It logs `WaveLogLines` and plain literals only.
+- `Wave/ScorePlayers` and `IWavePlayer`: the playback service, its registered name unchanged, attaches itself while it runs; every
+  call is posted to its thread and waited for at most the player's wait, and an exception there goes to the waiting turn.
+  `PlaybackService` answers what it holds, acts (TIDAL controlled on the phone through its own session, A62), starts a queue as
+  `ScorePlayback.Start` does from Score's screens (the first item's session, speed and skip-silence set, the other paused), and
+  writes the watch's resume points into its own book.
+- `ScoreMediaItems`: the track and episode items taken out of `MusicLibrary` and `PodcastsArea` unchanged, so a start from the
+  wrist plays the same items as a tap.
+- `ListeningEventStore.Append` passes `ListeningOnce.Admit` under one lock; `ListeningHandoffs` carries a hand-over, a take-over
+  or a wrist-started selection from the service to `ListeningLog`, which follows them on its next sample.
+- `QueueStore` keeps the edit under a new key in each queue's own preferences file; no preferences file name changed or was added.
+
+## Tests written first
+
+- `Watch/Watch.Tests/Wave/SourceCodecTests.cs` (76 with rows): `EveryMessageRoundTrips` ×7, `EveryMessageTravelsOnTheSourcePath`
+  ×7, `NoOtherPathReadsASource` ×7, `TheLibrarysCodecReadsNoSource` ×4, `AnUnknownFieldRefusesTheMessage` ×7,
+  `ANewerVersionIsRefusedFirst`, `TheWireWordsAreFrozen`, `AMalformedMessageIsUnreadable` ×23, `NothingIsUnreadable`,
+  `TooLargeIsUnreadable`, `TheLongestFitsTheBudget`, `AFileIsADriveIdsShapeAlone` ×6, `AnAddressIsAWebAddressAlone` ×8,
+  `ASourceNeverSaysWhereItLivesAsText`, `ANumberIsWholeMilliseconds`.
+- `Wave/HeldSourcesTests.cs` (8): `ASourceIsHeldByItsId`, `ARefusalIsNotHeld`, `ANewerAnswerReplacesTheOld`,
+  `ARefusalLetsTheOldOneGo`, `OneCanBeForgotten`, `AtMostOneQueuesWorthIsHeld`, `TheOneLeastRecentlyAskedForGoesFirst`,
+  `TheSourcesKeepNothingButMemory`. `Wave/ArtFitTests.cs` (14 with rows).
+- `MergedLibraryTests.TheSourcesAreTheOneException`, `WaveInvariantsTests.TheSourcePathIsFrozenAndApart`,
+  `WaveLogLinesTests.TheSourceLinesSayContractAndOutcomeOnly`.
+- `FocusPhone/Codex.Tests/Wave` (fixtures in `ScoreFixtures.cs`: the Juniper Trio's album with a hidden track, Robin Hale's
+  streamed and pulled tracks, a stream duplicating an owned song, a road-trip playlist, two shows on example.com):
+  `WaveLibraryTests` 20, `WaveQueuesTests` 14, `WavePositionsTests` 16 with rows, `WaveRemotesTests` 18 with rows,
+  `WaveSettingsRelayTests` 9 with rows, `WaveSourcesTests` 9 (`NoStreamedTracksWhereaboutsEverCross` among them),
+  `ArtRelayTests` 6, `WaveSignalsIntakeTests` 5 (`APlayThePhoneAlsoRecordedIsNotCountedTwice`), `WaveInboxTests` 17,
+  `WaveRepliesTests` 4, `QueueEditCodecTests` 10 with rows.
+- `Codex.Tests/Music/ListeningOnceTests.cs` (10): `ABatchHeardTwiceIsHeldOnce`, `APlayThePhoneRecordedIsNotCountedAgainFromTheWrist`,
+  `APlayTheWristCountedIsNotCountedAgainByThePhone`, `PlaysFarApartAreEachCounted`, `TheSameDeviceIsNeverTakenForTheOther`,
+  `TheWindowIsEitherSide` and the rest; `Music/MusicListeningRecorderHandoffTests.cs` (8).
+- `Codex.Tests/Guard/WaveListenerGuardTests.cs`, 31 new with rows at the red run, 30 as shipped (`ScoresListenerHearsEachPath` ×9,
+  `TheWaveCarrierCarriesThePureDecisions` ×14 at red, ×12 once its two `QueueEditCodec` rows became
+  `TheQueueStoreKeepsTheEditBesideTheQueue` (see Green), `EveryWavePathIsHeard`, `WaveMessagesAreTakenOneAtATime`,
+  `ThePlayersThreadIsAskedBoundedly`, `ThePlaybackServiceHonoursTheWristUnderItsFrozenName`,
+  `NoStreamedTracksWhereaboutsAreBuiltOnThePhone`, `EveryListeningEventPassesTheOneRule`, `AMoveTellsThePhonesRecorder`,
+  `ScoreBuildsOneMediaItemForATrackAndOneForAnEpisode`), and C1's `TheListenerWorksOffTheMainThread` and
+  `EveryDataLayerWaitIsBounded` extended to Wave's waits (still one send in all of Score's half).
+- `RepoGuards.Tests/DashLogsCarryNoPayloadTests.Wave.cs`: `ScoresWaveCarrierIsHeldToTheRule` (the carrier, the player's seam,
+  the reads, the art and the send all sit where the Score rule reads), and three more payload shapes for the rule's self-test.
+
+## Red 1 · the sources contract, the hold and the art fit (Watch.Domain)
+
+- **`Watch.Tests`: 1882 tests, 92 failed, 1790 passed** (C1's 1781; 101 new, of which 9 passed on the stubs:
+  `EveryMessageTravelsOnTheSourcePath` ×7 and `TheSourcePathIsFrozenAndApart`, the path's literal being in the stub, and
+  `ASourceNeverSaysWhereItLivesAsText`, the records' own `ToString`). The 92: `SourceCodecTests` 68, `ArtFitTests` 14,
+  `HeldSourcesTests` 8, `MergedLibraryTests.TheSourcesAreTheOneException` 1, `WaveLogLinesTests.TheSourceLinesSayContractAndOutcomeOnly`
+  1. First errors: `NotImplementedException` 89, `Assert.Throws() Failure: Exception type was not an exact match` 3.
+- Green, then **`RepoGuards.Tests`: 480 tests, 2 failed**, a real finding of the payload guard against this step:
+  `TheWaveLinesAreFilledFromNoPayload` (a hole named `version`, the codec's own version picked by the path) and
+  `TheWaveLinesTakeNoMessage` (`ContractRead<SourceMessage> read`). The guard's two lists name them, with why.
+
+## Red 2 · Score's pure half and one play counted once (Codex.Domain, Codex.Infrastructure)
+
+- **`FocusPhone/Codex.Tests`: 3745 tests, 136 failed, 3609 passed** (every one of the 136 new tests failed): `WaveLibraryTests` 20,
+  `WaveRemotesTests` 18, `WaveInboxTests` 17, `WavePositionsTests` 16, `WaveQueuesTests` 14, `ListeningOnceTests` 10,
+  `WaveSettingsRelayTests` 9, `WaveSourcesTests` 9, `MusicListeningRecorderHandoffTests` 8, `ArtRelayTests` 6,
+  `WaveSignalsIntakeTests` 5, `WaveRepliesTests` 4. First errors: `NotImplementedException` 133, and one each of `Assert.True`
+  (`EveryPartOfATurnFitsInsideIt`, the zero waits), `Values differ` (`TheWaitsAreTheDecidedOnes`) and `Assert.All`
+  (`TheWatchsHalfArrivingAtThePhoneIsLeftAlone`). A first attempt did not compile (a list-bearing record compared with `with` on
+  an abstract record) and is not counted.
+
+## Red 3 · Score's head (the guards, before the head)
+
+- **`FocusPhone/Codex.Tests`: 3786 tests, 40 failed, 3746 passed.** The 40: 28 of the 31 new `WaveListenerGuardTests` (the three
+  that passed with no head: `ScoresListenerHearsEachPath(GoogleKeysPath)`, `EveryWavePathIsHeard`,
+  `NoStreamedTracksWhereaboutsAreBuiltOnThePhone`), C1's two extended guards, and `QueueEditCodecTests` 10. First errors:
+  `Assert.Contains() Failure: Sub-string not found` 27, `NotImplementedException` 10, `FileNotFoundException` 2 (`ScorePlayers.cs`,
+  `ScoreMediaItems.cs`), `Values differ` 1 (two gates).
+- **`RepoGuards.Tests`: 484 tests, 1 failed** (`ScoresWaveCarrierIsHeldToTheRule`); the three new payload shapes passed, the rule
+  being unchanged.
+
+## Green
+
+- **On the way:** a wrist edit that lost the merge still rewrote Score's stored queue, dropping what the wrist's library does not
+  offer: only a winning wrist edit writes now. The inbox decided whether to keep an edit by reference equality: it asks
+  `QueueMerge.IsLater`. `NoKeyShapedLiteralInTheRepository` caught two 32-hex stand-in session ids in the new tests: they are
+  `phone-sitting`. The carrier guard's two `QueueEditCodec` rows became `TheQueueStoreKeepsTheEditBesideTheQueue`, since the
+  codec is called where Score's queue store reads and writes (`QueueStore.cs`) and the Wave half holds no preferences writer
+  (C1's `TheWristsTokenIsHeldInMemoryOnly`). Compiling Score found a slice that left `KeysCarrier`'s old catch behind (CS1519)
+  and `using Android.Media` making `AudioAttributes` ambiguous (CS0104). A posted runnable caught only some exceptions, and one
+  thrown on the main thread ends the app: all now go to the waiting turn; the carrier's catch is as broad as `DashCarrier`'s.
+- **`Watch/Watch.Tests`: 1882 passed. `Tools/FaceStudio.Tests`: 38 passed. `FocusPhone/Codex.Tests`: 3785 passed.
+  `RepoGuards.Tests`: 484 passed. `Storyworthtelling.Updates.Tests`: 195 passed** (`CiHygieneTests` included: no filter needed a
+  change, `Watch/Watch.Domain/**` and Score's folders being in the filters already). `Tools/LogLoopReader.Tests`: 117 passed.
+- **Probes, once green:** `FocusPhone/Score.Android/Wave/Probe.cs` (`HeadLog.Info("Wave", source.File)`, `new TrackSource(…)`) and
+  `FocusPhone/Score.Android/ProbeRoot.cs` (`new EpisodeSource(…)`): `WaveListenerGuardTests` 50, 1 failed
+  (`NoStreamedTracksWhereaboutsAreBuiltOnThePhone`, naming both files); `DashLogsCarryNoPayloadTests` 69, 1 failed
+  (`ScoresListenerLogsOnlyItsLines`). The probes were removed.
+
+## Decisions made in this chunk (each the owner's to overturn)
+
+- **The sources contract is its own path and namespace, the merged-library rule's one named exception.** A Drive file id is no
+  credential but is a stable name for the owner's file; it crosses only when asked, one item at a time, never on a library page
+  and never into a log. A streamed track's whereabouts never cross: Score answers `phone`, and the wrist sends it to the phone.
+- **The watch may hold sources in memory for the session (Wave's process), at most one queue's worth (500), least recently asked
+  for let go first; never written down.** A83 needs it: with the phone off the watch can only stream what it already knows where
+  to fetch, so the wrist asks for the queue ahead while the phone is near. The cost is the owner's Drive file ids held in the
+  watch's memory while Wave runs; a refusal lets one go, and a restart forgets them all.
+- **A hidden-track part crosses as the shared file with its start and length**, as Score's own player clips it.
+- **The library is Score's merged one in the catalogue's (title) order; what cannot play is left out** (a pulled stream, an
+  episode with no audio, an unsubscribed show's episodes), rather than drawn as disabled on the wrist. One read serves a minute,
+  so the pages the wrist gathers share an edition.
+- **The queue's run is kept beside each queue in its own preferences file** (a new key, `waveEdit`; no preferences file added).
+  An order Score no longer holds as its last edit is a phone edit stamped when the wrist next asks, not when the owner made it
+  (Score's screens record no moment for their edits). A winning wrist edit of the podcast queue becomes its pins too, so the
+  standing arrangement keeps it in front; an arranged episode the wrist removed comes back on the next rebuild.
+- **A queue item started from the wrist follows Score's own rules:** an episode from where it was left less the catch-up rewind,
+  a track from its start. The wrist's resume point for a track is honoured by a move, not by a play.
+- **A move to the watch pauses the phone; a move to the phone starts the item in its queue when it is there, else alone, paused if
+  it was paused.** A control the player's thread does not answer within 5 s is answered `failed`, though it may still happen.
+  Controls are remembered for the last 64 in memory, so one heard twice is done once.
+- **The volume a control sets, and the volume reported, is the phone's music stream**, the same one Score's device memory learns.
+- **A play is counted once, by the first record of it:** a record of the same track from the other device within 15 minutes
+  either side is the same play (chosen, not measured). A track played on both devices within that window counts once. The
+  wrist's sittings are kept as `wave:<sitting>`, so no stored shape changed. `SignalsKept` counts what the history holds of the
+  batch, kept now or before; a signal left out as the phone's own play is not counted. With Listening Genius off nothing is kept.
+- **A moved play is counted by the device that finishes or leaves it:** the phone's recorder drops a play it hands to the watch
+  and tracks one it takes up; a queue item the wrist starts on the phone is a selection of the phone's own (an album launch, with
+  no replay detection). The notes reach the recorder on its next sample, and one older than five minutes is let go.
+- **Score's playback service answers the wrist directly** (its own players, on its own thread), not through Score's screen.
+
+## Not done, not verified
+
+- **Nothing here has met a watch or the Data Layer.** Unverified: Play services binding Score's listener for the eight new paths;
+  the answers landing on the asking node; a library page's real size; the service's thread answering within 5 s while it plays; a
+  start from the wrist on the TIDAL session (built only after a token refresh; a start before it is up is answered `failed`); the
+  music volume set under the lockdown; the art decoding from a content address the owner picked.
+- **The phone counts only while Score's screen is open, as before:** `ListeningLog` samples the player from Score's screen, and only
+  while Score itself last started music. A play the wrist starts on the phone with Score closed is not counted on the phone, and a
+  hand-over or take-over note waits for the next sample (five minutes at most).
+- **A wrist edit does not change a timeline already playing on the phone** (it takes effect at the next start from the queue), and
+  an open Score screen holds its own copy of the queue, which it can save over a wrist edit. An open Score screen is not told of a
+  start the wrist made on the phone (its now-playing bar follows its own controller).
+- **Score tells the wrist nothing unasked:** after a control the wrist asks for the position. Wave does not yet advertise
+  `wave-wrist`, and nothing on the watch asks these paths: the player, streaming over the sources, podcasts, browse, the tile, the
+  wrist's own listening recorder (which must send signals only for what the watch itself played) and cadence are later chunks.
+- **Every limit, wait and window is chosen, not measured.**
+
+## Chunk C2 totals
+
+- `Watch.Tests`: **1882 passed, 0 failed** (1781 before). `Tools/FaceStudio.Tests`: 38 passed. `FocusPhone/Codex.Tests`: **3785
+  passed** (3609 before). `RepoGuards.Tests`: **484 passed** (480 before). `Storyworthtelling.Updates.Tests`: **195 passed**.
+  `Tools/LogLoopReader.Tests`: 117 passed. `leakscan --ci` over the chunk's diff: "no personal-data shapes in the added lines".
+- **Compiled here** (`-p:AndroidSdkDirectory=/opt/android-sdk-min -p:AndroidUseApkSigner=false`, full rebuilds):
+  `FocusPhone/Score.Android` 0 errors (218 warnings, C1's 220; none in a line this chunk wrote: `PlaybackService`'s four are its old
+  `ExoPlayerBuilder` chain, a cref, `OnMediaButtonEvent`'s nullability and `PlaybackProperties`), `Watch/Wave.Wear` **0 warnings, 0
+  errors**, `FocusPhone/Flyleaf.Android` 0 errors (36) and `FocusPhone/Post.Android` 0 errors (65), each built because it compiles
+  `Watch.Domain` or `Codex.Infrastructure`. No package changed.
+
+# Chunk C3 · Wave's player on the watch: Now playing (W-6.1.1) and streaming (W-6.1.2)
+
+Every figure below is from a real run on 29 Nov 2026. As before, each red run was taken with the tests written and the new
+code present only as stubs: methods threw `NotImplementedException`, new constants and words were zero or empty (the layout's
+places, the lights, the glyph's figures, the waits, the buffer, the two new registered names). For the head, the guards were
+written before any head file existed.
+
+## What it is
+
+**The pure half (`Watch/Watch.Domain/Wave`), so the painter stays thin:**
+- `WaveLayout`: Now playing's places from the round-2 mockup (time 0.13, wave 0.9, title 1.34, artist 1.5, line 1.74; the
+  crown's look at 0.92 with the title at 1.5 and a 0.012 ghost; the lit edge mark held for the kit's fade). Wave's lights are
+  tokens (`WatchTokens.Light.WaveLine` 0.6, `WaveNeed` 0.8, `WaveAway` 0.6, `WaveGhost` 0.6); the kit gains the wave glyph's
+  figures (`GlyphGeometry.WaveFrom`/`WaveTo`/`WaveLift`/`WaveStroke`/`WaveSegments`, the mockup's `glyph("Wave")`).
+- `WaveVolume`: the wire's level (0–100) as the wave's height through the kit's heights, one crown detent one height step,
+  and the watch's music stream's steps and back.
+- `HeldLibrary` and `LibraryGathering`: the words Now playing needs (title, artist or album artist, an episode's show for its
+  artist, length, the `phone` flag; a blank title is "Untitled"), gathered a part at a time as Dash gathers the Rolodex
+  (edition and page count checked, two restarts, then "kept changing"), memory only; playlists are browse's.
+- `WaveExchange`: each of Score's answers matched to its ask (a page by part and number, a queue by medium, the wrist's own
+  queue edit answered with the merged queue, a control and a batch by the wrist's name, a picture by item); the watch's own
+  position report is told. Waits: 20 s an answer, 30 s a control.
+- `NowPlayingScreen` over a `WaveScene`: whose playback shows (the watch playing, else the phone playing, else the watch
+  paused, else the phone paused, else the head of a queue, music first, as what a tap would start), how far along is bright
+  (carried forward by the watch's own clock at the reported speed, never past the end; nothing bright for an unknown length or
+  an item not yet gathered), how tall (the volume), flat when paused, dim when it plays only through the phone and the phone is
+  away (mock: A streamed track, phone away), the title quiet when paused, the quiet line (`PlaybackOwner.Line` while playing;
+  paused, none, but "Needs your phone nearby" for a phone-only item with the phone away), and one sentence in the line's place:
+  the last act's, else "Finding the song." for an item whose words haven't come, else, with nothing, "Finding the song.",
+  "Your phone isn’t in reach." or "Nothing is queued.".
+- `WaveTaps`: the wave's middle pauses or plays, the left edge goes back and the right skips, each routed by
+  `PlaybackOwner.Route` (the watch's own player, or `wave/remote` to a reachable phone, or "Needs your phone nearby"); with
+  nothing playing a tap starts the item shown by `PlaybackOwner.Start` (here from its resume point, on the near phone, or a
+  sentence); the crown sets the watch's volume, or the phone's while it plays; the quiet line moves it (`PlaybackOwner.Move`:
+  to the phone, the watch reports where it is, asks, then lets go; here, the phone lets go and the watch takes it up where it
+  is by then, `WaveTaps.Arrived`); a move that can't happen says why.
+- `WristPlan`: the watch's player holds the item and the next one only, and the next only when the watch knows where to fetch
+  it; at the end it goes on here, hands a phone-only next item to the near phone, or stops and needs the phone; the whereabouts
+  of ten items ahead are asked while the phone is in reach, never a streamed track's.
+- `WaveBuffer`: one minute ahead and 8 MiB at most, in the player's own memory (a minute of 1,000 kb/s audio fits), 15 s the
+  least, 2.5 s to start, 5 s to start again.
+- `WristListening` and `SignalBatches`: the watch's own plays counted as Score's recorder counts the phone's (a queue is an
+  album launch; a replay within the sitting; completed past nine tenths or within two seconds of the end; skipped before a
+  fifth; Score's numbers, held equal by `Codex.Tests/Wave/WristListeningParityTests`); episodes not counted; a play moved to
+  the phone dropped; a sitting while plays follow within 30 minutes; batches of at most 100, one name until Score keeps it,
+  500 waiting at most, memory only.
+- `HeldPlayback`: the phone's latest answer as its state (whatever its place in the run: a restarted Score counts from one),
+  the two queues merged with the phone's, resume points without a revision, and the watch's reports one past the newest.
+
+**Streaming's pure half (`Watch/Watch.Domain/Wave/Sources`, the merged-library rule's named exception):**
+- `SourceFetch`: a held owned track is Drive's media address (`files/{id}?alt=media`, Score's own) with the bearer header and
+  its hidden-track clip; an episode its own address, no token. The player names an item by an address of Wave's own,
+  `wave://<id>`, so nothing the player or the media session holds says where it lives. A 401 is a refused token, fetched once
+  more; 403, 404 and 410 are gone.
+- `WristStart`: the watch plays an item itself with where to fetch it and, for an owned track, a token; with no token, or an
+  item that plays only through the phone, the near phone plays it; otherwise one plain sentence (the token source's own words,
+  "Needs your phone nearby" or "This can’t play right now.").
+
+**Wave on the watch (`Watch/Wave.Wear`):**
+- `NowPlayingActivity` (registered as `WatchIdentity.WaveNowPlayingName`, the launcher entry, `@mipmap/ic_launcher`): the
+  time, the kit's `WaveView` and three lines of Plex Mono placed from `WaveLayout`; drawn each second from `NowPlayingScreen`;
+  while on screen it asks Score (every 5 s, on the pool, each call bounded) for the two queues and, when the watch isn't
+  playing, the position; gathers the library's tracks and episodes once a process; asks the whereabouts ahead. Every touch is
+  `WaveTaps`' decision carried out; a crown turn to the phone sends the latest level, one at a time.
+- `WavePlayerService` (`WatchIdentity.WavePlayerName`, Media3's `MediaSessionService`, a foreground media service with
+  Media3's own filter): Media3's player with a `DefaultLoadControl` at `WaveBuffer`'s budget, prioritising size, every byte
+  through one `ResolvingDataSource` over `DefaultHttpDataSource` (20 s to connect and each read), and a `MediaSession`, so
+  headphones' buttons and the system's own controls reach it. It holds `WristPlan.Window`'s two items, drops what has played
+  and adds the next as each item begins, reports what it plays to Score at each change (a `WavePosition` of the run), keeps
+  each item's resume point in the shared queue (sent as the queue, no revision, at each pause and change), counts what it
+  plays (`WristListening`, from the moment an item actually plays) and sends `SignalBatches`' batch. At the end of what it
+  holds it follows `WristPlan.AtEnd`. On an error, a 401 lets go of exactly the token that item was fetched with
+  (`WatchTokenSource.Refused`) and fetches once more; anything else goes through `WristStart` (the near phone plays it, or a
+  sentence).
+- `WaveResolver`: the one HTTP seam on the watch: `wave://<id>` to the request, the token from the token source (the watch's
+  own account first, the phone's handover second, waited for at most 20 s on the player's loading thread), into an
+  Authorization header and nowhere else.
+- `ScoreLink` (Dash's `PostLink` shape over both codecs, `OneEar`, every call bounded, `WaveLogLines` only), `WristStarter`
+  (a start: whereabouts held or asked, a token when needed, `WristStart`'s step), `WaveSession` (memory-only holds: sources,
+  library, playback, batches, the items Score named no whereabouts for, the one token source, the last sentence),
+  `WatchAudio` (headphones among the outputs; the music stream's level).
+- `Resources/values/wear.xml` advertises `wave-wrist`; the manifest asks for `INTERNET`, `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_MEDIA_PLAYBACK` and `WAKE_LOCK` (Media3's AARs merge `ACCESS_NETWORK_STATE` and `WAKE_LOCK`). The
+  assembly's `Application` attribute moved to Now playing and carries the icon; the sign-in check stays adb's.
+- **Media3 on the watch:** Microsoft's binding, already Score's (`Xamarin.AndroidX.Media3.ExoPlayer` and `.Session`); each AAR's
+  own manifest asks for minSdk 23 and no watch-incompatible feature, so it is used rather than `MediaPlayer`. Only its HTTP
+  source and a resolver: no cache, download or database class is named.
+- **The icon** (`Tools/FaceStudio/WaveIcon`): one full sine in Wave's glass at the mockups' hour, on the round black icon with
+  its rim, from the kit's glyph figures; `DashIcon.Write` takes a folder so both share it; `build-watch.yml`'s diff check takes
+  `Watch/Wave.Wear/Resources`.
+- **The kit's `WaveView`** gains `Away` (the dimmed wave), `Ghost` (the crown's old height, thin and faint) and the edge mark
+  held lit for `MarkHold` after a tap.
+
+## Tests written first
+
+- `Watch/Watch.Tests/Wave`: `WaveLayoutTests` (8 with rows), `WaveVolumeTests` (23 with rows), `HeldLibraryTests` (17),
+  `WaveExchangeTests` (16 with rows), `NowPlayingScreenTests` (25), `WaveTapsTests` (31 with rows), `WristPlanTests` (19 with
+  rows), `WaveBufferTests` (4), `WristListeningTests` (17) and `SignalBatchesTests` (8), `HeldPlaybackTests` (13),
+  `SourceFetchTests` (25 with rows) and `WristStartTests` (15 with rows); six in `WaveWordsTests`, three in `WaveWaitsTests`, two
+  in `Kit/GlyphGeometryTests`.
+- `Watch/Watch.Tests/Guard/WaveInvariantsTests.cs`: `ThePlayersNamesAreFrozen`, `NowPlayingIsTheHomeScreen`,
+  `WaveCarriesItsIcon`, `ThePlayerIsAMediaSessionUnderItsFrozenName`, `WaveAdvertisesItsCapability`, `NothingIsWrittenToDisk`
+  (no file opened for writing and no cache, download or database API), `ThePlayerFetchesOverHttpAlone`,
+  `TheLookAheadIsTheBudget`, `ThePlayerNamesNoWhereabouts`, `OnlyTheResolverReadsTheHeader`, `ARefusedTokenIsLetGo`,
+  `OnlyWhatTheWatchPlayedIsCounted`, `ThePlayerGoesThroughTheSourcesDecision`; C1's `WaveAsksForNoPermissionYet` became
+  `WaveAsksOnlyForWhatPlayingNeeds` (the four exactly), `TheSignInCheckHasNoLauncherEntry` now holds the check to adb and
+  Now playing to the one launcher entry, and `TheWristNeverWritesATokenOrAnAccountToTheLog` lets the header be read in the
+  resolver alone.
+- `RepoGuards.Tests`: `TheWatchHoldsNoVaultTests.WavesOneHttpSeamReadsTheHeader` (the resolver joins `HeaderReaders`, once,
+  into the Authorization header); `DashLogsCarryNoPayloadTests.TheWavePlayerIsHeldToTheRule` (the player's files sit where the
+  wrist rule reads). `Storyworthtelling.Updates.Tests/CiHygieneTests.MainBuildsEveryWatchAppAndTheFace` takes Wave's icon into
+  the workflow's diff line. `Tools/FaceStudio.Tests/WaveIconTests` (10 with rows). `FocusPhone/Codex.Tests/Wave/
+  WristListeningParityTests` (2).
+
+## Red 1 · the pure half (Watch.Domain)
+
+- **`Watch.Tests`: 2112 tests, 227 failed, 1885 passed** (C2's 1882; 230 new, of which 3 passed on the stubs, each on a zero
+  constant: `WaveBufferTests.AMinuteOfTheDensestAudioFits` and `TheBudgetIsSmallForAWatch`, `WristPlanTests.TheHoldIsOneQueuesWorth`).
+  The 227: `WaveTapsTests` 31, `SourceFetchTests` 25, `NowPlayingScreenTests` 25, `WaveVolumeTests` 23, `WristPlanTests` 18,
+  `HeldLibraryTests` 17, `WristListeningTests` 17, `WaveExchangeTests` 16, `WristStartTests` 15, `HeldPlaybackTests` 13,
+  `SignalBatchesTests` 8, `WaveLayoutTests` 6, `WaveWordsTests` 6, `WaveWaitsTests` 3, `GlyphGeometryTests` 2, `WaveBufferTests`
+  2. First errors: `NotImplementedException` 204, `Assert.Equal() Failure` 15, `Assert.True() Failure` 5, `Assert.Throws()` 2,
+  `Assert.Contains()` 1.
+- Green: **2114 passed**. The two more are `WaveLayoutTests.TheWordsFitTheRoundFace`'s rows: on the stubs all three were
+  `(0, 0)`, which xUnit folds into one test case.
+
+## Red 2 · the head's guards, before the head
+
+- **`Watch.Tests`: 2127 tests, 14 failed, 2113 passed** (13 new: 12 failed, and `NothingIsWrittenToDisk` passed with nothing
+  yet to find; and the two rewritten C1 guards). First errors: a head file not there 7 (`WavePlayerService.cs` 5,
+  `NowPlayingActivity.cs` 1, `WaveResolver.cs` 1), `Assert.Contains()` 2, and one each of "Wave has no mdpi icon.",
+  `Collections differ`, `Strings differ` and `Assert.Single()` on an empty collection.
+- **`RepoGuards.Tests`: 486 tests, 2 failed** (`TheWavePlayerIsHeldToTheRule`, `WavesOneHttpSeamReadsTheHeader`).
+  **`Storyworthtelling.Updates.Tests`: 195 tests, 1 failed** (`MainBuildsEveryWatchAppAndTheFace`, the diff line).
+  **`Tools/FaceStudio.Tests`: 48 tests, 10 failed** (`WaveIconTests`, each `NotImplementedException`).
+- **`FocusPhone/Codex.Tests`: 3787 passed.** The two parity tests passed as written: red 1's green had already set the wrist's
+  thresholds, so they hold what was built against Score rather than drive it.
+
+## Green
+
+- **On the way:** my own guard was wrong once: `TheSignInCheckHasNoLauncherEntry`'s pattern for an `[IntentFilter(…)]`
+  stopped at the attribute's inner `]`; the pattern was fixed, not the code. Media3's binding names were read from the package
+  itself where Score's code didn't show them (`BasePlayer.InterfaceConsts.StateEnded`, `MediaItemTransitionReasonAuto`,
+  `HttpDataSourceInvalidResponseCodeException`), and `Android.Media.Stream` named in full beside `System.IO.Stream`. The
+  player's own errors are logged by a plain line alone: a Java error's trace carries its causes' messages. On review, an item
+  Score named no whereabouts for would have been asked about again every five seconds; it is remembered for the session.
+- **`Watch/Watch.Tests`: 2127 passed. `Tools/FaceStudio.Tests`: 48 passed. `FocusPhone/Codex.Tests`: 3787 passed.
+  `RepoGuards.Tests`: 486 passed. `Storyworthtelling.Updates.Tests`: 195 passed** (`CiHygieneTests` included; no path filter
+  needed a change: `build-watch.yml` takes `Watch/**` and `Tools/FaceStudio/**`, `test-focusphone.yml` takes
+  `Watch/Watch.Domain/**`, and `log-loop-guard.yml` has none). `leakscan --ci` over the chunk's diff: "no personal-data shapes in
+  the added lines". `check-dependency-graph.py` over Wave's restored graph: nothing missing.
+- **Probes, once green:** `Watch/Wave.Wear/Probe.cs` (a `"SimpleCache"` literal, `token.BearerHeader()`, `WaveLog.Info(title)`,
+  `System.IO.File.WriteAllBytes`): `WaveInvariantsTests` 30, 4 failed (`NothingIsWrittenToDisk`, `TheWristWritesNoTokenDown`,
+  `TheWristNeverWritesATokenOrAnAccountToTheLog`, `OnlyTheResolverReadsTheHeader`); the two RepoGuards classes, 94, 2 failed
+  (`TheWaveWristLogsOnlyItsLines`, `ATokenLeavesOnlyAsAHeader`). The probe was removed.
+
+## Decisions made in this chunk (each the owner's to overturn)
+
+- **Prefetching the next track's start is the player's own look-ahead, bounded:** the player holds the item and the next only,
+  and looks one minute and at most 8 MiB ahead, in its memory, so near an item's end what it fetches is the next item's first
+  minute at most, and never more of it. No separate prefetcher. Chosen, not measured.
+- **Media3, not `MediaPlayer`:** the binding resolves for the watch (minSdk 23, no feature), Score already plays through it, and
+  its HTTP source and resolver never touch disk. The central pin `1.8.0.2` does not exist on nuget.org, so 1.9.0 resolves with
+  NU1603, exactly as it already does for Score; the pin is left alone.
+- **"Near" is Play services' `IsNearby` (Bluetooth); "reachable" is any route, the cloud included.** A control goes to a
+  reachable phone; a start on the phone, a move and the no-token fallback need it near. The phone at home and on, the watch on
+  LTE: Now playing shows the phone's playback with "Needs your phone nearby" (C1's line), and a tap still controls it.
+- **What Now playing shows** (the order above), and **with nothing playing, the head of the music queue, else the podcast
+  queue's**, as what a tap would start; the edges do nothing then. **Paused draws no quiet line** (mock: Paused) except "Needs
+  your phone nearby". **A sentence that is not one of the line's own three words takes the artist's and the line's places**, at
+  the Line size, two lines at most: no mockup draws one.
+- **Resuming a paused watch item with no headphones says "Connect headphones to play on this watch."** rather than moving it to
+  the phone (a start does go to the near phone, A20).
+- **Back within three seconds of an item's start goes to the queue's item before it**; later it restarts the item.
+- **The phone's latest answer is its state,** whatever its place in the run; the watch's own reports follow the newest either
+  side made.
+- **Listening:** a queue play on the watch is an album launch; a sitting lasts while plays follow within 30 minutes (chosen);
+  episodes are not counted; a play moved to the phone is dropped (the phone counts it), one moved here is counted from when it
+  plays here; batches wait in memory, so a process that ends with one unsent loses it.
+- **Whereabouts are asked ten items ahead, every refresh, while the phone is reachable;** Score's refusals are remembered for
+  the session and not asked again ahead (a start still asks).
+- **The library's tracks and episodes are gathered once a process** for Now playing's words; a new edition is gathered by the
+  next process (browse, W-6.1.6, will want more).
+- **The watch reports its position at each play, pause, change and start, and sends the queue (no revision) at each pause and
+  change;** it asks the phone's position every five seconds only while Now playing is on screen and the watch is not playing.
+- **A 401 lets go of exactly the token that item was fetched with, then fetches once more;** any other error goes through
+  `WristStart` (the near phone, or a sentence).
+- **The media session's items carry Wave's own `wave://<id>`,** titles and artists (for the system's controls), and a hidden
+  track's clip; never a file id or an address.
+- **No album art on Now playing:** WD §11 (O6) has a small square, but round 2's Now playing (A72) draws none, and the mockups
+  are 1:1.
+- **No `POST_NOTIFICATIONS`:** the media session's own notification is exempt on Android 13 and later (unverified on Wear OS 6).
+- **The icon takes Wave's glass at the mockups' hour, 4:20 pm,** as Dash's does: green, the slate-to-amber range's shorter way
+  round at that hour.
+- **The new words:** "Finding the song." (WD §6's own), "Nothing is queued.", "Your phone isn’t in reach.", "Connect headphones
+  to play on this watch.", "This can’t play right now.", "This one plays only on your phone.", and "Untitled" as a label.
+- **Every limit, wait and window is chosen, not measured.**
+
+## Not done, not verified
+
+- **Nothing here has met a watch.** Unverified: Media3's player and session on Wear OS 6, the system's media controls and the
+  headphones' buttons reaching the session, the service going foreground with no notification permission, a Drive stream with
+  the watch's own token (it waits on C1's sign-in check; the phone's handover is the fallback), the look-ahead's real reach
+  over LTE, the crown reaching the wave (rotary focus), the layout and the Plex Mono sizes on the 41 mm and 45 mm screens, the
+  Data Layer both ways, TalkBack, and the first signed `build-watch.yml` run with Media3 in Wave.
+- **ExoPlayer writes its own logcat line on a playback error**, with its exception, outside Wave's log; what its HTTP errors
+  say there (a host, by its shape) is unverified.
+- **Not built:** podcasts' speed and skip-silence from `wave/settings` (W-6.1.3: the watch plays at a move's rate or 1×) and the
+  equalizer; queue edits from the wrist beyond resume points (W-6.1.4's Android half); browse and voice search (W-6.1.6); the
+  tile (W-6.1.7); cadence (W-6.1.9); art; regathering the library on a new edition; an ongoing activity.
+- **Score tells the wrist nothing unasked,** so a change made on the phone shows within five seconds only while Now playing is
+  open.
+
+## Chunk C3 totals
+
+- `Watch.Tests`: **2127 passed, 0 failed** (1882 before). `Tools/FaceStudio.Tests`: **48 passed** (38 before).
+  `FocusPhone/Codex.Tests`: **3787 passed** (3785 before). `RepoGuards.Tests`: **486 passed** (484 before).
+  `Storyworthtelling.Updates.Tests`: **195 passed**. `Tools/LogLoopReader.Tests`: 117 passed. `leakscan --ci` over the chunk's
+  diff: "no personal-data shapes in the added lines".
+- **Compiled here** (`-p:AndroidSdkDirectory=/opt/android-sdk-min -p:AndroidUseApkSigner=false`, full rebuilds): `Watch/Wave.Wear`
+  **0 errors**, 8 warnings, every one NU1603 (the central Media3 pin, 1.8.0.2, does not exist; 1.9.0 resolves, as for Score);
+  `Watch/Watch.Ui.Wear` and `Watch/Dash.Wear` **0 warnings, 0 errors**; `FocusPhone/Score.Android` 0 errors (218 warnings, C2's),
+  `FocusPhone/Post.Android` 0 errors (65) and `FocusPhone/Flyleaf.Android` 0 errors (36), each built because it compiles
+  `Watch.Domain`. `check-dependency-graph.py` finds nothing missing in Wave's graph. No package version changed.
+
+# Chunk C4 · Browse, podcasts and queue edits on the wrist (W-6.1.6, W-6.1.3, W-6.1.4), and no address in a log
+
+Every figure below is from a real run on 4 Dec 2026. As before, each red run was taken with the tests written and the new
+code present only as stubs: methods threw `NotImplementedException`, and new constants and words were zero or empty. The head's
+guards were written before any head file existed.
+
+## What it is
+
+**The pure half (`Watch/Watch.Domain`):**
+- `Kit/SearchWords`: the one way the wrist reads a name or a search as words: lower case, accents off, an apostrophe joining its
+  word, split at anything else. A find is a name in which every word said begins some word. Dash's Rolodex now reads through it.
+- `Wave/LibraryShelves` and `HeldLibrary.Hold(GatheredPart)`/`Shelves`/`Track`/`Episode`: the whole library the wrist holds,
+  tracks, playlists and episodes, in memory. `LibraryGathering.GatherPartAsync` gathers any part a page at a time.
+- `Wave/LibraryRefresh`: every ten minutes while Wave is open, each part's first page is asked, and only a new edition is
+  gathered whole. What was held stays until the new part is whole.
+- `Wave/WaveBrowse` and `Wave/WaveSearch`: Browse's pages (mock: Browse), plus Up next and the podcasts, and the finds for
+  words dictated, at most 40.
+- `Wave/QueueEdits` and `Wave/QueueUndo`: play next, add to the end, play now, play a list, and remove, each one
+  `QueueMerge.Edit` past the held queue. A removal is undo-first, put back once, where it stood, with its resume point.
+- `Wave/PodcastPlayback`: an episode plays at its show's own speed and skip-silence, else the phone's (`wave/settings`). It
+  resumes from the shared queue's point unless within 30 s of the end. `HeldPlayback.Settings` holds the phone's settings.
+- `Wave/UpNext`: Up next's rows (mock: Podcasts).
+- `Wave/WaveFailure`: a failure as the log writes it, its types and frame lines only. There is no message, no "Caused by:"
+  line, and no frame that holds an address.
+- `WaveLayout`: Browse, Up next and the ring's places. `WatchIdentity`: `WaveBrowseName` and `WaveUpNextName`.
+
+**The head (`Watch/Wave.Wear`) and the kit:**
+- `BrowseActivity`: lists from `WaveBrowse.Open` over the held shelves. Search by voice is the system's dictation, then
+  `WaveSearch.Find`. A song or an episode opens Play, Play next and Add to the end. Each page gets only an opaque name of the
+  wrist's own (`WaveSession.Steps`), so no artist, title or search goes into an intent's extras or the saved state.
+- `UpNextActivity`: the queue after what plays, with Play and Remove. Remove opens the kit's `UndoRingView` with
+  `App = WatchApp.Wave` (a new kit property, with `GlyphPainter.Wave`). The podcasts' list ends with All shows.
+- `WaveQueueSend`: an edit is held at once, the watch's player is told what is next (`WavePlayerService.QueueChanged`), and the
+  edit is sent on `wave/queue`, with Score's merged copy held in turn.
+- `NowPlayingActivity`: a tap on the title or the artist opens Browse. The library is looked at through `LibraryRefresh`, and
+  the settings are asked with `SettingsAsk`.
+- `WavePlayerService`:
+  - Media3's own log is turned off before the player exists (`LogLevelOff`, `SetLogStackTraces(false)`).
+  - Each item takes `PodcastPlayback.For`'s speed and `SkipSilenceEnabled`, and starts at `PodcastPlayback.ResumeFrom`.
+- `WaveLog`: writes `WaveFailure.Shape`, never the raw trace.
+
+## Tests written first
+
+New: `LibraryShelvesTests`, `LibraryRefreshTests`, `WaveBrowseTests`, `WaveSearchTests`, `QueueEditsTests`, `QueueUndoTests`,
+`PodcastPlaybackTests`, `UpNextTests`, `WaveFailureTests` and `Kit/SearchWordsTests`. Others grew: four new `WaveWordsTests`,
+three new `WaveLayoutTests`, and eleven new `WaveInvariantsTests` (the names, the registrations, browse over the held library,
+the system's dictation, the refresh, edits through the queue contract and the Wave ring, the player following the phone's
+speed, Media3's log off, no failure's words, the quiet line's words). In RepoGuards, `TheWaveWristsLogWritesTheLineAndTheShapeOnly`
+was extended, and `TheWaveWristWritesNoAddress` and its two rule theories are new.
+
+## Red 1 · the pure half and the head's guards (Watch.Domain)
+
+- **`Watch.Tests`: 2235 tests, 108 failed, 2127 passed.** By class:
+
+  | Class | Failed |
+  |---|---|
+  | `WaveBrowseTests` | 18 |
+  | `QueueEditsTests` | 16 |
+  | `WaveInvariantsTests` | 11 |
+  | `PodcastPlaybackTests` | 10 |
+  | `LibraryRefreshTests` | 9 |
+  | `WaveSearchTests` | 9 |
+  | `QueueUndoTests` | 7 |
+  | `LibraryShelvesTests` | 7 |
+  | `SearchWordsTests` | 6 |
+  | `UpNextTests` | 6 |
+  | `WaveFailureTests` | 5 |
+  | `WaveWordsTests` | 4 |
+
+  First errors: `NotImplementedException` 94, `Assert.Contains()` 4, `Assert.Equal()` 4, a head file not there 3,
+  `Assert.DoesNotContain()` 1, "Media3's log isn't turned off." 1, `Assert.DoesNotMatch()` 1.
+- **My own guards were wrong twice, and the guards were fixed, not the code:**
+  - `NoFailureWordsReachTheWristOrTheLog` caught `read.Message`/`source.Message`. Those are contract reads, not a failure's
+    words. It also caught the sign-in check's `GoogleRefusals.Of(failure.Message)`, which only classifies a refusal into a
+    fixed word. Both are now let be.
+  - `WhatTheLineSaysIsWaveWords` ran past a line's end into a lambda.
+  
+  Rerun: **2235 tests, 107 failed, 2128 passed.**
+- **`RepoGuards.Tests`: 498 tests, 2 failed, 496 passed** (`TheWaveWristWritesNoAddress`, `TheWaveWristsLogWritesTheLineAndTheShapeOnly`).
+
+## Red 2 · the list and ring places
+
+- **`Watch.Tests`** did not compile: 9 × `CS0117` (`WaveLayout` has no `BrowseFirst`, `BrowsePitch`, `ListTitleCentre`,
+  `ListFirst`, `ListPitch`, `ListWidth`, `UndoGlyphCentre`, `UndoTitleCentre`, `UndoPromptCentre`). With the pure half built
+  and the places added: **2238 tests, 9 failed** (the head's guards, before the head).
+
+## Green
+
+- **On the way:**
+  - The kit's `Path` was ambiguous beside `System.IO.Path`, and `LibraryShelves.Empty` is a static member, not "is it empty";
+    the compiler found both.
+  - My guard's bare `DataSpec` caught the resolver's own `ResolveDataSpec`, the one HTTP seam's required member. It now reads
+    `.DataSpec`, as RepoGuards' twin rule already did.
+  - RepoGuards' log-call rule read Media3's `Log.SetLogStackTraces(false)` as a log line. That one call turns logging off, so
+    the rule now lets it be.
+- **`Watch/Watch.Tests`: 2238 passed. `FocusPhone/Codex.Tests`: 3787 passed. `RepoGuards.Tests`: 498 passed.
+  `Tools/FaceStudio.Tests`: 48 passed. `Storyworthtelling.Updates.Tests`: 195 passed.**
+- **Compiled here** (`-p:AndroidSdkDirectory=/opt/android-sdk-min -p:AndroidUseApkSigner=false`):
+  - `Watch/Wave.Wear`: **0 errors**, 8 warnings, all NU1603 (the Media3 pin, as in C3).
+  - `Watch/Dash.Wear` (which takes the kit's ring and Rolodex change): **0 warnings, 0 errors**.
+  - `FocusPhone/Score.Android`: **0 errors** (220 warnings, none in a line this chunk wrote).
+  
+  dl.google.com was reachable. No package changed.
+
+## Decisions made in this chunk (each the owner's to overturn)
+
+- **Browse adds Up next and Podcasts** after the mockup's six rows, and the podcasts' Up next ends with All shows. No mockup
+  draws a way to the queue or the shows from Browse.
+- **A tap on Now playing's title or artist opens Browse.** The mockup draws no way in.
+- **A song or an episode opens its choices; a tap does not play at once.**
+  - Play on a song makes the music queue the list it was in (an album, a playlist, an artist's songs), from that song, and
+    starts it on the wrist.
+  - Play on an episode puts it at the front of the podcasts' queue.
+  - Success is Now playing.
+- **A removal is sent at once, and Undo is a later restore edit,** not a held send. The phone may show the item gone for the
+  ring's six seconds.
+- **The library is looked at every ten minutes** while Wave is open. A part is gathered whole only when its edition moved. A
+  look that hits trouble is retried at the next open, not in ten minutes.
+- **A resume point within 30 s of the end starts the episode again.**
+- **Until `wave/settings` is heard, the start's rate is kept.** The equalizer is not applied on the watch.
+- **Media3's own log is off on the watch.** A playback error is Wave's plain line alone.
+- **The words:** "Search by voice", "Playlists", "Artists", "Albums", "Genres", "Songs", "Up next", "Podcasts", "All shows",
+  "Play", "Play next", "Add to the end", "Remove", "Heard", "Tap to undo", "Unknown artist/album/genre", and these sentences:
+  - "Your library is empty."
+  - "Opening your library."
+  - "Nothing by that name."
+  - "Nothing is up next."
+  - "The queue is full."
+  - "This watch can’t listen for a search."
+  - "What to play?"
+  - "{title} removed."
+  - "{time} left"
+
+## Not done, not verified
+
+- **Built, device check pending — all of it:**
+  - browse and its scrolling on the 41 mm and 45 mm screens;
+  - the system's dictation on Wear OS 6;
+  - the Undo ring in Wave's glass;
+  - an edit reaching Score and coming back merged;
+  - `SkipSilenceEnabled` and the speed on the watch's player;
+  - Media3 staying silent in logcat;
+  - TalkBack on the rows.
+- **Not built:** the equalizer on the watch, the tile (W-6.1.7), cadence (W-6.1.9), and art in browse.
+- **Score still tells the wrist nothing unasked.** A library change shows at the next look; a queue change made on the phone
+  shows while Now playing asks.
+
+## The log relay and the sign-in observed (the owner's addition to C4)
+
+The owner won't run the adb sign-in check, so the weekly log loop has to see the watch on its own.
+
+### What it is
+
+- **The sign-in, observed in use.** `Watch.Domain/Keys/TokenRoutes` is told every answer `WatchTokenSource` gives: the route
+  that answered (`Watch`, `Phone` or `None`) and what stood in the way (`ConsentOnWatch`, `NoAccountOnWatch`, `SignInOnPhone`,
+  `NoPhone`, `Unreachable`). It is also told each token Drive refused that the source let go, by where it was held. Each outcome
+  is said once per process, then at 10, 100, 1000 … with its count (`TokenRoutes.Worth`). The lines are
+  `KEYS route Phone: ConsentOnWatch (seen 10)` and `KEYS route Watch: a token Drive refused was let go (seen 1)`
+  (`KeyLogLines.Route`/`LetGo`). They carry a route, an outcome and a count, never a token, an account or an address.
+- **The wrist's log, relayed to Score.**
+  - Every `WaveLog` line is also held in `WaveSession.Logs`, a `WristLogRing` in memory, never on disk. It holds at most
+    200 lines and 32 KB; the oldest goes first, counted.
+  - Each line is made one line (a break written " | ", any other control character a space) and cut to 1,000 characters.
+  - `WaveLogRelay.Send` runs at the end of Now playing's ask, so only while the wrist is already talking to Score, and only
+    when the phone is near. It sends one batch (at most 100 lines and 24 KB) on the new frozen path `/wave/log`
+    (`WatchIdentity.WaveLogPath`), through the one bounded send.
+  - A batch that doesn't land is counted as dropped and never sent again. There is no retry and no loop. The count goes with
+    the next batch.
+  - The codec, `WristLogCodec`, is as strict as every Wave contract: `{v, kind:"lines", id, dropped, lines:[{level, at, text}]}`.
+    A newer `v` is refused first; a missing, extra or malformed field refuses the whole batch; 64 KB at most.
+- **Score's end.**
+  - `WaveListener` hears `/wave/log`. `WristLogs` runs each batch through the pure `Codex.Infrastructure/Wave/WristLogIntake`,
+    which refuses a newer or malformed batch and caps it at 100 lines.
+  - The intake checks every line again, whatever the wrist promised. A line holding `://`, `www.`, `Bearer`, `ya29.` or a run of
+    25 or more id characters with a digit (a Drive id's shape) is dropped and counted, never written.
+  - Each kept line is written through `HeadLog` under the new source `LogSources.Wave` ("Wave") as
+    `WRIST <the wrist's own time> <line>`, at its own level. So it rides Score's outbox and `LoopUploadWorker`, and
+    `LogLoopReader` digests it like any other source. The wrist's and Score's drop counts make one WARN line.
+
+### Tests written first
+
+- `Watch.Tests`: `WristLogCodecTests` (round trip, own path only, newer refused, thirteen malformed shapes, the caps, the
+  worst full batch within 64 KB, the wire form), `WristLogRingTests` (order, both caps, one line, the cut, blanks, batch bounds,
+  lost batches counted, defaults, no text in `ToString`), `TokenRoutesTests` (once then at powers of ten, the source tells its
+  routes, a let-go by route, the two lines), four new `WaveInvariantsTests` guards (the path frozen and apart, every line held,
+  the relay only when near with no loop, the routes observed) and `MergedLibraryTests.TheLogRelayIsNoLibraryContract`.
+- `Codex.Tests`: `WristLogIntakeTests` (kept, newer and malformed refused, each payload shape dropped and counted, plain lines
+  and digest ids left alone, the cap, levels, the three lines).
+- `RepoGuards.Tests`: `DashLogsCarryNoPayloadTests.Wave` — Score writes the relayed lines only through the intake, under
+  `LogSources.Wave`; the Score rule takes the intake's lines; `TheRouteRecordsHoldNoToken` holds the two route records to enums
+  and a count.
+- `Storyworthtelling.Diagnostics.Tests`: `LogSourcesTests.TheWristsLinesHaveASourceOfTheirOwn`.
+- `LogLoopReader.Tests`: `TheWristsLinesAreReadLikeAnyOther`, a characterisation test. It passed on the reader as it is, so the
+  reader needed no change.
+
+### Red
+
+- **`Watch.Tests`: 2285 tests, 46 failed.** By group: `TokenRoutesTests` 11, `WristLogCodecTests` 20, `WristLogRingTests` 11,
+  and `WaveInvariantsTests` 4.
+- **`Codex.Tests`** first did not compile: `CS0246`, `Fact` not found, because the new file lacked `using Xunit;`. With it:
+  **3804 tests, 16 failed**.
+- **`RepoGuards.Tests`: 501 tests, 3 failed.** **`Storyworthtelling.Diagnostics.Tests`: 248 tests, 1 failed.**
+  **`LogLoopReader.Tests`: 118 passed** (the characterisation test).
+
+### Green
+
+- **On the way:**
+  - The routes guard reads `new TokenRoutes(`, and a target-typed `new(` hid it; the field now names its type.
+  - RepoGuards' keys-line rule refused the two route records as parameters. It now allows them, with a guard of their own
+    that they hold only enums and a count.
+  - The wrist-log rule wants `Log.Warn(Tag, Shape(line, failure))` as written, so `Quiet` builds the shape twice rather than
+    keep it in a local.
+  - `NoKeysTests` read the intake test's invented Drive-id shape as a key. It is now assembled at run time, as `NoKeysTests`'
+    own samples are.
+- **`Watch/Watch.Tests`: 2285 passed. `FocusPhone/Codex.Tests`: 3804 passed. `RepoGuards.Tests`: 502 passed.
+  `Tools/FaceStudio.Tests`: 48 passed. `Storyworthtelling.Updates.Tests`: 195 passed. `Storyworthtelling.Diagnostics.Tests`:
+  248 passed. `Tools/LogLoopReader.Tests`: 118 passed.**
+- **Compiled here:** `Watch/Wave.Wear` **0 errors** (8 warnings, NU1603 as before); `FocusPhone/Score.Android` **0 errors**
+  (103 warnings, none in a line this addition wrote). dl.google.com was reachable. No package changed.
+
+### Decisions (each the owner's to overturn)
+
+- **`/wave/log` is kept out of `WavePaths` and outside the merged-library rule.** It carries diagnostics, not the library.
+  `MergedLibraryTests.TheLogRelayIsNoLibraryContract` still holds it to naming no service and carrying no source field.
+- **Each sign-in outcome is said at 1, 10, 100, 1000 …** in a process, with its count, rather than every time.
+- **The sizes:** a ring of 200 lines and 32 KB, a batch of 100 lines and 24 KB, a line of 1,000 characters. They are chosen,
+  not measured.
+- **Drop, don't retry.** A batch that doesn't land is counted and gone. The next ask sends the next batch.
+- **Score checks again.** The wrist's lines are already only `WaveLog`'s, but Score drops anything payload-shaped before it is
+  written. The Drive-id rule (25+ id characters with a digit) can catch a long harmless word with a digit; that costs a line, not
+  a leak.
+- **The wrist's own time leads each relayed line,** after Score's stamp, so a late batch still says when it happened.
+
+### Not done, not verified
+
+- **Built, device check pending — all of it:** the routes on a real watch's sign-in, the ring under real logging, `/wave/log`
+  reaching Score over the Data Layer, the lines reaching Score's outbox and Drive, and the reader digesting a real batch.
+- The relay rides only Now playing's ask. A wrist that never opens Wave with the phone near sends nothing, and the ring keeps
+  the latest 200 lines until it does.
+
+# Chunk C5 · the Now playing tile (W-6.1.7), cadence tempo (W-6.1.9) and the log on the player's talk
+
+Every figure below is from a real run on 4 Dec 2026. As before, each red run was taken with the tests written and the new
+code present only as stubs: methods threw `NotImplementedException`, and new constants and words were zero or empty. The head's
+guards were written before any head file existed.
+
+## What it is
+
+**The pure half (`Watch/Watch.Domain/Wave`):**
+- `NowPlayingTile`: the tile is Now playing's own decision (`NowPlayingScreen.Of`) cut down to what a tile shows: the wave
+  (progress, volume, flat when paused, dimmed when it needs the phone), the title, and where it plays ("On this watch", "On your
+  phone", or "Needs your phone nearby"); with nothing queued, Now playing's sentence. No count, no service. A tap on the wave is
+  Now playing's tap (`WaveTaps.Tap`, `WaveTarget.PlayPause`); its click id carries the picture's version (`ToggleId`,
+  `IsToggle`), so one tap is acted on once. `Version` is a digest of what the picture shows; `Freshness` is a minute while
+  playing, fifteen otherwise.
+- `TempoMatch`: Score's Workout rule (`TempoPool`, held equal by a parity test): within 6 BPM, half and double time counting,
+  unknown tempo left out, nearest first.
+- `CadenceMeter` and `Gaits`: steps a minute from the step counter's running count over a ten-second window, unknown before five
+  seconds or after ten without a reading, reset when the count goes back; still under 60, walking from 60, running from 140.
+- `CadenceTempo`: one beat a step on Score's dial (90 to 180). Within 5% of the track playing (half or double time counting) it
+  stretches, pitch kept; otherwise it crossfades to a queued track near the new tempo, stretched the rest of the way; with none
+  near, it stretches as far as 5%. So it doesn't hunt: a cadence within 3% of the tempo changes nothing, a new one must hold
+  10 s, and changes are 20 s apart. Standing still keeps the tempo. `Arrived` stretches a new track toward the tempo; `Off`
+  goes back to as recorded.
+- `TempoFade`: 5.5 s, down on a cosine to the half, over to the new track, up on a sine.
+- `TempoScreen`: Match your steps' sentence and its one action (turn on, turn off, ask again).
+- `Logs/RelayPace`: at most one log batch a minute rides the player's talk, and only with lines held.
+- `WaveWords` (the C5 words), `WaveLayout` (the tile's places), `WaveBrowse` (Match your steps as Browse's last row),
+  `WatchIdentity.WaveTileName` and `WaveTempoName`.
+
+**The head (`Watch/Wave.Wear`):**
+- `NowPlayingTileService` (Microsoft's Tiles binding and the futures adapter, as Dash's People waiting tile): reads the watch's
+  player on the main thread, asks Score for the queues and, when the watch isn't playing, the position, all bounded by the
+  link; draws one picture (`WaveTilePicture`, tokens and the kit's wave geometry only, held in memory); three taps over it,
+  above and below the wave opening Now playing, the wave's band a `LoadAction` that pauses or plays. A tap is carried as Now
+  playing carries it (the watch's player, the phone's remote, a start, or a sentence).
+- `TempoActivity` (Match your steps, from Browse): asks for `ACTIVITY_RECOGNITION` on screen the first time it is turned on; a
+  refusal is said there with Ask again.
+- `WavePlayerService`: the step counter is registered only while tempo is on, music plays on the watch and the permission is
+  granted, and unregistered the moment any of those stops. Each tick hands the meter's cadence to `CadenceTempo.Heard`; a
+  stretch is `PlaybackParameters(rate, 1f)` (the pitch kept; `SetPlaybackSpeed` is gone, every speed now goes this way); a
+  crossfade fades the player's volume through `TempoFade.Volume` and at the half puts the near track next in the shared queue
+  (`QueueEdits.PlayNext`, held, the player told, sent on `wave/queue`) and goes on to it. A new track takes `Arrived`. Play
+  changes, transitions and a hand-off ask the tile to be drawn again.
+- `WaveLogRelay.Alongside`: after each position report and each batch of plays, paced by `RelayPace`, one reach and one send.
+- `WaveSession.TempoOn` and `Cadence`, in memory. The manifest asks for `ACTIVITY_RECOGNITION`; the csproj references
+  `Xamarin.AndroidX.Wear.Tiles` and `Xamarin.AndroidX.Concurrent.Futures`, both already central (Dash's), no version changed.
+
+## Tests written first
+
+New: `NowPlayingTileTests`, `TempoMatchTests`, `CadenceMeterTests`, `TempoFadeTests`, `CadenceTempoTests`, `TempoScreenTests`,
+`Logs/RelayPaceTests`. Grew: `WaveLayoutTests` (two), `WaveBrowseTests` (Home's last row), `WaveInvariantsTests` (ten: the names,
+the tile's registration and decision, the tile refreshed, the steps asked on screen, the counter held only while needed, the
+tempo decided in the domain, a stretch keeping the pitch, the log riding the player's talk, the permissions), and in RepoGuards
+`TheWavePlayerIsHeldToTheRule` takes the three new head files.
+
+## Red
+
+- **`Watch.Tests`** first did not compile: 2 × `CS0103` (`WatchFiles`, a missing `using Watch.Tests.Guard;`) and 1 × `CS0121`
+  (two `Feed` overloads ambiguous on `null`; the function overload became `Varying`). Then: **2379 tests, 95 failed, 2284
+  passed.** By class: `CadenceTempoTests` 21, `NowPlayingTileTests` 18, `CadenceMeterTests` 13, `TempoMatchTests` 13,
+  `WaveInvariantsTests` 10, `TempoScreenTests` 9, `RelayPaceTests` 4, `TempoFadeTests` 3, `WaveLayoutTests` 2,
+  `WatchInvariantsTests` 1, `WaveBrowseTests` 1.
+- **`RepoGuards.Tests`: 502 tests, 1 failed, 501 passed** (`TheWavePlayerIsHeldToTheRule`, the head files missing).
+- With the pure half built: **2379 tests, 11 failed** (two meter tests and nine head guards).
+
+## Green
+
+- **On the way:**
+  - The watch workflow's filter didn't cover `FocusPhone/Codex.Domain/Music/TempoPool.cs`, which the parity test reads; it does
+    now (`TheWatchWorkflowRunsWhenAnythingTheWatchTestsReadChanges`).
+  - Two meter tests failed because the fixture, not the meter, rounded counts per second; their rates are now ones whose ten
+    seconds are a whole count (a fixture fix, noted in the test).
+  - `TheSignInCheckHasNoLauncherEntry` allowed only the player's intent filter; it now allows the tile's too, which the system
+    binds a tile by.
+  - The tempo guard reads `new CadenceMeter(` and a target-typed `new()` hid it, as in C4; the fields name their types.
+  - The compiler found a tile tap typed `Box` where the builder returns a layout element, and a `??` that needed brackets.
+- **`Watch/Watch.Tests`: 2379 passed. `FocusPhone/Codex.Tests`: 3804 passed. `RepoGuards.Tests`: 502 passed.
+  `Tools/FaceStudio.Tests`: 48 passed. `Storyworthtelling.Updates.Tests`: 195 passed. `Storyworthtelling.Diagnostics.Tests`:
+  248 passed.**
+- **Compiled here** (`-p:AndroidSdkDirectory=/opt/android-sdk-min -p:AndroidUseApkSigner=false`): `Watch/Wave.Wear` **0 errors**
+  (the NU1603 Media3 warnings as before); `FocusPhone/Score.Android` **0 errors**. `check-dependency-graph.py` finds nothing
+  missing in Wave's graph. The built manifest carries the tile service with `@mipmap/ic_launcher` and the tile provider's
+  filter, `TempoActivity`, `ACTIVITY_RECOGNITION`, and the watch feature unchanged, so the workflow's ICON check (the launcher
+  entry's icon) and FORM check hold. dl.google.com was reachable. No package version changed.
+
+## Decisions made in this chunk (each the owner's to overturn)
+
+- **The tile:** no "Finding the song." (a tile gathers no library); "On this watch" / "On your phone" for where it plays; a tap on
+  the wave pauses or plays, a tap anywhere else opens Now playing; drawn again by the player on every play change and track, and
+  otherwise a minute while playing, fifteen while not.
+- **Cadence tempo:** one beat a step, clamped to 90–180; still under 60, running from 140; a 10 s meter window; a 3% band, 10 s
+  to settle, 20 s between changes. All chosen, not measured.
+- **The crossfade is a fade through, not an overlap.** One player and the memory budget (A17) allow one stream at a time.
+- **A crossfade goes only to the queued tracks after the one playing** that the watch can play itself; with none near, the track
+  is stretched to the 5% limit. A track that begins on its own is only stretched, up to 5%; crossfades come only from a change
+  of cadence.
+- **Standing still keeps the tempo.** A crossing is not the end of a run.
+- **Only `ACTIVITY_RECOGNITION` is asked for**, on Match your steps; the step counter needs no body sensors.
+- **Tempo on or off is held in memory only.** A new process starts with it off.
+- **Match your steps is Browse's last row.** No mockup draws it.
+- **A track faded away from is dropped from the listening count** rather than counted as a skip.
+- **The log rides the player's talk at most once a minute.**
+
+## Not done, not verified
+
+- **Built, device check pending — all of it:** the tile in the carousel on the 41 mm and 45 mm screens, its taps and its
+  refresh; the step counter's readings and timing on a Pixel Watch, the permission dialog on Wear OS 6, the stretch's sound with
+  the pitch kept, the fade and the queue edit reaching Score; the log batches on the player's talk reaching Score.
+- **Not built:** cadence for strength, cycling and rowing (release D); BPM measured on the watch (it uses the library's tempo,
+  and a track with none is never chosen).
+
+# Release C fix round
+
+An independent review of release C (head af115d1, green) found thirteen issues. Each was fixed tests first, with the
+tests written and the new code present only as stubs (methods threw `NotImplementedException`), and every figure below is
+from a real run on 4 and 5 Dec 2026. One line per finding.
+
+- **1 · log lines on `/wave/log`.** `WaveLogLines.Contract` and `Sent` refused the relay's own path, and a line about
+  sending the ring went into the ring. Now the path has its lines (its codec's own version) and `HeldForScore` keeps a line
+  about the relay's send out of the ring (`WaveLog.Info/Warn(line, held)`). Red: `Watch.Tests` 2383, 4 failed. Green:
+  2383 passed.
+- **2 · resume points.** A track left mid-play kept no point and a track arriving by itself started from 0. Now
+  `WristResume` decides (a point kept after the first 10 s, the point kept for the item left on every transition, the item
+  arrived at sought to its point on an Auto or Seek transition). Red (with 9): `Watch.Tests` 2394, 11 failed. Green: 2394
+  passed. **Known limit:** the look-ahead buffers the next item from its start, and the seek at the transition throws that
+  buffer away, so a resumed item fetches again.
+- **3 · a phone edit dated at the ask.** `WaveQueues.Current` minted the phone's edit at the moment the wrist asked, so it
+  beat a wrist edit made in between. Score's `QueueStore.Save` now stamps when the order changed (`WaveQueues.ChangedAt`) and
+  the edit is dated by that. Red (with 5): `Codex.Tests` 3813, 8 failed. Green: 3813 passed. **Known limit:** a queue saved
+  before this change has no time and falls back to the ask's.
+- **4 · a start when Score isn't running.** `ScorePlayers` found no player and the start was lost. A start on the phone
+  (`WaveRemotes.Wakes`) now binds Score's `PlaybackService` with a `MediaController` first (`ScorePlayers.ConnectAsync`,
+  `WaveReplies.ConnectWait` 8 s, held 10 s). Red: `Codex.Tests` 3817, 4 failed. Green: 3817 passed. Built, device check
+  pending (the bind from a background listener on Android 14+).
+- **5 · the splice over the window.** The wrist's edit replaced Score's whole queue with the 500-item window. `WaveQueues.Heard`
+  now splices the window's slots in order, keeps what lies outside it, and puts items pushed off a full window right after
+  it. Red and green with 3. **Known limit:** items newly in the window past the wrist's copy reach the wrist at its next ask.
+- **6 · the background start.** `ReadyAsync`'s `StartService` from the tile could throw `IllegalStateException`
+  unguarded. It is caught and waited on with the player's own wait, and the tile opens Now playing instead when a start
+  needs the player and it isn't up (`NowPlayingTile.TapOpens`). Red: `Watch.Tests` 2397, 3 failed. Green: 2397 passed.
+  Built, device check pending.
+- **7 · a rebuffer read as a pause.** `OnIsPlayingChanged` drove the resume point, the report and the tile, so every
+  rebuffer looked like a pause. `OnPlayWhenReadyChanged` now drives them, `OnIsPlayingChanged` only the count and the step
+  counter, and the tile is drawn once a change settles (`WaveWaits.TileSettles`, 1 s). Red: `Watch.Tests` 2399, 2 failed.
+  Green: 2399 passed (on the way: the guard's own regex stopped at the first closing brace; it now reads to the next
+  method).
+- **8 · the poll flooded the log, the relay unpaced.** Now playing's five-second ask wrote lines on both sides every time,
+  and `WaveLogRelay.Send` went on every ask. The poll and its answers (`WavePoll.Is`, `WavePoll.Answers`) say all went well
+  in logcat only, on the wrist and in Score's `Said`, and every relay send shares one pace (`WaveLogRelay.Paced`, a batch a
+  minute). Red: `Watch.Tests` 2403, 5 failed; `Codex.Tests` 3818, 1 failed. Green: 2403 and 3818 passed.
+- **9 · an episode's point.** An episode's point reached the shared queue only when it stopped. It is now sent every 3
+  minutes while it plays (`WristResume.Due`). Red and green with 2.
+- **10 · Match your steps rebuilt every second.** The screen cleared and built its rows on every tick. `TempoScreen.Rebuilds`
+  says when the rows change (the button's words or act); otherwise only the sentence is said again. Red: `Watch.Tests`
+  2406, 3 failed. Green: 2406 passed.
+- **11 · a fade that didn't happen.** A refused play next, or a player with nothing after the track, left `CadenceTempo`'s
+  rate at the crossfade's. `CadenceTempo.Unfaded` stretches the track playing toward the tempo as far as 5% and keeps that
+  rate, and `OverTo` calls it on both ways out. Red: `Watch.Tests` 2409, 3 failed. Green: 2409 passed (on the way: the
+  track faded from is no longer dropped from the count when the player had nowhere to go).
+- **12 · a bare host, and the disk guard.** `WristLogIntake.CarriesPayload` let `media.example.com` through. It now drops a
+  bare host (lowercase labels ending in a known top-level domain, or three labels or more), leaving stack frames alone,
+  since a frame's package always runs on into a class. Red: `Codex.Tests` 3826, 5 failed. Green: 3826 passed. A dotted run
+  of digits (an address's shape) is dropped too; no wrist line carries one. **Partly not reproduced:** `CacheDir` and
+  `FilesDir` were already in `NothingIsWrittenToDisk`. `GetSharedPreferences`, `PreferenceManager`,
+  `OpenOrCreateDatabase`, `SQLiteDatabase` and `SQLiteOpenHelper` were added, and passed at once, since nothing in Wave
+  uses them.
+- **13 · Browse's pages grew without end.** A screen the system ends without finishing never forgot its page. Pages are now
+  held by `BrowsePages` (in memory, capped at 32, the oldest going first). Red: `Watch.Tests` 2415, 5 failed. Green: 2415
+  passed.
+- **On the way, RepoGuards.** Wave's log rule (`DashLogsCarryNoPayloadTests`) went red, 3 failed of 502, from finding 1's
+  held flag and finding 8's `Said` and poll classifiers. The classifiers moved to `WavePoll`, so `WaveLogLines` takes no
+  message again. The rule now reads the held flag as a bool (`WaveLog`'s own signature, held) and each `Said` as a `HeadLog`
+  line. Green: 509 passed.
+
+**Totals at the end:** `Watch.Tests` 2415, `Codex.Tests` 3826, `RepoGuards.Tests` 509, `FaceStudio.Tests` 48,
+`Storyworthtelling.Updates.Tests` 195, `Storyworthtelling.Diagnostics.Tests` 248, `LogLoopReader.Tests` 118, all passed.
+`Wave.Wear` and `Score.Android` compile. Not verified on a device: all of it.

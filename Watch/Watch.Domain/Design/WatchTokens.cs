@@ -97,6 +97,18 @@ public static class WatchTokens
 
         /// <summary>The tile's third name, fainter still (mock: the grey at 0.4).</summary>
         public const double Earliest = 0.4;
+
+        /// <summary>Wave's quiet line (mock: Now playing, "Play on phone", the grey at 0.6).</summary>
+        public const double WaveLine = 0.6;
+
+        /// <summary>Wave's quiet line when it says what stands in the way (mock: "Needs your phone nearby", the grey at 0.8).</summary>
+        public const double WaveNeed = 0.8;
+
+        /// <summary>The wave when it cannot play (mock: A streamed track, phone away: the whole wave at 0.6).</summary>
+        public const double WaveAway = 0.6;
+
+        /// <summary>The wave's height before the crown turned (mock: Turning the crown, the thin line at 0.6).</summary>
+        public const double WaveGhost = 0.6;
     }
 
     /// <summary>

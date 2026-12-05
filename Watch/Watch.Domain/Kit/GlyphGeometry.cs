@@ -15,6 +15,20 @@ public static class GlyphGeometry
     /// <summary>The dash's stroke: 14% of the glyph's width (WD §3).</summary>
     public const double DashStroke = 0.14;
 
+    /// <summary>Wave: one full sine wave, one period, from 0.24 to 0.76 of the side (mock: <c>glyph</c>).</summary>
+    public const double WaveFrom = 0.24;
+
+    public const double WaveTo = 0.76;
+
+    /// <summary>The sine's height either side of the middle, as a fraction of the side.</summary>
+    public const double WaveLift = 0.14;
+
+    /// <summary>The wave's stroke: 8% of the glyph's width (WD §3).</summary>
+    public const double WaveStroke = 0.08;
+
+    /// <summary>Straight pieces the glyph's sine is drawn with (mock: 40).</summary>
+    public const int WaveSegments = 40;
+
     /// <summary>A glyph's glow in its own colour, as a fraction of its side.</summary>
     public const double Glow = 0.12;
 

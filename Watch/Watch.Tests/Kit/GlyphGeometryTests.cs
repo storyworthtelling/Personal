@@ -16,6 +16,20 @@ public class GlyphGeometryTests
     public void DashStrokeIsFourteenPercent() => Assert.Equal(0.14, GlyphGeometry.DashStroke, 9);
 
     [Fact]
+    public void WavesGlyphIsTheMockups()
+    {
+        // mock: glyph("Wave"): from 0.24 to 0.76 of the side, 0.14 either side of the middle, 40 pieces, one period.
+        Assert.Equal(0.24, GlyphGeometry.WaveFrom, 9);
+        Assert.Equal(0.76, GlyphGeometry.WaveTo, 9);
+        Assert.Equal(1, GlyphGeometry.WaveFrom + GlyphGeometry.WaveTo, 9);
+        Assert.Equal(0.14, GlyphGeometry.WaveLift, 9);
+        Assert.Equal(40, GlyphGeometry.WaveSegments);
+    }
+
+    [Fact]
+    public void WaveStrokeIsEightPercent() => Assert.Equal(0.08, GlyphGeometry.WaveStroke, 9);
+
+    [Fact]
     public void WaveIsCentredOnTheFace()
     {
         Assert.Equal(1.6, WaveGeometry.Span, 9);

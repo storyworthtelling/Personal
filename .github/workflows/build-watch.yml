@@ -1,6 +1,7 @@
 name: Build watch APKs
 
-# The watch (P14 W-3.2.1, plan §2.3): the Point installer, Dash (B4) and Point, the face, today; Wave and Beat as they land.
+# The watch (P14 W-3.2.1, plan §2.3): the Point installer, Dash (B4), Wave (C1 to C3: the sign-in check, Now playing and its player) and Point, the
+# face, today; Beat as it lands.
 # A watch app carries its phone app's package (PC1), so everything here is published as a watch APK, numbered in band 11
 # (PC4), checked back out of the APK itself before it leaves, and published to watch-latest, the watch's own release, never
 # to apps-latest: every Flyleaf and Score already on a phone installs whatever .apk apps-latest carries, by package
@@ -26,6 +27,8 @@ on:
       # a Flyleaf-only change runs them too (P14 release A fix round; WatchInvariantsTests keeps this list whole).
       - 'FocusPhone/Flyleaf.Android/**'
       - '.github/workflows/build-flyleaf.yml'
+      # Cadence tempo chooses as Score's Workout chooses, and the watch tests hold its rule and dial to Score's own (P14 C5).
+      - 'FocusPhone/Codex.Domain/Music/TempoPool.cs'
       - '.github/actions/dotnet/**'
       - '.github/workflows/build-watch.yml'
 
@@ -73,6 +76,7 @@ jobs:
       WATCH_HEADS: |
         Watch/Point.Installer/Point.Installer.csproj com.storyworthtelling.focusphone.launcher
         Watch/Dash.Wear/Dash.Wear.csproj com.storyworthtelling.focusphone.communication
+        Watch/Wave.Wear/Wave.Wear.csproj com.storyworthtelling.focusphone.audio
     steps:
       - uses: actions/checkout@v4
 
@@ -149,7 +153,7 @@ jobs:
             echo "${signed[0]} $package app" >> "$RUNNER_TEMP/watch-apks.txt"
           done <<< "$WATCH_HEADS"
 
-      # FaceStudio writes the face and Dash's icon (which must then be what is committed) and packs the face unsigned; it is
+      # FaceStudio writes the face, Dash's icon and Wave's (which must then be what is committed) and packs the face unsigned; it is
       # aligned before it is signed, since the signature covers the alignment, and verified. The passwords come from the
       # environment.
       - name: Build the signed face
@@ -164,8 +168,8 @@ jobs:
           OUT=$(dirname "$FACE_APK")
           mkdir -p "$OUT"
           dotnet run --project Tools/FaceStudio -- --repo-root . --apk "$OUT/unsigned.apk" --version-code "$VERSION_CODE" --version-name "$DISPLAY_VERSION"
-          git diff --exit-code -- Watch/Point.Face Watch/Dash.Wear/Resources || {
-            echo "FAIL: FaceStudio's face or Dash's icon differs from the committed one; run the tool and commit what it writes."
+          git diff --exit-code -- Watch/Point.Face Watch/Dash.Wear/Resources Watch/Wave.Wear/Resources || {
+            echo "FAIL: FaceStudio's face or Dash's or Wave's icon differs from the committed one; run the tool and commit what it writes."
             exit 1
           }
           "$BUILD_TOOLS/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
@@ -283,7 +287,8 @@ jobs:
 
       # Fatal: the face draws its date in the watch's own IBM Plex Mono Medium (A57), embedded as res/font/plexmono.ttf,
       # and it must be that file byte for byte. An app that draws words (Dash, B4) carries the kit's Plex Mono as
-      # assets/fonts/IBMPlexMono-Regular.ttf, -Medium.ttf and -SemiBold.ttf, each the file in Watch/Fonts byte for byte.
+      # assets/fonts/IBMPlexMono-Regular.ttf, -Medium.ttf and -SemiBold.ttf, each the file in Watch/Fonts byte for byte; so
+      # does Wave (C1).
       # The installer draws no text.
       - name: FONT CHECK
         run: |
@@ -314,8 +319,8 @@ jobs:
                 fi
                 echo "ok: $ASSET, byte for byte"
               done
-            elif [ "$package" = com.storyworthtelling.focusphone.communication ]; then
-              echo "FAIL: Dash draws words, but $apk carries no assets/fonts/."
+            elif [ "$package" = com.storyworthtelling.focusphone.communication ] || [ "$package" = com.storyworthtelling.focusphone.audio ]; then
+              echo "FAIL: Dash and Wave draw words, but $apk carries no assets/fonts/."
               exit 1
             else
               echo "ok: draws no text of its own"
@@ -328,7 +333,8 @@ jobs:
       - name: Prune old artifacts
         uses: ./.github/actions/prune-old-artifacts
 
-      # The installer's first copy is installed by hand from here, once, with adb install -g (A78).
+      # The installer's first copy is installed by hand from here, once, with adb install -g (A78); so is Wave's sign-in
+      # check, from a manual run on its branch, before release C reaches main (P14 C1).
       - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
@@ -336,6 +342,7 @@ jobs:
           path: |
             Watch/Point.Installer/bin/Release/net10.0-android/publish/*-Signed.apk
             Watch/Dash.Wear/bin/Release/net10.0-android/publish/*-Signed.apk
+            Watch/Wave.Wear/bin/Release/net10.0-android/publish/*-Signed.apk
             Watch/Point.Face/bin/Release/*-Signed.apk
           if-no-files-found: error
           retention-days: 90
@@ -354,4 +361,5 @@ jobs:
           apks: |
             Watch/Point.Installer/bin/Release/net10.0-android/publish/*-Signed.apk
             Watch/Dash.Wear/bin/Release/net10.0-android/publish/*-Signed.apk
+            Watch/Wave.Wear/bin/Release/net10.0-android/publish/*-Signed.apk
             Watch/Point.Face/bin/Release/*-Signed.apk

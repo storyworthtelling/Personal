@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Score offers the Data Layer, so Wave on the watch can find the phone that holds the library and hands over a
+     read-only Drive token (WatchIdentity.ScoreCapability, P14 C1). The array's name is Wear OS's own. -->
+<resources>
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>score-player</item>
+    </string-array>
+</resources>

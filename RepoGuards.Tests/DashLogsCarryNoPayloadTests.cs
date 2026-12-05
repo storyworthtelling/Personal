@@ -22,17 +22,28 @@ namespace RepoGuards.Tests;
 /// </summary>
 public partial class DashLogsCarryNoPayloadTests
 {
-    private static readonly string[] Folders = ["Watch/Watch.Domain/Dash", "FocusPhone/Codex.Infrastructure/Dash", "Watch/Watch.Domain/Keys"];
+    private static readonly string[] Folders =
+    [
+        "Watch/Watch.Domain/Dash", "FocusPhone/Codex.Infrastructure/Dash", "Watch/Watch.Domain/Keys",
+        // Wave's contracts and rules (P14 C1), and Score's pure half of the handed-over token.
+        "Watch/Watch.Domain/Wave", "FocusPhone/Codex.Infrastructure/Wave",
+    ];
 
     private const string Lines = "Watch/Watch.Domain/Dash/DashLogLines.cs";
 
     // The handed-over token's lines (P14 W-4.1.2): the same rule, and the token is the payload.
     private const string KeyLines = "Watch/Watch.Domain/Keys/KeyLogLines.cs";
 
-    private static readonly string[] KeyHoles = ["contract", "read.Version", "KeyCodec.Version", "reader", "outcome", "typeName"];
+    // The sign-in check's lines (P14 C1, A83) are filled from a step, a fixed outcome or refusal word and a count, too.
+    private static readonly string[] KeyHoles = ["contract", "read.Version", "KeyCodec.Version", "reader", "outcome", "typeName", "step", "count", "refusal", "from", "trouble"];
 
     private static readonly string[] KeyParameters =
-        ["string path", "Exception failure", "ContractRead<KeyMessage> read", "KeyEnd reader", "KeyOutcome outcome"];
+    [
+        "string path", "Exception failure", "ContractRead<KeyMessage> read", "KeyEnd reader", "KeyOutcome outcome",
+        "ProbeStep step", "ProbeOutcome outcome", "int count = 0", "GoogleRefusal refusal",
+        // P14 C4: the sign-in observed in use, by route, outcome and count (TokenRoutes.cs, held below to enums and a count).
+        "TokenRouteSeen seen", "TokenLetGo letGo",
+    ];
 
     private const string Listener = "FocusPhone/Post.Android/Dash";
 
@@ -59,6 +70,10 @@ public partial class DashLogsCarryNoPayloadTests
         Assert.Contains(sources, source => source.Path.EndsWith("DashCodec.cs", StringComparison.Ordinal));
         Assert.Contains(sources, source => source.Path.EndsWith("KeyCodec.cs", StringComparison.Ordinal));
         Assert.Contains(sources, source => source.Path.EndsWith("TokenHold.cs", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.Path.EndsWith("WaveCodec.cs", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.Path.EndsWith("QueueMerge.cs", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.Path.EndsWith("WatchTokenSource.cs", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.Path.EndsWith("WristKeys.cs", StringComparison.Ordinal));
 
         var calls = sources
             .SelectMany(source => LogCall().Matches(Code(source.Text)).Select(match => $"{source.Path}: {match.Value}"))
@@ -107,6 +122,18 @@ public partial class DashLogsCarryNoPayloadTests
         Assert.NotEmpty(holes);
         var other = holes.Where(hole => !KeyHoles.Contains(hole, StringComparer.Ordinal)).Distinct().ToList();
         Assert.True(other.Count == 0, "A keys log line filled from something other than a path, version, word or type name:\n" + string.Join("\n", other));
+    }
+
+    [Fact]
+    public void TheRouteRecordsHoldNoToken()
+    {
+        // P14 C4: the two records a route line takes carry a route, an outcome and a count, and nothing that could be a token.
+        var code = Code(Read("Watch/Watch.Domain/Keys/TokenRoutes.cs"));
+
+        Assert.Contains("public sealed record TokenRouteSeen(TokenFrom From, TokenTrouble Trouble, int Count);", code, StringComparison.Ordinal);
+        Assert.Contains("public sealed record TokenLetGo(TokenFrom From, int Count);", code, StringComparison.Ordinal);
+        Assert.Contains("TokenFrom", Read("Watch/Watch.Domain/Keys/WatchTokenSource.cs"), StringComparison.Ordinal);
+        Assert.Matches(@"public enum TokenFrom\s*\{", Read("Watch/Watch.Domain/Keys/WatchTokenSource.cs"));
     }
 
     [Fact]

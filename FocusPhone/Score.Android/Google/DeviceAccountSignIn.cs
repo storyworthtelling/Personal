@@ -32,7 +32,8 @@ public static class DeviceAccountSignIn
         {
             var email = await ChooseAccount(activity);
             Step(t => t.ConsentShown(DateTimeOffset.Now));
-            await EnsureConsent(activity, email);
+            await EnsureConsent(activity, email, DeviceAccountTokenProvider.TokenScope);
+            await EnsureWristConsent(activity, email);
             Finish(t => t.TokenReceived(DateTimeOffset.Now, [DeviceAccountTokenProvider.TokenScope], null, "oauth2 (AccountManager)"));
             MusicSettingsStore.GoogleAccountEmail = email;
             // The consent screen answered: whatever the background fetch was refused, it is settled (audit 11 §4).
@@ -129,14 +130,29 @@ public static class DeviceAccountSignIn
 
     // Fetches a token interactively (passing the activity) so the Drive consent screen is shown now,
     // rather than failing silently in the background later.
-    private static Task EnsureConsent(Activity activity, string email)
+    private static Task EnsureConsent(Activity activity, string email, string tokenType)
     {
         var manager = AccountManager.Get(activity)!;
         var account = new Account(email, "com.google");
         var tcs = new TaskCompletionSource<bool>();
-        manager.GetAuthToken(account, DeviceAccountTokenProvider.TokenScope, null, activity,
+        manager.GetAuthToken(account, tokenType, null, activity,
             new ConsentCallback(tcs), null);
         return tcs.Task;
+    }
+
+    // The read-only Drive token Score hands Wave on the watch (P14 C1) is a token type of its own, and Android keys a
+    // consent by the type, so it is asked for here, while the owner is there to answer, rather than refused later in the
+    // background. Turning it down leaves Score's own Drive working: only the wrist's fallback goes without.
+    private static async Task EnsureWristConsent(Activity activity, string email)
+    {
+        try
+        {
+            await EnsureConsent(activity, email, WristTokenSource.TokenType);
+        }
+        catch (Exception e) when (e is global::Android.Accounts.OperationCanceledException or AuthenticatorException or Java.IO.IOException)
+        {
+            Codex.Ui.HeadLog.Quiet("Score", "KEYS the wrist’s read-only consent wasn’t given at sign-in", e);
+        }
     }
 
     private sealed class ConsentCallback(TaskCompletionSource<bool> tcs)

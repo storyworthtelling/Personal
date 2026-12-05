@@ -140,6 +140,22 @@ public class LogLoopReaderTests
     }
 
     [Fact]
+    public void TheWristsLinesAreReadLikeAnyOther()
+    {
+        // P14 C4: Wave on the watch relays its lines to Score, which writes them under the source "Wave"; the digest groups
+        // them under Score as it groups any line, one cause one group whatever the moment the wrist stamped.
+        var groups = Digest.Build([Support.Batch("score", "owner",
+            Support.Entry("INFO", "Wave", "WRIST 2026-12-03T09:30:00.000+00:00 KEYS route Phone: ConsentOnWatch (seen 1)")
+            + Support.Entry("INFO", "Wave", "WRIST 2026-12-04T21:05:12.345+00:00 KEYS route Phone: ConsentOnWatch (seen 10)")
+            + Support.Entry("WARN", "Wave", "WAVE log lines from the wrist: 4 dropped on the wrist, 0 refused here"))]);
+
+        Assert.Equal(2, groups.Count);
+        Assert.All(groups, group => Assert.Equal("score", group.App));
+        Assert.Equal(2, groups.Single(g => g.Key.Contains("KEYS route", StringComparison.Ordinal)).Count);
+        Assert.Contains(groups, g => g.Key.StartsWith("WARN Wave ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void PhonesAreCountedAndAppsKeptApart()
     {
         var groups = Digest.Build([

@@ -219,18 +219,40 @@ public class FrozenInvariantsTests
     // Exactly one head declares the frozen audio ApplicationId. Score renames its
     // folder, csproj and namespace; the package name is what a device matches an
     // update against, so it survives all three.
+    //
+    // Wave (P14 C1) carries the same package on the watch (PC1: the Data Layer joins one package and one signature, and
+    // Score's OAuth client, keyed by both, is the one the watch's own account answers); the update channel's form rule
+    // keeps its APK off the phone (W-3.1.1). Any third copy is still a mistake.
     [Fact]
     public void AudioCsprojDeclaresFrozenApplicationId()
     {
         var declaring = EnumerateRepoFiles("*.csproj")
             .Where(file => File.ReadAllText(file)
                 .Contains($"<ApplicationId>{PolicyContext.AudioPackage}</ApplicationId>", StringComparison.Ordinal))
+            .Select(RepoRelative)
             .ToList();
+        var watch = declaring.Where(IsWatchProject).ToList();
+        var phone = declaring.Except(watch).ToList();
 
-        Assert.True(declaring.Count == 1,
-            $"Exactly one csproj must declare the frozen audio ApplicationId " +
-            $"'{PolicyContext.AudioPackage}'; found {declaring.Count}:\n" +
-            string.Join("\n", declaring.Select(RepoRelative)));
+        Assert.True(phone.Count == 1,
+            $"Exactly one phone csproj must declare the frozen audio ApplicationId " +
+            $"'{PolicyContext.AudioPackage}'; found {phone.Count}:\n" +
+            string.Join("\n", phone));
+        Assert.True(watch.All(path => path == Path.Combine("Watch", "Wave.Wear", "Wave.Wear.csproj")),
+            "Only Wave may carry Score's package on the watch:\n" + string.Join("\n", watch));
+    }
+
+    // Score's ear for Wave on the watch (P14 C1): Play services delivers the handed-over token's ask, and every Wave path as
+    // Wave lands, to the listener the manifest names. Move the class and the wrist's asks reach nothing, with no error.
+    [Fact]
+    public void WaveListenerComponentNameIsFrozen()
+    {
+        Assert.Equal($"{PolicyContext.AudioPackage}.WaveListener", Watch.Domain.WatchIdentity.WaveListenerName);
+
+        var registering = EnumerateRepoFiles("*.cs")
+            .Where(file => RepoRelative(file).Replace(Path.DirectorySeparatorChar, '/').StartsWith("FocusPhone/Score.Android/", StringComparison.Ordinal))
+            .Count(file => File.ReadAllText(file).Contains("Service(Name = WatchIdentity.WaveListenerName", StringComparison.Ordinal));
+        Assert.Equal(1, registering);
     }
 
     // Three registered component names outlive the process that registered them: the
