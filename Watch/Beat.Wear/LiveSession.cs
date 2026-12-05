@@ -1,20 +1,35 @@
+using Android.OS;
 using Watch.Domain.Beat;
 
 namespace Beat.Wear;
 
 /// <summary>
-/// The session under way (P14 D3): today's workout, its run and its heart, in memory only, from Start until Done. Today's
-/// screen sends the owner back to it while it lasts. A process that dies mid-session loses it: only a finished session is
-/// written down (<see cref="PendingSessions"/>), and the session screen keeps the screen on so the platform has less reason to.
+/// The session under way (P14 D3, D4): today's workout, its run, its heart and its readings, in memory only, from Start until
+/// Done. Today's screen sends the owner back to it while it lasts. A process that dies mid-session loses it: only a finished
+/// session is written down (<see cref="PendingSessions"/>), and the session screen keeps the screen on so the platform has less
+/// reason to; the exercise it left running in Health Services is ended the next time Today opens.
 /// </summary>
 internal sealed class LiveSession
 {
-    private LiveSession(BeatWorkout workout)
+    // When Start was tapped, on the clock since boot: Health Services stamps its readings on that clock, and the rests are
+    // counted on it too, so a reading and a rest's edge are measured alike.
+    private readonly long startedBoot;
+
+    private LiveSession(BeatWorkout workout, SensorTrouble trouble)
     {
         Id = SessionRecord.NewId(Guid.NewGuid());
         Workout = workout;
         Run = new SessionRun(workout);
         Pulse = new SessionPulse(workout.Limits);
+        Trouble = trouble;
+        var asked = trouble switch
+        {
+            SensorTrouble.HeartRefused => [],
+            SensorTrouble.StepsRefused => HealthPlan.Wanted(workout.Kind).Where(metric => metric != HealthMetric.Cadence).ToList(),
+            _ => HealthPlan.Wanted(workout.Kind),
+        };
+        Readings = new SessionReadings(Pulse, asked);
+        startedBoot = SystemClock.ElapsedRealtime();
     }
 
     public static LiveSession? Current { get; private set; }
@@ -27,10 +42,30 @@ internal sealed class LiveSession
 
     public SessionPulse Pulse { get; }
 
-    /// <summary>Start was tapped: a new session, started now.</summary>
-    public static LiveSession Begin(BeatWorkout workout, DateTimeOffset now)
+    public SessionReadings Readings { get; }
+
+    /// <summary>What the permissions left out, or what Health Services couldn't record: said under the session.</summary>
+    public SensorTrouble Trouble { get; set; }
+
+    /// <summary>The session's exercise in Health Services, once started; null without one.</summary>
+    public HealthSession? Health { get; set; }
+
+    /// <summary>Whether the screen has asked Health Services to start (once a session).</summary>
+    public bool HealthAsked { get; set; }
+
+    /// <summary>Tells Wave the beat, once a session's worth of outcomes logged.</summary>
+    public TempoCourier Courier { get; } = new();
+
+    /// <summary>When to tell Wave the beat again.</summary>
+    public TempoPace Tempo { get; } = new();
+
+    /// <summary>How many beats were told Wave, said at the end.</summary>
+    public int TempoTold { get; set; }
+
+    /// <summary>Start was tapped: a new session, started now, recording what the permissions allow.</summary>
+    public static LiveSession Begin(BeatWorkout workout, DateTimeOffset now, SensorTrouble trouble)
     {
-        var session = new LiveSession(workout);
+        var session = new LiveSession(workout, trouble);
         session.Run.Start(now);
         Current = session;
         return session;
@@ -45,10 +80,13 @@ internal sealed class LiveSession
         }
     }
 
-    /// <summary>Seconds since Start, which the heart's watch counts in.</summary>
-    public TimeSpan Since(DateTimeOffset now) => Run.Started is { } started && now > started ? now - started : TimeSpan.Zero;
+    /// <summary>Time since Start, on the clock since boot, which the heart's watch and the readings count in.</summary>
+    public TimeSpan Elapsed() => SinceBoot(SystemClock.ElapsedRealtime());
 
-    /// <summary>The finished session as it goes to Constitution. Heart and cadence come with Health Services (D4).</summary>
+    /// <summary>A moment on the clock since boot (a reading's stamp), as time since Start; never before it.</summary>
+    public TimeSpan SinceBoot(long bootMilliseconds) => TimeSpan.FromMilliseconds(Math.Max(0, bootMilliseconds - startedBoot));
+
+    /// <summary>The finished session as it goes to Constitution: its sets, heart, cadence, Ease off marks and distance.</summary>
     public BeatSession Record() =>
-        SessionRecord.Build(Id, Workout, Run.Started!.Value, Run.Ended!.Value, Run.How, Run.Done, Pulse.Heart, [], Pulse.EaseOffs, 0);
+        SessionRecord.Build(Id, Workout, Run.Started!.Value, Run.Ended!.Value, Run.How, Run.Done, Pulse.Heart, Readings.CadenceSeries, Pulse.EaseOffs, Readings.Metres);
 }

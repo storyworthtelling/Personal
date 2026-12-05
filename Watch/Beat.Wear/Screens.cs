@@ -51,6 +51,22 @@ internal static class Screens
         return words;
     }
 
+    /// <summary>
+    /// Words centred at a point the mockup draws (P14 D4; mock: A run's columns): <paramref name="across"/> and
+    /// <paramref name="down"/> are fractions of the radius from the left and the top, the cell half a radius wide.
+    /// </summary>
+    public static WatchTextView Cell(Activity screen, FrameLayout root, Round round, double across, double down, WatchType type, WatchTone tone = WatchTone.Ink)
+    {
+        var words = new WatchTextView(screen) { Type = type, Tone = tone, Gravity = GravityFlags.CenterHorizontal };
+        var width = round.Px(BeatLayout.MovingWidth);
+        root.AddView(words, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.Left)
+        {
+            LeftMargin = Math.Max(0, round.Px(across) - width / 2),
+            TopMargin = Math.Max(0, round.Px(down) - words.LineHeight / 2),
+        });
+        return words;
+    }
+
     /// <summary>The glyph at the head of a screen, where Dash's sits.</summary>
     public static BeatGlyphView Glyph(Activity screen, FrameLayout root, Round round)
     {

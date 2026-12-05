@@ -90,6 +90,88 @@ public enum BeatWristEvent
 
     /// <summary>A rest ran out and the platform refused the buzz.</summary>
     RestNotBuzzed,
+
+    /// <summary>Ease off was judged and its buzz played (P14 D4).</summary>
+    EaseOffBuzzed,
+
+    /// <summary>Ease off was judged and the platform refused the buzz; the words are still shown.</summary>
+    EaseOffNotBuzzed,
+
+    /// <summary>The beats told Wave in a session, counted at its end (P14 D4).</summary>
+    TempoSent,
+}
+
+/// <summary>What Health Services did (P14 D4), said by a word and a count. Never a reading.</summary>
+public enum BeatHealthEvent
+{
+    /// <summary>Health Services isn't on this watch, or wouldn't say what it can measure.</summary>
+    Unavailable,
+
+    /// <summary>This watch doesn't offer the session's kind of exercise.</summary>
+    TypeUnsupported,
+
+    /// <summary>What the kind wants and the watch can't measure, counted.</summary>
+    MetricUnsupported,
+
+    /// <summary>The sensor permissions were asked on screen.</summary>
+    SensorsAsked,
+
+    /// <summary>Every permission the session needs was already held, or was given.</summary>
+    SensorsAllowed,
+
+    /// <summary>Heart rate's permission refused: the session runs without the heart.</summary>
+    HeartRefused,
+
+    /// <summary>Activity recognition refused on foot: the session runs without cadence.</summary>
+    StepsRefused,
+
+    /// <summary>The exercise started.</summary>
+    Started,
+
+    /// <summary>The exercise would not start: the session runs without readings.</summary>
+    NotStarted,
+
+    /// <summary>The exercise ended at Beat's word.</summary>
+    Ended,
+
+    /// <summary>The exercise would not end at Beat's word.</summary>
+    NotEnded,
+
+    /// <summary>The system ended the exercise for a reason it didn't name.</summary>
+    EndedBySystem,
+
+    /// <summary>The system ended it: a permission was taken away.</summary>
+    EndedPermissionLost,
+
+    /// <summary>The system ended it: a pause ran too long.</summary>
+    EndedPauseExpired,
+
+    /// <summary>The system ended it: no one was listening.</summary>
+    EndedMissingListener,
+
+    /// <summary>The system ended it: another app's exercise took its place.</summary>
+    EndedSuperseded,
+
+    /// <summary>No heart reading for a while (<see cref="SessionReadings.GapAfter"/>).</summary>
+    ReadingGap,
+
+    /// <summary>Heart readings came back after a gap.</summary>
+    ReadingsBack,
+
+    /// <summary>Health Services said the watch is off the wrist.</summary>
+    OffBody,
+
+    /// <summary>Health Services found the heart.</summary>
+    HeartAvailable,
+
+    /// <summary>Another app's exercise was running when the session started; Beat's takes its place.</summary>
+    OtherAppExercising,
+
+    /// <summary>An exercise of Beat's own left running (a process that died mid-session) was ended.</summary>
+    LeftOverEnded,
+
+    /// <summary>The readings' callback would not register.</summary>
+    RegistrationFailed,
 }
 
 /// <summary>
@@ -131,6 +213,30 @@ public static class BeatLogLines
 
     public static string Wrist(BeatWristEvent wristEvent, int count = 0) =>
         count > 0 ? $"BEAT wrist: {wristEvent} {count}" : $"BEAT wrist: {wristEvent}";
+
+    public static string Health(BeatHealthEvent healthEvent, int count = 0) =>
+        count > 0 ? $"BEAT health: {healthEvent} {count}" : $"BEAT health: {healthEvent}";
+
+    /// <summary><c>beat/tempo</c> sent (P14 D4): the contract and the version, never the beat.</summary>
+    public static string TempoSent()
+    {
+        var contract = WatchIdentity.BeatTempoContract;
+        return $"CONTRACT {contract}: sent v{TempoCue.Version}";
+    }
+
+    public static string TempoNotSent(TempoSendOutcome outcome)
+    {
+        var contract = WatchIdentity.BeatTempoContract;
+        return $"CONTRACT {contract}: not sent, {outcome}";
+    }
+
+    /// <param name="failure">What stopped the send: only its type's name is written, never its message.</param>
+    public static string TempoNotSent(Exception failure)
+    {
+        var contract = WatchIdentity.BeatTempoContract;
+        var typeName = failure.GetType().Name;
+        return $"CONTRACT {contract}: not sent, {typeName}";
+    }
 
     public static string Outcome(string path, BeatOutcome outcome, int count = 0)
     {

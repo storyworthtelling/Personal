@@ -62,14 +62,38 @@ public class BeatWearInvariantsTests
     }
 
     [Fact]
-    public void BeatAsksForTwoPermissions()
+    public void BeatAsksForItsPermissionsAndNoLocation()
     {
-        // The rest's end and Ease off (VIBRATE), and the watch's Do Not Disturb during a set (ACCESS_NOTIFICATION_POLICY, which
-        // the owner grants by hand). No sensor yet: live heart rate comes with Health Services in D4.
-        var asked = Regex.Matches(Text(Beat("Properties", "AndroidManifest.xml")), @"<uses-permission android:name=""([^""]+)""")
+        // The rest's end and Ease off (VIBRATE); the watch's Do Not Disturb during a set (ACCESS_NOTIFICATION_POLICY, granted by
+        // hand); and, since D4, the heart (BODY_SENSORS up to Android 15, health.READ_HEART_RATE from Android 16, which replaces
+        // it for an app that targets 36) and steps a minute (ACTIVITY_RECOGNITION) for Health Services. No location of any kind
+        // (A23: distance, never a route); the beat/tempo permission is declared and requested in ContractPermissions.cs.
+        var manifest = Text(Beat("Properties", "AndroidManifest.xml"));
+        var asked = Regex.Matches(manifest, @"<uses-permission android:name=""([^""]+)""")
             .Select(match => match.Groups[1].Value).Order(StringComparer.Ordinal).ToList();
 
-        Assert.Equal(["android.permission.ACCESS_NOTIFICATION_POLICY", "android.permission.VIBRATE"], asked);
+        Assert.Equal(
+            [
+                "android.permission.ACCESS_NOTIFICATION_POLICY", "android.permission.ACTIVITY_RECOGNITION", "android.permission.BODY_SENSORS",
+                "android.permission.VIBRATE", "android.permission.health.READ_HEART_RATE",
+            ],
+            asked);
+        Assert.Contains("<uses-permission android:name=\"android.permission.BODY_SENSORS\" android:maxSdkVersion=\"35\" />", manifest, StringComparison.Ordinal);
+        Assert.DoesNotContain("LOCATION", manifest, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSensorsAreAskedOnTheScreenAndARefusalIsSaid()
+    {
+        var today = Code(Beat("TodayActivity.cs"));
+
+        Assert.Contains("RequestPermissions(", today, StringComparison.Ordinal);
+        Assert.Contains("OnRequestPermissionsResult(", today, StringComparison.Ordinal);
+        Assert.Contains("HealthPlan.Trouble(", today, StringComparison.Ordinal);
+        Assert.Contains("BeatWords.For(", Code(Beat("SessionActivity.cs")), StringComparison.Ordinal);
+        Assert.Contains("\"android.permission.health.READ_HEART_RATE\"", Code(Beat("SensorAccess.cs")), StringComparison.Ordinal);
+        Assert.Contains("Manifest.Permission.BodySensors", Code(Beat("SensorAccess.cs")), StringComparison.Ordinal);
+        Assert.Contains("Manifest.Permission.ActivityRecognition", Code(Beat("SensorAccess.cs")), StringComparison.Ordinal);
     }
 
     [Theory]
@@ -178,13 +202,16 @@ public class BeatWearInvariantsTests
     }
 
     [Fact]
-    public void BeatBuzzesOnlyTheRestsEnd()
+    public void BeatBuzzesOnlyTheRestsEndAndEaseOff()
     {
-        // WD §7, O4: the rest's own buzz is Beat's in D3. Ease off waits on live heart rate (D4); a text's buzz is Dash's.
+        // WD §7, O4, A24: the rest's own buzz, and Ease off, the strongest shape, which sounds through a set's Do Not Disturb as a
+        // request to talk does. A text's buzz is Dash's.
         var buzzes = Regex.Matches(AllCode(), @"WatchBuzz\.Play\([^;]*").Select(match => match.Value).ToList();
 
-        Assert.NotEmpty(buzzes);
-        Assert.All(buzzes, buzz => Assert.Contains("WatchTokens.Haptics.RestEnd", buzz, StringComparison.Ordinal));
+        Assert.Equal(2, buzzes.Count);
+        Assert.Single(buzzes, buzz => buzz.Contains("WatchTokens.Haptics.RestEnd", StringComparison.Ordinal));
+        var easeOff = Assert.Single(buzzes, buzz => buzz.Contains("WatchTokens.Haptics.EaseOff", StringComparison.Ordinal));
+        Assert.Contains("BuzzUsage.CommunicationRequest", easeOff, StringComparison.Ordinal);
         Assert.DoesNotContain("Vibrator", AllCode(), StringComparison.Ordinal);
         Assert.DoesNotContain("Toast", AllCode(), StringComparison.Ordinal);
     }
@@ -217,10 +244,64 @@ public class BeatWearInvariantsTests
     }
 
     [Fact]
-    public void BeatReachesNoHealthServicesYet()
+    public void BeatReadsHealthServicesAndNamesConcurrentFuturesItself()
     {
-        // D4 brings Health Services; D3 must not pull its alpha binding in early (A64, the transitive-pinning trap).
-        Assert.DoesNotContain("Health.ServicesClient", Text(Beat("Beat.Wear.csproj")), StringComparison.Ordinal);
+        // D4 (W-7.1.1, A64): the binding at the central pin, and Concurrent.Futures named beside it, since the binding reaches it
+        // only through Concurrent.Futures.Ktx's exact range, which the central version sits outside (the 17 Nov trap).
+        var project = Text(Beat("Beat.Wear.csproj"));
+
+        Assert.Contains("<PackageReference Include=\"Xamarin.AndroidX.Health.ServicesClient\" />", project, StringComparison.Ordinal);
+        Assert.Contains("<PackageReference Include=\"Xamarin.AndroidX.Concurrent.Futures\" />", project, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheExerciseKeepsNoRoute()
+    {
+        // A23: Health Services is told GPS is off, and no location data type is ever asked for.
+        var health = Code(Beat("HealthSession.cs"));
+
+        Assert.Contains("SetIsGpsEnabled(false)", health, StringComparison.Ordinal);
+        Assert.Contains("SetIsAutoPauseAndResumeEnabled(false)", health, StringComparison.Ordinal);
+        Assert.Contains("HealthPlan.For(", health, StringComparison.Ordinal);
+        Assert.DoesNotContain("DataType.Location", AllCode(), StringComparison.Ordinal);
+        Assert.DoesNotContain("LocationData", AllCode(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryHealthServicesWaitIsBounded()
+    {
+        // Health Services answers through a ListenableFuture; each is waited for at most its share, never on the main thread.
+        var lines = Sources().SelectMany(path => Code(path).Split('\n').Select((line, index) => (Path: Path.GetFileName(path), Line: line, Number: index + 1))).ToList();
+        string[] calls = ["CapabilitiesAsync", "CurrentExerciseInfoAsync", "StartExerciseAsync", "EndExerciseAsync", "ClearUpdateCallbackAsync"];
+
+        var waits = lines.Where(entry => calls.Any(call => entry.Line.Contains(call, StringComparison.Ordinal))).ToList();
+        var unbounded = waits.Where(entry => !entry.Line.Contains("HealthWaitAsync(", StringComparison.Ordinal)).Select(entry => $"{entry.Path}:{entry.Number}: {entry.Line.Trim()}").ToList();
+
+        Assert.Equal(calls.Length, calls.Count(call => waits.Any(entry => entry.Line.Contains(call, StringComparison.Ordinal))));
+        Assert.True(unbounded.Count == 0, "A Health Services call waited for with no bound:\n" + string.Join("\n", unbounded));
+        Assert.Contains("BeatWaits.Health", Code(Beat("HealthSession.cs")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReadingsArriveOnTheScreensThread()
+    {
+        // The session's readings, its Ease off and its tempo are the screen's: Health Services calls back on the main executor.
+        var health = Code(Beat("HealthSession.cs"));
+
+        Assert.Contains("SetUpdateCallback(ContextCompat.GetMainExecutor(", health, StringComparison.Ordinal);
+        Assert.Contains("IExerciseUpdateCallback", health, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void HealthServicesIsStartedOffTheMainThread()
+    {
+        var calls = Sources().Where(path => Path.GetFileName(path).EndsWith("Activity.cs", StringComparison.Ordinal))
+            .SelectMany(path => Code(path).Split('\n').Where(line => Regex.IsMatch(line, @"HealthSession\.(StartAsync|EndLeftOverAsync)\(|\.EndAsync\(")).Select(line => (Path: Path.GetFileName(path), Line: line)))
+            .ToList();
+
+        Assert.NotEmpty(calls);
+        var onTheScreen = calls.Where(call => !call.Line.Contains("Task.Run(", StringComparison.Ordinal)).Select(call => $"{call.Path}: {call.Line.Trim()}").ToList();
+        Assert.True(onTheScreen.Count == 0, "A Health Services wait started on the main thread:\n" + string.Join("\n", onTheScreen));
     }
 
     [Fact]

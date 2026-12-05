@@ -3,8 +3,8 @@ namespace Watch.Domain.Beat;
 /// <summary>
 /// The session's heart (P14 D3, W-7.1.5, A24, A29): every reading kept for the hand-back, and watched for worrying exertion
 /// by <see cref="ExertionWatch"/> only when today's answer carried zone limits, each Ease off kept as a mark. With no limits
-/// there is nothing to judge against, so it never says Ease off. Live readings arrive with Health Services in D4; until then a
-/// strength session hears none and holds nothing. In memory only. Pure: the clock is the readings' own.
+/// there is nothing to judge against, so it never says Ease off. Since D4 the readings come from Health Services through
+/// <see cref="SessionReadings"/>. In memory only. Pure: the clock is the readings' own.
 /// </summary>
 public sealed class SessionPulse
 {

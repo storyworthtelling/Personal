@@ -4883,3 +4883,135 @@ the Today quiet line at 1.68.
 - **Not verified on a device — all of it:** the Data Layer both ways, the keystore seal on a Pixel Watch, the capability-change
   listener waking Beat, Do Not Disturb changing under the owner's grant and calls and texts behaving as above, the rest buzz,
   the screens on the 41 mm and 45 mm faces, TalkBack, and the first `build-watch.yml` run with Beat in it.
+
+# Chunk D4 · Beat's readings: Health Services, Ease off live, and the beat told to Wave (W-7.1.1, W-7.1.4 to W-7.1.6, PC3)
+
+Every figure below is from a real run on 5 Dec 2026. The tests were written first; the red runs were taken against the code as
+it stood before each part.
+
+## What it is
+
+- **Health Services** (`Watch/Beat.Wear/HealthSession.cs`, W-7.1.1, A64): Beat.Wear references
+  `Xamarin.AndroidX.Health.ServicesClient` at the central pin (1.1.0-alpha03, unchanged) and names
+  `Xamarin.AndroidX.Concurrent.Futures` itself. Every member called was read out of the binding's own assembly metadata first.
+  Each session starts an exercise of its kind through `ExerciseClient` (`HealthPlan`: run → `Running`, walk → `Walking`,
+  treadmill → `RunningTreadmill`, cycle → `BikingStationary`, row → `RowingMachine`, strength → `StrengthTraining`, mobility →
+  `Stretching`), asking only for what the watch says it can measure (`ExerciseCapabilities`) and the permissions allow: heart
+  rate always, steps a minute and distance on foot, distance on a ride and a row, heart rate alone for strength and mobility
+  (A85). GPS off and auto-pause off; no location data type and no location permission (A23). Every call
+  (`CapabilitiesAsync`, `CurrentExerciseInfoAsync`, `StartExerciseAsync`, `EndExerciseAsync`, `ClearUpdateCallbackAsync`) is
+  waited for at most `BeatWaits.Health` (10 s) through `HealthWaitAsync`, on the pool; a future past it is cancelled.
+- **Readings** arrive on the main executor and go to `SessionReadings` (Domain): the heart, rounded, to `SessionPulse`, so
+  `ExertionWatch` judges Ease off as the readings come; cadence kept as its series; distance the latest total, never going back.
+  The readings' stamps (`TimeDurationFromBoot`) and the rests' edges are both measured on the clock since boot from Start
+  (`LiveSession.Elapsed`). The finished session now carries heart, cadence, Ease off marks and metres (`LiveSession.Record`).
+- **On the wrist** (mock: A set, A run, Ease off): a set shows "112 bpm" between its unit and its prompt (`BeatLayout.SetHeart`,
+  1.32, since Stop sits where the mock draws it); a run, a walk, the treadmill, a ride and a row show the run screen
+  (`MovingScreen`): the time gone, then cadence (on foot), heart rate in Beat's colour and kilometres to a tenth, a dash for a
+  reading not yet in. Ease off buzzes `WatchTokens.Haptics.EaseOff` at `BuzzUsage.CommunicationRequest` (so it sounds through a
+  set's Do Not Disturb) and shows "Ease off" and the heart for 10 s or until a tap.
+- **Permissions** asked on Today's screen as Start is tapped (`SensorAccess`): the heart is `BODY_SENSORS` (manifest
+  `maxSdkVersion="35"`) up to Android 15 and `health.READ_HEART_RATE` from Android 16; `ACTIVITY_RECOGNITION` only on foot. A
+  refusal still runs the session, without what was refused, and says one sentence where the heart would be
+  (`BeatWords.For(SensorTrouble)`); the same slot says "This watch can’t record this workout." when Health Services is missing,
+  doesn't offer the kind or won't start.
+- **`beat/tempo`** (PC3): Beat tells Wave the beat a minute through an explicit broadcast to
+  `com.storyworthtelling.focusphone.audio.wave.BeatTempoReceiver` under the signature permission
+  `com.storyworthtelling.focusphone.audio.RECEIVE_BEAT_TEMPO`, with integer extras `v` (1) and `beat`; both apps declare and
+  request it in their own `ContractPermissions.cs`; Beat queries Wave's package (`<queries>`). `TempoCourier` checks Wave is
+  installed and the permission held before it sends (`TempoCue.Before`). What is told (`BeatTempo`): on foot the steps a minute,
+  else the plan's band middle inside Score's dial (90–180); nothing before Start or after the end. Paced by `TempoPace` (a change
+  after 2 s, the same beat every 5 s). Wave's receiver reads `v` first (`TempoCue.Read`: newer refused, a beat outside 0–300
+  unreadable), keeps the good beat on the clock since boot (`WaveSession.BeatCue`), and the player follows it while fresh
+  (`TempoLead`, 15 s) through the same `CadenceTempo`, ahead of the step counter and whether or not Match your steps is on.
+- **Logs**, never a reading: `BeatLogLines.Health(BeatHealthEvent, count)` for availability, capability (`TypeUnsupported`,
+  `MetricUnsupported n`), the permissions (`SensorsAsked`, `SensorsAllowed`, `HeartRefused`, `StepsRefused`), start and end, an end
+  the system chose (`EndedPermissionLost`, `EndedPauseExpired`, `EndedMissingListener`, `EndedSuperseded`, `EndedBySystem`),
+  `OtherAppExercising`, `LeftOverEnded`, `RegistrationFailed`, `OffBody`, `HeartAvailable`, `ReadingGap`/`ReadingsBack` (30 s);
+  `Wrist(EaseOffBuzzed|EaseOffNotBuzzed|TempoSent n)`; `TempoSent()`/`TempoNotSent(outcome|exception)`, said once per change of
+  outcome; Wave's `WaveLogLines.BeatTempo(read, count)` at the 1st, 10th, 100th … of each outcome (`CueTally`) and
+  `TempoFollows(Beat|Steps|None)` as the lead changes. A failure is a word line and then a plain literal with the shape.
+
+## Tests written first
+
+`Watch.Tests/Beat`: `HealthPlanTests`, `SessionReadingsTests`, `MovingScreenTests`, `BeatTempoTests`, `TempoCueTests`,
+`BeatHealthLinesTests`; `Watch.Tests/Wave/TempoLeadTests`; `Watch.Tests/Guard/BeatTempoContractTests` (the watch contract
+table, each end's `ContractPermissions.cs`, the receiver's attributes and reads, the courier's explicit component, permission,
+`v` and check, Beat's query for Wave, no other watch broadcast, Beat's one send); `BeatWearInvariantsTests` rewritten for D4
+(the permissions and no location, the on-screen ask and the refusal sentence, the binding and Concurrent.Futures named, no
+route, every Health Services wait bounded, readings on the main executor, starts off the main thread, two buzzes: the rest's
+end and Ease off at the request-to-talk usage); `WaveInvariantsTests` (the receiver's filter). `RepoGuards.Tests`:
+`DashLogsCarryNoPayloadTests` (Beat's new holes and parameters, the new wrist files; Wave's `BeatTempo`/`TempoFollows` and the
+receiver's file).
+
+## Red
+
+- `Watch.Tests`, first run: **did not compile**, 35 errors (CS0103 × 29, CS0246 × 6: no `HealthPlan`, `SessionReadings`,
+  `MovingScreen`, `BeatTempo`, `TempoPace`, `TempoCue`, `BeatHealthEvent`, `TempoSource`, the `WatchIdentity` names).
+- `Watch.Tests`, with the domain and before the heads: 2875 tests, **16 failed**; 2 of them `MergedLibraryTests`, since the
+  first name, `TempoSource`, carries "source", which the merged-library rule keeps to Wave's sources contract — renamed
+  `TempoLead`; then **14 failed** (7 `BeatWearInvariantsTests`, 7 `BeatTempoContractTests`).
+- `Watch.Tests`, with the heads: **1 failed** (`WaveInvariantsTests.TheSignInCheckHasNoLauncherEntry`, which lists every
+  intent filter in Wave; the receiver's added).
+- `RepoGuards.Tests`: 532 tests, **3 failed** (`TheBeatLinesTakeNoMessage`: `HealthEnds.Said(SystemEnd why)` sat in the lines
+  file, moved to `HealthEnds.cs`; the Beat and Wave wrist files missing), then with the heads **2 failed**
+  (`TheBeatWristLogsOnlyBeatLines`: `BeatLog.Quiet` with a `BeatLogLines` line, and a conditional line;
+  `FixedWordingTests`: "would not" in a log literal).
+- `Beat.Wear` first build: 1 error (`Protection` needs `Android.Content.PM`), then 2 warnings (CS4014, CS8604), fixed.
+
+## Green
+
+- `Watch.Tests` **2875 passed**. `RepoGuards.Tests` **532 passed**. `Storyworthtelling.Updates.Tests` **201 passed**.
+  `Constitution.Tests` **7900 passed** and `Codex.Tests` **3917 passed** (both read `WatchIdentity`).
+- `Beat.Wear` and `Wave.Wear` **compile** (Debug, no C# warnings; dl.google.com reachable). Beat's one restore warning is
+  NU1608 (below). `check-dependency-graph.py` on `Watch/Beat.Wear` and `Watch/Wave.Wear`: nothing missing. `leakscan --ci`: no
+  personal-data shapes.
+
+## The dependency trap, checked
+
+The binding reaches `androidx.concurrent.futures` only through `Xamarin.AndroidX.Concurrent.Futures.Ktx` 1.2.0.1, whose nuspec
+asks for `Concurrent.Futures` in `[1.2.0.1, 1.2.1)`; the central pin is 1.3.0.4, so NuGet warns NU1608. Restored with and without
+Beat naming `Concurrent.Futures`, the graph held `Concurrent.Futures` 1.3.0.4 both times and the check passed; Beat names it
+anyway, as every project that reaches it should (`BeatWearInvariantsTests`). Resolved beside it: Guava 33.2.1.1, Guava
+ListenableFuture 9999.0.0 (the empty stub), FailureAccess 1.0.2.6. **No central pin changed**, so no phone head's graph moved.
+
+## Decisions made (each the owner's to overturn)
+
+- **No pedalling or stroke rate.** Health Services 1.1.0-alpha03 has no cycling or rowing cadence data type, so a ride and a row
+  record heart rate and distance, and their tempo is the plan's band. A cadence on a ride is never counted as steps.
+- **Tempo for strength and mobility is the exercise in hand's band middle**, clamped to Score's dial (90–180); an exercise with
+  no band tells nothing, and Wave falls back after 15 s.
+- **Beat leads Wave's tempo with Match your steps off**: a session the owner started is the workout tempo is for. While Beat is
+  fresh the step counter is still read if tempo is on, but not followed.
+- **Freshness 15 s; pace 2 s for a change, 5 s for the same beat.** Three resends fit in the window, so one dropped broadcast
+  never lapses it.
+- **A manifest receiver**, so a telling may start Wave's process mid-workout; it only keeps the beat.
+- **A tap during a moving session runs the undo ring before it ends the session as done**: a run is one long set, and a stray
+  tap would otherwise finish it. Stop is unchanged.
+- **Ease off stays 10 s or until a tap**, and a tap takes it away before it can end a set.
+- **No foreground service.** The session screen keeps the watch awake; an exercise of Beat's own left running by a process that
+  died is ended the next time Today opens (`LeftOverEnded`). Another app's exercise is replaced by Start (`OtherAppExercising`).
+- **What the permissions refused is not asked of Health Services**, which would otherwise refuse the whole exercise.
+- **The mock's "Steady, as planned" note is not drawn**: nothing decides it. Its slot says what can't be recorded.
+- **The set's heart line sits at 1.32**, between the unit and the prompt, since Stop holds the mock's 1.7.
+
+## Un-evidenced constants
+
+`BeatWaits.Health` (10 s), `SessionReadings.GapAfter` (30 s), `EaseOffScreen.Shown` (10 s), `TempoPace.Least` (2 s) and
+`Resend` (5 s), `TempoLead.Fresh` (15 s), `BeatLayout.SetHeart` (1.32), `MovingWidth` (0.5 of the radius).
+
+## Owner setup steps
+
+- Install Beat and Wave from the same build (one signature): the contract permission is signature level, and a Wave installed
+  before this build doesn't declare it until it is updated.
+- Allow Beat the heart and, for runs and walks, physical activity when Today asks.
+
+## Not done, not verified
+
+- An in-app way to turn a refused permission back on (the watch's Settings → Apps → Beat → Permissions does it).
+- The log relay to Constitution (still a fix-round item).
+- **Not verified on a device — all of it:** Health Services on a Pixel Watch (which kinds and data types it offers, the
+  permission dialog on Wear OS 6, whether `READ_HEART_RATE` is what Android 16 asks, readings' timing, an end the system
+  chooses), Ease off against a real heart, the buzz through Do Not Disturb, the run screen on the 41 mm and 45 mm faces,
+  `beat/tempo` reaching Wave (the signature permission, package visibility, a manifest receiver starting Wave), and Wave's
+  music following it.

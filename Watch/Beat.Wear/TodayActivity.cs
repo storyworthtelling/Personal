@@ -31,6 +31,10 @@ public sealed class TodayActivity : Activity
     private BeatTrouble? trouble;
     private bool asking;
 
+    // Set as the session screen is opened from a permission's answer, which comes just before this screen resumes: the resume
+    // must not open it a second time.
+    private bool opening;
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
@@ -59,7 +63,11 @@ public sealed class TodayActivity : Activity
         base.OnResume();
         if (LiveSession.Current is not null)
         {
-            StartActivity(typeof(SessionActivity));
+            if (!opening)
+            {
+                StartActivity(typeof(SessionActivity));
+            }
+            opening = false;
             return;
         }
 
@@ -68,6 +76,7 @@ public sealed class TodayActivity : Activity
         QuietHold.Moved(this, false);
         var context = ApplicationContext!;
         Screens.Unwatched(Task.Run(() => HandBack.RetryAsync(context, HandBackCue.Opened)));
+        Screens.Unwatched(Task.Run(() => HealthSession.EndLeftOverAsync(context)));
 
         var now = DateTimeOffset.Now;
         if (!asking && TodayHold.Shared.NeedsAsk(Day(now), now))
@@ -107,16 +116,51 @@ public sealed class TodayActivity : Activity
         Screens.Show(line is not null, words);
     }
 
-    // Start is the owner's tap (A25): the session begins now, from today's held answer.
+    // Start is the owner's tap (A25): the sensors the session needs are asked for first, on this screen, and the session
+    // begins with whatever the answer allows (P14 D4).
     private void Begin()
     {
-        if (TodayHold.Shared.For(Day(DateTimeOffset.Now))?.Workout is not { Exercises.Count: > 0 } workout || LiveSession.Current is not null)
+        if (Workout() is not { } workout || LiveSession.Current is not null)
         {
             return;
         }
-        LiveSession.Begin(workout, DateTimeOffset.Now);
+        var missing = SensorAccess.Missing(this, workout.Kind);
+        if (missing.Length == 0)
+        {
+            Go(workout, SensorTrouble.None, false);
+            return;
+        }
+        BeatLog.Info(BeatLogLines.Health(BeatHealthEvent.SensorsAsked));
+        RequestPermissions(missing, SensorAccess.Request);
+    }
+
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Android.Content.PM.Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != SensorAccess.Request || Workout() is not { } workout || LiveSession.Current is not null)
+        {
+            return;
+        }
+        var missing = SensorAccess.Missing(this, workout.Kind);
+        var trouble = HealthPlan.Trouble(workout.Kind, !missing.Contains(SensorAccess.Heart), !missing.Contains(SensorAccess.Steps));
+        BeatLog.Info(BeatLogLines.Health(trouble switch
+        {
+            SensorTrouble.HeartRefused => BeatHealthEvent.HeartRefused,
+            SensorTrouble.StepsRefused => BeatHealthEvent.StepsRefused,
+            _ => BeatHealthEvent.SensorsAllowed,
+        }));
+        Go(workout, trouble, true);
+    }
+
+    private void Go(BeatWorkout workout, SensorTrouble trouble, bool answered)
+    {
+        LiveSession.Begin(workout, DateTimeOffset.Now, trouble);
+        opening = answered;
         StartActivity(typeof(SessionActivity));
     }
+
+    private BeatWorkout? Workout() =>
+        TodayHold.Shared.For(Day(DateTimeOffset.Now))?.Workout is { Exercises.Count: > 0 } workout ? workout : null;
 
     private static DateOnly Day(DateTimeOffset now) => DateOnly.FromDateTime(now.LocalDateTime);
 }

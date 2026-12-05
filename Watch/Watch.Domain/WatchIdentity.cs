@@ -212,6 +212,25 @@ public static class WatchIdentity
     /// <summary>Every Beat path release D uses, in the plan's order (<c>beat/day</c> joins in release E).</summary>
     public static readonly IReadOnlyList<string> BeatPaths = [BeatTodayPath, BeatSessionPath];
 
+    // ---- beat/tempo (P14 D4, PC3): Beat tells Wave the beat on the one watch, by broadcast, not the Data Layer ----
+
+    /// <summary>The contract's name in the log.</summary>
+    public const string BeatTempoContract = "beat/tempo";
+
+    /// <summary>The signature permission both Beat and Wave declare and request; Wave's receiver is guarded by it.</summary>
+    public const string BeatTempoPermission = "com.storyworthtelling.focusphone.audio.RECEIVE_BEAT_TEMPO";
+
+    public const string BeatTempoAction = "com.storyworthtelling.focusphone.audio.action.BEAT_TEMPO";
+
+    /// <summary>Wave's receiver, registered by this name in Wave's manifest; Beat names it explicitly.</summary>
+    public const string BeatTempoReceiverName = "com.storyworthtelling.focusphone.audio.wave.BeatTempoReceiver";
+
+    /// <summary>The integer contract version, as every suite broadcast carries.</summary>
+    public const string BeatTempoVersionExtra = "v";
+
+    /// <summary>The beat a minute, an integer.</summary>
+    public const string BeatTempoBeatExtra = "beat";
+
     // ---- Constitution's half of Beat (P14 D2): the phone end of the same contracts ----
 
     /// <summary>What Constitution advertises (its <c>android_wear_capabilities</c>), so Beat can find the phone that holds the plan.</summary>

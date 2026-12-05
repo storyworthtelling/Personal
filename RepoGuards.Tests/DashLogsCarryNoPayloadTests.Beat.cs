@@ -22,10 +22,11 @@ public partial class DashLogsCarryNoPayloadTests
 
     private const string BeatWristLog = "Watch/Beat.Wear/BeatLog.cs";
 
-    private static readonly string[] BeatHoles = ["contract", "read.Version", "BeatCodec.Version", "reader", "outcome", "count", "typeName", "wristEvent"];
+    private static readonly string[] BeatHoles = ["contract", "read.Version", "BeatCodec.Version", "reader", "outcome", "count", "typeName", "wristEvent", "healthEvent", "TempoCue.Version"];
 
     private static readonly string[] BeatParameters =
-        ["string path", "Exception failure", "ContractRead<BeatMessage> read", "BeatEnd reader", "BeatOutcome outcome", "int count = 0", "BeatWristEvent wristEvent"];
+        ["string path", "Exception failure", "ContractRead<BeatMessage> read", "BeatEnd reader", "BeatOutcome outcome", "int count = 0", "BeatWristEvent wristEvent",
+         "BeatHealthEvent healthEvent", "TempoSendOutcome outcome"];
 
     [Fact]
     public void TheBeatLinesAreFilledFromNoPayload()
@@ -89,7 +90,7 @@ public partial class DashLogsCarryNoPayloadTests
         // memory; its log holds neither. Every line goes through BeatLog, as a BeatLogLines line or a plain literal.
         var sources = Sources(BeatWrist).ToList();
         Assert.Contains(sources, source => source.Path == BeatWristLog);
-        foreach (var file in new[] { "ConstitutionLink.cs", "HandBack.cs", "PendingSessions.cs", "QuietHold.cs", "SessionActivity.cs", "TodayActivity.cs", "PhoneNearListener.cs" })
+        foreach (var file in new[] { "ConstitutionLink.cs", "HandBack.cs", "PendingSessions.cs", "QuietHold.cs", "SessionActivity.cs", "TodayActivity.cs", "PhoneNearListener.cs", "HealthSession.cs", "SensorAccess.cs", "TempoCourier.cs" })
         {
             Assert.Contains(sources, source => source.Path.EndsWith(file, StringComparison.Ordinal));
         }

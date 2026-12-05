@@ -1,3 +1,4 @@
+using Watch.Domain.Beat;
 using Watch.Domain.Updates;
 using Watch.Domain.Wave.Logs;
 using Watch.Domain.Wave.Sources;
@@ -110,6 +111,24 @@ public static class WaveLogLines
         var typeName = failure.GetType().Name;
         return $"CONTRACT {contract}: not sent, {typeName}";
     }
+
+    /// <summary><c>beat/tempo</c>, Beat's beat heard (P14 D4): the contract, the version and a count, never the beat.</summary>
+    public static string BeatTempo(ContractRead<BeatTempoCue> read, int count = 0)
+    {
+        var contract = WatchIdentity.BeatTempoContract;
+        return (read.Refusal, count > 1) switch
+        {
+            (ContractRefusal.None, false) => $"CONTRACT {contract}: received v{read.Version}",
+            (ContractRefusal.None, true) => $"CONTRACT {contract}: received v{read.Version} {count}",
+            (ContractRefusal.Newer, false) => $"CONTRACT {contract}: refused v{read.Version}, newer than Wave reads",
+            (ContractRefusal.Newer, true) => $"CONTRACT {contract}: refused v{read.Version}, newer than Wave reads {count}",
+            (_, false) => $"CONTRACT {contract}: refused, unreadable",
+            (_, true) => $"CONTRACT {contract}: refused, unreadable {count}",
+        };
+    }
+
+    /// <summary>Where cadence tempo hears the beat from, said as it changes (P14 D4).</summary>
+    public static string TempoFollows(TempoFrom from) => $"TEMPO follows {from}";
 
     public static string Outcome(string path, WaveOutcome outcome, int count = 0)
     {

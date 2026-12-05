@@ -41,6 +41,9 @@ public static class SessionScreen
         return new RestScreen(BeatWords.Clock(left), fraction, next is null ? null : BeatWords.Next(next.Name));
     }
 
+    /// <summary>The heart rate under a set's prompt (mock: A set, "112 bpm"), once one is in; null before.</summary>
+    public static string? Heart(int? bpm) => bpm is { } heart ? $"{heart.ToString(System.Globalization.CultureInfo.InvariantCulture)} {BeatWords.Bpm}" : null;
+
     public static DoneScreen Done(BeatWorkout workout, DateTimeOffset started, DateTimeOffset ended)
     {
         ArgumentNullException.ThrowIfNull(workout);

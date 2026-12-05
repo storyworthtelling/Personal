@@ -63,6 +63,25 @@ public static class BeatWords
     /// <summary>Done, when the phone could not take it: it is held and tried again when the phone is near or Beat opens.</summary>
     public const string Waiting = "Waiting for your phone.";
 
+    /// <summary>The heart rate's unit (mock: A set, A run, Ease off).</summary>
+    public const string Bpm = "bpm";
+
+    /// <summary>Steps a minute's unit (mock: A run).</summary>
+    public const string Spm = "spm";
+
+    /// <summary>Distance's unit (mock: A run).</summary>
+    public const string Km = "km";
+
+    /// <summary>Why a session records less than it might, as one plain sentence; null when nothing is missing.</summary>
+    public static string? For(SensorTrouble trouble) => trouble switch
+    {
+        SensorTrouble.None => null,
+        SensorTrouble.HeartRefused => "Heart rate isn’t allowed, so it isn’t recorded.",
+        SensorTrouble.StepsRefused => "Steps aren’t allowed, so cadence isn’t recorded.",
+        SensorTrouble.Unavailable => "This watch can’t record this workout.",
+        _ => throw new ArgumentOutOfRangeException(nameof(trouble), trouble, "Not a trouble Beat knows."),
+    };
+
     public static string For(BeatTrouble trouble) => trouble switch
     {
         BeatTrouble.NoPhone => "Your phone isn’t in reach.",
