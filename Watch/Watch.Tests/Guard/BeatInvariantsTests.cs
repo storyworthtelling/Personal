@@ -40,6 +40,22 @@ public class BeatInvariantsTests
     }
 
     [Fact]
+    public void ConstitutionsHalfIsFrozen()
+    {
+        // P14 D2: Play services delivers to Constitution's listener by its registered name, and Beat finds the phone by the
+        // capability Constitution advertises.
+        Assert.Equal("com.storyworthtelling.constitution.BeatListener", WatchIdentity.BeatListenerName);
+        Assert.StartsWith(WatchIdentity.BeatPackage + ".", WatchIdentity.BeatListenerName, StringComparison.Ordinal);
+        Assert.Equal("constitution-beat", WatchIdentity.ConstitutionCapability);
+        string[] capabilities =
+        [
+            WatchIdentity.InstallerCapability, WatchIdentity.PostCapability, WatchIdentity.DashCapability, WatchIdentity.ScoreCapability,
+            WatchIdentity.WaveCapability, WatchIdentity.ConstitutionCapability,
+        ];
+        Assert.Equal(capabilities.Length, capabilities.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
     public void TheHealthServicesBindingIsPinned()
     {
         var props = XDocument.Load(Path.Combine(WatchFiles.RepoRoot(), "Directory.Packages.props"));

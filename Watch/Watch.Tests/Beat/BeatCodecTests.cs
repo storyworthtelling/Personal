@@ -90,9 +90,32 @@ public class BeatCodecTests
         Assert.Equal(BeatKind.Strength, workout.Kind);
         Assert.Equal(TimeSpan.FromMinutes(35), workout.Length);
         Assert.Equal(3, workout.Zone);
-        Assert.Equal([98, 115, 132, 149, 166], workout.Limits.Floors);
+        Assert.Equal([98, 115, 132, 149, 166], workout.Limits!.Floors);
         Assert.Equal(183, workout.Limits.Maximum);
         Assert.Equal([Squat, PushUp, Plank], workout.Exercises);
+    }
+
+    [Fact]
+    public void AWorkoutWithNoLimitsTravelsWithoutThem()
+    {
+        // P14 D2: with no birthdate and too little history the phone has no limits to send (W-8.1.3), so the workout goes
+        // without them and Ease off stays quiet on the wrist, rather than judging against numbers nobody worked out.
+        var bare = new BeatToday(Day, Strength with { Limits = null }, MorningChange.None);
+        var json = JsonNode.Parse(BeatCodec.Encode(bare))!["workout"]!.AsObject();
+
+        Assert.DoesNotContain(json, field => field.Key is "floors" or "maximum");
+        var read = Assert.IsType<BeatToday>(BeatCodec.Decode(WatchIdentity.BeatTodayPath, BeatCodec.Encode(bare)).Message);
+        Assert.Null(read.Workout!.Limits);
+        Assert.Equal(bare, read);
+    }
+
+    [Theory]
+    [InlineData("workout/floors")]
+    [InlineData("workout/maximum")]
+    public void HalfTheLimitsIsUnreadable(string at)
+    {
+        // The floors and the maximum travel together or not at all.
+        Assert.Equal(ContractRefusal.Unreadable, Decode(WatchIdentity.BeatTodayPath, Changed("today", at, null)).Refusal);
     }
 
     [Fact]

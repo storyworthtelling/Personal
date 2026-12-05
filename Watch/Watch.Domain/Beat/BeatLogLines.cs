@@ -29,6 +29,27 @@ public enum BeatOutcome
 
     /// <summary>The wrist asked and the phone did not answer within its wait.</summary>
     NoAnswer,
+
+    /// <summary>The phone's saved week could not be read, so today was not answered (P14 D2): the wrist asks again.</summary>
+    NoPlan,
+
+    /// <summary>A recorded session the phone had already kept, answered <c>kept</c> again and written nowhere twice (P14 D2).</summary>
+    AlreadyKept,
+
+    /// <summary>A recorded session the phone's store would not take: not answered, so the wrist holds it and sends it again.</summary>
+    NotKept,
+
+    /// <summary>Kept sessions written to this phone's Health Connect (A66), counted.</summary>
+    HealthWritten,
+
+    /// <summary>Health Connect refused the write: a write permission not granted.</summary>
+    HealthDenied,
+
+    /// <summary>This phone has no Health Connect to write to.</summary>
+    HealthUnsupported,
+
+    /// <summary>Health Connect's write failed for another reason; the session stays waiting to be written.</summary>
+    HealthFailed,
 }
 
 /// <summary>

@@ -212,6 +212,17 @@ public static class WatchIdentity
     /// <summary>Every Beat path release D uses, in the plan's order (<c>beat/day</c> joins in release E).</summary>
     public static readonly IReadOnlyList<string> BeatPaths = [BeatTodayPath, BeatSessionPath];
 
+    // ---- Constitution's half of Beat (P14 D2): the phone end of the same contracts ----
+
+    /// <summary>What Constitution advertises (its <c>android_wear_capabilities</c>), so Beat can find the phone that holds the plan.</summary>
+    public const string ConstitutionCapability = "constitution-beat";
+
+    /// <summary>
+    /// Constitution's listener on the phone, registered by this name in Constitution's manifest: today's ask
+    /// (<see cref="BeatTodayPath"/>) and the finished session (<see cref="BeatSessionPath"/>).
+    /// </summary>
+    public const string BeatListenerName = "com.storyworthtelling.constitution.BeatListener";
+
     // ---- Post's half of Dash (P14 B2): the phone end of the same contracts ----
 
     /// <summary>What Post advertises (its <c>android_wear_capabilities</c>), so Dash can find the phone that carries the texts.</summary>

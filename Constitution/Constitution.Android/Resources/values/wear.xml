@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What Constitution offers the Data Layer, so Beat on the watch can find the phone that holds the week and keeps its sessions
+     (WatchIdentity.ConstitutionCapability, P14 D2). The array's name is Wear OS's own. -->
+<resources>
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>constitution-beat</item>
+    </string-array>
+</resources>

@@ -19,6 +19,13 @@
     <!-- WorkManager needs androidx.concurrent.futures; without a direct reference, transitive pinning drops it from
          the APK and the app dies at start (OneBuildSettingTests.EveryProjectWithWorkManagerNamesConcurrentFuturesItself). -->
     <PackageReference Include="Xamarin.AndroidX.Concurrent.Futures" />
+    <!-- The Data Layer (MessageClient, the listener service), Microsoft's binding of play-services-wearable: the only way
+         Beat on the watch reaches Constitution (P14 D2), as Dash reaches Post and Wave reaches Score. -->
+    <PackageReference Include="Xamarin.GooglePlayServices.Wearable" />
+    <!-- As Post's and Score's: Play services' Fragment 1.9 needs LiveData.Core 2.11, which WorkManager 2.10's LiveData 2.9.1
+         refuses by an exact range (NU1107), so the head takes LiveData 2.11 itself. No central version: with transitive pinning
+         one would be forced on every head (OneBuildSettingTests.LiveDataIsNotPinnedForEveryone). -->
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData" VersionOverride="2.11.0.1" />
   </ItemGroup>
 
   <ItemGroup>
@@ -28,5 +35,7 @@
     <ProjectReference Include="..\..\FocusPhone\Codex.Ui.Android\Codex.Ui.Android.csproj" />
     <!-- The update channel's shared decisions: which APKs this app installs on the phone it wakes on. -->
     <ProjectReference Include="..\..\Storyworthtelling.Updates\Storyworthtelling.Updates.csproj" />
+    <!-- Beat's contracts, codec and log lines (P14 D2), the watch's own rules, BCL only. -->
+    <ProjectReference Include="..\..\Watch\Watch.Domain\Watch.Domain.csproj" />
   </ItemGroup>
 </Project>

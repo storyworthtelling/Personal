@@ -196,11 +196,20 @@ public static class ConstitutionIdentity
     /// </summary>
     public const string HouseholdFileName = "storyworthtelling-constitution-household.json";
 
+    /// <summary>
+    /// Beat's listener's registered Java name (P14 D2): Play services delivers the wrist's messages to it by this name, and the watch's
+    /// own record of it (<c>Watch.Domain.WatchIdentity.BeatListenerName</c>) is the same string. Frozen like every registered name.
+    /// </summary>
+    public const string BeatListenerName = ApplicationId + ".BeatListener";
+
     /// <summary>Every registered activity and alias Java name, for the guard to enumerate.</summary>
     public static IReadOnlyList<string> Activities { get; } = [MainActivityName, HealthRationaleActivityName, PermissionUsageAliasName];
 
     /// <summary>Every registered broadcast receiver Java name, for the guard to enumerate.</summary>
     public static IReadOnlyList<string> Receivers { get; } = [BudgetReceiverName];
+
+    /// <summary>Every registered service Java name, for the guard to enumerate.</summary>
+    public static IReadOnlyList<string> Services { get; } = [BeatListenerName];
 
     /// <summary>Every custom permission this app declares, for the guard to enumerate.</summary>
     public static IReadOnlyList<string> DeclaredPermissions { get; } = [BudgetPermission];

@@ -4,7 +4,10 @@ using Constitution.Domain.Body;
 using Constitution.Domain.Notices;
 using Constitution.Domain.Waiting;
 using Constitution.Infrastructure.Backup;
+using Constitution.Infrastructure.Beat;
 using Constitution.Tests.Guard;
+using Watch.Domain;
+using Watch.Domain.Beat;
 
 namespace Constitution.Tests.Body;
 
@@ -425,7 +428,7 @@ public class BodyStaysHomeTests
     {
         var folders = BodyOutbound.InfrastructureAllowlist.Where(entry => entry.Path.EndsWith('/')).ToList();
 
-        Assert.Equal(["Backup/", "Body/"], folders.Select(entry => entry.Path));
+        Assert.Equal(["Backup/", "Beat/", "Body/"], folders.Select(entry => entry.Path));
         Assert.Equal(["Backup/"], BodyOutbound.InfrastructureAllowlist.Where(entry => entry.MayLeave).Select(entry => entry.Path));
         Assert.All(BodyOutbound.InfrastructureAllowlist, entry =>
         {
@@ -541,6 +544,74 @@ public class BodyStaysHomeTests
         }
     }
 
+    // ---- 5. the wrist (P14 D2) ----
+
+    [Fact]
+    public void TheWristsSessionIsTheOneNamedInboundPath()
+    {
+        // A Body value may arrive from the person's own watch on exactly the paths named here, each with its reason; any other Beat
+        // message that carries Body would need a line here and a reviewer's yes.
+        Assert.Equal([WatchIdentity.BeatSessionPath], BodyOutbound.InboundBodyPaths.Select(entry => entry.Path));
+        Assert.All(BodyOutbound.InboundBodyPaths, entry => Assert.False(string.IsNullOrWhiteSpace(entry.Reason)));
+
+        var carrying = typeof(BeatMessage).Assembly.GetTypes()
+            .Where(type => type.IsSubclassOf(typeof(BeatMessage)) && !type.IsAbstract)
+            .Where(type => BodyVocabulary.Current.ForbiddenTypes.Contains(type)
+                || TypeGraph.Walk([type], BodyVocabulary.Current.ForbiddenTypes).Leaks.Count > 0)
+            .ToList();
+        Assert.Equal([typeof(BeatSession)], carrying);
+        Assert.Equal([typeof(BeatSession)], BodyOutbound.InboundBodyPaths.Select(entry => entry.Message));
+    }
+
+    [Fact]
+    public void WhatTheWristIsToldCarriesNoBody()
+    {
+        // Constitution's answers to the wrist: today's workout (with the zone limits, the one named exception) and the word kept.
+        var walk = TypeGraph.Walk([typeof(BeatToday), typeof(SessionKept)], BodyVocabulary.Current.ForbiddenTypes);
+
+        Assert.True(walk.Leaks.Count == 0, "An answer to the wrist can hold Body data:\n" + string.Join("\n", walk.Leaks));
+        Assert.Contains(typeof(ZoneLimits), walk.Reached);
+        Assert.Contains(typeof(BeatExercise), walk.Reached);
+    }
+
+    [Fact]
+    public void TheZoneLimitsAreTheOneNamedOutboundException()
+    {
+        // W-8.1.3, A24: heart rates the zones start at travel to the person's own watch; nothing they were worked out from does.
+        var exception = Assert.Single(BodyOutbound.OutboundExceptions);
+        Assert.Equal(typeof(ZoneLimits), exception.Type);
+        Assert.False(string.IsNullOrWhiteSpace(exception.Reason));
+        Assert.Equal(
+            ["Floors", "Maximum"],
+            typeof(ZoneLimits).GetProperties().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(
+            typeof(ZoneLimits).GetProperties(),
+            property => property.PropertyType == typeof(DateOnly) || property.PropertyType == typeof(DateOnly?));
+    }
+
+    [Fact]
+    public void TheWristsBodyTypesAreForbiddenToEveryPayload()
+    {
+        foreach (var type in new[]
+        {
+            typeof(BeatSession), typeof(HeartPoint), typeof(CadencePoint), typeof(KeptSession), typeof(KeptSessionsRead),
+            typeof(BeatHealthRecords), typeof(HeartSample), typeof(CadenceSample),
+        })
+        {
+            Assert.Contains(type, BodyVocabulary.Current.ForbiddenTypes);
+        }
+    }
+
+    [Fact]
+    public void TheDataLayerIsAWayOffThePhone()
+    {
+        var sites = HeadScan.Sites("class A { void F() { client.SendMessageAsync(node, path, bytes); } }");
+
+        Assert.Contains(sites, site => site.Kind == "data layer" && site.Outward);
+        Assert.NotEmpty(HeadScan.Find(
+            "Beat/Leak.cs", "class A { BeatSession session; void F() { client.SendMessageAsync(node, path, bytes); } }", BodyVocabulary.Current, []));
+    }
+
     [Fact]
     public void TheRegistriesReleaseDExtendsAreNamedAndVisible()
     {
@@ -569,14 +640,40 @@ public class BodyStaysHomeTests
 /// model fails the guard.
 /// </summary>
 internal sealed record AllowedPath(string Path, string Reason, bool MayLeave = false)
+
 {
     public bool Allows(string relative) =>
         Path.EndsWith('/') ? relative.StartsWith(Path, StringComparison.Ordinal) : relative == Path;
 }
 
+/// <summary>A Data Layer path a Body value may arrive on from the person's own watch, the message it carries, and why.</summary>
+internal sealed record InboundBodyPath(string Path, Type Message, string Reason);
+
+/// <summary>A type that is worked out from Body and may travel to the person's own watch, and why.</summary>
+internal sealed record OutboundException(Type Type, string Reason);
+
 /// <summary>Everything a later release extends. Edit these lists; no test in this file changes.</summary>
 internal static class BodyOutbound
 {
+    /// <summary>
+    /// The paths a Body value arrives on from the wrist (P14 D2). Inbound, so nothing leaves the phone by them; what arrives is
+    /// kept in <c>Beat/</c> (the no-backup folder) and written to this phone's own Health Connect, and the answer is the word kept.
+    /// </summary>
+    public static readonly IReadOnlyList<InboundBodyPath> InboundBodyPaths =
+    [
+        new(WatchIdentity.BeatSessionPath, typeof(BeatSession),
+            "a finished session from the person’s own watch, kept on this phone and written to this phone’s Health Connect (A29, A66, W-8.1.1)"),
+    ];
+
+    /// <summary>
+    /// What may be worked out from Body and sent to the person's own watch (P14 D2). Only the zones' heart-rate limits: never the
+    /// birthdate, the age or the history they came from.
+    /// </summary>
+    public static readonly IReadOnlyList<OutboundException> OutboundExceptions =
+    [
+        new(typeof(ZoneLimits), "the heart rates the zones start at, so the wrist can say Ease off (A24, W-8.1.3): limits only, never the birthdate, the age or the history"),
+    ];
+
     /// <summary>
     /// Namespaces in <c>Constitution.Domain</c> whose types are what is shared, posted or shown. Release D
     /// (the household file) adds the namespace holding its record types here.
@@ -635,6 +732,7 @@ internal static class BodyOutbound
     public static IReadOnlyList<AllowedPath> InfrastructureAllowlist { get; } =
     [
         new AllowedPath("Backup/", "the private, encrypted Body backup: the only place Body leaves the install (C-7.4.1, D98)", MayLeave: true),
+        new AllowedPath("Beat/", "the wrist’s kept sessions, the Health Connect write plan and the zone limits: Body held on this phone with no way out; the head writes it only to this phone’s Health Connect (P14 D2, A66)"),
         new AllowedPath("Body/", "the install’s own Body store and readers: they hold Body here and have no way out"),
         .. SeatFactBuilderFiles.Select(file => new AllowedPath(file, "a voice-seat fact builder: the facts a seat needs and no more (D98)")),
         new AllowedPath("Documents/LiveDigestSources.cs", "reads the install’s own Body store for the Saturday digest and holds it in memory with no way out; the digest reaches only the owner’s own tablet, through the renderer and delivery service, which never name Body (D165)"),
@@ -709,7 +807,14 @@ internal sealed class BodyVocabulary
         var inTheNamespace = typeof(BodyReading).Assembly.GetTypes()
             .Where(type => type.Namespace == "Constitution.Domain.Body" && !type.IsNested)
             .Where(type => type.GetCustomAttribute<System.Runtime.CompilerServices.CompilerGeneratedAttribute>() is null);
-        var forbidden = new HashSet<Type>(inTheNamespace) { typeof(BodyHistory), typeof(DecodedBodyBackup) };
+        var forbidden = new HashSet<Type>(inTheNamespace)
+        {
+            typeof(BodyHistory), typeof(DecodedBodyBackup),
+
+            // P14 D2: a session from the wrist and what it is kept and written as are Body too.
+            typeof(BeatSession), typeof(HeartPoint), typeof(CadencePoint), typeof(KeptSession), typeof(KeptSessionsRead),
+            typeof(BeatHealthRecords), typeof(HeartSample), typeof(CadenceSample),
+        };
         return new BodyVocabulary(forbidden);
     }
 }
@@ -933,6 +1038,7 @@ internal static class HeadScan
             @"\bNotificationCompat\b|\bNotificationManager(?:Compat)?\b|\bNotification\.Builder\b|\bSetContent(?:Text|Title|Info)\s*\(|\bSetSubText\s*\(|\bBigTextStyle\b",
             RegexOptions.CultureInvariant), true, false),
         new("clipboard", new Regex(@"\bClipData\b|\bSetPrimaryClip\s*\(|\bClipboardManager\b", RegexOptions.CultureInvariant), true, false),
+        new("data layer", new Regex(@"\bSendMessageAsync\s*\(|\bPutDataItemAsync\s*\(|\bGetMessageClient\s*\(|\bGetDataClient\s*\(", RegexOptions.CultureInvariant), true, true),
         new("log", new Regex(
             @"\bLog\.(?:Verbose|Debug|Info|Warn|Error|Wtf|V|D|I|W|E)\s*\(|\bConsole\.(?:Write|WriteLine)\s*\(|\b(?:Debug|Trace)\.(?:Write|WriteLine|WriteIf|WriteLineIf|Print)\s*\("
             + @"|\.Outcome\s*\(|\bnew\s+DiagnosticEntry\s*\(|\.Log(?:Information|Warning|Error|Debug|Trace|Critical)\s*\(",

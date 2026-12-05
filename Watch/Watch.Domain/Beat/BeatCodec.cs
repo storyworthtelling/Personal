@@ -183,14 +183,17 @@ public static class BeatCodec
         writer.WriteString(SportField, Word(workout.Kind));
         writer.WriteNumber(LengthField, Milliseconds(workout.Length));
         writer.WriteNumber(ZoneField, workout.Zone);
-        writer.WritePropertyName(FloorsField);
-        writer.WriteStartArray();
-        foreach (var floor in workout.Limits.Floors)
+        if (workout.Limits is { } limits)
         {
-            writer.WriteNumberValue(floor);
+            writer.WritePropertyName(FloorsField);
+            writer.WriteStartArray();
+            foreach (var floor in limits.Floors)
+            {
+                writer.WriteNumberValue(floor);
+            }
+            writer.WriteEndArray();
+            writer.WriteNumber(MaximumField, limits.Maximum);
         }
-        writer.WriteEndArray();
-        writer.WriteNumber(MaximumField, workout.Limits.Maximum);
         writer.WritePropertyName(ExercisesField);
         writer.WriteStartArray();
         foreach (var exercise in workout.Exercises)
@@ -311,30 +314,24 @@ public static class BeatCodec
         return agrees ? new BeatToday(day, workout, new MorningChange(what, from)) : null;
     }
 
+    // The zone limits are both there or both absent (P14 D2): a workout with no birthdate and too little history behind it
+    // travels without them, and the wrist's Ease off has nothing to judge against.
     private static BeatWorkout? ReadWorkout(JsonElement element)
     {
-        if (!Only(element, WorkoutFields)
+        var limited = element.ValueKind == JsonValueKind.Object && element.TryGetProperty(FloorsField, out _);
+        string[] fields = limited ? WorkoutFields : [.. WorkoutFields.Where(field => field is not FloorsField and not MaximumField)];
+        if (!Only(element, fields)
             || !Id(element, IdField, BeatIds.IsWorkout, out var id)
             || !Pick(element, SportField, KindWords, out var sport)
             || !Whole(element, LengthField, 1, LongestSession, out var length)
             || !Whole(element, ZoneField, 1, 5, out var zone)
-            || !Items(element, FloorsField, 5, out var said) || said.Count != 5
-            || !Whole(element, MaximumField, BeatLimits.LowestHeart, BeatLimits.HighestHeart, out var maximum)
             || !Items(element, ExercisesField, BeatLimits.Exercises, out var entries) || entries.Count == 0)
         {
             return null;
         }
 
-        var floors = new List<int>();
-        foreach (var floor in said)
-        {
-            if (!Number(floor, BeatLimits.LowestHeart, BeatLimits.HighestHeart, out var value) || (floors.Count > 0 && value <= floors[^1]))
-            {
-                return null;
-            }
-            floors.Add((int)value);
-        }
-        if (maximum <= floors[^1])
+        ZoneLimits? limits = null;
+        if (limited && (limits = ReadLimits(element)) is null)
         {
             return null;
         }
@@ -348,7 +345,28 @@ public static class BeatCodec
             }
             exercises.Add(exercise);
         }
-        return new BeatWorkout(id, (BeatKind)sport, TimeSpan.FromMilliseconds(length), (int)zone, new ZoneLimits(floors, (int)maximum), exercises);
+        return new BeatWorkout(id, (BeatKind)sport, TimeSpan.FromMilliseconds(length), (int)zone, limits, exercises);
+    }
+
+    // Five rising floors and a maximum above them, heart rates each.
+    private static ZoneLimits? ReadLimits(JsonElement element)
+    {
+        if (!Items(element, FloorsField, 5, out var said) || said.Count != 5
+            || !Whole(element, MaximumField, BeatLimits.LowestHeart, BeatLimits.HighestHeart, out var maximum))
+        {
+            return null;
+        }
+
+        var floors = new List<int>();
+        foreach (var floor in said)
+        {
+            if (!Number(floor, BeatLimits.LowestHeart, BeatLimits.HighestHeart, out var value) || (floors.Count > 0 && value <= floors[^1]))
+            {
+                return null;
+            }
+            floors.Add((int)value);
+        }
+        return maximum > floors[^1] ? new ZoneLimits(floors, (int)maximum) : null;
     }
 
     // An exercise: a name, its sets, and reps or a length (one or the other at least), a rest, and a tempo band or none.

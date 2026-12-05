@@ -14,15 +14,19 @@ public class HealthRationaleTests
     ];
 
     [Fact]
-    public void SentenceSaysItOnlyReads()
+    public void SentenceSaysWhatItReads()
     {
-        Assert.Contains("only reads", HealthRationale.Sentence, StringComparison.Ordinal);
+        Assert.Contains("reads your weight", HealthRationale.Sentence, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void SentenceNeverPromisesToWrite()
+    public void SentenceSaysTheOneThingItWritesAndThatItChangesNothingElse()
     {
-        Assert.Contains("never writes", HealthRationale.Sentence, StringComparison.Ordinal);
+        // P14 D2 (A66): a workout from the person's own watch is written; nothing already in Health Connect is changed.
+        Assert.Contains("watch", HealthRationale.Sentence, StringComparison.Ordinal);
+        Assert.Contains("never changes or removes anything already there", HealthRationale.Sentence, StringComparison.Ordinal);
+        Assert.DoesNotContain("never writes", HealthRationale.Sentence, StringComparison.Ordinal);
+        Assert.DoesNotContain("only reads", HealthRationale.Sentence, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -33,6 +33,19 @@ public class BeatLogLinesTests
         Assert.Equal("BEAT beat/session: Held 2", BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.Held, 2));
     }
 
+    [Fact]
+    public void ConstitutionsOutcomesAreWords()
+    {
+        // P14 D2: what Constitution's listener did, for the weekly log fixer; the outcome and a count, never a value.
+        Assert.Equal("BEAT beat/today: NoPlan", BeatLogLines.Outcome(WatchIdentity.BeatTodayPath, BeatOutcome.NoPlan));
+        Assert.Equal("BEAT beat/session: AlreadyKept", BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.AlreadyKept));
+        Assert.Equal("BEAT beat/session: NotKept", BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.NotKept));
+        Assert.Equal("BEAT beat/session: HealthWritten 2", BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.HealthWritten, 2));
+        Assert.Equal("BEAT beat/session: HealthDenied", BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.HealthDenied));
+        Assert.Equal("BEAT beat/session: HealthUnsupported", BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.HealthUnsupported));
+        Assert.Equal("BEAT beat/session: HealthFailed", BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.HealthFailed));
+    }
+
     [Theory]
     [InlineData("/wave/queue")]
     [InlineData("/beat/day")]

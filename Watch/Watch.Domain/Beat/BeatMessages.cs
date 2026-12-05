@@ -70,13 +70,14 @@ public sealed record BeatExercise(string Name, int Sets, int Reps, TimeSpan Leng
 
 /// <summary>
 /// Today's session (A25, A26): its id (<see cref="BeatIds.Workout"/>), its kind, its target length and zone, the zone limits
-/// and the exercises in order. Beat words its title from the kind; the plan stays on the phone and the tablet (A25).
+/// (null when the phone has none to give: no birthdate and too little history, P14 D2, so Ease off stays quiet) and the
+/// exercises in order. Beat words its title from the kind; the plan stays on the phone and the tablet (A25).
 /// </summary>
-public sealed record BeatWorkout(string Id, BeatKind Kind, TimeSpan Length, int Zone, ZoneLimits Limits, IReadOnlyList<BeatExercise> Exercises)
+public sealed record BeatWorkout(string Id, BeatKind Kind, TimeSpan Length, int Zone, ZoneLimits? Limits, IReadOnlyList<BeatExercise> Exercises)
 {
     public bool Equals(BeatWorkout? other) =>
         other is not null && Id == other.Id && Kind == other.Kind && Length == other.Length && Zone == other.Zone
-        && Limits.Equals(other.Limits) && Exercises.SequenceEqual(other.Exercises);
+        && Equals(Limits, other.Limits) && Exercises.SequenceEqual(other.Exercises);
 
     public override int GetHashCode() => HashCode.Combine(Id, Kind, Length, Zone);
 }

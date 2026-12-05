@@ -11,9 +11,11 @@ public sealed record HealthSignal(string Id, IReadOnlyList<string> ReadPermissio
 /// The head's manifest repeats these as string literals (a guard has to read them by content) and
 /// <c>HealthManifestTests</c> fails if the two disagree or if the head declares anything else.
 ///
-/// <para><b>Read only, by construction.</b> There is no write permission in this file and no way to
-/// build one from it; <c>READ_HEALTH_DATA_HISTORY</c> is absent too, because the brief wants nothing
-/// from before install day (the app also filters on its own install date, C-7.1.2).</para>
+/// <para><b>Reads, and Beat's four writes.</b> The signals are read only. The one write is P14 D2's (A66): a session from the
+/// person's own watch goes to this phone's Health Connect as an exercise session, its heart rate, its distance and its step
+/// cadence (<see cref="BeatWrites"/>), asked for when a session first arrives and never for anything else;
+/// <c>READ_HEALTH_DATA_HISTORY</c> is absent, because the brief wants nothing from before install day (the app also filters on
+/// its own install date, C-7.1.2).</para>
 ///
 /// <para><b>What was assumed, not verified.</b> The device spike (C-11.4.2) was skipped (D97), so
 /// these rest on the platform contract as known, not on a phone:
@@ -67,7 +69,17 @@ public static class HealthPermissions
         new("sleep", [ReadSleep]),
     ];
 
-    /// <summary>The signals' permissions and the background one: the whole allowlist, and nothing else.</summary>
+    /// <summary>The signals' permissions and the background one: the whole read allowlist, and nothing else.</summary>
     public static IReadOnlyList<string> All { get; } =
         [.. Signals.SelectMany(signal => signal.ReadPermissions), ReadInBackground];
+
+    public const string WriteExercise = Prefix + "WRITE_EXERCISE";
+    public const string WriteHeartRate = Prefix + "WRITE_HEART_RATE";
+    public const string WriteDistance = Prefix + "WRITE_DISTANCE";
+
+    /// <summary>A step cadence record is written under the steps permission (assumed from the platform's naming, not read from it).</summary>
+    public const string WriteSteps = Prefix + "WRITE_STEPS";
+
+    /// <summary>The records a session from the wrist is written as (P14 D2, A66), and the only writes there are.</summary>
+    public static IReadOnlyList<string> BeatWrites { get; } = [WriteExercise, WriteHeartRate, WriteDistance, WriteSteps];
 }

@@ -51,6 +51,21 @@ public static class WorkoutsTabServices
     /// <summary>Today's plan from the saved week, or null (no report, an unreadable one, a rest day, or no owner marked). Read on the owner's clock.</summary>
     public static TodayPlan? TodayOf(Context context)
     {
+        if (OwnerOf(context) is not { } owner)
+        {
+            return null;
+        }
+
+        var record = new FileWorkoutWeekReports(Path.Combine(owner.Folder, WorkoutWeekFiles.ReportFile)).Load();
+        return TodayPlanFromRecord.For(record, owner.Person, DateTimeOffset.Now, owner.Zone);
+    }
+
+    /// <summary>
+    /// Whose week this phone reads, on whose clock, and where the run keeps it; null when no owner is marked. Today's clipping and the
+    /// wrist's today (P14 D2) read the same owner by the same rule.
+    /// </summary>
+    public static WeekOwner? OwnerOf(Context context)
+    {
         ArgumentNullException.ThrowIfNull(context);
         var appContext = context.ApplicationContext ?? context;
         var root = appContext.NoBackupFilesDir?.AbsolutePath
@@ -67,7 +82,9 @@ public static class WorkoutsTabServices
         var zone = setup is HouseholdSetupRead.Configured configured
             ? SetupRules.From(configured.Setup, string.IsNullOrWhiteSpace(workScheduleJson) ? null : workScheduleJson, TimeZoneInfo.Local).Rules.Zone
             : TimeZoneInfo.Local;
-        var record = new FileWorkoutWeekReports(Path.Combine(folder, WorkoutWeekFiles.ReportFile)).Load();
-        return TodayPlanFromRecord.For(record, owner, DateTimeOffset.Now, zone);
+        return new WeekOwner(owner, zone, folder);
     }
 }
+
+/// <summary>Whose week this phone reads, on whose clock, and the folder the weekly run keeps it in.</summary>
+public sealed record WeekOwner(string Person, TimeZoneInfo Zone, string Folder);

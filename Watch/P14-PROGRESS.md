@@ -4648,3 +4648,129 @@ codec and the rules log nothing) and its new partial `….Beat.cs` holds `BeatLo
   `Concurrent.Futures.Ktx` 1.2.0.1 and Guava 33.2.1.1, so the transitive-pinning trap of 17 Nov is the first thing to check
   when it is), the series' thinning, and Beat telling Wave the tempo.
 - **Not verified on a device:** all of it. Ease off's constants above are the ones the device plan must test.
+
+# Chunk D2 · Constitution's side: answering `/beat/today`, keeping `/beat/session`, Health Connect, and the zone limits (W-8.1.3)
+
+Every figure below is from a real run on 5 Dec 2026. The tests were written first; the red runs were taken against the code as
+it stood (no Beat folder in Constitution at all, then the infrastructure without the head), and each is recorded as it came.
+
+## What it is
+
+**The contracts grew, in `Watch/Watch.Domain`:**
+- `WatchIdentity.ConstitutionCapability` (`constitution-beat`, advertised in `Constitution.Android/Resources/values/wear.xml`)
+  and `BeatListenerName` (`com.storyworthtelling.constitution.BeatListener`), both literals; `ConstitutionIdentity.BeatListenerName`
+  is the same registered name, frozen by `ConstitutionInvariantsTests.BeatListenerNameIsFrozen` and `BeatInvariantsTests.ConstitutionsHalfIsFrozen`.
+- `BeatWorkout.Limits` is optional: the floors and the maximum travel together or not at all (`BeatCodec` refuses one without the other).
+- `BeatOutcome` gained `NoPlan`, `AlreadyKept`, `NotKept`, `HealthWritten`, `HealthDenied`, `HealthUnsupported`, `HealthFailed`.
+
+**The pure half, `Constitution.Infrastructure/Beat`:**
+- `BeatTodayPlan.For(record, person, now, zone, skippedByHand, doseOf, limits)` turns the saved week (`WorkoutWeekRecord`, whose
+  `StoredToday` now carries the session's exercise names) into today's answer: a rest day when nothing is placed or the week was
+  never written; **null** (no answer) when the saved week won't read; the morning's change from Today's clipping (a said kind other
+  than the placed one is `swapped`, a said nothing is `skipped`) and from the Workouts tab's own skip. Strength exercises take
+  their dose from the progression ledger (`Progression.DoseFor`); other kinds split the length; the tempo band is `TempoBands`'.
+  The workout id is a digest of person, day and kind (`BeatIds.Workout`).
+- `ZoneLimitsFromHistory.For(birthdate, day, history)`: the maximum is Tanaka (208 − 0.7 × age, ages 13 to 100), raised by the
+  history's highest **sustained** reading (the higher of two neighbouring readings' lower one, so one spike moves nothing); with no
+  birthdate, at least three kept sessions give the maximum alone; the floors are 50/60/70/80/90 % of it, rounded away from zero,
+  clamped to 250.
+- `OwnerBirthdate.Of(household, person)`: the roster's birthdate for the owner's name, or none when the name is held twice with two dates.
+- `KeptSessions` (`FileBeatSessions`, `beat-sessions.json` in `NoBackupFilesDir`, atomic writes, an unreadable copy set aside),
+  `BeatSessionBook` (keep, 120 days, the waiting Health Connect writes newest first, at most 5 a turn), `HealthWritePlan`
+  (`BeatHealthRecords`: the exercise type, heart samples, distance for kinds that travel, step cadence for on-foot kinds; client
+  record ids `<session>-<part>`), and `BeatSessionIntake`, which keeps the session and only then answers.
+- `BeatReplies`: the turn's 45 s, the gate's 15 s, Health Connect's 10 s a write and the answer's 10 s.
+
+**The head, `Constitution.Android/Beat`:**
+- `BeatListener` (`WearableListenerService`, the frozen name, filters on the two paths) runs `BeatCarrier.TakeAsync` on the pool
+  under one bounded wait, as Score's `WaveListener` does; the carrier takes one message at a time (`UpdateRunGate`).
+- `BeatSend` is the only file that sends: typed `OnceAsync(BeatToday)` and `OnceAsync(SessionKept)`, once, to the node that asked,
+  bounded, the abandoned call observed.
+- `BeatHealthWriter` inserts the four records in one `HealthConnectManager.InsertRecords` call (platform API, members read out of
+  `Mono.Android.dll` metadata first) and never reads, changes or removes anything; a refusal is `Denied`, no service `Unsupported`,
+  anything else (or no answer inside its share of the turn) `Failed`.
+- `BeatTodaySource` gathers the owner, the week, the tab's skip, the ledger, the roster's birthdate and the kept sessions; it is the
+  only head file that names the birthdate, and it logs and sends nothing (`BeatHeadTests`).
+- `ManifestHealth` declares `WRITE_EXERCISE`, `WRITE_HEART_RATE`, `WRITE_DISTANCE`, `WRITE_STEPS`; the merged release manifest is
+  **21 permissions** (`TheMergedReleaseManifestHasTwentyOnePermissions`, renamed from Seventeen; checked against a local Release
+  build with `CONSTITUTION_RELEASE_BUILT=1`). `HealthRationale` and `PermissionAsk` say it reads, and writes only the watch's workouts.
+- `build-constitution.yml`: the filter takes `Watch/Watch.Domain/**`; the HEALTH PERMISSION CHECK expects the read set and Beat's
+  four writes and still fails on any other write, history or medical data; the merged-manifest step names the new test.
+  `pr-heads.py` reads the filter, so it needed no edit.
+
+**Guards:** `BodyStaysHomeTests` names `/beat/session` (a `BeatSession`) as the one inbound Body path, and the zone limits as the one
+outbound exception (limits only: no birthdate, age or history type is reachable from `BeatToday`), forbids the wrist's Body types
+(`BeatSession`, `HeartPoint`, `CadencePoint`, `KeptSession`, `BeatHealthRecords` …) in every other payload, and treats the Data
+Layer as a way off the phone. `DashLogsCarryNoPayloadTests` (Beat) holds Constitution's Beat head to `BeatLogLines` or a plain
+literal, `HeadLog.Quiet` to a literal and the exception, and Constitution's Beat rules to no logging at all.
+
+## Tests written first
+
+`Watch.Tests`: `BeatCodecTests` (a workout with no limits), `BeatLogLinesTests` (the new outcomes), `BeatInvariantsTests.ConstitutionsHalfIsFrozen`.
+`Constitution.Tests/Beat`: `BeatTodayPlanTests`, `ZoneLimitsFromHistoryTests`, `BeatSessionTests`, `KeptSessionsTests`,
+`OwnerBirthdateTests`, `BeatHeadTests`; plus `ConstitutionInvariantsTests.BeatListenerNameIsFrozen`, `HealthManifestTests`,
+`HealthRationaleTests`, `PermissionAskTests`, `MealWeekWorkerGuardTests`, `AteHeadSourceTests` and `BodyStaysHomeTests` section 5.
+`RepoGuards.Tests`: `ConstitutionsBeatLogsOnlyBeatLines`, `ConstitutionsBeatRulesNeverLog`.
+
+## Red
+
+- `Watch.Tests`: 2658 tests, **1 failed** (`AWorkoutWithNoLimitsTravelsWithoutThem`, a null reference: limits were required).
+- `Constitution.Tests`, first run: **did not compile**, 78 errors (12 × CS0103, 8 × CS0234, 58 × CS0246): no `Constitution.Infrastructure.Beat`.
+- `Constitution.Tests`, with the infrastructure and before the head: 7897 tests, **9 failed** (6 `BeatHeadTests`, 2 `HealthManifestTests`,
+  1 `HealthRationaleTests`).
+- `OwnerBirthdateTests`: **did not compile** (CS0103) before `OwnerBirthdate` existed.
+- `AteHeadSourceTests.NoNewPermissionIsDeclaredForIt` **failed** once the four writes were declared (it held 12, no write); now 16
+  declared, exactly 4 of them `health.WRITE_`.
+- `PermissionAskTests.TheAskSaysWhatItNeedsAndThatItOnlyReads`: **1 failed of 37** until the ask's words moved.
+- `RepoGuards.Tests`: 522 tests, **1 failed** (`ConstitutionsBeatLogsOnlyBeatLines`, before the carrier logged through the typed `Say`).
+
+## Green
+
+- `Watch.Tests` **2658 passed**.
+- `Constitution.Tests` **7900 passed**; the merged-manifest test also passed against the local Release build (21 permissions).
+- `RepoGuards.Tests` **522 passed**.
+- `Storyworthtelling.Updates.Tests` **200 passed** (`CiHygieneTests`, `PullRequestBuildCheckTests` for the workflow's new filter line).
+- `check-dependency-graph.py`: 41 graphs, nothing missing. `leakscan --ci`: no personal-data shapes.
+- `Constitution.Android` **compiles** in Debug and Release here (dl.google.com was reachable for the Wearable binding's payloads).
+
+## Decisions made (each the owner's to overturn)
+
+- **Constitution never pushes `beat/today`; it only answers** (this overturns D1's "pushed by Constitution"). Beat asks on opening
+  and at the morning's turn; a push on every plan change would need the watch's node and a send nobody asked for, for a plan that
+  changes at most a few times a day.
+- **`kept` is answered once the store has the session**, whatever Health Connect does: the store is the record. A Health Connect
+  write that is refused, unsupported or fails is logged as its outcome (events only) and the session waits; waiting writes are tried
+  again with each later session, newest first, at most 5, stopping at the first that doesn't land. Client record ids make a write
+  tried twice the same record.
+- **A session already kept answers `kept` again** with no second store write and no second Health Connect write.
+- **A store that won't save answers nothing** (`NotKept`), so the watch keeps the session and sends it again; a store that won't
+  read is set aside and the session kept in a fresh one.
+- **A saved week that won't read answers nothing** (`NoPlan`): the wrist keeps what it has. A week never written is a rest day.
+- **No birthdate and fewer than three kept sessions give no limits**: the workout travels without them and Ease off stays quiet.
+  A name the roster holds twice with two birthdates gives no birthdate rather than a guess.
+- **Only the Workouts tab's skip is read**, not its move: a moved day shows on the day it was moved to through the week's own record
+  once replanned.
+- **Doses come through the progression ledger**, so a weighted exercise's load and the equipment don't cross yet (a known gap).
+- **Strength rest 90 s; zones per kind** (mobility 1, walk 2, everything else 3). Chosen, not measured.
+- **Distance is written only for kinds that travel; cadence only for on-foot kinds.**
+- Kept sessions stay **120 days** in `NoBackupFilesDir` (not in Auto Backup, not in the encrypted Drive backup yet).
+
+## Un-evidenced constants
+
+Tanaka's 208 − 0.7 × age, the 50–90 % floors, the three-session minimum for history alone, the 250 clamp, the 90 s rest, the
+120-day retention, the batch of 5, and every wait in `BeatReplies`. `WRITE_STEPS` as the permission that covers `StepsCadenceRecord`
+is read from the record's name, not confirmed in Health Connect's documentation (unreachable here).
+
+## Owner setup steps
+
+- Grant Constitution Health Connect's **write** permissions for exercise, heart rate, distance and steps. There is no in-app ask for
+  them yet: until granted, every write is logged as `HealthDenied` and the sessions wait in the store.
+- Re-check the policy pass after this build: the four new runtime permissions are Health Connect's, granted in its own screen.
+
+## Not done, not verified
+
+- An in-app ask for the four write permissions.
+- The kept sessions in the encrypted Body backup.
+- **Not verified on a device:** all of it. The listener hearing the watch, the bounded answers landing, Health Connect taking the
+  four records (and whether it accepts a heart-rate series of a full session in one record), the roster's birthdate on a real
+  phone, and the limits against a real heart.
