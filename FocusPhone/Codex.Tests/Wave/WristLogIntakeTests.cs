@@ -49,7 +49,7 @@ public class WristLogIntakeTests
     [Theory]
     [InlineData("WAVE fetching https://www.example.com/the-long-field/episode-42.mp3 stopped")]
     [InlineData("WAVE header Bearer invented-token-for-the-tests")]
-    [InlineData("WAVE token ya29.invented-token-for-the-tests")]
+    [InlineData("WAVE token ya29.invented")]
     [InlineData("WAVE the host was www.example.com")]
     [InlineData("WAVE fetching from media.example.com stopped")]
     [InlineData("WAVE example.org refused the stream")]
