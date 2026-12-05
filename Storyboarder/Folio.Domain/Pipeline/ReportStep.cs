@@ -12,10 +12,15 @@ public sealed record ReportProgress(
     public int ScenesJudged { get; init; }
     public int ScenesTotal { get; init; }
 
-    /// <summary>The round table's rounds so far and its cap (release H); a cap of zero means it is not tracked.</summary>
-    public int RoundTableRounds { get; init; }
-    public int RoundTableCap { get; init; }
+    /// <summary>
+    /// Where the round table is (release H): the part under discussion, its place among the show's parts, and how
+    /// many there are. No parts means the show has not begun.
+    /// </summary>
+    public string RoundTablePart { get; init; } = string.Empty;
+    public int RoundTablePartNumber { get; init; }
+    public int RoundTableParts { get; init; }
     public bool RoundTableClosed { get; init; }
+    public bool RoundTableTracked { get; init; }
 }
 
 /// <summary>
@@ -43,11 +48,11 @@ public static class ReportStep
                    (string.IsNullOrWhiteSpace(progress.NextRead) ? string.Empty : $": {progress.NextRead}");
         }
 
-        // Past the cap the owed rebuttals still run, so "about" is honest and the number never runs backwards.
-        if (progress.RoundTableCap > 0 && !progress.RoundTableClosed)
+        if (progress.RoundTableTracked && !progress.RoundTableClosed)
         {
-            var round = Math.Max(1, progress.RoundTableRounds);
-            return $"Round table — round {round} of about {Math.Max(progress.RoundTableCap, round)}";
+            return progress.RoundTableParts > 0 && progress.RoundTablePart.Length > 0
+                ? $"Round table — {progress.RoundTablePart} (part {progress.RoundTablePartNumber} of {progress.RoundTableParts})"
+                : "Round table — opening the show";
         }
 
         return progress.JacketPending ? "Painting the jacket" : "Composing the report";

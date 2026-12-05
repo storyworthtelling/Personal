@@ -1009,55 +1009,65 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
     // for the newest line; then, uncached, who is speaking and what they have been asked.
     public async Task<HostMove> RoundTableHost(
         IReadOnlyList<Review> reviews, RoundTable table, IReadOnlyList<RoundTableCue> owed, int roundsLeft,
-        StoryLength length, CancellationToken cancellationToken)
+        StoryLength length, RoundTablePassage? passage, CancellationToken cancellationToken)
     {
         var panelIds = string.Join("; ", reviews.Select(review => $"{review.PersonaId} = {RoundTablePlan.Name(review.PersonaId)}"));
         var splits = RoundTablePlan.Splits(reviews).Count > 0;
-        var uncovered = RoundTablePlan.Uncovered(table).Count;
+        var direction = RoundTablePlan.Direction(table, reviews);
         var agenda = table.Agenda.Count == 0
             ? string.Empty
-            : "\nAGENDA FOR THE OPEN DISCUSSION:\n" + string.Join("\n", table.Agenda.Select(item =>
-                $"- {item.Topic} ({(table.Covered.Contains(item.Topic, StringComparer.OrdinalIgnoreCase) ? "raised" : "still to raise")})"
-                + (item.Why.Length > 0 ? $": {item.Why}" : string.Empty)));
+            : "\nTHE SHOW'S PARTS, IN ORDER:\n" + string.Join("\n", table.Agenda.Select(item =>
+                $"- {item.Topic} ({(table.Covered.Contains(item.Topic, StringComparer.OrdinalIgnoreCase) ? "raised" : "still to raise")})"));
         var opening = table.Turns.Count > 0
             ? string.Empty
             : $"\n\nTHE SHOW IS STARTING. Open it: welcome the listeners, say you are talking about a "
-              + $"{ManuscriptLength.Noun(length)}, and bring the panel in by name in a line or two. "
+              + $"{ManuscriptLength.Noun(length)}, and bring the panel in by name in a line or two. Then ask the first reader "
+              + "for their overall thoughts on the book"
               + (splits
-                  ? "Then name where the panel splits and hand to one side of it."
-                  : "No two readers' scores are three or more apart, so say the panel landed close together and go "
-                    + "straight into the first agenda topic.");
-        var part = owed.Count > 0
-            ? "\n\nPART OF THE SHOW: THE DISAGREEMENTS. Work through where the readers split before anything else."
-            : "\n\nPART OF THE SHOW: OPEN DISCUSSION. "
-              + (splits ? "The disagreements have been aired; " : "There are no wide score splits on this panel; ")
-              + "take the panel through the agenda, one topic at a time, and name the topic you are on.";
-        var pace = roundsLeft > 0
-            ? $"\n\nROUNDS LEFT: about {roundsLeft}, with {uncovered} agenda topic{(uncovered == 1 ? "" : "s")} still to raise. "
-              + "Pace the topics to fit: stay on a topic for another round while the panel still has something to say about it, "
-              + "and move on when it is talked out."
-            : uncovered > 0
-                ? $"\n\nROUNDS LEFT: none, but {uncovered} agenda topic{(uncovered == 1 ? "" : "s")} must still be raised. "
-                  + "Move briskly to the next one; do not say time is up."
-                : "\n\nROUNDS LEFT: none. Every topic has been raised; you may close.";
+                  ? ", and note in passing where the panel's scores split; the readers will answer one another on it."
+                  : "; the panel's scores landed close together, so say so.");
+        string part;
+        if (direction.Raise is { } next)
+        {
+            part = table.Turns.Count == 0
+                ? $"\n\nTHE PART YOU ARE OPENING: {next.Topic}."
+                : $"\n\nMOVE ON NOW. {direction.Current?.Topic ?? "The last part"} is talked out. Raise the next part: {next.Topic}. "
+                  + $"Say so in a line, and hand to a reader to start it. Set \"topic\" to \"{next.Topic}\".";
+        }
+        else if (direction.Current is { } now)
+        {
+            var left = roundsLeft > 0
+                ? $" You have {roundsLeft} round{(roundsLeft == 1 ? "" : "s")} left on it at most; a round that brings nothing new ends it."
+                : string.Empty;
+            part = $"\n\nTHE PART YOU ARE IN: {now.Topic}. Keep the panel on it while anyone still has something to say that "
+                   + "has not been said, and ask the follow-up a listener would."
+                   + left
+                   + (RoundTablePlan.Uncovered(table).Count == 0
+                       ? " This is the last part: close when it has run its course, leaving \"says\" empty."
+                       : " To move on early, set \"topic\" to the next part's name.");
+        }
+        else
+        {
+            part = string.Empty;
+        }
         var debts = owed.Count == 0
-            ? "\nEvery rebuttal owed has been given."
-            : "\nREBUTTALS STILL OWED (each must happen before you close): "
+            ? string.Empty
+            : "\nREBUTTALS STILL OWED (the overall thoughts cannot end, nor the show close, before each happens): "
               + string.Join("; ", owed.Select(cue => $"{RoundTablePlan.Name(cue.Speaker)} should answer {RoundTablePlan.Name(cue.Answering)}"));
         var role =
             $"You are {RoundTablePlan.HostName}, the host. Your voice: {RoundTablePlan.HostVoice}. Speak one to three "
             + "sentences, then hand the floor to the reader who should start this round and ask them something; the others "
-            + "will come in after them. React like a person to what was just said; do not recap the last speaker before "
-            + "every question. Never thank the panel, say goodbye or say time is up: the show's closing words are a "
-            + "separate step. Close only when every agenda topic has been raised and the conversation has run its course; "
-            + "when you close, leave \"says\" empty."
-            + opening + part + agenda + pace + debts
+            + "will come in after them. The book is a finished work for this show: invite praise, critique, exploration "
+            + "and argument, and never ask what the author should fix. Ask each reader about what is theirs to speak to. "
+            + "React like a person to what was just said; do not recap the last speaker before every question. Never "
+            + "thank the panel, say goodbye or say time is up: the show's closing words are a separate step."
+            + opening + part + agenda + debts
             + $"\nPANEL IDS: {panelIds}.\n\n"
             + "Reply with JSON only: {\"says\": \"what you say aloud now\", \"next\": \"the panel id of who starts this "
             + "round, or an empty string when closing\", \"ask\": \"what you ask them\", \"answering\": \"the panel id of "
-            + "whom they should answer, or an empty string\", \"topic\": \"in the open discussion, the agenda topic you are "
-            + "on, exactly as the agenda names it; else an empty string\", \"close\": false}";
-        var reply = await SendRoundTable(reviews, table, role, nameof(RoundTableHost), cancellationToken);
+            + "whom they should answer, or an empty string\", \"topic\": \"the name of the next part, only when you are "
+            + "moving on to it; else an empty string\", \"close\": false}";
+        var reply = await SendRoundTable(reviews, table, role, nameof(RoundTableHost), passage, cancellationToken);
 
         var json = JsonResponse.ExtractObject(reply)
                    ?? throw new InvalidOperationException("The round table host’s move came back with no JSON.");
@@ -1077,7 +1087,8 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
     /// One reader's line, or, when the cue let them pass and they did, an empty string.
     /// </summary>
     public async Task<string> RoundTableSpeak(
-        Persona persona, IReadOnlyList<Review> reviews, RoundTable table, RoundTableCue cue, CancellationToken cancellationToken)
+        Persona persona, IReadOnlyList<Review> reviews, RoundTable table, RoundTableCue cue, RoundTablePassage? passage,
+        CancellationToken cancellationToken)
     {
         var name = persona.ReaderName ?? persona.Name;
         var role =
@@ -1086,10 +1097,11 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
             + "memory of the book.\n\n"
             + (cue.MayPass
                 ? $"{RoundTablePlan.HostName}'s question is still on the table, and it is your chance to come in. {cue.Ask} "
-                  + $"If you would only be agreeing with or repeating what has already been said, reply with exactly {RoundTablePass}."
+                  + "Speak only from your own area of expertise and interest. If this part of the book gives nothing to that, "
+                  + $"or you would only be agreeing with or repeating what has already been said, reply with exactly {RoundTablePass}."
                 : $"{RoundTablePlan.HostName} has put this to you: {cue.Ask}")
             + (cue.Answering.Length > 0 ? $"\nAnswer {RoundTablePlan.Name(cue.Answering)} directly." : string.Empty);
-        var reply = (await SendRoundTable(reviews, table, role, $"{nameof(RoundTableSpeak)}[{persona.Id}]", cancellationToken)).Trim();
+        var reply = (await SendRoundTable(reviews, table, role, $"{nameof(RoundTableSpeak)}[{persona.Id}]", passage, cancellationToken)).Trim();
 
         if (reply.TrimEnd('.', '!', ' ').Equals(RoundTablePass, StringComparison.OrdinalIgnoreCase))
         {
@@ -1114,7 +1126,7 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
             + "never say who is right, and never rule on a split; lay it out. Reply with JSON only: {\"says\": \"your "
             + "closing words\", \"agreed\": [\"one point they agree on, in a sentence\"], \"stillDiffer\": [\"one point "
             + "they still differ on, naming who stands where\"]}";
-        var reply = await SendRoundTable(reviews, table, role, nameof(RoundTableClose), cancellationToken);
+        var reply = await SendRoundTable(reviews, table, role, nameof(RoundTableClose), null, cancellationToken);
         var json = JsonResponse.ExtractObject(reply)
                    ?? throw new InvalidOperationException("The round table’s close came back with no JSON.");
         var dto = JsonResponse.Deserialize<ClosingDto>(json)
@@ -1129,13 +1141,16 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
         "THE SHOW\n\nThis is a podcast round table. The host, " + RoundTablePlan.HostName + ", and seven readers talk about "
         + "a manuscript each reader has read on their own; their independent reads and scores are in the panel above. It "
         + "runs in rounds: the host says something and asks one reader, that reader answers, and then each of the other "
-        + "readers gets a chance to come in, replying to whoever they like by name, before the host speaks again. First "
-        + "come the disagreements, where readers scored three or more points apart; then an open discussion through an "
-        + "agenda of topics. It should sound like people talking: loose, warm, quick, with reactions, agreement, "
-        + "pushback and the odd joke, not a series of statements. A reader's line is one to four sentences of plain "
-        + "prose. Readers may concede a point in words, but every score stays what it was in its read. Talk about the "
-        + "book as it was read; do not invent passages. No speaker labels and no stage directions. The host never says "
-        + "who is right.";
+        + "readers gets a chance to come in, replying to whoever they like by name, before the host speaks again. The show "
+        + "goes in order: overall thoughts, the characters, then each chapter (or scene) in turn, then the book's themes and "
+        + "thesis. When a chapter's or scene's words are given, they are what is being discussed; speak about them and "
+        + "quote only words that are really there. The book is a finished, standing work. Nobody here is trying to fix "
+        + "it: no one rewrites, re-plots or suggests edits. They praise, critique, explore and debate what is on the "
+        + "page, as readers and as people with a trade. Each reader speaks from their own expertise and interest, and "
+        + "leaves to the others what is theirs. It should sound like people talking: loose, warm, quick, with reactions, "
+        + "agreement, pushback and the odd joke, not a series of statements. A reader's line is one to four sentences of "
+        + "plain prose. Readers may concede a point in words, but every score stays what it was in its read. No "
+        + "speaker labels and no stage directions. The host never says who is right.";
 
     // The panel's independent reads: the same text for every call of a show, so it is one cached prefix.
     private static string Panel(IReadOnlyList<Review> reviews) =>
@@ -1167,14 +1182,19 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
     }
 
     private Task<string> SendRoundTable(
-        IReadOnlyList<Review> reviews, RoundTable table, string role, string call, CancellationToken cancellationToken)
+        IReadOnlyList<Review> reviews, RoundTable table, string role, string call, RoundTablePassage? passage,
+        CancellationToken cancellationToken)
     {
         object[] system =
         [
             new { type = "text", text = Panel(reviews), cache_control = new { type = "ephemeral" } },
             new { type = "text", text = RoundTableRules, cache_control = new { type = "ephemeral" } },
         ];
-        List<object> user = [.. Transcript(table), new { type = "text", text = role }];
+        // The words under discussion follow the transcript, so the transcript's cached prefix holds as parts change.
+        List<object> user = [.. Transcript(table)];
+        if (passage is { Text.Length: > 0 })
+            user.Add(new { type = "text", text = $"THE PART UNDER DISCUSSION — {passage.Label}:\n\n{passage.Text}" });
+        user.Add(new { type = "text", text = role });
         return SendRaw(system, user, options.RoundTableMaxTokens, options.StrongModel, call, options.Effort, cancellationToken);
     }
 
