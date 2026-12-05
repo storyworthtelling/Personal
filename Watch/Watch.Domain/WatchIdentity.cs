@@ -195,6 +195,23 @@ public static class WatchIdentity
     /// <summary>Match your steps, cadence tempo's screen (P14 C5, W-6.1.9).</summary>
     public const string WaveTempoName = "com.storyworthtelling.focusphone.audio.wave.TempoActivity";
 
+    // ---- Beat's contracts (plan §2.5, P14 E7 and E8; release D): Constitution on the phone, Beat on the watch ----
+
+    /// <summary>
+    /// Constitution → Beat: today's session, its exercises, sets, reps, rests, tempo bands, length and zone, the zone limits as
+    /// heart rates only (A26, A24), and what the morning changed (A25). Beat asks on the same path.
+    /// </summary>
+    public const string BeatTodayPath = "/beat/today";
+
+    /// <summary>
+    /// Beat → Constitution: the finished session, with its heart-rate and cadence series, distance and sets (A29), answered on
+    /// the same path once Constitution has kept it; the watch lets a session go on that answer and no other. A Body path.
+    /// </summary>
+    public const string BeatSessionPath = "/beat/session";
+
+    /// <summary>Every Beat path release D uses, in the plan's order (<c>beat/day</c> joins in release E).</summary>
+    public static readonly IReadOnlyList<string> BeatPaths = [BeatTodayPath, BeatSessionPath];
+
     // ---- Post's half of Dash (P14 B2): the phone end of the same contracts ----
 
     /// <summary>What Post advertises (its <c>android_wear_capabilities</c>), so Dash can find the phone that carries the texts.</summary>

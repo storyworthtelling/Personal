@@ -4511,3 +4511,140 @@ from a real run on 4 and 5 Dec 2026. One line per finding.
 **Totals at the end:** `Watch.Tests` 2415, `Codex.Tests` 3826, `RepoGuards.Tests` 509, `FaceStudio.Tests` 48,
 `Storyworthtelling.Updates.Tests` 195, `Storyworthtelling.Diagnostics.Tests` 248, `LogLoopReader.Tests` 118, all passed.
 `Wave.Wear` and `Score.Android` compile. Not verified on a device: all of it.
+
+# Release D · Beat
+
+# Chunk D1 · the Beat contracts, Ease off's rule, the session on the wrist, and the Health Services pin (W-7.1.1)
+
+Every figure below is from a real run on 5 Dec 2026. The red run was taken with the tests written and the new code present
+only as stubs: methods and constructors threw `NotImplementedException`; the codec's wire words, the limits, Ease off's
+constants and the two paths were written with the stubs (they are the vocabulary the tests name), so the tests that read only
+those passed on the stubs. There is no screen in D1: Beat's watch app is D3.
+
+## What it is
+
+**The contracts, in `Watch/Watch.Domain/Beat`** (BCL only, read by both ends), in C1's style:
+- `WatchIdentity` gained `BeatTodayPath` (`/beat/today`) and `BeatSessionPath` (`/beat/session`) as literals, in `BeatPaths`.
+  `beat/day` (E9) is left for release E. Capabilities and Constitution's listener name are left for D2, which registers them.
+- `BeatMessages`: `beat/today` is an ask (no fields) and today's answer: the day, the morning's change (`none`, `swapped` from
+  a kind, `skipped` a kind; A25) and, unless it is a rest or skipped day, the workout: its id (a digest), its kind (strength,
+  run, walk, treadmill, cycle, row, mobility), target length and zone (1–5), the zone limits (five rising floors and the
+  maximum, heart rates only, A24) and the exercises (name, sets, reps or a held/run length, rest after each set, and a tempo
+  band or none, A26, A85). `beat/session` is the finished session (the wrist's own id, the workout's id, start and end, done or
+  stopped, the heart-rate and cadence series as `[seconds, reading]` pairs, metres and no route (A23), the sets done, and each
+  Ease off with why) and Constitution's answer `kept` with the session's id: the only word that lets the watch delete it (A29).
+- `BeatCodec`: UTF-8 JSON, `{v, kind, …}`, read for the path it came on, as strict as Wave's: each kind exactly its own
+  fields, once each, items too, so a birthdate or an age refuses the whole message wherever it is put. A newer `v` is refused
+  first. Also unreadable: a date that isn't one, a change that disagrees with what came (a swap with no workout or to the same
+  kind, a skip with a workout, `from` on no change), floors not five or not rising, a maximum not above them, an exercise with
+  neither reps nor a length, a half tempo band, a session ending before it began or past six hours, a series point out of
+  order, outside the session or not a pair of whole numbers, or anything over 64 KB.
+- `BeatIds`: a planned session is `w` and sixteen hex digits of a SHA-256 over the letter and Constitution's key (worked out
+  apart in Python), so the plan's keys never reach the watch; the wrist names its own sessions (1–64 of `a–z 0–9 -`).
+- `BeatLimits` (chosen, not measured; the fullest session and the fullest day, every name in three-byte characters, fit the
+  64 KB Dash and Wave keep): 30 exercises, 40 characters a name, 20 sets, 100 reps, rests to 10 minutes, sessions to 6 hours,
+  tempo 40–240, heart 25–250, cadence to 300, 1,440 points a series (one every 5 s for two hours; the watch thins a longer
+  session), 200 sets done, 50 Ease offs, 200 km.
+- `BeatLogLines`: `CONTRACT beat/session: received v1` / `refused v2, newer than Beat reads` / `refused, unreadable` /
+  `sent v1` / `not sent, TimeoutException`, and `BEAT beat/session: Held 2`. Every method takes a Beat path and throws on
+  anything else; a failure is its type's name only.
+- `BeatWords`: "Ease off", a title from the kind ("Strength", "Run", …, "Ride" for cycling), and the morning's change under
+  Start ("Swapped from a run", "Today’s run was skipped"), worded on the watch from the kind rather than carried as text.
+
+**Ease off (W-7.1.5's pure half), `ExertionWatch`:** fed heart readings on the session's own clock, told when a rest begins and
+ends, and it says `AboveMaximum` or `NotRecovering` or nothing. Above the maximum: every reading above it, unbroken by a lower
+one or a gap past 15 s, for 60 s and at least three readings. Not recovering: once per rest, 60 s in, every reading of the
+last 15 s (at least three, no gap past 15 s) is still within 12 bpm of where the set left the heart and still at or above
+zone 4's floor; with no reading within 15 s of the set's end there is nothing to judge against, so it says nothing. A reading
+of nothing (the sensor off the wrist) or one from before the last is ignored. After saying it, three minutes' quiet. It takes
+`ZoneLimits` and nothing else.
+
+**The session on the wrist (item 4, it fit), `SessionRun`:** Ready until Start (A25); each set ended by a tap (A23); the
+exercise's rest after it, ended by the clock once (`Tick` says when, for the rest's buzz) or cut short by a tap; no rest
+between sets of an exercise that has none; the last set of the last exercise ends it, Stop ends it early (and does nothing
+before Start); every set done recorded as `SetDone` in whole seconds from the start, never before it. Texts come through
+except during a set (A26).
+
+**W-7.1.1, the Health Services binding:** Microsoft's binding of `androidx.health:health-services-client` is
+`Xamarin.AndroidX.Health.ServicesClient`, and nuget.org lists one version of it, **`1.1.0-alpha03`** (MIT and Apache-2.0,
+Microsoft's, built from `xamarin/AndroidX` tag `20240730-androidx.health-20231226`). It is pinned in `Directory.Packages.props`
+(A64: alpha accepted) and nothing references it yet; Beat.Wear takes it in D3/D4. `build-watch.yml` now also runs when
+`Directory.Packages.props` changes, since the guard reads it (and every watch app's versions live there).
+
+**Guards:** `Watch.Tests/Guard/BeatInvariantsTests` (the paths frozen and their own; the pin at exactly `1.1.0-alpha03`; no
+watch project naming the binding's version). `RepoGuards.Tests/DashLogsCarryNoPayloadTests` reads `Watch.Domain/Beat` (the
+codec and the rules log nothing) and its new partial `….Beat.cs` holds `BeatLogLines` to the rule (holes and parameters).
+
+## Tests written first
+
+- `Watch/Watch.Tests/Beat/BeatCodecTests.cs` (fixtures in `BeatFixtures.cs`, 10 messages, invented sessions):
+  `EveryMessageRoundTrips`, `EveryMessageCarriesAnIntegerV`, `EveryMessageTravelsOnABeatPath`, `AnUnknownFieldRefusesTheMessage`,
+  `AKindIsReadOnlyOnItsOwnPath` (×10 each), `TodayKeepsEveryField`, `ARestDayIsTheDayAlone`, `ASkipSaysWhatWasSkipped`,
+  `TheSessionKeepsEveryField`, `ASeriesIsPairsOfSecondsAndReadings`, `LengthsAndInstantsAreMilliseconds`, `TheDayIsADate`,
+  `ANewerVersionIsRefused`, `ANewerVersionIsRefusedBeforeItsKindIsRead`, `AMalformedMessageIsUnreadable` ×80,
+  `AnUnknownFieldInsideAnItemRefusesTheMessage` ×4, `ABirthdateNeverRidesOnToday` ×3, `ADuplicatedFieldRefusesTheMessage`,
+  `NothingIsUnreadable` ×6, `NoOtherPathReadsABeatMessage` ×6, `TooLargeIsUnreadable`, `PastALimitIsUnreadable` ×7,
+  `TheFullestMessagesFitTheBudget`, `TheLimitsAreTheDecidedOnes`, `TheWordsAreFrozen`, `TheWireNamesAreFrozen`,
+  `NoWireWordSaysHowOldAnyoneIs` (166 with rows).
+- `Beat/ExertionWatchTests.cs` (15): **`AboveMaxForLong`**, **`NotRecoveringInRest`**, **`NeverFromOneReading`**,
+  **`LimitsNotBirthdate`** (the plan's four), `TheTopZoneIsNotAboveTheMaximum`, `AtTheMaximumIsNotAbove`,
+  `RecoveringInRestIsQuiet`, `AnEasyRestIsQuiet`, `ARestThatEndedIsNotJudged`, `AGapBreaksTheRun`, `AReadingBelowBreaksTheRun`,
+  `ALostSensorIsNoHeart`, `AReadingFromThePastIsIgnored`, `ItKeepsQuietAfterSaying`, `TheConstantsAreTheDecidedOnes`.
+- `Beat/SessionRunTests.cs` (12): `ItWaitsForStart`, `StartBeginsTheFirstSet`, `ATapEndsTheSetAndTheRestBegins`,
+  `TheRestEndsByItselfOnce`, `ATapCutsARestShort`, `TheLastSetOfAnExerciseRestsThenMovesOn`, `AnExerciseWithNoRestGoesStraightOn`,
+  `TheLastSetEndsTheSession`, `StopEndsItEarlyAndKeepsWhatWasDone`, `StoppingBeforeStartIsNoSession`,
+  `TextsComeThroughOnlyInARest`, `AClockThatStepsBackRecordsNoTimeBeforeTheStart`.
+- `Beat/BeatIdsTests.cs` (17), `Beat/BeatLogLinesTests.cs` (6, over sentinel names, heart rates, distances and ids),
+  `Beat/BeatWordsTests.cs` (18), `Guard/BeatInvariantsTests.cs` (4).
+- `RepoGuards.Tests/DashLogsCarryNoPayloadTests.Beat.cs`: `TheBeatLinesAreFilledFromNoPayload`, `TheBeatLinesTakeNoMessage`.
+
+## Red
+
+- `dotnet test Watch/Watch.Tests/Watch.Tests.csproj`: 2653 tests, **220 failed**. 219 were Beat's: `BeatCodecTests` 153 of
+  166 (the 13 passing read only the vocabulary: the limits, the wire words, and each fixture's path), `BeatIdsTests` 17 of 17,
+  `BeatLogLinesTests` 6 of 6, `BeatWordsTests` 18 of 18, `ExertionWatchTests` 13 of 15 (`LimitsNotBirthdate` and the constants
+  passed on the stub's shape), `SessionRunTests` 12 of 12. The 220th was `WatchInvariantsTests.TheWatchWorkflowRunsWhenAnythingTheWatchTestsReadChanges`,
+  against a first draft of the pin guard that read every `*.csproj` from the root; the guard now reads `Watch/` only (RepoGuards'
+  `OneBuildSettingTests` already holds every other project to central versions).
+- `BeatInvariantsTests` against `origin/main`'s `Directory.Packages.props`: 5 run, **1 failed**
+  (`TheHealthServicesBindingIsPinned`: no pin).
+- `RepoGuards.Tests` with `BeatLogLines` as stubs: `TheBeatLinesAreFilledFromNoPayload` **failed** (no line at all).
+
+## Green
+
+- `Watch.Tests` **2653 passed** (2415 before; 238 new).
+- `RepoGuards.Tests` **520 passed**.
+- `Storyworthtelling.Updates.Tests` (`CiHygieneTests`, for the workflow's new filter line) **200 passed**.
+- `Constitution.Tests` not run: D1 touches nothing it reads (no Constitution file, and the pin is referenced by no project).
+
+## Decisions made (each the owner's to overturn)
+
+- **The morning's change crosses as a word and a kind, not as text.** The watch words it ("Swapped from a run") from
+  `BeatWords`; a skipped day has no workout and says what was skipped ("Today’s run was skipped", a line no mockup draws).
+- **A session's title is its kind's** ("Strength", as the mockup draws it; cycling is "Ride"), so no plan title crosses.
+- **The zone limits are five floors and a maximum**, heart rates only, carried on the workout. "Above the maximum zone" is
+  read as above that maximum, the top of zone 5, not as being in zone 5: a hard zone-5 interval stays the digest's business.
+- **Ease off's constants, un-evidenced, for the device plan:** above the maximum for **60 s**; a rest judged **60 s** in;
+  recovered means down by **12 bpm** (the common clinical marker for a minute's recovery) or below zone 4's floor; the last
+  **15 s** of readings must all agree; at least **3 readings** behind any verdict; a gap past **15 s** breaks a run; **3 min**
+  quiet after it buzzes. Nothing here has met a real heart or Health Services' reading rate.
+- **One verdict a rest.** A rest is judged once, when its first minute is up; a heart still high later in the same rest is
+  not judged again (above the maximum still is, at any time).
+- **The session's series are `[seconds, reading]` pairs**, offsets in whole seconds from the start, to fit the fullest
+  session in one message; lengths and instants are milliseconds as in Wave. The watch thins a session past 1,440 points (D4).
+- **`kept` is the only answer on `beat/session`.** No refusal word: a session the phone didn't keep stays on the watch and is
+  sent again (D2/D3 decide the retry pace).
+- **Reps done are the plan's reps**: a tap ends a set, and the watch doesn't count reps.
+- **`beat/today` is pushed by Constitution and asked for by Beat on the same path**, as Wave's settings are.
+- **`build-watch.yml` runs on `Directory.Packages.props`.** The cost: a version change anywhere rebuilds and republishes the
+  watch APKs on `main`.
+
+## Not done, not verified
+
+- Constitution's side (D2): sending `beat/today` with the morning swap, keeping `beat/session` in its store and Health
+  Connect, answering `kept`, the zone limits from history and age (W-8.1.3), and `BodyStaysHomeTests`' named path for
+  `beat/session`; its listener's registered name and the two capabilities.
+- Beat on the watch (D3, D4): the app, its screens, the Health Services binding referenced and compiled (the binding asks for
+  `Concurrent.Futures.Ktx` 1.2.0.1 and Guava 33.2.1.1, so the transitive-pinning trap of 17 Nov is the first thing to check
+  when it is), the series' thinning, and Beat telling Wave the tempo.
+- **Not verified on a device:** all of it. Ease off's constants above are the ones the device plan must test.

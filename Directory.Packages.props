@@ -41,6 +41,8 @@
     <PackageVersion Include="Xamarin.AndroidX.Camera.Video" Version="1.5.2.1" />
     <PackageVersion Include="Xamarin.AndroidX.Camera.View" Version="1.5.1.2" />
     <PackageVersion Include="Xamarin.AndroidX.Concurrent.Futures" Version="1.3.0.4" />
+    <!-- Beat's sensors (P14 W-7.1.1, A64): Microsoft's binding has only this alpha; pinned, and held by Watch.Tests' BeatInvariantsTests. -->
+    <PackageVersion Include="Xamarin.AndroidX.Health.ServicesClient" Version="1.1.0-alpha03" />
     <PackageVersion Include="Xamarin.AndroidX.Media3.ExoPlayer" Version="1.8.0.2" />
     <PackageVersion Include="Xamarin.AndroidX.Media3.Session" Version="1.8.0.2" />
     <PackageVersion Include="Xamarin.AndroidX.Wear.Tiles" Version="1.6.2" />

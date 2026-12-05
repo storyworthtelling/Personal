@@ -1,0 +1,76 @@
+using Watch.Domain.Updates;
+
+namespace Watch.Domain.Beat;
+
+/// <summary>Which end of Beat's contracts reads a message.</summary>
+public enum BeatEnd
+{
+    Constitution,
+    Beat,
+}
+
+/// <summary>What one end did with a message, or what went missing.</summary>
+public enum BeatOutcome
+{
+    /// <summary>Today's session was answered.</summary>
+    Answered,
+
+    /// <summary>A recorded session was kept on the phone, or the watch let one go on that word.</summary>
+    Kept,
+
+    /// <summary>A recorded session is still held on the watch, waiting for the phone to keep it.</summary>
+    Held,
+
+    /// <summary>An answer the other side did not take: dropped and counted.</summary>
+    Unreached,
+
+    /// <summary>The wrist found no phone carrying Constitution within reach.</summary>
+    NoPhone,
+
+    /// <summary>The wrist asked and the phone did not answer within its wait.</summary>
+    NoAnswer,
+}
+
+/// <summary>
+/// Beat's log lines, for both ends: the contract and the outcome, a version, a count, an exception's type name, and never
+/// anything from a message (the suite's contract rule, plan §2.5, §5): no exercise, no heart rate, no cadence, no distance,
+/// no zone, no id. Every method takes a Beat path, checked against <see cref="WatchIdentity.BeatPaths"/>, so a payload
+/// cannot be passed in its place, and a failure is written by its type alone, never its message.
+/// </summary>
+public static class BeatLogLines
+{
+    /// <summary>The contract's name for a path: <c>/beat/today</c> is <c>beat/today</c>.</summary>
+    public static string Contract(string path) =>
+        WatchIdentity.BeatPaths.Contains(path, StringComparer.Ordinal) ? path[1..] : throw new ArgumentException("Not one of Beat's paths.", nameof(path));
+
+    public static string Receipt(string path, ContractRead<BeatMessage> read, BeatEnd reader)
+    {
+        var contract = Contract(path);
+        return read.Refusal switch
+        {
+            ContractRefusal.None => $"CONTRACT {contract}: received v{read.Version}",
+            ContractRefusal.Newer => $"CONTRACT {contract}: refused v{read.Version}, newer than {reader} reads",
+            _ => $"CONTRACT {contract}: refused, unreadable",
+        };
+    }
+
+    public static string Sent(string path)
+    {
+        var contract = Contract(path);
+        return $"CONTRACT {contract}: sent v{BeatCodec.Version}";
+    }
+
+    /// <param name="failure">What stopped the send: only its type's name is written, never its message.</param>
+    public static string NotSent(string path, Exception failure)
+    {
+        var contract = Contract(path);
+        var typeName = failure.GetType().Name;
+        return $"CONTRACT {contract}: not sent, {typeName}";
+    }
+
+    public static string Outcome(string path, BeatOutcome outcome, int count = 0)
+    {
+        var contract = Contract(path);
+        return count > 0 ? $"BEAT {contract}: {outcome} {count}" : $"BEAT {contract}: {outcome}";
+    }
+}
