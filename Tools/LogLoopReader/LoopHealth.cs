@@ -14,26 +14,15 @@ public sealed record DroppedSegments(string App, string Phone, string Line);
 
 /// <summary>
 /// What the week's logs say about the loop itself rather than about the apps (audit 08 §2, §5, §34): segments dropped on
-/// the phone, an app a phone should have sent and did not, and a worker that stopped. Each is invisible as a group,
+/// the phone and a worker that stopped. Each is invisible as a group,
 /// because what it means is that lines are missing.
 /// </summary>
 public sealed partial record LoopHealth(
     IReadOnlyList<DroppedSegments> Dropped,
-    IReadOnlyList<(string App, string Phone)> Silent,
     IReadOnlyList<MissedWorker> MissedWorkers)
 {
     /// <summary>Starts with no finish, threw or stopped line before the worker's next start or the end of the week.</summary>
     public IReadOnlyList<UnfinishedRuns> Unfinished { get; init; } = [];
-
-    /// <summary>
-    /// Which apps each phone runs. The locked FocusPhone heads and Folio run on the owner's phone only; Index,
-    /// Constitution, Pulp and Foreword run on both. Roles, never device ids, so nothing here names a phone.
-    /// </summary>
-    public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> ExpectedApps = new Dictionary<string, IReadOnlyList<string>>
-    {
-        [LogPhone.Owner] = ["flyleaf", "score", "post", "plate", "pulp", "constitution", "index", "folio", "foreword"],
-        [LogPhone.Partner] = ["pulp", "constitution", "index", "foreword"],
-    };
 
     /// <summary>
     /// Each app's workers and how often each is scheduled, read from their <c>PeriodicWorkRequest</c>s (Foreword's
@@ -112,13 +101,7 @@ public sealed partial record LoopHealth(
         }
 
         var heard = spans.Keys.ToHashSet();
-        var silent = ExpectedApps
-            .SelectMany(phone => phone.Value.Select(app => (App: app, Phone: phone.Key)))
-            .Where(pair => !heard.Contains(pair))
-            .OrderBy(pair => pair.Phone, StringComparer.Ordinal).ThenBy(pair => pair.App, StringComparer.Ordinal)
-            .ToList();
-
-        // Only a phone that sent this app's logs can be judged: silence from an app is already "sent nothing".
+        // Only an app a phone sent logs for is judged; an app that sent nothing is never named.
         var missed = new List<MissedWorker>();
         foreach (var ((app, phone), (first, last)) in spans.OrderBy(s => s.Key.App, StringComparer.Ordinal).ThenBy(s => s.Key.Phone, StringComparer.Ordinal))
         {
@@ -142,7 +125,7 @@ public sealed partial record LoopHealth(
             .OrderBy(u => u.Key.App, StringComparer.Ordinal).ThenBy(u => u.Key.Phone, StringComparer.Ordinal).ThenBy(u => u.Key.Worker, StringComparer.Ordinal)
             .Select(u => new UnfinishedRuns(u.Key.App, u.Key.Phone, u.Key.Worker, u.Value))
             .ToList();
-        return new LoopHealth(dropped, silent, missed) { Unfinished = cut };
+        return new LoopHealth(dropped, missed) { Unfinished = cut };
     }
 
     private static DateTimeOffset Min(DateTimeOffset a, DateTimeOffset b) => a < b ? a : b;

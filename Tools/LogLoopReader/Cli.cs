@@ -107,7 +107,7 @@ public static class Cli
         output.WriteLine($"triage: {pending} to decide, {plan.Count(i => i.Status == TriageStatus.Carried)} carried from the ledger, {folded.Count} folded; one checklist per app under {triageDir}");
         File.WriteAllText(Path.Combine(outDir, "digest.json"), JsonSerializer.Serialize(groups, new JsonSerializerOptions { WriteIndented = true }));
         output.WriteLine($"{groups.Count} fingerprints from {batches.Count} batches; digest at {markdown}");
-        output.WriteLine($"loop: {health.Dropped.Count} DROPPED line(s), {health.Silent.Count} app/phone pair(s) silent, {health.MissedWorkers.Count} worker gap(s)");
+        output.WriteLine($"loop: {health.Dropped.Count} DROPPED line(s), {health.MissedWorkers.Count} worker gap(s)");
         return 0;
     }
 
