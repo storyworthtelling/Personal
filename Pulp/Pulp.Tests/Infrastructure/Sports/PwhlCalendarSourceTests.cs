@@ -20,6 +20,15 @@ public class PwhlCalendarSourceTests
     private static readonly SportsWindow Window = new(Today, 1, 3);
     private static readonly LeagueId Pwhl = new("pwhl");
 
+    [Fact]
+    public void TheCalendarLinkIsTheSeasonsFileTheOwnerCopiedFromTheLeaguesSite()
+    {
+        // The link is replaced each season by hand (D354). The 2026-27 file is named for its season; the last
+        // season's link answers "asset not found" now.
+        Assert.EndsWith("/Regular_Season_PWHL_2627.ics", PwhlCalendarSource.CalendarUrl, StringComparison.Ordinal);
+        Assert.StartsWith("https://assets.contentstack.io/v3/assets/", PwhlCalendarSource.CalendarUrl, StringComparison.Ordinal);
+    }
+
     private static string Entry(string uid, string start, string summary, string description = "You have booked some invented games", string location = "Invented Arena | Nowhere") =>
         $"BEGIN:VEVENT\r\nUID:{uid}@example.com\r\nTZID:UTC\r\nDTSTART:{start}\r\nDTEND:{start}\r\nDTSTAMP:20261101T000000\r\nDESCRIPTION:{description}\r\nLOCATION:{location}\r\nSUMMARY:{summary}\r\nSTATUS:CONFIRMED\r\nEND:VEVENT\r\n";
 
