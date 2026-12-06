@@ -73,16 +73,13 @@ internal static class BeatCarrier
             HeadLog.Warn(Tag, "BEAT the household roster couldn’t be read, so the zone limits come from the history alone");
         }
 
-        if (read.Today is not { } planned)
+        // Nobody marked as the person this phone delivers for (her phone before its setup, P14 E3) is said as that, ahead of the
+        // week that then can't be read. Either way it is not answered, so the wrist keeps what it has and asks again.
+        var verdict = BeatTodayVerdict.Of(read.NoOwner, read.Today is not null);
+        if (BeatTodayVerdict.LeavesUnanswered(verdict) || read.Today is not { } planned)
         {
-            // An unreadable week: not answered, so the wrist keeps what it has and asks again.
-            HeadLog.Warn(Tag, BeatLogLines.Outcome(WatchIdentity.BeatTodayPath, BeatOutcome.NoPlan));
+            HeadLog.Warn(Tag, BeatLogLines.Outcome(WatchIdentity.BeatTodayPath, verdict));
             return;
-        }
-
-        if (read.NoOwner)
-        {
-            HeadLog.Info(Tag, "BEAT no owner is marked on this phone, so today is a rest day");
         }
 
         // The eating-out card's half (P14 E2): the dinner hour and whether the owner is away for it, said in the log as a word; an

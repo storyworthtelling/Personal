@@ -5451,3 +5451,100 @@ Nothing here has met a device: the inexact alarm's timing in Doze, the receiver'
 silent Default-importance card shows on wrist raise and stays quiet, the calendar read finishing in 5 seconds from a Data Layer
 service, and the meal week read on the partner's phone. The phone's judgement line and the watch's verdict line are what the
 weekly loop reads to answer each.
+
+# Chunk E3 · Her watch (W-9.2.1, A22, A29, A39, A61, A62, A83)
+
+W-9.2.1: her watch runs Wave and Beat paired to her own phone's Score and Constitution, with her own TIDAL login (A22), her
+sessions to her phone only (A29), no Dash and no face required (A39). Owner ruling for this chunk: her Beat sessions and Ease offs
+go to her own reMarkable through her phone's digest, never to the owner's phone. And, as before: assume the platform works as its
+documentation says, and log around it so the weekly log fixer can act on anything unexpected; her phone's logs reach the loop
+through her shared log folder.
+
+## Audit: what holds for a second household (her phone and her watch)
+
+| # | Item | Verdict | Evidence |
+|---|---|---|---|
+| 1 | Wave and Beat installed on her watch | **Owner setup step** (decision below) | The Point installer is Flyleaf's package and hears only Flyleaf (PC1, PC8); her phone runs no Flyleaf (A39), so nothing on her phone can send to it. |
+| 2 | Wave and Beat updated on her watch | **Owner setup step**, the same way | As 1. A watch build older than her phone's apps is already said in the weekly log: every codec refuses a newer `v` and both ends log `CONTRACT …: refused vN, newer than … reads` (`WaveLogLines`, `BeatLogLines`). |
+| 3 | Her Score never installs Wave | Holds | `ScoreUpdateService` resolves `SelfOnly` on a phone with no device owner (`InstallDuty`), reads `apps-latest` only (`ReleaseChannels.Phone`), skips a `.watch.apk` asset by name and asks `UpdateScope` for `ApkForm.Phone`; `ReleaseChannelGuardTests` holds it. |
+| 4 | Her TIDAL login in her personal vault (A22) | Holds, **one gap fixed** | The refresh token is `PersonalVault.TidalAccount` (`TidalAccountSync`: backed up after sign-in, restored at launch when the phone has none); only the app's client id and secret are in the shared vault, which her install reads. **Gap:** a refresh that rotated the token saved it on the phone only, so her vault kept a token TIDAL had stopped taking and a reset would restore it. Fixed below. |
+| 5 | TIDAL through her phone from her watch (A62) | Holds by construction | Wave only remotes a `phone` item; Score's `PlaybackService` plays it with the token in this phone's `TidalAccountStore`, which is hers. |
+| 6 | Her watch's Drive token (A61, A83) | Holds | Wave asks the watch's own Google account first (hers). Score's `/keys/google` answer (`WristTokenSource`) is for `MusicSettingsStore.GoogleAccountEmail`, the account Score on that phone signed in with; nothing names the owner's account. The sources are the Drive ids in her Score's library, from the music folder she chose. |
+| 7 | Beat talks only to her phone's Constitution (A29) | Holds by construction | The Data Layer reaches only nodes paired to that watch; Beat finds the phone by the `constitution-beat` capability. Kept sessions live in her phone's `beat-sessions.json`, her Health Connect and her own Body backup, and nothing writes them to the household file. |
+| 8 | Her zone limits and her week | Holds, **one log gap fixed** | `BeatTodaySource` reads `WorkoutsTabServices.OwnerOf`, the first of the phone's `DeliverFor` (on her phone, her), for the week, the skip, the doses and the roster birthdate (`OwnerBirthdate.Of(household, owner.Person)`); the intake judges sessions against the same person. **Gap:** with nobody marked, the carrier logged `NoPlan` (a week that would not read) and its "no owner" line could never be reached. Fixed below. |
+| 9 | Her sessions and Ease offs to her own reMarkable, never the owner's phone | Holds | The digest on her phone goes to `MealWeekServices.TabletOwnerOf` (her) and sets her phone's kept sessions beside her ink (`LiveDigestSources` → `WatchAgainstInk.Compare(person, …)`); her Ease offs ease her next week where her phone plans it (`WorkoutWeekRun` → `WatchAgainstInk.RecoveryOf` over this phone's `BeatStore`). Nothing sends a session or an Ease off off her phone except her Health Connect and her own encrypted Body backup (`BodyStaysHomeTests`). |
+| 10 | No Dash on her watch | Holds | Dash is Post's package and her phone has no Post; with the install by hand (1) no Dash APK reaches her watch, and Wave and Beat name nothing of Dash's. |
+| 11 | No Point face needed | Holds | Wave, Beat and the kit name neither the face's package nor the installer's; the face is a separate APK she may install or not. |
+
+## Decision, with the evidence: her watch is installed and updated by hand
+
+The channel's rules (form first, band 11, `watch-latest` only) say what may be installed, not who sends it, and on her side there is
+no sender: the Data Layer joins apps by package and signature (PC1), the installer is Flyleaf's package (PC8), and A39 keeps
+Flyleaf off her phone. The alternative, her Score and Constitution each sending their own watch half, needs a new Data Layer
+sender in two phone apps (Constitution has no updater on her phone at all), a receiver and a self-installer inside Wave and Beat,
+and a confirmed install on the wrist each time: four new device-only paths for one watch. So, the smallest sound answer: she
+installs `Wave.watch.apk` and `Beat.watch.apk` from the `watch-latest` release with adb over the watch's wireless debugging
+(Google's "Debug a Wear OS app" page: Developer options → ADB debugging and Wireless debugging, `adb pair`, `adb connect`,
+`adb install -r`), and updates the same way. The APKs are the ones the owner's watch gets, signed with the suite's keystore, so
+they join her phone's Score and Constitution, and each update is a higher band-11 code over the last. The owner may overturn this
+for a sender later; nothing here stands in its way.
+
+## Red run
+
+Tests first: `Constitution.Tests/Beat/BeatTodayVerdictTests.cs` (6), `Codex.Tests/Music/TidalRotationTests.cs` (11), and the
+`NoOwner` line in `Watch.Tests/Beat/BeatLogLinesTests.ConstitutionsOutcomesAreWords`.
+
+- `dotnet test Constitution/Constitution.Tests/Constitution.Tests.csproj` failed to compile: CS0117 `BeatOutcome` does not contain
+  a definition for `NoOwner` (and, behind it, `BeatTodayVerdict`).
+- `dotnet test FocusPhone/Codex.Tests/Codex.Tests.csproj` failed to compile: CS0103/CS0246 `TidalBackUp` (and `TidalRotation`).
+- `dotnet test Watch/Watch.Tests/Watch.Tests.csproj` failed to compile: CS0117 `BeatOutcome` does not contain `NoOwner`.
+
+## Green run
+
+- `Watch.Tests`: 2,994 passed. `Codex.Tests`: 3,931 passed. `Constitution.Tests`: 8,000 passed. `RepoGuards.Tests`: 537 passed.
+- `Score.Android` and `Constitution.Android` build (0 errors; dl.google.com reachable). `leakscan --ci`: no personal-data shapes.
+
+## What was built
+
+- **`Codex.Infrastructure/Music/TidalRotation`** (pure): `Of(held, result)` is `Rotated` only for a successful refresh that
+  returned a different, non-empty refresh token; `Line(TidalBackUp)` and `IsProblem` say how the backup went, in words.
+  `TidalAccessTokenProvider` now backs a rotated token up to the person's own vault (`TidalAccountSync.BackUpAsync`, which returns
+  whether the vault took it), not awaited by playback, and logs `TIDAL refresh token rotated; backed up to this person’s vault`
+  (INFO) or `… not backed up, so a reset would need a new sign-in` (WARN); a throw is logged by its shape only (`HeadLog.Quiet`).
+- **`BeatOutcome.NoOwner`** and **`Constitution.Infrastructure/Beat/BeatTodayVerdict`** (pure): nobody marked comes before the
+  missing week. `BeatCarrier` logs `BEAT beat/today: NoOwner` as a WARN and leaves the ask unanswered, as for `NoPlan`.
+
+## Decisions made (each the owner's to overturn)
+
+- **By hand, not a second sender** (above).
+- **Her Ease offs ease only the week her own phone plans.** Every phone plans workouts for all adults and delivers for its own;
+  the owner's phone never hears her sessions (the ruling), so it plans her week as if her watch said nothing. Her tablet's pages
+  come from her phone's run, which counts them.
+- **A rotation is backed up on every rotation**, not batched: one personal-vault write per refresh that rotates.
+- **No owner stays unanswered**, rather than a rest day: a rest day would be a claim about a week nobody's phone read for her.
+
+## Owner setup steps (also in `P14-PLAN.md` §7)
+
+1. On her phone: Score and Constitution installed and signed in to her Google account; her vault passphrase entered in both.
+2. Constitution → Household: her phone delivers for her (until then the weekly log says `BEAT beat/today: NoOwner`).
+3. Score → Settings: her own TIDAL sign-in (A22), and her music folder; the sign-in also asks the wrist token's consent.
+4. Her watch paired to her phone in the Pixel Watch app, signed in to her Google account.
+5. Install by hand from a PC: on the watch, Developer options → ADB debugging and Wireless debugging; `adb pair` and
+   `adb connect` to it; download `Wave.watch.apk` and `Beat.watch.apk` from the `watch-latest` release and `adb install -r` each.
+   Updates are the same command with the newer APKs. Dash, the installer and the face are not needed.
+6. On the watch: open Wave once (the watch's own Drive consent, A83) and Beat once (the sensors and notifications at the first
+   Start); on her phone, Constitution's Health Connect writes when it asks.
+7. The `storyworthtelling-logs` folder shared with her account as an editor (already outstanding, log loop Phase 4).
+
+## Known limits
+
+- Her watch is only as current as the last time someone ran adb; a stale build shows as contract refusals in the weekly log.
+- Constitution on her phone has no self-updater (Score has, `ScoreUpdateService`); it predates P14 and is outside this PBI, but
+  Beat's phone half on her phone is only as current as that install.
+
+## Not done, not verified
+
+Nothing here has met a device: the wireless-debugging install on her watch, Wave's own consent and the handover on her account,
+TIDAL rotation actually happening (the backup only runs if it does), her Constitution answering Beat with her week and limits,
+and her digest carrying her watch lines to her tablet. The `TIDAL refresh token rotated` and `BEAT beat/today` lines, and the
+contract refusals, are what the weekly loop reads to answer each.

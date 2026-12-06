@@ -33,6 +33,12 @@ public enum BeatOutcome
     /// <summary>The phone's saved week could not be read, so today was not answered (P14 D2): the wrist asks again.</summary>
     NoPlan,
 
+    /// <summary>
+    /// Nobody is marked as the person this phone delivers for (P14 E3: her phone before its setup), so there is no week to read and
+    /// today was not answered: the fix is a setup step, not a damaged file.
+    /// </summary>
+    NoOwner,
+
     /// <summary>A recorded session the phone had already kept, answered <c>kept</c> again and written nowhere twice (P14 D2).</summary>
     AlreadyKept,
 

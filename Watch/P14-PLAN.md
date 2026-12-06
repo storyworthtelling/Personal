@@ -390,7 +390,9 @@ reads steps, resting HR and sleep there; Body's trail now says, for yesterday, w
 with the bed as P13 already does. No new code beyond the device check. **XS · Device · L1 · low**
 **W-9.1.3 · The eating-out card**, silent, at the dinner hour when away (A28). **S · Tests + Device · L2 · medium**
 **W-9.2.1 · Her watch**: Wave and Beat paired to her phone's Score and Constitution, her own TIDAL login
-(A22), her sessions to her phone only (A29); no Dash, no face required (A39). **M · Device · L2 · medium**
+(A22), her sessions to her phone only (A29); no Dash, no face required (A39). *Audited in chunk E3:* installed and updated by hand
+with adb from `watch-latest` (her phone has no sender), a rotated TIDAL token is now backed up to her personal vault, and a phone
+with nobody marked says `NoOwner`; her setup is in §7. **M · Device · L2 · medium**
 
 ### E10 — On the watches
 
@@ -434,6 +436,18 @@ literal in one constants class, held by `WatchInvariantsTests`, never `nameof`.
 - Delete the old `watch-spike` pre-release and tag on GitHub.
 - Confirm the household's TIDAL plan and give the partner her own login (A22).
 - Turn off RCS for the number (A16), already recorded.
+- **Her watch (W-9.2.1, chunk E3).** Nothing on her phone can send watch APKs (the installer is Flyleaf's package, and her phone
+  has no Flyleaf), so her watch is installed and updated by hand:
+  1. On her phone: Score and Constitution signed in to her Google account, her vault passphrase entered in both.
+  2. Constitution → Household: her phone delivers for her.
+  3. Score → Settings: her own TIDAL sign-in (A22) and her music folder.
+  4. Her watch paired to her phone and signed in to her Google account.
+  5. From a PC: on the watch, Developer options → ADB debugging and Wireless debugging; `adb pair`, `adb connect`, then
+     `adb install -r` the `Wave.watch.apk` and `Beat.watch.apk` from the `watch-latest` release. Updates: the same, with newer
+     APKs. No Dash, installer or face.
+  6. Open Wave once on the watch (its Drive consent) and Beat once (sensors and notifications at the first Start); allow
+     Constitution's Health Connect writes on her phone.
+  7. Share the `storyworthtelling-logs` folder with her account as an editor (log loop Phase 4).
 
 ## 8. Not verified until a device
 

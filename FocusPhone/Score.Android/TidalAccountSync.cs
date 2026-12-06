@@ -54,8 +54,11 @@ public sealed class TidalAccountSync(Context context)
         }
     }
 
-    /// <summary>Mirrors a fresh pairing up. Called after a device-code flow succeeds.</summary>
-    public Task BackUpAsync(TidalAccount account, CancellationToken cancellationToken) =>
+    /// <summary>
+    /// Mirrors a fresh pairing up: after the sign-in succeeds, and after a refresh rotates the token (P14 E3). Whether the vault
+    /// took it; a refusal is said by the vault's own trail.
+    /// </summary>
+    public Task<bool> BackUpAsync(TidalAccount account, CancellationToken cancellationToken) =>
         Vault().PublishAsync(
             v => v with { TidalAccount = new Storyworthtelling.Voice.Secrets.TidalAccount(account.UserId, account.RefreshToken) },
             cancellationToken);
