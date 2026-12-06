@@ -75,8 +75,7 @@ public static partial class Digest
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{app}\n{kind}\n{key}"))).ToLowerInvariant();
 
     /// <summary>
-    /// The digest as the session reads it (audit 08 §4, §34): what the loop itself lost first — dropped segments, apps that
-    /// sent nothing, workers that did not run — then each app's groups by severity, a crash before any count of routine
+    /// The digest as the session reads it (audit 08 §4, §34): what the loop itself lost first — dropped segments, workers that did not run — then each app's groups by severity, a crash before any count of routine
     /// lines, which are folded to one line each. Every sample goes through the sanitizer.
     /// </summary>
     public static string Render(IReadOnlyList<DigestGroup> groups, LogExcerptSanitizer sanitizer, LoopHealth? health = null)
@@ -122,15 +121,6 @@ public static partial class Digest
             foreach (var dropped in health.Dropped)
             {
                 builder.Append(CultureInfo.InvariantCulture, $"- {dropped.App} ({dropped.Phone}): {dropped.Line}").AppendLine();
-            }
-            builder.AppendLine();
-        }
-        if (health.Silent.Count > 0)
-        {
-            builder.AppendLine("## Sent nothing this week").AppendLine();
-            foreach (var (app, phone) in health.Silent)
-            {
-                builder.Append(CultureInfo.InvariantCulture, $"- {app} ({phone})").AppendLine();
             }
             builder.AppendLine();
         }
