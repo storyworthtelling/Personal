@@ -8,14 +8,17 @@ using Watch.Domain.Beat;
 
 namespace Beat.Wear;
 
+/// <summary>A held session read back: what opening it came to, and the session when it opened (<see cref="HeldOpenings"/>).</summary>
+internal sealed record HeldRead(HeldOpening Opening, BeatSession? Session);
+
 /// <summary>
 /// The finished sessions waiting for Constitution to keep them (P14 D3, A29): the one Body record the watch holds, and only
 /// until the phone says <c>kept</c>. Each is the contract's own encoding (<see cref="BeatCodec"/>), sealed with AES-GCM under a
 /// key the platform keystore holds and never hands out (<see cref="WatchIdentity.BeatPendingSealAlias"/>), one file per
 /// session in the app's own files (<see cref="WatchIdentity.BeatPendingFolder"/>), so a session outlives the process and a
-/// copy of the files without the watch's keystore reads as nothing. A file that will not open (its key gone with a reset of
-/// the keystore, or damaged) is reported as unopenable and let go by the caller. Every call is file work: never on the main
-/// thread.
+/// copy of the files without the watch's keystore reads as nothing. A file that can never open (its key gone with a reset of
+/// the keystore, or damaged) is reported as unopenable and let go by the caller; one that didn't open for a reason that may pass
+/// is kept (<see cref="HeldOpenings"/>). Every call is file work: never on the main thread.
 /// </summary>
 internal sealed class PendingSessions
 {
@@ -73,8 +76,12 @@ internal sealed class PendingSessions
         }
     }
 
-    /// <summary>A held session, or null when it will not open or read.</summary>
-    public BeatSession? Open(Context context, string id)
+    /// <summary>
+    /// A held session, or why not (<see cref="HeldOpenings"/>, release D fix round): unopenable only when its seal refused it, its key
+    /// is gone for good, the file is cut short, or it opened and isn't a session; any other failure is <see cref="HeldOpening.NotNow"/>
+    /// and the file stays for the next try.
+    /// </summary>
+    public HeldRead Open(Context context, string id)
     {
         byte[] file;
         lock (Gate)
@@ -82,27 +89,29 @@ internal sealed class PendingSessions
             var path = Path.Combine(Folder(context), id + Suffix);
             if (!File.Exists(path))
             {
-                return null;
+                return new HeldRead(HeldOpening.NotNow, null);
             }
             file = File.ReadAllBytes(path);
         }
 
         if (file.Length < 2 || file[0] == 0 || file.Length <= 1 + file[0])
         {
-            return null;
+            // Cut short: no key will ever open it.
+            return new HeldRead(HeldOpening.Unopenable, null);
         }
         try
         {
             var cipher = Cipher.GetInstance(Transformation)!;
             cipher.Init(CipherMode.DecryptMode, Key(), new GCMParameterSpec(TagBits, file[1..(1 + file[0])]));
             var plain = cipher.DoFinal(file[(1 + file[0])..])!;
-            return BeatCodec.Decode(WatchIdentity.BeatSessionPath, plain).Message as BeatSession;
+            var session = BeatCodec.Decode(WatchIdentity.BeatSessionPath, plain).Message as BeatSession;
+            return new HeldRead(HeldOpenings.Decoded(session is not null), session);
         }
         catch (Java.Lang.Exception failure)
         {
-            // The key no longer opens it (a keystore reset) or the file is damaged: the caller lets it go.
+            // By its type: a refused seal or a key gone for good is let go; a keystore that stumbled is tried again later.
             BeatLog.Quiet("BEAT a held session wouldn’t open", failure);
-            return null;
+            return new HeldRead(HeldOpenings.Failed(failure.GetType().Name), null);
         }
     }
 

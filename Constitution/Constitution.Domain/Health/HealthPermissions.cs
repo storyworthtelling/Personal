@@ -13,7 +13,8 @@ public sealed record HealthSignal(string Id, IReadOnlyList<string> ReadPermissio
 ///
 /// <para><b>Reads, and Beat's four writes.</b> The signals are read only. The one write is P14 D2's (A66): a session from the
 /// person's own watch goes to this phone's Health Connect as an exercise session, its heart rate, its distance and its step
-/// cadence (<see cref="BeatWrites"/>), asked for when a session first arrives and never for anything else;
+/// cadence (<see cref="BeatWrites"/>), asked for in the app while a session from the wrist waits for them (the Beat write ask,
+/// release D fix round) and never for anything else;
 /// <c>READ_HEALTH_DATA_HISTORY</c> is absent, because the brief wants nothing from before install day (the app also filters on
 /// its own install date, C-7.1.2).</para>
 ///

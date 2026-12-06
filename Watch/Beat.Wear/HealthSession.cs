@@ -59,6 +59,7 @@ internal sealed class HealthSession : Java.Lang.Object, IExerciseUpdateCallback
             return new HealthStart(null, SensorTrouble.Unavailable);
         }
 
+        HealthSession? health = null;
         try
         {
             var type = Exercise(HealthPlan.ExerciseFor(kind));
@@ -77,7 +78,7 @@ internal sealed class HealthSession : Java.Lang.Object, IExerciseUpdateCallback
             }
 
             // What the permissions refused is not asked for: Health Services would refuse the whole exercise for it.
-            var allowed = request.Metrics.Where(metric => Allowed(metric, session.Trouble)).ToList();
+            var allowed = request.Metrics.Where(metric => session.Allowed.Contains(metric)).ToList();
 
             var current = (ExerciseInfo)(await HealthWaitAsync(context, client.CurrentExerciseInfoAsync, BeatWaits.Health))!;
             if (current.ExerciseTrackedStatus == ExerciseTrackedStatus.OtherAppInProgress)
@@ -85,7 +86,7 @@ internal sealed class HealthSession : Java.Lang.Object, IExerciseUpdateCallback
                 BeatLog.Info(BeatLogLines.Health(BeatHealthEvent.OtherAppExercising));
             }
 
-            var health = new HealthSession(client, session);
+            health = new HealthSession(client, session);
             client.SetUpdateCallback(ContextCompat.GetMainExecutor(context)!, health);
             var config = new ExerciseConfig.Builder(type)
                 .SetDataTypes(allowed.Select(Type).ToList())!
@@ -100,8 +101,33 @@ internal sealed class HealthSession : Java.Lang.Object, IExerciseUpdateCallback
         {
             BeatLog.Warn(BeatLogLines.Health(BeatHealthEvent.NotStarted));
             BeatLog.Quiet("BEAT the exercise didn’t start", failure);
+            if (health is not null)
+            {
+                // The start may have gone through after the wait gave up on it (release D fix round): ended and its callback
+                // cleared, so no exercise runs on with nobody reading it.
+                await AbandonStartAsync(context, client, health);
+            }
             return new HealthStart(null, SensorTrouble.Unavailable);
         }
+    }
+
+    // A start the session no longer counts on: no reading counts after, the exercise is ended if it began, and the callback is
+    // cleared. Each wait is bounded; a failure is logged by its shape and never thrown.
+    private static async Task AbandonStartAsync(Context context, IExerciseClient client, HealthSession callback)
+    {
+        callback.ended = true;
+        Interlocked.Exchange(ref callback.endAsked, 1);
+        try
+        {
+            await HealthWaitAsync(context, client.EndExerciseAsync(), BeatWaits.Health);
+            BeatLog.Info(BeatLogLines.Health(BeatHealthEvent.Ended));
+        }
+        catch (Exception failure)
+        {
+            BeatLog.Warn(BeatLogLines.Health(BeatHealthEvent.NotEnded));
+            BeatLog.Quiet("BEAT the exercise that didn’t start didn’t end", failure);
+        }
+        await ClearAsync(context, client, callback);
     }
 
     /// <summary>Ends the exercise and lets go of its readings. Runs on the pool; once only.</summary>
@@ -281,13 +307,6 @@ internal sealed class HealthSession : Java.Lang.Object, IExerciseUpdateCallback
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
-
-    private static bool Allowed(HealthMetric metric, SensorTrouble trouble) => (metric, trouble) switch
-    {
-        (HealthMetric.HeartRate, SensorTrouble.HeartRefused) => false,
-        (HealthMetric.Cadence, SensorTrouble.StepsRefused or SensorTrouble.HeartRefused) => false,
-        _ => true,
-    };
 
     private static ExerciseType Exercise(HealthExercise exercise) => exercise switch
     {

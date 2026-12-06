@@ -90,6 +90,22 @@ public static class HealthPlan
         return new HealthRequest(ExerciseFor(kind), wanted.Where(offered.Contains).ToList(), wanted.Where(metric => !offered.Contains(metric)).ToList());
     }
 
+    /// <summary>
+    /// What the kind wants that the permissions allow (release D fix round): the heart rate needs the heart's permission; steps a
+    /// minute need activity recognition; and distance on foot needs it too, since with GPS off Health Services counts it from the
+    /// steps, so a refusal there would refuse the whole exercise. The heart refused leaves the steps and distance that were granted.
+    /// </summary>
+    /// <param name="heart">The heart's permission granted.</param>
+    /// <param name="steps">Activity recognition granted, or not asked (a kind not on foot).</param>
+    public static IReadOnlyList<HealthMetric> Allowed(BeatKind kind, bool heart, bool steps) =>
+        Wanted(kind).Where(metric => metric switch
+        {
+            HealthMetric.HeartRate => heart,
+            HealthMetric.Cadence => steps,
+            HealthMetric.Distance => steps || !OnFoot(kind),
+            _ => false,
+        }).ToList();
+
     /// <summary>What the permissions' answer leaves out: the heart first, since without it Ease off can't be judged.</summary>
     public static SensorTrouble Trouble(BeatKind kind, bool heart, bool steps) =>
         !heart ? SensorTrouble.HeartRefused

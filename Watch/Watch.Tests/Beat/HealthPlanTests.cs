@@ -130,4 +130,33 @@ public class HealthPlanTests
         Assert.Equal(SensorTrouble.None, HealthPlan.Trouble(BeatKind.Strength, true, false));
         Assert.Equal(SensorTrouble.None, HealthPlan.Trouble(BeatKind.Cycle, true, false));
     }
+
+    [Theory]
+    [InlineData(BeatKind.Run, true, true, new[] { HealthMetric.HeartRate, HealthMetric.Cadence, HealthMetric.Distance })]
+    [InlineData(BeatKind.Walk, true, false, new[] { HealthMetric.HeartRate })]
+    [InlineData(BeatKind.Treadmill, false, true, new[] { HealthMetric.Cadence, HealthMetric.Distance })]
+    [InlineData(BeatKind.Run, false, false, new HealthMetric[0])]
+    [InlineData(BeatKind.Cycle, false, true, new[] { HealthMetric.Distance })]
+    [InlineData(BeatKind.Row, true, true, new[] { HealthMetric.HeartRate, HealthMetric.Distance })]
+    [InlineData(BeatKind.Strength, false, true, new HealthMetric[0])]
+    [InlineData(BeatKind.Mobility, true, false, new[] { HealthMetric.HeartRate })]
+    public void WhatIsAskedIsWhatThePermissionsAllow(BeatKind kind, bool heart, bool steps, HealthMetric[] allowed)
+    {
+        // Release D fix round. Steps refused on foot takes distance with it (with GPS off, distance on foot is counted from the
+        // steps, under activity recognition), so the exercise still starts with the heart; the heart refused leaves the
+        // steps and distance that were granted, which a single "what is missing" word used to drop as well.
+        Assert.Equal(allowed, HealthPlan.Allowed(kind, heart, steps));
+    }
+
+    [Fact]
+    public void WhatIsAllowedIsNeverMoreThanTheKindWants()
+    {
+        foreach (var kind in Enum.GetValues<BeatKind>())
+        {
+            foreach (var (heart, steps) in new[] { (true, true), (true, false), (false, true), (false, false) })
+            {
+                Assert.Subset(HealthPlan.Wanted(kind).ToHashSet(), HealthPlan.Allowed(kind, heart, steps).ToHashSet());
+            }
+        }
+    }
 }

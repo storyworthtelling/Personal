@@ -15,20 +15,18 @@ internal sealed class LiveSession
     // counted on it too, so a reading and a rest's edge are measured alike.
     private readonly long startedBoot;
 
-    private LiveSession(BeatWorkout workout, SensorTrouble trouble)
+    private LiveSession(BeatWorkout workout, SensorTrouble trouble, bool heart, bool steps)
     {
         Id = SessionRecord.NewId(Guid.NewGuid());
         Workout = workout;
         Run = new SessionRun(workout);
         Pulse = new SessionPulse(workout.Limits);
         Trouble = trouble;
-        var asked = trouble switch
-        {
-            SensorTrouble.HeartRefused => [],
-            SensorTrouble.StepsRefused => HealthPlan.Wanted(workout.Kind).Where(metric => metric != HealthMetric.Cadence).ToList(),
-            _ => HealthPlan.Wanted(workout.Kind),
-        };
-        Readings = new SessionReadings(Pulse, asked);
+
+        // Both permissions' answers, not the one word that says what is missing (release D fix round): the heart refused keeps the
+        // steps that were granted, and steps refused on foot leave distance out too.
+        Allowed = HealthPlan.Allowed(workout.Kind, heart, steps);
+        Readings = new SessionReadings(Pulse, Allowed);
         startedBoot = SystemClock.ElapsedRealtime();
     }
 
@@ -43,6 +41,9 @@ internal sealed class LiveSession
     public SessionPulse Pulse { get; }
 
     public SessionReadings Readings { get; }
+
+    /// <summary>What the permissions allow Health Services to be asked for (<see cref="HealthPlan.Allowed"/>).</summary>
+    public IReadOnlyList<HealthMetric> Allowed { get; }
 
     /// <summary>What the permissions left out, or what Health Services couldn't record: said under the session.</summary>
     public SensorTrouble Trouble { get; set; }
@@ -63,9 +64,9 @@ internal sealed class LiveSession
     public int TempoTold { get; set; }
 
     /// <summary>Start was tapped: a new session, started now, recording what the permissions allow.</summary>
-    public static LiveSession Begin(BeatWorkout workout, DateTimeOffset now, SensorTrouble trouble)
+    public static LiveSession Begin(BeatWorkout workout, DateTimeOffset now, bool heart, bool steps)
     {
-        var session = new LiveSession(workout, trouble);
+        var session = new LiveSession(workout, HealthPlan.Trouble(workout.Kind, heart, steps), heart, steps);
         session.Run.Start(now);
         Current = session;
         return session;

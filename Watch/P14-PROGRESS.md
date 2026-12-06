@@ -5077,3 +5077,85 @@ lines say "checked off" and "crossed out").
 - Nothing here has met a device: the kept sessions are the D2 store's, which no real watch has filled.
 - On the partner's phone her kept sessions are hers, so her digest and her planner see her watch; the owner's planner on the
   lease-holding phone sees only the sessions kept on that phone (so her Ease offs don't reach a week planned on his phone).
+
+# Release D fix round
+
+Part 1 of 2 of the fixes an independent review of release D asked for. Part 2 (a foreground service of type health, a checkpoint
+of the live session, releasing Do Not Disturb, and Beat's log relay) is a separate round.
+
+## Red run
+
+Tests first, all failing to compile before any code moved:
+
+- `Constitution.Tests`: `ZoneLimitsFromHistoryTests` rewritten for a minute's peak, the cap and Ease off sessions (CS0117
+  `HistoryRaiseCap`, `SustainedFor`); five in `BeatSessionTests` for keeping apart from writing (CS1061 `Keep`,
+  `WriteWaitingAsync`); `BeatWriteAskTests` (6, CS0103 `BeatWriteAsk`); four head guards in `BeatHeadTests` (kept sent before
+  Health Connect is written, the waiting writes run at open and on the Body pass, the four writes asked for in the app, one gate);
+  `CameraSourceTests.NothingElseIsAskedForAtRunTimeButCameraAndHealth` counting the third ask.
+- `Watch.Tests`: `HealthPlanTests.WhatIsAskedIsWhatThePermissionsAllow` (8 cases) and `WhatIsAllowedIsNeverMoreThanTheKindWants`
+  (CS0117 `HealthPlan.Allowed`); `HeldOpeningsTests` (CS0103 `HeldOpening`, `HeldOpenings`; CS0117 `BeatWristEvent.NotOpenedYet`);
+  three guards in `BeatWearInvariantsTests` (the plan's one answer, a failed start ended and cleared, a session let go only when it
+  can never open).
+- With the pure half green, the five head guards stayed red (`BeatHeadTests` ×4, `CameraSourceTests` ×1) until the head changed.
+
+## Green run
+
+- `Constitution.Tests`: 7,940 passed. `Watch.Tests`: 2,897 passed. `RepoGuards.Tests`: 532 passed.
+- `Constitution.Android` and `Watch/Beat.Wear` build (`-p:AndroidSdkDirectory=/opt/android-sdk-min -p:AndroidUseApkSigner=false`;
+  dl.google.com was reachable). `leakscan --ci`: no personal-data shapes.
+
+## What changed
+
+1. **The maximum no longer ratchets up** (`ZoneLimitsFromHistory`). A peak is a heart rate held for at least a minute
+   (`SustainedFor`, every run of readings spanning that long, its lowest, the highest of those), not two readings in a row; a
+   session with an Ease off mark is left out; and with a birthdate the history raises the maximum at most `HistoryRaiseCap` (5)
+   beats above Tanaka's. Each Ease off used to lift the next week's maximum, and a sensor locked onto step cadence became it.
+2. **What Health Services is asked for follows both permissions** (`HealthPlan.Allowed(kind, heart, steps)`), used by
+   `LiveSession` (its readings and `Allowed`) and `HealthSession` (the request). Steps refused on foot drops distance as well
+   (with GPS off, distance on foot is counted from the steps under activity recognition, so asking for it would refuse the whole
+   exercise and lose the heart); the heart refused keeps the steps and distance that were granted. `LiveSession.Begin` takes the
+   two answers; `SensorTrouble` stays the word said under the session.
+3. **Beat's four Health Connect writes are asked for in the app** (`Constitution.Android/Health/BeatWritePermissions`, pure rule
+   `BeatWriteAsk`): when the app opens with a kept session waiting and a write not granted, once a run, never on top of the
+   notices' dialog (`NoticePoster.AskIfNeeded` now says whether it asked), through the platform's own request under its own code
+   (7312); the shell forwards the answer. The waiting writes now run at open (when granted), after the answer, and on every
+   `BodySyncWorker` pass, not only when a new session arrives. `HealthPermissions`' and the Body requester's comments say so. The
+   manifest is unchanged (the four writes were declared already), so CI's HEALTH PERMISSION CHECK and the 21-permission test hold.
+4. **`kept` goes straight after the save** (`BeatSessionIntake.Keep`, then `BeatCarrier` sends, then `WriteWaitingAsync` within
+   what is left of the turn; nothing is started with no time left). `TakeAsync` stays as the two steps in one call. The marks are
+   put on the sessions as they stand after the writes, and every pass goes through the carrier's one gate, so a session kept while
+   Health Connect was busy is never dropped by the marks.
+5. **A start that timed out is ended and its callback cleared** (`HealthSession.AbandonStartAsync`, each wait `BeatWaits.Health`):
+   a start the wait gave up on may still have gone through, and would have run on with nobody reading it.
+6. **A keystore that stumbles no longer deletes a held session** (`HeldOpenings`, `PendingSessions.Open` → `HeldRead`). Unopenable
+   only on `AEADBadTagException`, `KeyPermanentlyInvalidatedException`, a file cut short, or a file that decrypts and won't decode;
+   anything else is kept, logged by type (`BeatLog.Quiet`) and `BEAT wrist: NotOpenedYet`, and tried at the next cue.
+
+## Decisions made (each the owner's to overturn)
+
+- **The birthdate comes from the household roster, not the personal vault.** The roster is the one place Foreword owns the
+  household's people, and both phones read it (`OwnerBirthdate` over `ConstitutionHousehold`, as D2 built it). The plan's two
+  lines and `ZoneLimits`' comment in `BeatMessages.cs` said "personal vault" and now say the roster.
+- **The cap applies only with a birthdate.** With none, the history alone sets the maximum (three sessions, each peak held a
+  minute, none with an Ease off): there is nothing to cap it against.
+- **The writes are asked for at app open, not on the Body tab**: Beat's writes belong to no Body chart, and the Body pillar may be
+  off. The ask comes only while a session waits, so it is never up front.
+- **"Once a run"** is a static flag, not a stored count: after two refusals the platform stops showing Health Connect's dialog
+  anyway, and a stored key would grow the frozen preferences list for nothing.
+
+## Un-evidenced constants
+
+- `ZoneLimitsFromHistory.HistoryRaiseCap` = 5 beats and `SustainedFor` = 60 s. Chosen, not measured against a real wrist.
+- `BeatWriteAsk.RequestCode` = 7312, chosen beside the Body signals' 7311.
+
+## Known limits
+
+- **The Do Not Disturb grant stays an adb setup step** (`adb shell cmd notification allow_dnd …`): Wear OS may have no
+  notification-policy-access screen to send the owner to.
+- **The partner's Ease offs don't reach the planner when the owner's phone holds the lease.** Her kept sessions are on her phone,
+  and carrying their Ease off count to the lease-holding phone would be a new path for Body-derived data. Deferred to release E.
+
+## Not done, not verified
+
+- Nothing here has met a device: Health Connect's dialog for the four writes, a write landing after a grant, the Body worker's
+  pass writing them, an abandoned start on a real watch, and which exception a real keystore throws when it stumbles.

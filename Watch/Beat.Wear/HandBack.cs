@@ -90,11 +90,20 @@ internal static class HandBack
                 {
                     continue;
                 }
-                if (pending.Open(context, id) is not { } session)
+                var read = pending.Open(context, id);
+                if (read.Session is not { } session)
                 {
-                    pending.Remove(context, id);
-                    Forget(id);
-                    BeatLog.Warn(BeatLogLines.Wrist(BeatWristEvent.Unopenable));
+                    if (HeldOpenings.LetGo(read.Opening))
+                    {
+                        pending.Remove(context, id);
+                        Forget(id);
+                        BeatLog.Warn(BeatLogLines.Wrist(BeatWristEvent.Unopenable));
+                    }
+                    else
+                    {
+                        // The keystore stumbled or isn't unlocked yet: the session stays, and the next cue tries it again.
+                        BeatLog.Warn(BeatLogLines.Wrist(BeatWristEvent.NotOpenedYet));
+                    }
                     continue;
                 }
                 tried++;

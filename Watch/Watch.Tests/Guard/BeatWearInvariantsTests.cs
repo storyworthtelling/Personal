@@ -314,4 +314,44 @@ public class BeatWearInvariantsTests
 
         Assert.True(copied.Count == 0, "Use WatchIdentity rather than a copy:\n" + string.Join("\n", copied));
     }
+
+    [Fact]
+    public void TheSensorsAskedForAreThePlansOneAnswer()
+    {
+        // Release D fix round: the session and the exercise ask HealthPlan.Allowed, from both permissions' answers, rather than
+        // each reading one "what is missing" word its own way.
+        Assert.Contains("HealthPlan.Allowed(", Code(Beat("LiveSession.cs")), StringComparison.Ordinal);
+        var health = Code(Beat("HealthSession.cs"));
+        Assert.Contains("session.Allowed.Contains", health, StringComparison.Ordinal);
+        Assert.DoesNotContain("private static bool Allowed(", health, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStartThatFailsIsEndedAndItsCallbackCleared()
+    {
+        // A start past its wait may still have started: the catch ends the exercise and clears the callback, each wait bounded.
+        var health = Code(Beat("HealthSession.cs"));
+        var start = health[health.IndexOf("StartExerciseAsync(config)", StringComparison.Ordinal)..];
+        var caught = start[start.IndexOf("catch (Exception failure)", StringComparison.Ordinal)..];
+        caught = caught[..caught.IndexOf("return new HealthStart(null", StringComparison.Ordinal)];
+
+        Assert.Contains("AbandonStartAsync(", caught, StringComparison.Ordinal);
+        var abandon = health[health.IndexOf("private static async Task AbandonStartAsync(", StringComparison.Ordinal)..];
+        abandon = abandon[..abandon.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.Contains("HealthWaitAsync(context, client.EndExerciseAsync(), BeatWaits.Health)", abandon, StringComparison.Ordinal);
+        Assert.Contains("ClearAsync(context, client, callback)", abandon, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AHeldSessionIsLetGoOnlyWhenItCanNeverOpen()
+    {
+        // Release D fix round: a keystore that stumbles once used to delete the only copy of a session.
+        var pending = Code(Beat("PendingSessions.cs"));
+        Assert.Contains("HeldOpenings.Failed(failure.GetType().Name)", pending, StringComparison.Ordinal);
+        Assert.Contains("HeldOpenings.Decoded(", pending, StringComparison.Ordinal);
+
+        var handBack = Code(Beat("HandBack.cs"));
+        Assert.Contains("HeldOpenings.LetGo(", handBack, StringComparison.Ordinal);
+        Assert.Contains("BeatWristEvent.NotOpenedYet", handBack, StringComparison.Ordinal);
+    }
 }

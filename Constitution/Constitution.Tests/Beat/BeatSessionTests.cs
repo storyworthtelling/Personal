@@ -44,9 +44,13 @@ public class BeatSessionTests
     {
         public List<BeatHealthRecords> Written { get; } = [];
 
+        /// <summary>Runs inside a write, as a session arriving from the wrist while Health Connect is busy would.</summary>
+        public Action? During { get; set; }
+
         public Task<BeatHealthWrite> WriteAsync(BeatHealthRecords records, CancellationToken cancellationToken)
         {
             Written.Add(records);
+            During?.Invoke();
             return Task.FromResult(answer);
         }
     }
@@ -169,6 +173,83 @@ public class BeatSessionTests
 
         Assert.Equal(BeatOutcome.Kept, result.Outcome);
         Assert.Single(store.Held);
+    }
+
+    [Fact]
+    public void KeptIsAnsweredBeforeHealthConnectIsTouched()
+    {
+        // The answer goes straight after the save: Health Connect's writes take what is left of the turn, never the answer's time.
+        var store = new MemoryStore();
+        var health = new FakeHealth(BeatHealthWrite.Written);
+
+        var kept = Intake(store, health).Keep(Recorded);
+
+        Assert.Equal(BeatOutcome.Kept, kept.Outcome);
+        Assert.Equal(new SessionKept("beat-1"), kept.Reply);
+        Assert.Empty(health.Written);
+        Assert.False(Assert.Single(store.Held).InHealthConnect);
+    }
+
+    [Fact]
+    public void AStoreThatRefusesIsNotAnswered()
+    {
+        var store = new MemoryStore { Refuses = true };
+
+        var refused = Intake(store, new FakeHealth(BeatHealthWrite.Written)).Keep(Recorded);
+
+        Assert.Equal(BeatOutcome.NotKept, refused.Outcome);
+        Assert.Null(refused.Reply);
+        Assert.IsType<IOException>(refused.Failure);
+    }
+
+    [Fact]
+    public async Task TheWaitingWritesRunOnTheirOwn()
+    {
+        // At open and on the Body pass, not only when a new session arrives: a refusal granted later is acted on.
+        var store = new MemoryStore();
+        Intake(store, new FakeHealth(BeatHealthWrite.Denied)).Keep(Recorded);
+        var health = new FakeHealth(BeatHealthWrite.Written);
+
+        var pass = await Intake(store, health).WriteWaitingAsync(CancellationToken.None);
+
+        Assert.Equal(BeatOutcome.HealthWritten, pass.Health);
+        Assert.Equal(1, pass.Written);
+        Assert.True(Assert.Single(store.Held).InHealthConnect);
+    }
+
+    [Fact]
+    public async Task NothingWaitingIsNoPass()
+    {
+        var health = new FakeHealth(BeatHealthWrite.Written);
+
+        var empty = await Intake(new MemoryStore(), health).WriteWaitingAsync(CancellationToken.None);
+        var unreadable = await Intake(new MemoryStore { Stored = new KeptSessionsRead.Unreadable("The kept sessions couldn’t be read.") }, health)
+            .WriteWaitingAsync(CancellationToken.None);
+
+        Assert.Null(empty.Health);
+        Assert.Null(unreadable.Health);
+        Assert.Empty(health.Written);
+    }
+
+    [Fact]
+    public async Task TheMarksNeverDropASessionKeptMeanwhile()
+    {
+        // The marks are put on the sessions as they stand after the writes, so one kept while Health Connect was busy stays kept.
+        var store = new MemoryStore();
+        Intake(store, new FakeHealth(BeatHealthWrite.Failed)).Keep(Recorded);
+        var later = Session("beat-2", StrengthId, Morning.AddHours(12), 30, Heart(100, 110));
+        var health = new FakeHealth(BeatHealthWrite.Written);
+        health.During = () =>
+        {
+            health.During = null;
+            Intake(store, new FakeHealth(BeatHealthWrite.Failed)).Keep(later);
+        };
+
+        await Intake(store, health).WriteWaitingAsync(CancellationToken.None);
+
+        Assert.Equal(["beat-1", "beat-2"], store.Held.Select(kept => kept.Session.Id));
+        Assert.True(store.Held[0].InHealthConnect);
+        Assert.False(store.Held[1].InHealthConnect);
     }
 
     [Fact]

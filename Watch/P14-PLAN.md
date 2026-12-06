@@ -378,7 +378,7 @@ check grows by them. *Tests first:* `BeatSessionTests.DeletedOnlyWhenConfirmed`,
 **W-8.1.2 · Discrepancies in the digest** (A25): ink and watch disagreeing is a calm line on the Saturday
 digest, effort outside the plan feeds the next week's plan. **M · Tests · L3 · high**
 **W-8.1.3 · Zone limits from history and age** (A24): computed on the phone from history and the
-birthdate in the personal vault; only the limits travel. **M · Tests · L3 · high**
+birthdate on the household roster (Foreword owns it; both phones read it); only the limits travel. **M · Tests · L3 · high**
 
 ### E9 — Beat: the day, and her watch
 
@@ -408,7 +408,8 @@ literal in one constants class, held by `WatchInvariantsTests`, never `nameof`.
 
 - Body values on the watch: live heart rate during a session only (A29). The session and day data cross
   to the phone and are deleted once confirmed; both paths are named in `BodyStaysHomeTests`.
-- The birthdate stays in the personal vault on the phone; the watch receives zone limits (A24).
+- The birthdate stays on the phone, read from the household roster (which Foreword owns and both phones read); the watch
+  receives zone limits (A24).
 - Messages are on the watch only as the relay brings them, and are dropped when a correspondence is
   filed or after seven days.
 - Logs carry outcomes and contract names, never a message, a number, a reading or a token.

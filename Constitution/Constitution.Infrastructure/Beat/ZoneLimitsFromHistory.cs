@@ -6,10 +6,14 @@ namespace Constitution.Infrastructure.Beat;
 /// The heart-rate zones' limits for the wrist (P14 D2, W-8.1.3, A24), worked out on the phone. Pure.
 ///
 /// <para>The maximum is age-predicted with Tanaka's formula (208 − 0.7 × age, rounded), for an age from <see cref="YoungestAge"/> to
-/// <see cref="OldestAge"/>, and raised (never lowered) by the highest peak the kept sessions show, a peak being held across two
-/// readings in a row (<see cref="SustainedPeak"/>) so one sensor's slip is not a maximum. With no birthdate, the history alone sets it
-/// once it holds <see cref="HistoryAloneSessions"/> sessions with a peak; with neither, there are no limits and Ease off stays quiet.
-/// The five floors are the standard fractions of the maximum (<see cref="FloorPercents"/>).</para>
+/// <see cref="OldestAge"/>, and raised (never lowered) by the highest peak the kept sessions show. A peak is a heart rate held for
+/// at least <see cref="SustainedFor"/> (<see cref="SustainedPeak"/>), so a sensor's slip or a hard few seconds is not a maximum; a
+/// session with an Ease off mark is left out, since counting the session that went over the limit would raise the limit Ease off
+/// judged it by, and each warning would make the next one later; and with a birthdate the history raises the maximum at most
+/// <see cref="HistoryRaiseCap"/> beats above the age's, so an optical sensor locked onto a runner's step cadence for minutes cannot
+/// become the maximum (release D fix round). With no birthdate, the history alone sets it once it holds
+/// <see cref="HistoryAloneSessions"/> such sessions with a peak; with neither, there are no limits and Ease off stays quiet. The
+/// five floors are the standard fractions of the maximum (<see cref="FloorPercents"/>).</para>
 ///
 /// <para>Only the limits come out: the birthdate and the age are used here and go nowhere, not to the wire and not to a log.</para>
 /// </summary>
@@ -25,6 +29,12 @@ public static class ZoneLimitsFromHistory
 
     public const int OldestAge = 100;
 
+    /// <summary>The most the history may raise an age-predicted maximum, in beats a minute. Chosen, not measured.</summary>
+    public const int HistoryRaiseCap = 5;
+
+    /// <summary>How long a heart rate is held to count as a peak. Chosen, not measured.</summary>
+    public static readonly TimeSpan SustainedFor = TimeSpan.FromSeconds(60);
+
     /// <summary>Zone 1's to zone 5's floor, as a percentage of the maximum.</summary>
     public static readonly IReadOnlyList<int> FloorPercents = [50, 60, 70, 80, 90];
 
@@ -32,13 +42,13 @@ public static class ZoneLimitsFromHistory
     {
         ArgumentNullException.ThrowIfNull(history);
 
-        var peaks = history.Select(kept => SustainedPeak(kept.Session)).Where(peak => peak is >= BeatLimits.LowestHeart and <= BeatLimits.HighestHeart).ToList();
+        var peaks = history.Where(kept => kept.Session.EaseOffs.Count == 0).Select(kept => SustainedPeak(kept.Session)).Where(peak => peak is >= BeatLimits.LowestHeart and <= BeatLimits.HighestHeart).ToList();
         var predicted = birthdate is { } born ? Predicted(born, today) : null;
 
         int maximum;
         if (predicted is { } fromAge)
         {
-            maximum = Math.Max(fromAge, peaks.DefaultIfEmpty(0).Max());
+            maximum = Math.Max(fromAge, Math.Min(peaks.DefaultIfEmpty(0).Max(), fromAge + HistoryRaiseCap));
         }
         else if (peaks.Count >= HistoryAloneSessions)
         {
@@ -54,14 +64,36 @@ public static class ZoneLimitsFromHistory
         return new ZoneLimits(floors, maximum);
     }
 
-    /// <summary>The highest heart rate held across two readings in a row: the higher of each neighbouring pair's lower one; 0 with fewer than two.</summary>
+    /// <summary>
+    /// The highest heart rate held for at least <see cref="SustainedFor"/>: for each run of readings spanning that long, its lowest,
+    /// and the highest of those; 0 when no run of readings spans that long.
+    /// </summary>
     public static int SustainedPeak(BeatSession session)
     {
         ArgumentNullException.ThrowIfNull(session);
+        var heart = session.Heart;
         var peak = 0;
-        for (var index = 1; index < session.Heart.Count; index++)
+        var end = 0;
+        for (var start = 0; start < heart.Count; start++)
         {
-            peak = Math.Max(peak, Math.Min(session.Heart[index - 1].Bpm, session.Heart[index].Bpm));
+            end = Math.Max(end, start);
+            while (end < heart.Count && heart[end].At - heart[start].At < SustainedFor)
+            {
+                end++;
+            }
+
+            if (end == heart.Count)
+            {
+                break;
+            }
+
+            var lowest = int.MaxValue;
+            for (var index = start; index <= end; index++)
+            {
+                lowest = Math.Min(lowest, heart[index].Bpm);
+            }
+
+            peak = Math.Max(peak, lowest);
         }
 
         return peak;

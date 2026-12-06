@@ -67,6 +67,9 @@ public enum BeatWristEvent
     /// <summary>A held session that would not open (its key gone, or the file damaged): let go.</summary>
     Unopenable,
 
+    /// <summary>A held session that didn't open this time for a reason that may pass (the keystore busy or locked): kept, tried later.</summary>
+    NotOpenedYet,
+
     /// <summary>A finished session that could not be sealed and written down: it is tried once from memory and then lost.</summary>
     NotSealed,
 

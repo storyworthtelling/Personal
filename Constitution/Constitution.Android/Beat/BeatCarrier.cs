@@ -94,21 +94,12 @@ internal static class BeatCarrier
 
     private static async Task KeepAsync(Context context, string? node, BeatSession session, RunDeadline deadline)
     {
-        var owner = WorkoutsTabServices.OwnerOf(context);
-        var zone = owner?.Zone ?? TimeZoneInfo.Local;
-        var intake = new BeatSessionIntake(BeatStore.Of(context), new BeatHealthWriter(context), () => DateTimeOffset.Now, zone, owner?.Person);
-        using var health = new CancellationTokenSource(deadline.Cut(DateTimeOffset.UtcNow, BeatReplies.HealthWait * BeatSessionBook.HealthBatch));
-        var result = await intake.TakeAsync(session, health.Token);
+        var intake = Intake(context);
+        var result = intake.Keep(session);
 
         if (result.Failure is { } failure)
         {
             HeadLog.Quiet(Tag, "BEAT the kept sessions couldn’t be saved", failure);
-        }
-
-        if (result.Health is { } written)
-        {
-            // A write that did not land is a problem worth the record; the session is kept all the same and the write waits.
-            Say(written != BeatOutcome.HealthWritten, WatchIdentity.BeatSessionPath, written, result.Written);
         }
 
         if (result.Reply is not { } reply)
@@ -118,10 +109,72 @@ internal static class BeatCarrier
             return;
         }
 
+        // Kept is sent straight after the save (release D fix round): it is the one word that lets the watch let go, and Health
+        // Connect's writes take only what is left of the turn.
         Say(false, WatchIdentity.BeatSessionPath, result.Outcome);
         if (await LandsAsync(node, WatchIdentity.BeatSessionPath, deadline, wait => SendKept(context, node!, reply, wait)))
         {
             HeadLog.Info(Tag, BeatLogLines.Sent(WatchIdentity.BeatSessionPath));
+        }
+
+        if (result.Outcome == BeatOutcome.Kept)
+        {
+            await WriteAsync(intake, deadline);
+        }
+    }
+
+    /// <summary>
+    /// Writes the kept sessions Health Connect does not have yet, through the one gate the wrist's messages take, so a pass at open or
+    /// on the Body worker never races a session arriving. Called when the app opens, after the writes are granted, and by the Body
+    /// pass; never throws.
+    /// </summary>
+    public static async Task WriteWaitingAsync(Context context, RunDeadline deadline)
+    {
+        try
+        {
+            var ran = await OneAtATime.TryRunAsync(() => WriteAsync(Intake(context), deadline), deadline.Cut(DateTimeOffset.UtcNow, BeatReplies.GateWait));
+            if (!ran)
+            {
+                HeadLog.Info(Tag, "BEAT the waiting Health Connect writes waited too long for a message from the wrist; tried again later");
+            }
+        }
+        catch (Exception e)
+        {
+            HeadLog.Quiet(Tag, "BEAT the waiting Health Connect writes stopped; tried again later", e);
+        }
+    }
+
+    /// <summary>How many kept sessions Health Connect does not have yet (0 when the store can't be read).</summary>
+    public static int Waiting(Context context) =>
+        BeatStore.Of(context).Load() is KeptSessionsRead.Held held ? held.Sessions.Count(kept => !kept.InHealthConnect) : 0;
+
+    private static BeatSessionIntake Intake(Context context)
+    {
+        var owner = WorkoutsTabServices.OwnerOf(context);
+        var zone = owner?.Zone ?? TimeZoneInfo.Local;
+        return new BeatSessionIntake(BeatStore.Of(context), new BeatHealthWriter(context), () => DateTimeOffset.Now, zone, owner?.Person);
+    }
+
+    private static async Task WriteAsync(BeatSessionIntake intake, RunDeadline deadline)
+    {
+        var left = deadline.Cut(DateTimeOffset.UtcNow, BeatReplies.HealthWait * BeatSessionBook.HealthBatch);
+        if (left <= TimeSpan.Zero)
+        {
+            HeadLog.Info(Tag, "BEAT no time was left for Health Connect this turn; the writes wait");
+            return;
+        }
+
+        using var health = new CancellationTokenSource(left);
+        var pass = await intake.WriteWaitingAsync(health.Token);
+        if (pass.Failure is { } failure)
+        {
+            HeadLog.Quiet(Tag, "BEAT the Health Connect marks couldn’t be saved", failure);
+        }
+
+        if (pass.Health is { } written)
+        {
+            // A write that did not land is a problem worth the record; the session is kept all the same and the write waits.
+            Say(written != BeatOutcome.HealthWritten, WatchIdentity.BeatSessionPath, written, pass.Written);
         }
     }
 

@@ -49,7 +49,8 @@ public sealed record TodayAsk : BeatMessage
 
 /// <summary>
 /// The heart rates the zones start at (A24): five floors, zone 1's to zone 5's, rising, and the maximum, above them all.
-/// Worked out on the phone from history and the birthdate in the personal vault (W-8.1.3); only these numbers travel, so
+/// Worked out on the phone from history and the birthdate on the household roster, which Foreword owns and both phones read
+/// (W-8.1.3; release D fix round); only these numbers travel, so
 /// nothing here says, or could say, how old anyone is.
 /// </summary>
 public sealed record ZoneLimits(IReadOnlyList<int> Floors, int Maximum)

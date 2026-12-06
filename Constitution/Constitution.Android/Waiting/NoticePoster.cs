@@ -56,14 +56,17 @@ internal static class NoticePoster
         !OperatingSystem.IsAndroidVersionAtLeast(33)
         || context.CheckSelfPermission(Android.Manifest.Permission.PostNotifications) == Android.Content.PM.Permission.Granted;
 
-    /// <summary>Asks for the permission once, from a screen the owner is looking at.</summary>
-    public static void AskIfNeeded(Activity activity)
+    /// <summary>Asks for the permission once, from a screen the owner is looking at. True when it asked just now.</summary>
+    public static bool AskIfNeeded(Activity activity)
     {
         if (OperatingSystem.IsAndroidVersionAtLeast(33) && !asked && !MayPost(activity))
         {
             asked = true;
             activity.RequestPermissions([Android.Manifest.Permission.PostNotifications], AskRequestCode);
+            return true;
         }
+
+        return false;
     }
 
     /// <summary>The request code the permission ask uses.</summary>

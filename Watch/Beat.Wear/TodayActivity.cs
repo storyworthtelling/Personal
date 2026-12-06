@@ -127,7 +127,7 @@ public sealed class TodayActivity : Activity
         var missing = SensorAccess.Missing(this, workout.Kind);
         if (missing.Length == 0)
         {
-            Go(workout, SensorTrouble.None, false);
+            Go(workout, true, true, false);
             return;
         }
         BeatLog.Info(BeatLogLines.Health(BeatHealthEvent.SensorsAsked));
@@ -142,19 +142,21 @@ public sealed class TodayActivity : Activity
             return;
         }
         var missing = SensorAccess.Missing(this, workout.Kind);
-        var trouble = HealthPlan.Trouble(workout.Kind, !missing.Contains(SensorAccess.Heart), !missing.Contains(SensorAccess.Steps));
+        var heart = !missing.Contains(SensorAccess.Heart);
+        var steps = !missing.Contains(SensorAccess.Steps);
+        var trouble = HealthPlan.Trouble(workout.Kind, heart, steps);
         BeatLog.Info(BeatLogLines.Health(trouble switch
         {
             SensorTrouble.HeartRefused => BeatHealthEvent.HeartRefused,
             SensorTrouble.StepsRefused => BeatHealthEvent.StepsRefused,
             _ => BeatHealthEvent.SensorsAllowed,
         }));
-        Go(workout, trouble, true);
+        Go(workout, heart, steps, true);
     }
 
-    private void Go(BeatWorkout workout, SensorTrouble trouble, bool answered)
+    private void Go(BeatWorkout workout, bool heart, bool steps, bool answered)
     {
-        LiveSession.Begin(workout, DateTimeOffset.Now, trouble);
+        LiveSession.Begin(workout, DateTimeOffset.Now, heart, steps);
         opening = answered;
         StartActivity(typeof(SessionActivity));
     }

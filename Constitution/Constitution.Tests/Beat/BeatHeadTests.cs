@@ -109,4 +109,51 @@ public class BeatHeadTests
         Assert.DoesNotContain("HeadLog", code, StringComparison.Ordinal);
         Assert.DoesNotContain("SendMessageAsync", code, StringComparison.Ordinal);
     }
+    [Fact]
+    public void KeptIsSentBeforeHealthConnectIsWritten()
+    {
+        // The fix round: the answer used to wait for up to five Health Connect writes, and a turn that ran out sent nothing.
+        var (_, code) = Sources().Single(source => source.Name == "BeatCarrier.cs");
+        var keep = code[code.IndexOf("private static async Task KeepAsync(", StringComparison.Ordinal)..];
+
+        var save = keep.IndexOf(".Keep(session)", StringComparison.Ordinal);
+        var send = keep.IndexOf("SendKept(", StringComparison.Ordinal);
+        var write = keep.IndexOf("WriteWaitingAsync(", StringComparison.Ordinal);
+        Assert.True(save >= 0 && send > save && write > send, "KeepAsync saves, sends kept, then writes Health Connect, in that order.");
+        Assert.DoesNotContain(".TakeAsync(", keep, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheWaitingWritesRunAtOpenAndOnTheBodyPass()
+    {
+        var root = ConstitutionSource.Root();
+        var shell = File.ReadAllText(Path.Combine(root, "Constitution.Android", "ConstitutionActivity.cs"));
+        var worker = File.ReadAllText(Path.Combine(root, "Constitution.Android", "Body", "BodySyncWorker.cs"));
+
+        Assert.Contains("BeatWritePermissions.OnOpen(", shell, StringComparison.Ordinal);
+        Assert.Contains("BeatWritePermissions.OnResult(", shell, StringComparison.Ordinal);
+        Assert.Contains("BeatCarrier.WriteWaitingAsync(", worker, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheFourWritesAreAskedForInTheApp()
+    {
+        var path = Path.Combine(ConstitutionSource.Root(), "Constitution.Android", "Health", "BeatWritePermissions.cs");
+        Assert.True(File.Exists(path), "Constitution.Android/Health/BeatWritePermissions.cs wasn’t found.");
+        var code = Regex.Replace(File.ReadAllText(path), @"///.*|//.*", string.Empty);
+
+        Assert.Contains("BeatWriteAsk.Missing(", code, StringComparison.Ordinal);
+        Assert.Contains("BeatWriteAsk.ShouldAsk(", code, StringComparison.Ordinal);
+        Assert.Contains("RequestPermissions(missing, BeatWriteAsk.RequestCode)", code, StringComparison.Ordinal);
+        Assert.Contains("BeatCarrier.WriteWaitingAsync(", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EveryWriteOfTheKeptSessionsGoesThroughOneGate()
+    {
+        var (_, code) = Sources().Single(source => source.Name == "BeatCarrier.cs");
+        var pass = code[code.IndexOf("public static async Task WriteWaitingAsync(", StringComparison.Ordinal)..];
+
+        Assert.Contains("OneAtATime.TryRunAsync(", pass[..pass.IndexOf("\n    }", StringComparison.Ordinal)], StringComparison.Ordinal);
+    }
 }
