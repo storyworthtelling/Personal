@@ -184,6 +184,21 @@ public class SealedDriveFileTests
     }
 
     [Fact]
+    public async Task AFileFoundBeforeAndNowGoneIsNotRecreatedUnlessTheCallerSaysItMay()
+    {
+        var drive = new MemoryDrive { HasFoundBefore = true };
+        var sealedFile = new SealedDriveFile(drive);
+        var read = await sealedFile.ReadAsync("invented key", default);
+
+        var refused = await sealedFile.WriteAsync("{}", "invented key", read, SealedWriteOptions.Default, default);
+        Assert.Equal(SealedWriteOutcome.Refused, refused.Outcome);
+        Assert.Null(drive.Content);
+
+        var again = await sealedFile.WriteAsync("{}", "invented key", read, SealedWriteOptions.Default with { RecreateIfGone = true }, default);
+        Assert.Equal(SealedWriteOutcome.Written, again.Outcome);
+    }
+
+    [Fact]
     public async Task NoOutcomeCarriesThePlaintextOrTheKey()
     {
         var drive = new MemoryDrive { DamageNextWrite = true };
@@ -196,8 +211,11 @@ public class SealedDriveFileTests
     }
 
     /// <summary>A Drive file with a revision that moves on every write, and the failures a phone meets.</summary>
-    internal sealed class MemoryDrive : IDriveTextFile, IDriveFileRevision, IDriveFileTrash
+    internal sealed class MemoryDrive : IDriveTextFile, IDriveFileRevision, IDriveFileTrash, IDriveFileMemory
     {
+        /// <summary>Whether this install has found the file before (a remembered Drive id).</summary>
+        public bool HasFoundBefore { get; set; }
+
         private string? content;
         private int revision;
 
