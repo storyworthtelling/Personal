@@ -5,6 +5,7 @@ using Constitution.Domain.Placement;
 using Constitution.Domain.ReadBack;
 using Constitution.Domain.Workouts;
 using Constitution.Domain.Workouts.Pipeline;
+using Constitution.Infrastructure.Beat;
 using Constitution.Infrastructure.Calendar;
 using Constitution.Infrastructure.Documents;
 
@@ -119,7 +120,7 @@ public sealed class WorkoutWeekRun(WorkoutWeekSeams seams)
         var planRequest = new WorkoutPlanRequest(
             first,
             rules,
-            busy.Select(item => new PersonWeek(item) { Recovery = learning.Skips.RecoveryFor(item.Person, first) }).ToList(),
+            busy.Select(item => new PersonWeek(item) { Recovery = WatchAgainstInk.RecoveryOf(learning.Skips, seams.WristSessions, item.Person, first) }).ToList(),
             request.Equipment,
             ZoneClock.StartOfDay(first, zone))
         {

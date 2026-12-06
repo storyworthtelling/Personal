@@ -4,6 +4,7 @@ using Constitution.Domain.Documents;
 using Constitution.Domain.Meals;
 using Constitution.Domain.Meals.Pipeline;
 using Constitution.Domain.Workouts;
+using Constitution.Infrastructure.Beat;
 using Constitution.Infrastructure.ReadBack;
 using Constitution.Infrastructure.Workouts;
 
@@ -12,10 +13,10 @@ namespace Constitution.Infrastructure.Documents;
 /// <summary>
 /// The digest's four sources read from this phone's own stores: the saved workout week joined to the skip ledger (how each planned day ended), Body's local store,
 /// and the kept meal weeks. It only reads. An unreadable file is a typed <see cref="DigestRead{T}.Unavailable"/> (the digest is not sent on a guess); a missing
-/// one is an empty week. What is not here yet: the loved dish and the stretch dish's verdict (they need the household's ratings, so those lines are left off the page),
+/// one is an empty week. The watch's kept sessions, when given, are set beside the ink (<see cref="WatchAgainstInk"/>) as words only. What is not here yet: the loved dish and the stretch dish's verdict (they need the household's ratings, so those lines are left off the page),
 /// and each day's rating word.
 /// </summary>
-public sealed class LiveDigestSources(IWorkoutWeekReports reports, ILedgerStore ledger, IBodyStore body, IKeptWeeks meals) : IDigestSources
+public sealed class LiveDigestSources(IWorkoutWeekReports reports, ILedgerStore ledger, IBodyStore body, IKeptWeeks meals, IBeatSessionStore? wrist = null) : IDigestSources
 {
     public const string LedgerUnreadable = "The skip ledger couldn’t be read, so the Saturday digest wasn’t sent.";
 
@@ -38,7 +39,7 @@ public sealed class LiveDigestSources(IWorkoutWeekReports reports, ILedgerStore 
                     .Select(item => new DigestSession(item.Day, Words(item.Kind), item.Minutes, read.Ledger.OutcomeOf(person, item.Day) ?? SessionOutcome.Unsettled, null))
                     .ToList();
                 var moved = held.Week.Reasons.Where(item => Same(item.Person, person)).OrderBy(item => item.Day).Select(item => item.Line).ToList();
-                return new DigestRead<DigestWorkoutWeek>.Held(new DigestWorkoutWeek(weekStart, sessions, moved));
+                return new DigestRead<DigestWorkoutWeek>.Held(new DigestWorkoutWeek(weekStart, sessions, moved) { WatchLines = WatchLines(person, weekStart, held.Week, read.Ledger) });
             default:
                 return new DigestRead<DigestWorkoutWeek>.Held(new DigestWorkoutWeek(weekStart, [], []));
         }
@@ -103,6 +104,24 @@ public sealed class LiveDigestSources(IWorkoutWeekReports reports, ILedgerStore 
     private static bool Same(string a, string b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>"OutdoorCardio" as "Outdoor cardio".</summary>
+    // The watch beside the ink (P14 W-8.1.2). Secondary evidence: nothing kept, no watch, or a kept file that can't be read leaves
+    // the lines off and the digest still goes. A planned day whose kind this app never wrote is left out rather than guessed.
+    private IReadOnlyList<string> WatchLines(string person, DateOnly weekStart, StoredWorkoutWeek week, SkipLedger settled)
+    {
+        if (wrist?.Load() is not KeptSessionsRead.Held kept)
+        {
+            return [];
+        }
+
+        var ink = week.Sessions
+            .Where(item => Same(item.Person, person) && item.Day >= weekStart && item.Day <= weekStart.AddDays(6))
+            .Select(item => (item.Day, Kind: WorkoutWireNames.SessionKindOf(item.Kind)))
+            .Where(item => item.Kind is not null)
+            .Select(item => new InkDay(item.Day, item.Kind!.Value, settled.OutcomeOf(person, item.Day) ?? SessionOutcome.Unsettled))
+            .ToList();
+        return WatchAgainstInk.Compare(person, weekStart, ink, kept.Sessions).Lines;
+    }
+
     private static string Words(string kind)
     {
         var spaced = string.Concat(kind.Select((letter, index) => index > 0 && char.IsUpper(letter) ? " " + char.ToLowerInvariant(letter) : letter.ToString()));

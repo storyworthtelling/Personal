@@ -1,6 +1,7 @@
 using Constitution.Domain.Placement;
 using Constitution.Domain.Workouts;
 using Constitution.Domain.Workouts.Pipeline;
+using Constitution.Infrastructure.Beat;
 using Constitution.Infrastructure.Delivery;
 using Constitution.Infrastructure.ReadBack;
 using Storyworthtelling.Remarkable;
@@ -44,4 +45,8 @@ public sealed record WorkoutWeekSeams(
     IPageInkProbe InkProbe,
     IExpectedDocuments Expected,
     IDeliveredWorkouts Delivered,
-    IWorkoutWeekLog Log);
+    IWorkoutWeekLog Log)
+{
+    /// <summary>The watch's kept sessions on this phone (P14 W-8.1.2): last week's Ease offs ease the next week. None when there is no watch.</summary>
+    public IBeatSessionStore? WristSessions { get; init; }
+}

@@ -19,6 +19,12 @@ public sealed record RecoveryInputs
     /// <summary>The most recent hard (strength or cardio) session before this week, if any; the day after it is not hard.</summary>
     public DateOnly? LastHardSessionDay { get; init; }
 
+    /// <summary>
+    /// Last week's sessions the watch said Ease off in (P14 W-8.1.2, A24): effort outside the plan, which eases the next week as skips do.
+    /// Zero when there is no watch, nothing kept, or the kept file can't be read.
+    /// </summary>
+    public int WatchEaseOffSessionsLastWeek { get; init; }
+
     public static RecoveryInputs Fresh => new();
 }
 

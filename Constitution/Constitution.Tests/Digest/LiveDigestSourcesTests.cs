@@ -6,10 +6,13 @@ using Constitution.Domain.Meals.Pipeline;
 using Constitution.Domain.Recipes;
 using Constitution.Domain.ReadBack;
 using Constitution.Domain.Workouts;
+using Constitution.Infrastructure.Beat;
 using Constitution.Infrastructure.Documents;
 using Constitution.Infrastructure.ReadBack;
 using Constitution.Infrastructure.Workouts;
 using Constitution.Tests.Body;
+using BeatSession = Watch.Domain.Beat.BeatSession;
+using SessionEnd = Watch.Domain.Beat.SessionEnd;
 
 namespace Constitution.Tests.DigestPages;
 
@@ -50,12 +53,50 @@ public class LiveDigestSourcesTests
             [record.Outcome == SessionOutcome.Done ? new InkResolution.Ticked("done") : new InkResolution.Skipped("done")]));
 
     private static LiveDigestSources Make(
-        WorkoutWeekRecordRead? week = null, SkipLedgerRead? ledger = null, IBodyStore? body = null, MealWeekRecordRead? meals = null) =>
+        WorkoutWeekRecordRead? week = null, SkipLedgerRead? ledger = null, IBodyStore? body = null, MealWeekRecordRead? meals = null, KeptSessionsRead? wrist = null) =>
         new(
             new Reports(week ?? new WorkoutWeekRecordRead.NothingYet()),
             new Ledger(ledger ?? new SkipLedgerRead(SkipLedger.Empty, 0, false)),
             body ?? new MemoryBodyStore(),
-            new Kept(meals ?? new MealWeekRecordRead.NothingYet()));
+            new Kept(meals ?? new MealWeekRecordRead.NothingYet()),
+            new Wrist(wrist ?? new KeptSessionsRead.NothingYet()));
+
+    private sealed class Wrist(KeptSessionsRead read) : IBeatSessionStore
+    {
+        public KeptSessionsRead Load() => read;
+
+        public void Save(IReadOnlyList<KeptSession> sessions) => throw new InvalidOperationException("The digest never writes the kept sessions.");
+    }
+
+    private static KeptSession FromTheWrist(string person, DateOnly day, SessionKind kind)
+    {
+        var start = new DateTimeOffset(day.ToDateTime(new TimeOnly(17, 0)), TimeSpan.Zero);
+        var session = new BeatSession("beat-1", BeatTodayPlan.WorkoutId(person, day, BeatTodayPlan.KindOf(kind)), start, start.AddMinutes(20), SessionEnd.Done, [], [], 0, [], []);
+        return new KeptSession(day, start.AddMinutes(21), true, session);
+    }
+
+    [Fact]
+    public void TheWatchIsSetBesideTheInk()
+    {
+        var sources = Make(
+            new WorkoutWeekRecordRead.Held(Week(Session("Sam", 1, "Strength", 30), Session("Sam", 3, "Mobility", 20))),
+            new SkipLedgerRead(LedgerWith(
+                new SessionRecord("Sam", Sunday.AddDays(1), SessionKind.Strength, SessionOutcome.Done),
+                new SessionRecord("Sam", Sunday.AddDays(3), SessionKind.Mobility, SessionOutcome.Skipped)), 0, false),
+            wrist: new KeptSessionsRead.Held([FromTheWrist("Sam", Sunday.AddDays(1), SessionKind.Strength), FromTheWrist("Sam", Sunday.AddDays(3), SessionKind.Mobility)]));
+        var held = Assert.IsType<DigestRead<DigestWorkoutWeek>.Held>(sources.Workouts("Sam", Sunday));
+        Assert.Equal(["Wednesday’s mobility is crossed out on the page, but the watch has it."], held.Value.WatchLines);
+    }
+
+    [Fact]
+    public void AnUnreadableWristFileLeavesTheWatchOffThePageButSendsTheDigest()
+    {
+        var sources = Make(
+            new WorkoutWeekRecordRead.Held(Week(Session("Sam", 1, "Strength", 30))),
+            wrist: new KeptSessionsRead.Unreadable("The kept sessions couldn’t be read."));
+        var held = Assert.IsType<DigestRead<DigestWorkoutWeek>.Held>(sources.Workouts("Sam", Sunday));
+        Assert.Empty(held.Value.WatchLines);
+    }
 
     [Fact]
     public void WorkoutsJoinThePlanToHowEachDayEnded()

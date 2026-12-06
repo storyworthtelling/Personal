@@ -48,6 +48,18 @@ public class WorkoutFrequencyTests
     }
 
     [Fact]
+    public void TwoSessionsTheWatchEasedEaseTheWeek()
+    {
+        Assert.Equal(2, WorkoutFrequency.Target(new RecoveryInputs { SessionsDoneLastWeek = 3, SessionsSkippedLastWeek = 0, WatchEaseOffSessionsLastWeek = 2 }));
+    }
+
+    [Fact]
+    public void OneSessionTheWatchEasedHoldsBackTheFourth()
+    {
+        Assert.Equal(3, WorkoutFrequency.Target(new RecoveryInputs { SessionsDoneLastWeek = 3, SessionsSkippedLastWeek = 0, WatchEaseOffSessionsLastWeek = 1 }));
+    }
+
+    [Fact]
     public void TheMenuIsBalancedAtEachSize()
     {
         Assert.Equal([SessionKind.Strength, SessionKind.OutdoorCardio], WorkoutFrequency.Menu(2));

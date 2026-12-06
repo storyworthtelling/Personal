@@ -1,4 +1,5 @@
 using Android.Content;
+using Constitution.Beat;
 using Constitution.Domain.Calendar;
 using Constitution.Domain.Delivery;
 using Constitution.Domain.Today;
@@ -39,7 +40,7 @@ public static class WorkoutsTabServices
             new FileWorkoutWeekReports(Path.Combine(folder, WorkoutWeekFiles.ReportFile)),
             calendarSide.KeyAssignments,
             ledger,
-            new CalendarWeekRequests(appContext, folder, calendarSide.Calendars, ledger),
+            new CalendarWeekRequests(appContext, folder, calendarSide.Calendars, ledger, BeatStore.Of(appContext)),
             day => owner is not null && delivered.Find(DeliveredName.For(DeliveryKind.Workout, day, owner)) is not null,
             owner);
         var overrides = new FileWorkoutOverrides(Path.Combine(folder, WorkoutWeekFiles.OverridesFile));

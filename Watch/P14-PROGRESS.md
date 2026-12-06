@@ -5015,3 +5015,65 @@ ListenableFuture 9999.0.0 (the empty stub), FailureAccess 1.0.2.6. **No central 
   chooses), Ease off against a real heart, the buzz through Do Not Disturb, the run screen on the 41 mm and 45 mm faces,
   `beat/tempo` reaching Wave (the signature permission, package visibility, a manifest receiver starting Wave), and Wave's
   music following it.
+
+# Chunk D5 · The watch beside the ink in the Saturday digest, and Ease off into the next week (W-8.1.2, A25, A24)
+
+W-8.1.2 asks two things: ink and watch disagreeing is a calm line on the Saturday digest, and effort outside the plan feeds the
+next week's plan. Built only that.
+
+## Red run
+
+Tests first: `Constitution.Tests/Beat/WatchAgainstInkTests.cs` (12), two in `Workouts/WorkoutFrequencyTests.cs`, three in
+`Digest/DigestWorkoutsTests.cs` and two in `Digest/LiveDigestSourcesTests.cs` (19 new). `dotnet test
+Constitution/Constitution.Tests/Constitution.Tests.csproj` failed to compile: CS0246 `InkDay` and `WatchBesideInk` not found
+(and, behind them, `DigestWorkoutWeek.WatchLines`, `RecoveryInputs.WatchEaseOffSessionsLastWeek` and `LiveDigestSources`'s fifth
+argument). Two later reds while going green: `BodyStaysHomeTests` refused `WorkoutWeekRun.cs` naming `KeptSessionsRead` (the
+recovery read moved into `Beat/WatchAgainstInk.RecoveryOf`), and `FixedWordingTests` refused "ticked" as a British idiom (the
+lines say "checked off" and "crossed out").
+
+## Green run
+
+- `Constitution.Tests`: 7,919 passed (7,900 before).
+- `Watch.Tests`: 2,875 passed. `RepoGuards.Tests`: 532 passed.
+- `Constitution.Android` builds. `leakscan --ci`: no personal-data shapes.
+- One workouts page rendered with invented data and looked at (scratchpad, not committed): the lines sit under their own
+  "Watch and page" label after "What moved", in the body rung, inside the frame.
+
+## What was built
+
+- **`Constitution.Infrastructure/Beat/WatchAgainstInk`** (pure). `Compare(person, weekStart, ink days, kept sessions)` gives the
+  calm lines and how many of the person's sessions had an Ease off. A kept session is the person's only when its workout id was
+  made for them on that day (`BeatTodayPlan.KindOfWorkout`). Lines, one per finding, in day order:
+  - checked off on the page, and the watch has nothing for that day (only in a week the watch recorded something);
+  - crossed out on the page, but the watch has it;
+  - checked off on the page, and every watch session that day was stopped before the end;
+  - the watch said Ease off once, twice or n times (`Quantities.Times`).
+- **The digest:** `DigestWorkoutWeek.WatchLines` (an init property, default none), carried by `DigestWorkoutsSummary.Watch` and
+  drawn by `DigestWorkouts.Page` under "Watch and page" as many as fit above the notes margin's foot, then one line counting the
+  rest ("2 more differences between the watch and the page."). `LiveDigestSources` takes the kept sessions as an optional fifth
+  seam; `DigestServices` passes `BeatStore.Of`.
+- **The next week:** `RecoveryInputs.WatchEaseOffSessionsLastWeek`; `WorkoutFrequency.Target` eases to two at two such sessions
+  (`EaseOffSessionsThatEase`) and holds back the fourth at one. `WatchAgainstInk.RecoveryOf` is what both the weekly run
+  (`WorkoutWeekSeams.WristSessions`, set by `WorkoutWeekServices`) and the Workouts tab's swap request (`CalendarWeekRequests`) ask.
+
+## Decisions made (each the owner's to overturn)
+
+- **"Effort outside the plan" is the Ease off marks**: the one recorded judgement of effort the watch already makes. Time above
+  the planned zone, duration against plan and pace are not compared (they would need readings on the digest or the planner).
+- **The ink stays the record.** The watch changes no outcome in the skip ledger; it only adds lines and the Ease off count.
+- **An unread day says nothing**: the page is silent, so there is nothing to disagree with.
+- **No line for the morning's swap** (it is already on the ink) **or for sets short of the plan** (the plan's sets aren't kept
+  with the session; "stopped before the end" covers it).
+- **A week the watch recorded nothing in says nothing about ticks**: the watch was not worn, which is not a disagreement.
+- **A kept file that can't be read, or no watch at all, leaves the lines off and still sends the digest**, and feeds the planner
+  nothing: the watch is secondary evidence (A25) and never stops a page.
+- **Words and counts only.** No heart value, minute, zone or pace reaches a line, so `BodyStaysHomeTests` is unchanged and D165 is
+  not stretched. The Ease off count may print a digit past twice, as every count does.
+- **No notice**: W-8.1.2 asks for none.
+- **Two Ease off sessions ease the week, one holds back the fourth**, mirroring two skips. Chosen, not measured.
+
+## Not done, not verified
+
+- Nothing here has met a device: the kept sessions are the D2 store's, which no real watch has filled.
+- On the partner's phone her kept sessions are hers, so her digest and her planner see her watch; the owner's planner on the
+  lease-holding phone sees only the sessions kept on that phone (so her Ease offs don't reach a week planned on his phone).
