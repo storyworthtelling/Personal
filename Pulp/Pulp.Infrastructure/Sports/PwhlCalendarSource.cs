@@ -29,7 +29,7 @@ public sealed class PwhlCalendarSource : ISportsSource
     /// The regular-season file. It is a per-season asset on the site's content host, so it is replaced by a new link each
     /// season; when it stops answering the league shows as unavailable (the cached copy stands) until this is updated.
     /// </summary>
-    public const string CalendarUrl = "https://assets.contentstack.io/v3/assets/bltebdb4296e05d53db/bltf9cbf8a71653fae4/FULL_Regular%20Season.ics";
+    public const string CalendarUrl = "https://assets.contentstack.io/v3/assets/bltebdb429e05d53db/bltdb85c00c9623b818/Regular_Season_PWHL_2627.ics";
 
     private static readonly LeagueId Served = new("pwhl");
 
