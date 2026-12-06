@@ -5154,6 +5154,9 @@ Tests first, all failing to compile before any code moved:
   notification-policy-access screen to send the owner to.
 - **The partner's Ease offs don't reach the planner when the owner's phone holds the lease.** Her kept sessions are on her phone,
   and carrying their Ease off count to the lease-holding phone would be a new path for Body-derived data. Deferred to release E.
+  **Settled in release E (owner's ruling, Dec 6):** "Her sessions go to her remarkable to plan, not mine." No path is
+  added: her phone's digest prints her watch sessions and Ease offs to her own reMarkable (D5), and her planner notes there
+  are what reach the plan.
 
 ## Not done, not verified
 
