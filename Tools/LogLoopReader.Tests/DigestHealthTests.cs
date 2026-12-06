@@ -101,16 +101,16 @@ public class DigestHealthTests
     }
 
     [Fact]
-    public void AnAppAPhoneShouldSendAndDidNotIsNamed()
+    public void AnAppThatSentNothingIsNotAnIssue()
     {
+        // Only what the phones sent is read: an app never opened, or one with nothing to say, is not named.
         var batches = new[] { Support.Batch("post", "owner", Support.Entry("INFO", "Launch", "LAUNCH")) };
 
-        var health = LoopHealth.From(batches);
+        var rendered = Digest.Render(Digest.Build(batches), new LogExcerptSanitizer(new HashSet<string>(StringComparer.Ordinal)), LoopHealth.From(batches));
 
-        Assert.Contains(("score", "owner"), health.Silent);
-        Assert.Contains(("constitution", "partner"), health.Silent);
-        Assert.DoesNotContain(("post", "owner"), health.Silent);
-        Assert.DoesNotContain(("post", "partner"), health.Silent);   // Post runs on the locked phone only
+        Assert.DoesNotContain("Sent nothing", rendered);
+        Assert.DoesNotContain("score", rendered);
+        Assert.DoesNotContain("constitution", rendered);
     }
 
     [Fact]

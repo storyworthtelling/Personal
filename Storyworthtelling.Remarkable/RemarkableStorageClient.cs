@@ -111,6 +111,25 @@ public class RemarkableStorageClient : IRemarkableClient
         await EnsureSuccess(response, "trash", docId);
     }
 
+    // What the next log needs to tell a wrong route from a wrong method: the request's method, its route with a
+    // document id left out, and — a 405 says so — the methods the route does take (the Allow header).
+    private static string CallShape(HttpResponseMessage response)
+    {
+        var request = response.RequestMessage;
+        if (request?.RequestUri is null)
+            return string.Empty;
+
+        var path = request.RequestUri.AbsolutePath;
+        const string files = "/doc/v2/files";
+        if (path.StartsWith(files + "/", StringComparison.Ordinal))
+            path = files + "/{id}";
+
+        var allowed = response.Content.Headers.Allow.Count > 0
+            ? $"; allows {string.Join(", ", response.Content.Headers.Allow)}"
+            : string.Empty;
+        return $" [{request.Method} {path}{allowed}]";
+    }
+
     // Throws on a non-success response, INCLUDING the response body in the message. reMarkable returns a
     // short explanation in the body (e.g. why a 405/400 was refused); dropping it left every failure a bare
     // status code with no way to tell a stale endpoint from a rejected payload from a bad token — which is
@@ -135,7 +154,7 @@ public class RemarkableStorageClient : IRemarkableClient
         var forClause = string.IsNullOrEmpty(subject) ? string.Empty : $" for '{subject}'";
         var detail = snippet.Length > 0 ? $" — {snippet}" : string.Empty;
         throw new HttpRequestException(
-            $"reMarkable {action} failed: {(int)response.StatusCode} ({response.StatusCode}){forClause}{detail}",
+            $"reMarkable {action} failed: {(int)response.StatusCode} ({response.StatusCode}){forClause}{CallShape(response)}{detail}",
             inner: null,
             response.StatusCode);
     }

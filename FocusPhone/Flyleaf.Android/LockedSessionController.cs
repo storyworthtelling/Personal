@@ -99,7 +99,7 @@ internal static class LockedSessionController
             {
                 // Any failure, not only a Java one: the record is on disk, so it must be undone here or
                 // by the next start, never left half-applied with no clock armed.
-                HeadLog.Warn(Tag, $"Starting the locked session failed, so it is being undone: {exception.Message}");
+                HeadLog.Warn(Tag, LockedStartFailureLine.Build(request.Package, exception));
                 ReleaseCore(context, LockedReleaseReason.Stale);
                 return false;
             }

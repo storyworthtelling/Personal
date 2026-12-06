@@ -91,7 +91,7 @@ public sealed class DriveVoiceProfileStore : IVoiceProfileStore
 
         var read = await sealedFile.ReadAsync(key, cancellationToken);
         read.ThrowIfUnreachable();
-        var written = await sealedFile.WriteAsync(json, key, read, SealedWriteOptions.Default, cancellationToken);
+        var written = await sealedFile.WriteAsync(json, key, read, SealedWriteOptions.Default with { RecreateIfGone = true }, cancellationToken);
         written.ThrowIfFailed();
         if (!written.Succeeded)
             throw new IOException("The voice profile was not written: " + written.Detail);

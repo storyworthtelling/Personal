@@ -89,8 +89,12 @@ public sealed record SealedWriteResult(SealedWriteOutcome Outcome, string? Detai
 /// <param name="MayCreate">Whether this install may create the file when there is none. An install that has
 /// seen the file before, or one that only reads (the partner's), passes false, so a search that missed it
 /// cannot create a second copy beside it.</param>
+/// <param name="RecreateIfGone">Write the file again when this install found it before and it is gone. Only for a file
+/// whose contents can be rebuilt (the voice profile, relearned from the manuscripts): a vault, archive or household
+/// file that vanished is a thing to look into, so the default keeps refusing. A duplicate this could make is
+/// resolved by <c>DriveFileChooser</c>'s rule, never by listing order.</param>
 /// <param name="Verify">Read the file back after writing and put the previous one back if it does not open.</param>
-public sealed record SealedWriteOptions(bool MayCreate = true, bool Verify = true)
+public sealed record SealedWriteOptions(bool MayCreate = true, bool Verify = true, bool RecreateIfGone = false)
 {
     public static SealedWriteOptions Default { get; } = new();
 }
@@ -140,7 +144,7 @@ public sealed class SealedDriveFile
         {
             return new SealedWriteResult(SealedWriteOutcome.Refused, RefusalFor(basis));
         }
-        if (basis.Status == SealedReadStatus.Absent && file is IDriveFileMemory { HasFoundBefore: true })
+        if (basis.Status == SealedReadStatus.Absent && !options.RecreateIfGone && file is IDriveFileMemory { HasFoundBefore: true })
         {
             return new SealedWriteResult(SealedWriteOutcome.Refused,
                 "This install has found the file in Drive before and can’t find it now, so a second one isn’t created; "

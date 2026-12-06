@@ -69,6 +69,25 @@ public class BodyLogsCarryNoValuesTests
         AssertNoSentinel(log.Lines);
     }
 
+    [Fact]
+    public async Task ABedEntryWithSessionsLogsTheFirstSessionsKeysButNoValue()
+    {
+        // The newer reply holds a sessions array and no days list; the line names the first session's keys and kinds so
+        // the next log shows its shape. The sentinels sit in its values, and a key with a digit is counted, not named.
+        var reply = "{\"sleepData\":[{\"date\":\"2026-01-01\",\"sessions\":[{\"duration\":"
+            + SleepHours.ToString(CultureInfo.InvariantCulture)
+            + ",\"restful\":" + RestingHeart.ToString(CultureInfo.InvariantCulture)
+            + ",\"stage\":{\"score\":" + Variability.ToString(CultureInfo.InvariantCulture) + "}"
+            + ",\"zone9\":\"" + Weight.ToString(CultureInfo.InvariantCulture) + "\"}],\"tags\":[]}]}";
+        var bed = SleepNumber.Bed.Working().On("sleepData", SleepNumber.Bed.Reply(System.Net.HttpStatusCode.OK, reply));
+        var log = new SleepNumber.CapturingSleepLog();
+
+        await SleepNumber.Bed.Client(bed, log).NightAsync(BedSide.Left, Samples.Today, default);
+
+        Assert.Contains(log.Lines, line => line.Contains("session keys: duration:Number, restful:Number, stage:Object, 1 unnamed", StringComparison.Ordinal));
+        AssertNoSentinel(log.Lines);
+    }
+
     private static void AssertNoSentinel(IEnumerable<string> lines)
     {
         var sentinels = new[] { Weight, Weight + 1, RestingHeart, Variability, SleepHours }

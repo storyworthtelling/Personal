@@ -170,6 +170,22 @@ public sealed class WorksheetDeliveryService
         }
     }
 
+    // The replace step's lookup goes through the shared client's listing, whose endpoint the service has
+    // refused (405) and which is not verified. A refused lookup must not cost the delivery: skip the
+    // replace and upload. Any other failure still propagates. The log line carries no title or payload.
+    private async Task<Storyworthtelling.Remarkable.RemarkableDoc?> FindPreviousAsync(string title)
+    {
+        try
+        {
+            return await remarkable.DownloadByTitle(title);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.MethodNotAllowed)
+        {
+            logger?.LogWarning("reMarkable lookup refused by the service (405); replace step skipped, uploading without it");
+            return null;
+        }
+    }
+
     // D60: this month's page replaces last month's — the SAME fixed title, so finding the previous
     // one and trashing it before uploading the new one under that title is a literal replace, not a
     // title-pattern search across accumulated documents (Foreword's dated-document idiom does not
@@ -178,7 +194,7 @@ public sealed class WorksheetDeliveryService
     {
         try
         {
-            var previous = await remarkable.DownloadByTitle(WorksheetTitles.Current);
+            var previous = await FindPreviousAsync(WorksheetTitles.Current);
             if (previous is not null)
             {
                 await remarkable.MoveToTrash(previous.Id);
@@ -294,7 +310,7 @@ public sealed class WorksheetDeliveryService
     {
         try
         {
-            var previous = await remarkable.DownloadByTitle(WorksheetTitles.FollowUpCurrent);
+            var previous = await FindPreviousAsync(WorksheetTitles.FollowUpCurrent);
             if (previous is not null)
             {
                 await remarkable.MoveToTrash(previous.Id);

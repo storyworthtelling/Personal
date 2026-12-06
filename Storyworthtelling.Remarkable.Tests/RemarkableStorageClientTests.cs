@@ -110,6 +110,34 @@ public class RemarkableStorageClientTests
     }
 
     [Fact]
+    public async Task ARefusedList_NamesTheMethodTheRouteAndWhatTheServiceAllows()
+    {
+        // A 405 says which methods the route does take in its Allow header; the failure line carries it, with the
+        // request's method and route (a document id replaced), so the next log shows what the service accepts.
+        var response = new HttpResponseMessage(HttpStatusCode.MethodNotAllowed) { Content = new StringContent("no") };
+        response.Content.Headers.Allow.Add("POST");
+        response.Content.Headers.Allow.Add("OPTIONS");
+        var (client, _) = Create(response);
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => client.ListRecent());
+
+        Assert.Contains("GET /doc/v2/files", ex.Message);
+        Assert.Contains("allows POST, OPTIONS", ex.Message);
+    }
+
+    [Fact]
+    public async Task ARefusedRequest_NeverCarriesADocumentIdInItsRoute()
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("no") };
+        var (client, _) = Create(response);
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => client.MoveToTrash("0f8fad5b-d9cb-469f-a165-70867728950e"));
+
+        Assert.Contains("DELETE /doc/v2/files/{id}", ex.Message);
+        Assert.DoesNotContain("0f8fad5b", ex.Message.Replace("for '0f8fad5b-d9cb-469f-a165-70867728950e'", ""));
+    }
+
+    [Fact]
     public async Task EnsureFolder_ReturnsExistingCollection_WithoutCreating()
     {
         // The listing already contains a "Canonizer" collection — reuse it, no second (create) request.

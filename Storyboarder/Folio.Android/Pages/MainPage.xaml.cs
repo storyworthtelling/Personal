@@ -667,8 +667,13 @@ public partial class MainPage : FolioBinderPage
 
     // Clears the stall and kicks the pipeline immediately, rather than waiting for the next periodic
     // window.
-    private Task RetryProject(NovelStatus status) =>
-        MauiTapWatch.RunAsync(MauiTapWatch.Action(FolioKeyActions.Retry, TimeSpan.FromSeconds(30)), () => RetryProjectNow(status));
+    // The declared act is the retry itself; the desk redraw (which can await voice composes) follows once the
+    // action has reported, so a slow compose cannot outlast the tap's window.
+    private async Task RetryProject(NovelStatus status)
+    {
+        await MauiTapWatch.RunAsync(MauiTapWatch.Action(FolioKeyActions.Retry, TimeSpan.FromSeconds(30)), () => RetryProjectNow(status));
+        await RefreshAsync();
+    }
 
     private async Task RetryProjectNow(NovelStatus status)
     {
@@ -678,7 +683,6 @@ public partial class MainPage : FolioBinderPage
             await projects.RetryAsync(status.Id, CancellationToken.None);
         }
         PipelineWorker.RunNow(global::Android.App.Application.Context);
-        await RefreshAsync();
     }
 
     // Stops a running review but keeps the card and any finished report.
