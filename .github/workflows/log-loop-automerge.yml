@@ -7,7 +7,7 @@ name: Log loop auto-merge
 # its test commit first, and every check on the head commit has finished green with log-loop-guard among
 # them. Otherwise it disables auto-merge, and the PR waits for the owner like any other.
 #
-# Safety: every trigger here runs the workflow and the gate FROM MAIN. pull_request_target and workflow_run
+# Safety: every trigger here runs the workflow and the gate FROM MAIN. workflow_run and issues
 # take their definition from the default branch, and the checkout below names it explicitly, so a PR can
 # never rewrite the gate that judges it. Nothing from the PR is checked out or executed.
 #
@@ -16,8 +16,6 @@ name: Log loop auto-merge
 # contents and pull-requests write on this repository) enables auto-merge as the owner so the merge does
 # trigger them; without it the gate still works and the summary says the build must be started by hand.
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, edited, ready_for_review]
   issues:
     types: [opened, edited]
   workflow_run:
@@ -66,7 +64,6 @@ jobs:
           TRUSTED: ${{ vars.LOG_LOOP_AUTHORS || github.repository_owner }}
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
@@ -74,7 +71,6 @@ jobs:
           dotnet build Tools/LogLoopReader/LogLoopReader.csproj -v q
 
           case "$EVENT" in
-            pull_request_target) numbers="$PR_NUMBER" ;;
             workflow_run) numbers=$(gh pr list --repo "$REPO" --state open --head "$RUN_BRANCH" --json number --jq '.[].number') ;;
             *) numbers=$(gh pr list --repo "$REPO" --state open --limit 100 --json number,headRefName \
                  --jq '.[] | select(.headRefName | startswith("claude/logfix-")) | .number') ;;
