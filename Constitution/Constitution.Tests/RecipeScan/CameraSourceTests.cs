@@ -81,8 +81,10 @@ public class CameraSourceTests
         Assert.Single(notices);
         asks = asks.Except(notices).ToList();
 
-        Assert.Equal(2, asks.Count);
+        // Beat's four Health Connect writes (P14 release D fix round) are the third, asked only while a watch session waits.
+        Assert.Equal(3, asks.Count);
         Assert.Contains(asks, ask => ask.Contains("Android.Manifest.Permission.Camera", StringComparison.Ordinal));
+        Assert.Contains(asks, ask => ask.Contains("BeatWriteAsk.RequestCode", StringComparison.Ordinal));
     }
 
     [Fact]

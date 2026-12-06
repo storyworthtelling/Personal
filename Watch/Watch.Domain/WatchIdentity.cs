@@ -195,6 +195,105 @@ public static class WatchIdentity
     /// <summary>Match your steps, cadence tempo's screen (P14 C5, W-6.1.9).</summary>
     public const string WaveTempoName = "com.storyworthtelling.focusphone.audio.wave.TempoActivity";
 
+    // ---- Beat's contracts (plan §2.5, P14 E7 and E8; release D): Constitution on the phone, Beat on the watch ----
+
+    /// <summary>
+    /// Constitution → Beat: today's session, its exercises, sets, reps, rests, tempo bands, length and zone, the zone limits as
+    /// heart rates only (A26, A24), and what the morning changed (A25). Beat asks on the same path.
+    /// </summary>
+    public const string BeatTodayPath = "/beat/today";
+
+    /// <summary>
+    /// Beat → Constitution: the finished session, with its heart-rate and cadence series, distance and sets (A29), answered on
+    /// the same path once Constitution has kept it; the watch lets a session go on that answer and no other. A Body path.
+    /// </summary>
+    public const string BeatSessionPath = "/beat/session";
+
+    /// <summary>Every Beat path release D uses, in the plan's order (<c>beat/day</c> joins in release E).</summary>
+    public static readonly IReadOnlyList<string> BeatPaths = [BeatTodayPath, BeatSessionPath];
+
+    /// <summary>
+    /// Beat → Constitution, told and not answered (release D fix round, part 2, Wave's pattern): Beat's own log lines, batched, so
+    /// the weekly log loop sees what happens on the watch (<c>BeatLogCodec</c>). Kept apart from <see cref="BeatPaths"/>, which
+    /// carry the plan and the Body record: this carries diagnostics, never a reading, and Constitution checks every line again.
+    /// </summary>
+    public const string BeatLogPath = "/beat/log";
+
+    // ---- beat/tempo (P14 D4, PC3): Beat tells Wave the beat on the one watch, by broadcast, not the Data Layer ----
+
+    /// <summary>The contract's name in the log.</summary>
+    public const string BeatTempoContract = "beat/tempo";
+
+    /// <summary>The signature permission both Beat and Wave declare and request; Wave's receiver is guarded by it.</summary>
+    public const string BeatTempoPermission = "com.storyworthtelling.focusphone.audio.RECEIVE_BEAT_TEMPO";
+
+    public const string BeatTempoAction = "com.storyworthtelling.focusphone.audio.action.BEAT_TEMPO";
+
+    /// <summary>Wave's receiver, registered by this name in Wave's manifest; Beat names it explicitly.</summary>
+    public const string BeatTempoReceiverName = "com.storyworthtelling.focusphone.audio.wave.BeatTempoReceiver";
+
+    /// <summary>The integer contract version, as every suite broadcast carries.</summary>
+    public const string BeatTempoVersionExtra = "v";
+
+    /// <summary>The beat a minute, an integer.</summary>
+    public const string BeatTempoBeatExtra = "beat";
+
+    // ---- Constitution's half of Beat (P14 D2): the phone end of the same contracts ----
+
+    /// <summary>What Constitution advertises (its <c>android_wear_capabilities</c>), so Beat can find the phone that holds the plan.</summary>
+    public const string ConstitutionCapability = "constitution-beat";
+
+    /// <summary>
+    /// Constitution's listener on the phone, registered by this name in Constitution's manifest: today's ask
+    /// (<see cref="BeatTodayPath"/>) and the finished session (<see cref="BeatSessionPath"/>).
+    /// </summary>
+    public const string BeatListenerName = "com.storyworthtelling.constitution.BeatListener";
+
+    // ---- Beat's registered names on the watch (P14 D3): its screens, its ear and what it keeps ----
+
+    /// <summary>Today's workout, Beat's first screen and its launcher entry (W-7.1.2, A25).</summary>
+    public const string BeatTodayActivityName = "com.storyworthtelling.constitution.beat.TodayActivity";
+
+    /// <summary>The session: a set, a rest and Done (W-7.1.3).</summary>
+    public const string BeatSessionActivityName = "com.storyworthtelling.constitution.beat.SessionActivity";
+
+    public static readonly IReadOnlyList<string> BeatComponents = [BeatTodayActivityName, BeatSessionActivityName];
+
+    /// <summary>
+    /// The session's foreground service of type health (release D fix round, part 2): it holds the live session's tick, its
+    /// readings and its checkpoints while the screen comes and goes. Not a screen, so not among <see cref="BeatComponents"/>.
+    /// </summary>
+    public const string BeatSessionServiceName = "com.storyworthtelling.constitution.beat.SessionService";
+
+    /// <summary>The notification channel of the session's ongoing notification.</summary>
+    public const string BeatSessionChannel = "beat-session";
+
+    /// <summary>The ongoing notification's own number, so each session's notification replaces the last.</summary>
+    public const int BeatSessionNotificationId = 7401;
+
+    /// <summary>
+    /// The ending of a live session's checkpoint file, beside the finished sessions in <see cref="BeatPendingFolder"/>: sealed
+    /// the same way, under the session's own id, and handed back as a stopped session when no live session is behind it.
+    /// </summary>
+    public const string BeatCheckpointSuffix = ".live";
+
+    /// <summary>
+    /// Beat's ear for Constitution's phone coming within reach (<see cref="ConstitutionCapability"/> changing), so a session
+    /// still held is tried again (A29). Not a screen, so not among <see cref="BeatComponents"/>.
+    /// </summary>
+    public const string BeatPhoneNearListenerName = "com.storyworthtelling.constitution.beat.PhoneNearListener";
+
+    /// <summary>The keystore alias of the key that seals a finished session while it waits for Constitution (A29).</summary>
+    public const string BeatPendingSealAlias = "beat-pending-seal";
+
+    /// <summary>The folder under the app's own files where those sealed sessions wait.</summary>
+    public const string BeatPendingFolder = "beat-pending";
+
+    /// <summary>Beat's preferences file: only whether Beat itself turned on Do Not Disturb for a set.</summary>
+    public const string BeatQuietPreferences = "beatQuiet";
+
+    public const string BeatQuietHeldKey = "held";
+
     // ---- Post's half of Dash (P14 B2): the phone end of the same contracts ----
 
     /// <summary>What Post advertises (its <c>android_wear_capabilities</c>), so Dash can find the phone that carries the texts.</summary>

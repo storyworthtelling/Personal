@@ -1,8 +1,10 @@
 using Android.App;
 
-// Health Connect, read only (C-7.1.1; TF §1.3, R5). The seven signals the brief charts, plus the one
-// background permission. There is deliberately NO WRITE_* permission here and no
-// READ_HEALTH_DATA_HISTORY (the brief wants nothing from before install day).
+// Health Connect (C-7.1.1; TF §1.3, R5). The seven signals the brief charts, plus the one background
+// permission, are read. The only writes are P14 D2's (A66): a session from the person's own watch, as an
+// exercise session, its heart rate, its distance and its step cadence (a steps record, so WRITE_STEPS).
+// There is deliberately no other WRITE_* permission and no READ_HEALTH_DATA_HISTORY (the brief wants
+// nothing from before install day).
 //
 // Written as string literals, not Android.Manifest.Permission constants, because HealthManifestTests
 // reads this file by content and a constant reference cannot be read. The Domain record of the same set
@@ -20,3 +22,7 @@ using Android.App;
 [assembly: UsesPermission("android.permission.health.READ_EXERCISE")]
 [assembly: UsesPermission("android.permission.health.READ_SLEEP")]
 [assembly: UsesPermission("android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND")]
+[assembly: UsesPermission("android.permission.health.WRITE_EXERCISE")]
+[assembly: UsesPermission("android.permission.health.WRITE_HEART_RATE")]
+[assembly: UsesPermission("android.permission.health.WRITE_DISTANCE")]
+[assembly: UsesPermission("android.permission.health.WRITE_STEPS")]

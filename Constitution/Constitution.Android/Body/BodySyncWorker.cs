@@ -4,7 +4,10 @@ using Android.Content;
 using Android.Runtime;
 using AndroidX.Work;
 using Constitution.Domain;
+using Constitution.Beat;
+using Constitution.Infrastructure.Beat;
 using Constitution.Services;
+using Watch.Domain.Updates;
 
 namespace Constitution.Body;
 
@@ -18,6 +21,8 @@ namespace Constitution.Body;
 /// <see cref="ConstitutionIdentity.BodySyncWorkName"/>). WorkManager persists a scheduled row by Java class name and
 /// periodic work is enqueued with <c>Keep</c>, so a moved class is one it can no longer build, and the job quietly stops.
 /// A guard reads this file by content to hold the registration to the constant.</para>
+///
+/// <para>Each pass also writes Beat's kept sessions that Health Connect does not have yet (P14 release D fix round).</para>
 ///
 /// <para>Device-gated: nothing here has met a phone. The decisions it leans on are unit-tested.</para>
 /// </summary>
@@ -49,6 +54,10 @@ public class BodySyncWorker : Worker
             // The encrypted backup follows a read that stored something; its outcome is the runner's to log, and it
             // never fails the read it follows.
             BodyBackups.AfterWorkerSyncAsync(context, sync, services.Store, CancellationToken.None).GetAwaiter().GetResult();
+
+            // Beat's sessions from the watch that Health Connect does not have yet (P14 release D fix round): written on this pass
+            // too, not only when a new session arrives. It never throws and is bounded by its own turn.
+            BeatCarrier.WriteWaitingAsync(context, new RunDeadline(DateTimeOffset.UtcNow + BeatReplies.TurnWait)).GetAwaiter().GetResult();
             return Result.InvokeSuccess();
         }
         catch (Exception e)

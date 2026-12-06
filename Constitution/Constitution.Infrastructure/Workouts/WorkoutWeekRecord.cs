@@ -38,14 +38,28 @@ public sealed record StoredIssue(
     [property: JsonPropertyName("slot")] int SlotInDay,
     [property: JsonPropertyName("ordinal")] int Ordinal);
 
-/// <summary>What Today clips for one person on the day of the run: no kind, start or minutes is a rest day.</summary>
+/// <summary>
+/// What Today clips for one person on the day of the run: no kind, start or minutes is a rest day. <see cref="Exercises"/> names the
+/// adapted session's exercises (P14 D2: a morning swap's session is sent to the wrist as it is); a week saved before it was kept reads null.
+/// </summary>
 public sealed record StoredToday(
     [property: JsonPropertyName("person")] string Person,
     [property: JsonPropertyName("day")] DateOnly Day,
     [property: JsonPropertyName("kind")] string? Kind,
     [property: JsonPropertyName("start")] TimeOnly? Start,
     [property: JsonPropertyName("minutes")] int? Minutes,
-    [property: JsonPropertyName("scoreBpm")] int? ScoreBpm);
+    [property: JsonPropertyName("scoreBpm")] int? ScoreBpm)
+{
+    [JsonPropertyName("exercises")]
+    public IReadOnlyList<string>? Exercises { get; init; }
+
+    public bool Equals(StoredToday? other) =>
+        other is not null && Person == other.Person && Day == other.Day && Kind == other.Kind && Start == other.Start
+        && Minutes == other.Minutes && ScoreBpm == other.ScoreBpm
+        && (Exercises ?? []).SequenceEqual(other.Exercises ?? []) && (Exercises is null) == (other.Exercises is null);
+
+    public override int GetHashCode() => HashCode.Combine(Person, Day, Kind, Start, Minutes, ScoreBpm);
+}
 
 /// <summary>What the last run that planned the week left for the Workouts tab and Today to read.</summary>
 public sealed record StoredWorkoutWeek(
@@ -102,7 +116,10 @@ public static class WorkoutWeekRecordBuilder
                     WorkoutWireNames.Of(session.Session.Kind),
                     TimeOnly.FromDateTime(session.Start.DateTime),
                     (int)session.Session.Duration.TotalMinutes,
-                    Headline(session.Session.Kind, EasedBy(report, plan.Person, today)));
+                    Headline(session.Session.Kind, EasedBy(report, plan.Person, today)))
+                {
+                    Exercises = session.Session.Exercises.Select(exercise => exercise.Name).ToList(),
+                };
         }).ToList();
 
         var issued = assignments.Issues

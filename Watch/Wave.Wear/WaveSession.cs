@@ -21,6 +21,7 @@ internal static class WaveSession
     private static DateTimeOffset? libraryCheckedAt;
     private static bool tempoOn;
     private static int? cadence;
+    private static HeldCue? beatCue;
 
     public static HeldSources Sources { get; } = new();
 
@@ -86,6 +87,28 @@ internal static class WaveSession
             lock (Gate)
             {
                 tempoOn = value;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Beat's last good beat (P14 D4, <c>beat/tempo</c>), on the clock since boot, kept by <see cref="BeatTempoReceiver"/>: while
+    /// it is fresh (<see cref="TempoLead.Fresh"/>) the music follows it, whether or not Match your steps is on. In memory only.
+    /// </summary>
+    public static HeldCue? BeatCue
+    {
+        get
+        {
+            lock (Gate)
+            {
+                return beatCue;
+            }
+        }
+        set
+        {
+            lock (Gate)
+            {
+                beatCue = value;
             }
         }
     }

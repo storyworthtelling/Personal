@@ -38,7 +38,7 @@ public class PullRequestBuildCheckTests
     {
         // Directory.Packages.props sits in no workflow's path filter, and a transitive pin once shipped four apps that died
         // on open without a build failing anywhere.
-        Assert.Equal(12, AllProjects(changed).Count);
+        Assert.Equal(13, AllProjects(changed).Count);
     }
 
     [Fact]

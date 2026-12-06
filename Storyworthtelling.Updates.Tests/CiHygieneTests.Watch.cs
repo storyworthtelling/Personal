@@ -84,7 +84,7 @@ public partial class CiHygieneTests
         // The face: FaceStudio packs it, and it goes up from its own bin folder under its own package. FaceStudio also draws
         // Dash's icon (B4) and Wave's (C3), so what it writes there must be what is committed too.
         Assert.Contains("dotnet run --project Tools/FaceStudio -- --repo-root . --apk", build, StringComparison.Ordinal);
-        Assert.Contains("git diff --exit-code -- Watch/Point.Face Watch/Dash.Wear/Resources Watch/Wave.Wear/Resources", Step(build, "Build the signed face"), StringComparison.Ordinal);
+        Assert.Contains("git diff --exit-code -- Watch/Point.Face Watch/Dash.Wear/Resources Watch/Wave.Wear/Resources Watch/Beat.Wear/Resources", Step(build, "Build the signed face"), StringComparison.Ordinal);
         Assert.Contains($"FACE_PACKAGE: {FacePackage()}", build, StringComparison.Ordinal);
         Assert.Contains($"FACE_APK: {FaceApkFolder}{FacePackage()}-Signed.apk", build, StringComparison.Ordinal);
         Assert.Contains(FaceApkFolder, publish, StringComparison.Ordinal);

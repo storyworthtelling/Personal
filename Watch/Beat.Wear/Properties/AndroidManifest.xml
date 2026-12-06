@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Beat's manifest (P14 D3). Its screens and its ear are declared by attributes under their frozen names (WatchIdentity); what
+  no attribute expresses is here. BeatWearInvariantsTests reads this file: the package, the watch feature, its permissions (and
+  no location), and that it is not standalone; BeatTempoContractTests reads its query for Wave.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.storyworthtelling.constitution">
+  <!-- A watch app, by Wear OS's own marker. It also keeps this APK off the phone, where it would replace Constitution. -->
+  <uses-feature android:name="android.hardware.type.watch" />
+
+  <!-- The rest's own buzz at its end (WD §7, O4): granted at install, with no prompt. -->
+  <uses-permission android:name="android.permission.VIBRATE" />
+
+  <!-- Texts held during a set (A26): the watch's Do Not Disturb, turned to priority for the set. Declaring it only lets the
+       owner grant it (a setup step); until then Beat leaves Do Not Disturb alone and its log says so. -->
+  <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
+  <!-- The session's heart (P14 D4, W-7.1.4): BODY_SENSORS up to Android 15; from Android 16, which replaces it for an app that
+       targets 36, health.READ_HEART_RATE. Both are asked on Today's screen as Start is tapped; a refusal still runs the session. -->
+  <uses-permission android:name="android.permission.BODY_SENSORS" android:maxSdkVersion="35" />
+  <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+
+  <!-- Steps a minute on foot (W-7.1.4). Asked only for a run, a walk or the treadmill. No location of any kind (A23). -->
+  <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+  <!-- The session in a foreground service of type health (release D fix round, part 2): Wear OS reads the heart in the
+       background only for one. Its notice and Ongoing Activity (POST_NOTIFICATIONS, asked with the sensors), and a partial wake
+       lock bounded by the longest session, so the rest's end buzzes on time with the screen off; ambient mode asks for it too. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+  <!-- beat/tempo (PC3): Android 11's package visibility, so Beat can see that Wave is there before it tells it the beat. -->
+  <queries>
+    <package android:name="com.storyworthtelling.focusphone.audio" />
+  </queries>
+
+  <application>
+    <!-- Ambient mode for the session screen (AmbientLifecycleObserver): the watch's own library, not required to install. -->
+    <uses-library android:name="com.google.android.wearable" android:required="false" />
+    <!-- Not standalone: it is nothing without Constitution's plan on the phone (A25). -->
+    <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />
+  </application>
+</manifest>

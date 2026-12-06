@@ -57,7 +57,7 @@ public sealed record PermissionAsk(AskKind Kind, string Need, string? Note, stri
                 AllowLabel);
         }
 
-        var need = $"Constitution needs to read {name} from Health Connect. It reads only; it never writes.";
+        var need = $"Constitution needs to read {name} from Health Connect. It only reads it, and never changes it.";
         return choice == SignalChoice.NotAsked
             ? new PermissionAsk(AskKind.FirstOpen, need, FirstNote, AllowLabel)
             : new PermissionAsk(AskKind.Declined, need, DeclinedNote, AllowLabel);

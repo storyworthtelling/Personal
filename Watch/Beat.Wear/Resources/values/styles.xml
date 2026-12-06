@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The session's screen (P14 D3): a swipe from the edge must not close a set or a rest half done, so the session is left
+     only by Stop (undo-first) or, once it is Done, a tap. Everything else is the platform's own theme. -->
+<resources>
+    <style name="BeatSession" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowSwipeToDismiss">false</item>
+    </style>
+</resources>

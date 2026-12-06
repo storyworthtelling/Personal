@@ -41,8 +41,14 @@
     <PackageVersion Include="Xamarin.AndroidX.Camera.Video" Version="1.5.2.1" />
     <PackageVersion Include="Xamarin.AndroidX.Camera.View" Version="1.5.1.2" />
     <PackageVersion Include="Xamarin.AndroidX.Concurrent.Futures" Version="1.3.0.4" />
+    <!-- Beat's sensors (P14 W-7.1.1, A64): Microsoft's binding has only this alpha; pinned, and held by Watch.Tests' BeatInvariantsTests. -->
+    <PackageVersion Include="Xamarin.AndroidX.Health.ServicesClient" Version="1.1.0-alpha03" />
     <PackageVersion Include="Xamarin.AndroidX.Media3.ExoPlayer" Version="1.8.0.2" />
     <PackageVersion Include="Xamarin.AndroidX.Media3.Session" Version="1.8.0.2" />
+    <!-- Beat's session (P14 release D fix round, part 2): ambient mode for the session screen, and the Ongoing Activity its
+         foreground service shows on the watch face. Microsoft's bindings. -->
+    <PackageVersion Include="Xamarin.AndroidX.Wear" Version="1.4.0.2" />
+    <PackageVersion Include="Xamarin.AndroidX.Wear.Ongoing" Version="1.1.0.3" />
     <PackageVersion Include="Xamarin.AndroidX.Wear.Tiles" Version="1.6.2" />
     <PackageVersion Include="Xamarin.AndroidX.Work.Runtime" Version="2.10.2" />
     <PackageVersion Include="Xamarin.Google.Dagger" Version="2.57.2.1" />

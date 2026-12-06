@@ -29,7 +29,8 @@ namespace Wave.Wear;
 /// is read and the meter's cadence handed to <see cref="CadenceTempo"/> each tick; a stretch is applied through Media3's
 /// playback parameters with the pitch kept, and a crossfade fades through to a queued track near the new tempo
 /// (<see cref="TempoFade"/>), the queue edited as a play next is. The decisions are the domain's; the step counter is let go
-/// the moment any of the three stops being true.</para>
+/// the moment any of the three stops being true. Since D4 (PC3) Beat's session leads while it has told Wave a beat lately
+/// (<see cref="TempoLead"/>, <see cref="BeatTempoReceiver"/>), over the step counter and whether or not tempo is on.</para>
 /// </summary>
 [Service(Name = WatchIdentity.WavePlayerName, Exported = true, ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
 [IntentFilter(["androidx.media3.session.MediaSessionService"])]
@@ -45,6 +46,7 @@ public sealed class WavePlayerService : MediaSessionService
     private readonly WristListening listening = new(WaveSession.NewAct);
     private readonly CadenceMeter meter = new CadenceMeter();
     private readonly CadenceTempo tempo = new CadenceTempo();
+    private TempoFrom following = TempoFrom.None;
     private SensorManager? sensors;
     private Steps? steps;
     private Java.Lang.Runnable? fader;
@@ -619,7 +621,7 @@ public sealed class WavePlayerService : MediaSessionService
         }
         var speed = PodcastPlayback.For(medium, WaveSession.Library.Episode(id)?.Show, WaveSession.Playback.Settings, rate);
         var applied = speed.Rate;
-        if (medium == WaveMedium.Music && WaveSession.TempoOn)
+        if (medium == WaveMedium.Music && (WaveSession.TempoOn || TempoLead.Leads(WaveSession.BeatCue, Elapsed())))
         {
             // A new track is stretched toward the tempo, as far as 5% (A84); before a tempo has settled it plays as started.
             tempo.Arrived(TrackOf(id));
@@ -674,13 +676,18 @@ public sealed class WavePlayerService : MediaSessionService
     }
 
     // One reading of the cadence, decided by the domain and applied here; turned off, the music goes back to as it was started.
+    // Since D4 the beat comes from Beat's session while Beat has told one lately, ahead of the step counter and whether or not
+    // Match your steps is on (TempoLead); where it comes from is said as it changes.
     private void FollowSteps()
     {
         if (player?.CurrentMediaItem?.MediaId is not { } id || fadeTo is not null)
         {
             return;
         }
-        if (!WaveSession.TempoOn)
+        var now = Elapsed();
+        var input = TempoLead.Choose(WaveSession.TempoOn, WaveSession.BeatCue, now, steps is null ? null : meter.StepsPerMinute(now));
+        Follows(input.From);
+        if (input.From == TempoFrom.None)
         {
             if (tempo.Target is not null)
             {
@@ -689,13 +696,15 @@ public sealed class WavePlayerService : MediaSessionService
             }
             return;
         }
-        if (steps is null || medium != WaveMedium.Music)
+        if (medium != WaveMedium.Music || (input.From == TempoFrom.Steps && steps is null))
         {
             return;
         }
-        var cadence = meter.StepsPerMinute(Elapsed());
-        WaveSession.Cadence = cadence;
-        var step = tempo.Heard(cadence, TrackOf(id), Queued(id), DateTimeOffset.UtcNow);
+        if (input.From == TempoFrom.Steps)
+        {
+            WaveSession.Cadence = input.Cadence;
+        }
+        var step = tempo.Heard(input.Cadence, TrackOf(id), Queued(id), DateTimeOffset.UtcNow);
         switch (step.Move)
         {
             case TempoMove.Stretch:
@@ -708,6 +717,15 @@ public sealed class WavePlayerService : MediaSessionService
                 fadeFrom = SystemClock.ElapsedRealtime();
                 Fade();
                 break;
+        }
+    }
+
+    private void Follows(TempoFrom from)
+    {
+        if (from != following)
+        {
+            following = from;
+            WaveLog.Info(WaveLogLines.TempoFollows(from));
         }
     }
 

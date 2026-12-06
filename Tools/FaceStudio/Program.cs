@@ -4,8 +4,8 @@ namespace FaceStudio;
 
 /// <summary>
 /// <c>dotnet run --project Tools/FaceStudio -- --repo-root . [--apk path] [--version-code n] [--version-name s]</c>:
-/// writes the face into <see cref="FaceFiles.Folder"/>, Dash's launcher icon into <see cref="DashIcon.Folder"/> and Wave's into
-/// <see cref="WaveIcon.Folder"/>, and with
+/// writes the face into <see cref="FaceFiles.Folder"/>, Dash's launcher icon into <see cref="DashIcon.Folder"/>, Wave's into
+/// <see cref="WaveIcon.Folder"/> and Beat's into <see cref="BeatIcon.Folder"/>, and with
 /// <c>--apk</c> packs the face into an unsigned APK.
 /// </summary>
 public static class Program
@@ -27,6 +27,8 @@ public static class Program
         Console.WriteLine($"Wrote Dash's icon to {DashIcon.Folder}.");
         WaveIcon.Write(root);
         Console.WriteLine($"Wrote Wave's icon to {WaveIcon.Folder}.");
+        BeatIcon.Write(root);
+        Console.WriteLine($"Wrote Beat's icon to {BeatIcon.Folder}.");
 
         if (!options.TryGetValue("--apk", out var apk))
         {

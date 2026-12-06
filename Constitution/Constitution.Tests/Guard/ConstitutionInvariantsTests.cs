@@ -209,6 +209,19 @@ public class ConstitutionInvariantsTests
         Assert.Equal("com.storyworthtelling.constitution.RECEIVE_BUDGET", ConstitutionIdentity.BudgetPermission);
     }
 
+    /// <summary>
+    /// P14 D2: Play services delivers Beat's messages to Constitution's listener by its registered Java name, and the watch's own
+    /// record of that name (<c>WatchIdentity.BeatListenerName</c>) is the same string. Move either and the wrist asks a phone that
+    /// never hears it.
+    /// </summary>
+    [Fact]
+    public void BeatListenerNameIsFrozen()
+    {
+        Assert.Equal("com.storyworthtelling.constitution.BeatListener", ConstitutionIdentity.BeatListenerName);
+        Assert.Equal(Watch.Domain.WatchIdentity.BeatListenerName, ConstitutionIdentity.BeatListenerName);
+        Assert.Equal(["com.storyworthtelling.constitution.BeatListener"], ConstitutionIdentity.Services);
+    }
+
     /// <summary>The unique work name is persisted beside the class name: change it and the phone runs two schedules or none.</summary>
     [Fact]
     public void WorkNamesAreFrozen()

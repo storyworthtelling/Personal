@@ -27,6 +27,8 @@ public partial class DashLogsCarryNoPayloadTests
         "Watch/Watch.Domain/Dash", "FocusPhone/Codex.Infrastructure/Dash", "Watch/Watch.Domain/Keys",
         // Wave's contracts and rules (P14 C1), and Score's pure half of the handed-over token.
         "Watch/Watch.Domain/Wave", "FocusPhone/Codex.Infrastructure/Wave",
+        // Beat's contracts and rules (P14 D1): today's session, the recorded one with its heart rates, and Ease off.
+        "Watch/Watch.Domain/Beat",
     ];
 
     private const string Lines = "Watch/Watch.Domain/Dash/DashLogLines.cs";
@@ -74,6 +76,8 @@ public partial class DashLogsCarryNoPayloadTests
         Assert.Contains(sources, source => source.Path.EndsWith("QueueMerge.cs", StringComparison.Ordinal));
         Assert.Contains(sources, source => source.Path.EndsWith("WatchTokenSource.cs", StringComparison.Ordinal));
         Assert.Contains(sources, source => source.Path.EndsWith("WristKeys.cs", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.Path.EndsWith("BeatCodec.cs", StringComparison.Ordinal));
+        Assert.Contains(sources, source => source.Path.EndsWith("ExertionWatch.cs", StringComparison.Ordinal));
 
         var calls = sources
             .SelectMany(source => LogCall().Matches(Code(source.Text)).Select(match => $"{source.Path}: {match.Value}"))

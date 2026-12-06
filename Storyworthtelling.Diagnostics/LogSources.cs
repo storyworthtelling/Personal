@@ -17,6 +17,9 @@ public static class LogSources
     /// <summary>Wave on the watch: its lines, relayed to Score and written into Score's log (P14 C4).</summary>
     public const string Wave = "Wave";
 
+    /// <summary>Beat on the watch: its lines, relayed to Constitution and written into Constitution's log (P14 release D fix round, part 2).</summary>
+    public const string Beat = "Beat";
+
     /// <summary>A call to an outside service: <c>Http:plaid</c>.</summary>
     public static string Http(string service) => "Http:" + Word(service);
 

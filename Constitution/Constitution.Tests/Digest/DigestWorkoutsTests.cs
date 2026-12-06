@@ -84,4 +84,35 @@ public class DigestWorkoutsTests
         var page = DigestWorkouts.Page(DigestWorkouts.Summarise(DigestFixture.Week()), DigestFixture.Saturday, 1, 5);
         Assert.Contains(page.Map.Targets, target => target.Id == WorkoutIds.Notes);
     }
+
+    [Fact]
+    public void WatchAndPageAreCalmLinesUnderTheirOwnLabel()
+    {
+        var week = DigestFixture.Week() with { WatchLines = ["Thursday’s mobility is crossed out on the page, but the watch has it."] };
+        var page = DigestWorkouts.Page(DigestWorkouts.Summarise(week), DigestFixture.Saturday, 1, 5);
+        Assert.Contains(page.Printed, item => item.Text == "Watch and page");
+        var watch = string.Join(" ", page.Printed.Where(item => item.Name.StartsWith("watch-", StringComparison.Ordinal)).Select(item => item.Text));
+        Assert.Equal("Thursday’s mobility is crossed out on the page, but the watch has it.", watch);
+    }
+
+    [Fact]
+    public void NoWatchLinesMeansNoWatchLabel()
+    {
+        var page = DigestWorkouts.Page(DigestWorkouts.Summarise(DigestFixture.Week()), DigestFixture.Saturday, 1, 5);
+        Assert.DoesNotContain(page.Printed, item => item.Text == "Watch and page");
+    }
+
+    [Fact]
+    public void TooManyWatchLinesAreCountedNotCrammed()
+    {
+        var sessions = Enumerable.Range(0, 7)
+            .Select(offset => new DigestSession(DigestFixture.WeekStart.AddDays(offset), "Strength", 30, SessionOutcome.Done, null))
+            .ToList();
+        var lines = Enumerable.Range(0, 14).Select(_ => "Monday’s strength is checked off on the page; the watch was stopped before the end.").ToList();
+        var week = DigestFixture.Week() with { Sessions = sessions, WatchLines = lines };
+        var page = DigestWorkouts.Page(DigestWorkouts.Summarise(week), DigestFixture.Saturday, 1, 5);
+        var last = page.Printed.Last(item => item.Name.StartsWith("watch-", StringComparison.Ordinal));
+        Assert.Matches("^[0-9]+ more differences between the watch and the page\\.$", last.Text);
+        Assert.True(last.Bounds.Top + last.Bounds.Height <= 556f, "The last watch line stays above the notes margin’s foot.");
+    }
 }

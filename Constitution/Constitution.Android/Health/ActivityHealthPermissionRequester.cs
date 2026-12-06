@@ -15,7 +15,8 @@ namespace Constitution.Health;
 /// Android 14 and above the health permissions are ordinary runtime permissions, so
 /// <see cref="Activity.RequestPermissions(string[], int)"/> shows Health Connect's dialog; the shell forwards the
 /// answer from <c>OnRequestPermissionsResult</c> to <see cref="OnResult"/>. Only the signal's read permissions are
-/// asked for: there is no write anywhere in this app (the manifest has none), and nothing is asked up front.
+/// asked for here, and nothing is asked up front; Beat's four writes, the app's only ones, are asked for by
+/// <see cref="BeatWritePermissions"/> through the same platform request, under their own code.
 ///
 /// <para>One request at a time. A second call while one is open returns false at once rather than stacking dialogs.
 /// If the platform has stopped showing the dialog (the owner declined it twice), the request returns not granted

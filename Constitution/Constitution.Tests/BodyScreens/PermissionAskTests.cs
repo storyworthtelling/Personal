@@ -51,7 +51,7 @@ public class PermissionAskTests
         var ask = PermissionAsk.For(BodySignal.HeartRateVariability, SignalChoice.NotAsked, grantedNow: false);
 
         Assert.Equal(
-            "Constitution needs to read heart rate variability from Health Connect. It reads only; it never writes.",
+            "Constitution needs to read heart rate variability from Health Connect. It only reads it, and never changes it.",
             ask.Need);
     }
 

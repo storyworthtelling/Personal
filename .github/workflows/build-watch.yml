@@ -29,6 +29,8 @@ on:
       - '.github/workflows/build-flyleaf.yml'
       # Cadence tempo chooses as Score's Workout chooses, and the watch tests hold its rule and dial to Score's own (P14 C5).
       - 'FocusPhone/Codex.Domain/Music/TempoPool.cs'
+      # Every watch app's package versions, and the Health Services pin Beat's guard holds (P14 W-7.1.1).
+      - 'Directory.Packages.props'
       - '.github/actions/dotnet/**'
       - '.github/workflows/build-watch.yml'
 
@@ -77,6 +79,7 @@ jobs:
         Watch/Point.Installer/Point.Installer.csproj com.storyworthtelling.focusphone.launcher
         Watch/Dash.Wear/Dash.Wear.csproj com.storyworthtelling.focusphone.communication
         Watch/Wave.Wear/Wave.Wear.csproj com.storyworthtelling.focusphone.audio
+        Watch/Beat.Wear/Beat.Wear.csproj com.storyworthtelling.constitution
     steps:
       - uses: actions/checkout@v4
 
@@ -168,8 +171,8 @@ jobs:
           OUT=$(dirname "$FACE_APK")
           mkdir -p "$OUT"
           dotnet run --project Tools/FaceStudio -- --repo-root . --apk "$OUT/unsigned.apk" --version-code "$VERSION_CODE" --version-name "$DISPLAY_VERSION"
-          git diff --exit-code -- Watch/Point.Face Watch/Dash.Wear/Resources Watch/Wave.Wear/Resources || {
-            echo "FAIL: FaceStudio's face or Dash's or Wave's icon differs from the committed one; run the tool and commit what it writes."
+          git diff --exit-code -- Watch/Point.Face Watch/Dash.Wear/Resources Watch/Wave.Wear/Resources Watch/Beat.Wear/Resources || {
+            echo "FAIL: FaceStudio's face or Dash's, Wave's or Beat's icon differs from the committed one; run the tool and commit what it writes."
             exit 1
           }
           "$BUILD_TOOLS/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
@@ -343,6 +346,7 @@ jobs:
             Watch/Point.Installer/bin/Release/net10.0-android/publish/*-Signed.apk
             Watch/Dash.Wear/bin/Release/net10.0-android/publish/*-Signed.apk
             Watch/Wave.Wear/bin/Release/net10.0-android/publish/*-Signed.apk
+            Watch/Beat.Wear/bin/Release/net10.0-android/publish/*-Signed.apk
             Watch/Point.Face/bin/Release/*-Signed.apk
           if-no-files-found: error
           retention-days: 90
@@ -362,4 +366,5 @@ jobs:
             Watch/Point.Installer/bin/Release/net10.0-android/publish/*-Signed.apk
             Watch/Dash.Wear/bin/Release/net10.0-android/publish/*-Signed.apk
             Watch/Wave.Wear/bin/Release/net10.0-android/publish/*-Signed.apk
+            Watch/Beat.Wear/bin/Release/net10.0-android/publish/*-Signed.apk
             Watch/Point.Face/bin/Release/*-Signed.apk

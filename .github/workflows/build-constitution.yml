@@ -27,6 +27,7 @@ on:
       - 'Storyworthtelling.Remarkable/**'
       - 'Storyworthtelling.Pipeline/**'
       - 'Storyworthtelling.Paper/**'
+      - 'Watch/Watch.Domain/**'
       - '.github/actions/dotnet/**'
       - '.github/workflows/build-constitution.yml'
 
@@ -128,7 +129,7 @@ jobs:
       - name: Merged manifest permissions
         env:
           CONSTITUTION_RELEASE_BUILT: '1'
-        run: dotnet test Constitution/Constitution.Tests/Constitution.Tests.csproj --filter "FullyQualifiedName~TheMergedReleaseManifestHasSeventeenPermissions"
+        run: dotnet test Constitution/Constitution.Tests/Constitution.Tests.csproj --filter "FullyQualifiedName~TheMergedReleaseManifestHasTwentyOnePermissions"
 
       # The update channel installs by package id, so a wrong one is a second app on the phone.
       # Fatal, because that is invisible until the device has two icons.
@@ -153,7 +154,7 @@ jobs:
       # INTERNET permission fails every network call silently. Both phones photograph a recipe's
       # pages (D105, D176), so CAMERA is the one runtime permission the scan adds; the
       # camera features are declared not required so a phone without one still installs. Every other
-      # uses-permission that is not a health read (the next step holds those exactly) fails the build,
+      # uses-permission that is not a health permission (the next step holds those exactly) fails the build,
       # so a stray storage, audio or location permission is caught here and not by the owner's phone.
       - name: PERMISSION CHECK
         working-directory: Constitution
@@ -204,9 +205,11 @@ jobs:
           echo "=== END PERMISSION CHECK ==="
 
       # Fatal: the INTERNET check above would pass with any health permission at all. Constitution
-      # reads from Health Connect and never writes (the brief), so the APK must declare exactly the
-      # read set below and nothing that writes, reaches back before install day, or opens medical
-      # records. A stray one here is invisible on the phone until Health Connect lists it.
+      # reads from Health Connect and writes only the workouts Beat records on the watch (P14 D2, A66:
+      # an exercise session, its heart rate, distance and step cadence), so the APK must declare exactly
+      # the read set and those four writes below, and nothing else that writes, reaches back before
+      # install day, or opens medical records. A stray one here is invisible on the phone until Health
+      # Connect lists it.
       - name: HEALTH PERMISSION CHECK
         working-directory: Constitution
         run: |
@@ -217,8 +220,15 @@ jobs:
           echo "--- $APK"
           DECLARED=$("$AAPT2" dump permissions "$APK" | grep -Eo "android\.permission\.health\.[A-Za-z_]+" | sort -u)
           echo "$DECLARED"
-          if echo "$DECLARED" | grep -Eq "health\.WRITE|HISTORY|MEDICAL_DATA"; then
-            echo "FAIL: the APK declares a health write, history or medical-data permission."
+          BEAT_WRITES=$(printf '%s\n' \
+            android.permission.health.WRITE_EXERCISE \
+            android.permission.health.WRITE_HEART_RATE \
+            android.permission.health.WRITE_DISTANCE \
+            android.permission.health.WRITE_STEPS | sort -u)
+          STRAY=$(echo "$DECLARED" | grep -E "health\.WRITE|HISTORY|MEDICAL_DATA" | grep -vxF "$BEAT_WRITES" || true)
+          if [ -n "$STRAY" ]; then
+            echo "FAIL: the APK declares a health write beyond Beat's four, or a history or medical-data permission:"
+            echo "$STRAY"
             exit 1
           fi
           EXPECTED=$(printf '%s\n' \
@@ -229,13 +239,17 @@ jobs:
             android.permission.health.READ_STEPS \
             android.permission.health.READ_EXERCISE \
             android.permission.health.READ_SLEEP \
-            android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND | sort -u)
+            android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND \
+            android.permission.health.WRITE_EXERCISE \
+            android.permission.health.WRITE_HEART_RATE \
+            android.permission.health.WRITE_DISTANCE \
+            android.permission.health.WRITE_STEPS | sort -u)
           if [ "$DECLARED" != "$EXPECTED" ]; then
-            echo "FAIL: the APK's health permissions are not exactly the expected read set."
+            echo "FAIL: the APK's health permissions are not exactly the expected read set and Beat's four writes."
             diff <(echo "$EXPECTED") <(echo "$DECLARED") || true
             exit 1
           fi
-          echo "ok: exactly the health read set, nothing that writes"
+          echo "ok: exactly the health read set and Beat's four writes"
           echo "=== END HEALTH PERMISSION CHECK ==="
 
       # Fatal: two heads shipped the DEFAULT launcher icon for months because the wiring is easy

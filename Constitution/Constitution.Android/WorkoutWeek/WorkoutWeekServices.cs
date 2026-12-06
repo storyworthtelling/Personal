@@ -1,4 +1,5 @@
 using Android.Content;
+using Constitution.Beat;
 using Constitution.Body;
 using Constitution.Domain.Calendar;
 using Constitution.Domain.Workouts;
@@ -86,7 +87,7 @@ public static class WorkoutWeekServices
         var ready = (WorkoutWeekPreparation.Ready)prepared;
         var calendarSide = WorkoutWeekCalendarSeams.Create(appContext);
         var deliverySide = WorkoutWeekDeliverySeams.Create(appContext);
-        var seams = Assemble(calendarSide, deliverySide);
+        var seams = Assemble(calendarSide, deliverySide) with { WristSessions = BeatStore.Of(appContext) };
 
         var outcome = await new WorkoutWeekRun(seams).RunAsync(ready.Request, cancellation);
 

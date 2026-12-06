@@ -145,9 +145,9 @@ public class WaveInvariantsTests
         Assert.DoesNotContain("IntentFilter", check, StringComparison.Ordinal);
         Assert.Single(Regex.Matches(code, @"MainLauncher = true"));
         Assert.DoesNotContain("CategoryLauncher", code, StringComparison.Ordinal);
-        // The player's filter, and (P14 C5) the tile's, which the system binds a tile by.
+        // The player's filter, (P14 C5) the tile's, which the system binds a tile by, and (P14 D4) beat/tempo's receiver.
         Assert.Equal(
-            ["[IntentFilter([\"androidx.media3.session.MediaSessionService\"])]", "[IntentFilter([TileService.ActionBindTileProvider])]"],
+            ["[IntentFilter([\"androidx.media3.session.MediaSessionService\"])]", "[IntentFilter([TileService.ActionBindTileProvider])]", "[IntentFilter([WatchIdentity.BeatTempoAction])]"],
             Regex.Matches(code, @"\[IntentFilter\(.*?\)\]").Select(match => match.Value).Order(StringComparer.Ordinal));
         Assert.DoesNotContain("android.intent.category.LAUNCHER", Text(Wave("Properties", "AndroidManifest.xml")), StringComparison.Ordinal);
     }

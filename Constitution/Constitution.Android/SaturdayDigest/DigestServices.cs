@@ -1,15 +1,15 @@
 using Android.Content;
+using Constitution.Beat;
 using Constitution.Body;
 using Constitution.Domain.Documents;
 using Constitution.Infrastructure.Documents;
 using Constitution.Infrastructure.ReadBack;
 using Constitution.Infrastructure.Workouts;
-using Constitution.WorkoutDelivery;
-using Constitution.Infrastructure.Workouts;
-using Constitution.WeeklyMeals;
-using Constitution.WorkoutWeek;
 using Constitution.ReadBack;
 using Constitution.Services;
+using Constitution.WeeklyMeals;
+using Constitution.WorkoutDelivery;
+using Constitution.WorkoutWeek;
 
 
 namespace Constitution.SaturdayDigest;
@@ -72,7 +72,8 @@ public static class DigestServices
             new FileWorkoutWeekReports(Path.Combine(folder, WorkoutWeekFiles.ReportFile)),
             ReadBackServices.LedgerOf(appContext),
             BodyServices.CreateStore(appContext),
-            MealWeekServices.KeptWeeksOf(appContext));
+            MealWeekServices.KeptWeeksOf(appContext),
+            BeatStore.Of(appContext));
         var run = new SaturdayDigestRun(
             sources, seams.Delivery, seams.Expected, new FileDigestStamps(Path.Combine(root, FolderName, StampFile)));
         var outcome = await run.RunAsync(now, owner.Zone, owner.Person, cancellation);

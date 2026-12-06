@@ -68,7 +68,7 @@ public partial class WatchA11yTests
     private static IEnumerable<(string Path, string Name, string Source)> Views()
     {
         var root = WatchFiles.RepoRoot();
-        var folders = new[] { Path.Combine(root, "Watch", "Watch.Ui.Wear"), Path.Combine(root, "Watch", "Dash.Wear"), Path.Combine(root, "Watch", "Wave.Wear") }
+        var folders = new[] { Path.Combine(root, "Watch", "Watch.Ui.Wear"), Path.Combine(root, "Watch", "Dash.Wear"), Path.Combine(root, "Watch", "Wave.Wear"), Path.Combine(root, "Watch", "Beat.Wear") }
             .Where(Directory.Exists);
         foreach (var path in folders.SelectMany(folder => Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories)).Where(path => !WatchFiles.IsBuildOutput(path)))
         {

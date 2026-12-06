@@ -5,9 +5,9 @@ using Constitution.Domain.Health;
 namespace Constitution.Tests.Health;
 
 /// <summary>
-/// C-7.1.1 — Constitution can ask Health Connect for access and cannot write to it. Both halves fail
+/// C-7.1.1 — Constitution can ask Health Connect for access, and writes only Beat's four records (P14 D2, A66). Both halves fail
 /// silently when wrong: a missing rationale activity means the permission request opens nothing, and a
-/// stray WRITE permission makes the app a writer for as long as nobody looks.
+/// stray WRITE permission makes the app a writer of something else for as long as nobody looks.
 ///
 /// <para>The manifest is read by content, from three places: the head's source attributes
 /// (<c>[assembly: UsesPermission]</c>, <c>[Activity]</c>, <c>[IntentFilter]</c>), its hand-written
@@ -29,6 +29,16 @@ public class HealthManifestTests
         "android.permission.health.READ_EXERCISE",
         "android.permission.health.READ_SLEEP",
         "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND",
+    ];
+
+    // P14 D2 (A66): a session from the wrist goes to this phone's Health Connect as an exercise session, its heart rate, its distance
+    // and its step cadence (cadence is a steps record, so its permission is WRITE_STEPS). These four, and no other write.
+    private static readonly string[] ExpectedWrites =
+    [
+        "android.permission.health.WRITE_EXERCISE",
+        "android.permission.health.WRITE_HEART_RATE",
+        "android.permission.health.WRITE_DISTANCE",
+        "android.permission.health.WRITE_STEPS",
     ];
 
     private const string ShowRationale = "androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE";
@@ -104,33 +114,36 @@ public class HealthManifestTests
         Assert.Contains("HealthRationale.Sentence", file.Text, StringComparison.Ordinal);
     }
 
-    // ---- read-only, and only the seven signals ----
+    // ---- the seven signals read, and Beat's four records written ----
 
     [Fact]
-    public void ReadOnly()
+    public void ReadsAndOnlyBeatsWrites()
     {
         var declared = AllDeclaredHealthPermissions(out var filesRead);
         Assert.True(filesRead >= 2, "The guard read fewer than the source and the hand-written manifest.");
         Assert.NotEmpty(declared);
 
-        Assert.DoesNotContain(declared, name => name.Contains("WRITE_", StringComparison.Ordinal));
+        var writes = declared.Where(name => name.Contains("WRITE_", StringComparison.Ordinal)).ToList();
+        Assert.Equal(ExpectedWrites.Order(StringComparer.Ordinal), writes.Order(StringComparer.Ordinal));
         Assert.DoesNotContain(declared, name => name.EndsWith("READ_HEALTH_DATA_HISTORY", StringComparison.Ordinal));
         Assert.DoesNotContain(declared, name => name.Contains("MEDICAL_DATA", StringComparison.Ordinal));
-        Assert.All(declared, name => Assert.Contains("READ_", name, StringComparison.Ordinal));
+        Assert.All(declared.Except(writes), name => Assert.Contains("READ_", name, StringComparison.Ordinal));
     }
 
     [Fact]
-    public void OnlyTheSevenSignalsAndBackground()
+    public void OnlyTheSevenSignalsBackgroundAndBeatsRecords()
     {
         var declared = AllDeclaredHealthPermissions(out _);
+        string[] expected = [.. ExpectedPermissions, .. ExpectedWrites];
 
-        Assert.Empty(declared.Except(ExpectedPermissions));
-        Assert.Empty(ExpectedPermissions.Except(SourceHealthPermissions()));
+        Assert.Empty(declared.Except(expected));
+        Assert.Empty(expected.Except(SourceHealthPermissions()));
         Assert.Equal(ExpectedPermissions.Order(StringComparer.Ordinal), HealthPermissions.All.Order(StringComparer.Ordinal));
+        Assert.Equal(ExpectedWrites.Order(StringComparer.Ordinal), HealthPermissions.BeatWrites.Order(StringComparer.Ordinal));
     }
 
     [Fact]
-    public void TheMergedManifestIsReadOnlyToo()
+    public void TheMergedManifestHasTheSameHealthSet()
     {
         var merged = MergedReleaseManifest();
         if (merged is null)
@@ -141,7 +154,7 @@ public class HealthManifestTests
         var health = HealthManifestReader.ManifestPermissions(merged)
             .Where(name => name.StartsWith(HealthPermissions.Prefix, StringComparison.Ordinal))
             .ToList();
-        Assert.Equal(ExpectedPermissions.Order(StringComparer.Ordinal), health.Order(StringComparer.Ordinal));
+        Assert.Equal(ExpectedPermissions.Concat(ExpectedWrites).Order(StringComparer.Ordinal), health.Order(StringComparer.Ordinal));
     }
 
     [Fact]

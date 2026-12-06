@@ -1,0 +1,57 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Beat on the watch (P14 E7, chunk D3; W-7.1.2 to W-7.1.6): today's workout asked of Constitution on the phone over the Data
+    Layer and held in memory, Start, the sets and rests (tap anywhere when a set is done, the rest ring and its buzz), and the
+    finished session handed back to Constitution and kept on the watch, sealed, only until Constitution says it has it (A29).
+    It holds no key and no vault. It carries Constitution's package (PC1): the Data Layer delivers only between apps of one
+    package and one signature.
+
+    The rules and the wire are Watch.Domain's (BeatCodec, SessionRun, SessionRecord, HandBackPace, QuietSets); the words and
+    colours its tokens'; the views the kit's. Since D4, Health Services records the heart, steps a minute and distance of every
+    session (HealthSession), and Beat tells Wave the beat on the same watch (TempoCourier, beat/tempo).
+    SupportedOSPlatformVersion is the suite's one minimum; RuntimeIdentifiers name 32-bit
+    ARM beside 64-bit, since a watch whose system runs 32-bit userspace refuses an APK without it (release A fix round).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Beat.Wear</RootNamespace>
+    <ApplicationId>com.storyworthtelling.constitution</ApplicationId>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>0.1.0</ApplicationDisplayVersion>
+    <SupportedOSPlatformVersion>34</SupportedOSPlatformVersion>
+    <RuntimeIdentifiers>android-arm;android-arm64</RuntimeIdentifiers>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Watch.Domain\Watch.Domain.csproj" />
+    <ProjectReference Include="..\Watch.Ui.Wear\Watch.Ui.Wear.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The Data Layer (MessageClient, CapabilityClient), Microsoft's binding of play-services-wearable: CLAUDE.md's
+         dependency rule 2, and required to talk to the phone at all. The same package and version as Dash's and Wave's. -->
+    <PackageReference Include="Xamarin.GooglePlayServices.Wearable" />
+    <!-- Health Services (P14 D4, W-7.1.1, A64): live heart rate, steps a minute and distance through ExerciseClient. Microsoft's
+         binding has only this alpha; its version is the central pin, held by Watch.Tests' BeatInvariantsTests. -->
+    <PackageReference Include="Xamarin.AndroidX.Health.ServicesClient" />
+    <!-- Named here, not left to arrive: the binding reaches androidx.concurrent.futures only through Concurrent.Futures.Ktx
+         1.2.0.1, whose exact range [1.2.0.1, 1.2.1) the central 1.3.0.4 sits outside, and NuGet then drops it from the graph
+         without an error (CLAUDE.md, 17 Nov 2026). BeatInvariantsTests holds this line. -->
+    <PackageReference Include="Xamarin.AndroidX.Concurrent.Futures" />
+    <!-- The session in a foreground service of type health (release D fix round, part 2): the Ongoing Activity that shows it
+         on the watch face and in recents, and ambient mode (AmbientLifecycleObserver) for the session screen in place of
+         keeping the screen on. Microsoft's bindings of androidx.wear:wear-ongoing and androidx.wear:wear; versions central. -->
+    <PackageReference Include="Xamarin.AndroidX.Wear.Ongoing" />
+    <PackageReference Include="Xamarin.AndroidX.Wear" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The watch's own family (WD §5), which the kit reads from assets/fonts/; the workflow's FONT CHECK reads each back. -->
+    <AndroidAsset Include="..\Fonts\IBMPlexMono-Regular.ttf" Link="Assets\fonts\IBMPlexMono-Regular.ttf" />
+    <AndroidAsset Include="..\Fonts\IBMPlexMono-Medium.ttf" Link="Assets\fonts\IBMPlexMono-Medium.ttf" />
+    <AndroidAsset Include="..\Fonts\IBMPlexMono-SemiBold.ttf" Link="Assets\fonts\IBMPlexMono-SemiBold.ttf" />
+  </ItemGroup>
+</Project>

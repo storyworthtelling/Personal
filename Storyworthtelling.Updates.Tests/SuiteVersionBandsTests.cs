@@ -109,6 +109,18 @@ public class SuiteVersionBandsTests
     }
 
     [Fact]
+    public void BeatKeepsConstitutionsPhoneBand()
+    {
+        // Beat is Constitution's package on the watch (P14 PC1, D3): its watch entry sits beside Constitution's phone entry,
+        // which stays at band ten.
+        var constitution = SuiteVersionBands.All.Where(a => a.Package == ConstitutionPackage).OrderBy(a => a.Form).ToList();
+
+        Assert.Equal(
+            [new AppVersionBand(ConstitutionPackage, 10, 0, ApkForm.Phone), new AppVersionBand(ConstitutionPackage, SuiteVersionBands.WatchBand, 0, ApkForm.Watch)],
+            constitution);
+    }
+
+    [Fact]
     public void ConstitutionIsBandTen()
     {
         var constitution = Assert.Single(SuiteVersionBands.All, a => a.Package == ConstitutionPackage && a.Form == ApkForm.Phone);

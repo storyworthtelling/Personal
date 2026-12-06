@@ -16,6 +16,7 @@ using Constitution.Domain.Groceries;
 using Constitution.Domain.Layout;
 using Constitution.Domain.Waiting;
 using Constitution.FirstRun;
+using Constitution.Health;
 using Constitution.Household;
 using Constitution.Infrastructure.Household;
 using Constitution.Infrastructure.Meals;
@@ -202,6 +203,9 @@ public abstract class ConstitutionActivity : Activity
 
         // The camera's answer for "I ate something else".
         ateFlow?.OnCameraAnswer(requestCode, grantResults);
+
+        // Health Connect's answer for Beat's four writes.
+        BeatWritePermissions.OnResult(this, requestCode, grantResults);
     }
 
     protected override void OnResume()
@@ -213,7 +217,11 @@ public abstract class ConstitutionActivity : Activity
         }
 
         household.Resumed();
-        NoticePoster.AskIfNeeded(this);
+        var noticeAsked = NoticePoster.AskIfNeeded(this);
+
+        // Beat's sessions from the watch waiting for Health Connect: written now, or their four writes asked for (P14 release D fix
+        // round), never on top of the notices' dialog. Off the UI thread.
+        BeatWritePermissions.OnOpen(this, noticeAsked);
         // Google turned the background sign-in away: say so behind the fold (audit 11 §4).
         GoogleSignInHealth.ShowNotice(this, overlay);
 

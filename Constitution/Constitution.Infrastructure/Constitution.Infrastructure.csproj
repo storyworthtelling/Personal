@@ -21,5 +21,7 @@
     <ProjectReference Include="..\..\Storyworthtelling.Remarkable\Storyworthtelling.Remarkable.csproj" />
     <ProjectReference Include="..\..\Storyworthtelling.Handwriting\Storyworthtelling.Handwriting.csproj" />
     <ProjectReference Include="..\..\Storyworthtelling.Household\Storyworthtelling.Household.csproj" />
+    <!-- P14 D2: Beat's contracts and codec (BCL only), so Constitution answers the wrist by the watch's own rules. -->
+    <ProjectReference Include="..\..\Watch\Watch.Domain\Watch.Domain.csproj" />
   </ItemGroup>
 </Project>

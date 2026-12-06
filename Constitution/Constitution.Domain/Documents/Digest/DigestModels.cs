@@ -7,7 +7,11 @@ namespace Constitution.Domain.Documents;
 public sealed record DigestSession(DateOnly Day, string Name, int PlannedMinutes, SessionOutcome Outcome, string? RatingSummary);
 
 /// <summary>The week's workouts for one person, and "what moved" as sentences already worded.</summary>
-public sealed record DigestWorkoutWeek(DateOnly WeekStart, IReadOnlyList<DigestSession> Sessions, IReadOnlyList<string> Moved);
+public sealed record DigestWorkoutWeek(DateOnly WeekStart, IReadOnlyList<DigestSession> Sessions, IReadOnlyList<string> Moved)
+{
+    /// <summary>Where the watch and the ink disagree, one calm sentence each (P14 W-8.1.2); none when there is no watch or they agree.</summary>
+    public IReadOnlyList<string> WatchLines { get; init; } = [];
+}
 
 /// <summary>The household's week at the table, the same for both adults: the loved dish, the stretch dish's verdict and what follows, three facts.</summary>
 public sealed record DigestMealsWeek(string? LovedDish, string? StretchDish, string? StretchVerdict, string? StretchFollows, IReadOnlyList<string> Facts);

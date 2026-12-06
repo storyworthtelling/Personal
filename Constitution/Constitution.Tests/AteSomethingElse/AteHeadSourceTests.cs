@@ -88,10 +88,13 @@ public partial class AteHeadSourceTests
 
         // Internet, the camera (D105), the eight read-only Health Connect permissions, and the
         // notification permission for the brief's short list (C-9.1.3, D155), and the budget permission Index's
-        // broadcast needs the receiving app to hold (D174): nothing more.
-        Assert.Equal(12, declared.Count);
+        // broadcast needs the receiving app to hold (D174), and the four Health Connect writes for the wrist's sessions (P14 D2,
+        // A66, held exactly by HealthManifestTests): nothing more.
+        Assert.Equal(16, declared.Count);
         Assert.Contains(declared, name => name.Contains("POST_NOTIFICATIONS", StringComparison.Ordinal));
-        Assert.DoesNotContain(declared, name => name.Contains("WRITE", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(4, declared.Count(name => name.Contains("WRITE", StringComparison.OrdinalIgnoreCase)));
+        Assert.All(declared.Where(name => name.Contains("WRITE", StringComparison.OrdinalIgnoreCase)),
+            name => Assert.StartsWith("\"android.permission.health.WRITE_", name, StringComparison.Ordinal));
         Assert.DoesNotContain(declared, name => name.Contains("STORAGE", StringComparison.OrdinalIgnoreCase) || name.Contains("MEDIA", StringComparison.OrdinalIgnoreCase));
     }
 
