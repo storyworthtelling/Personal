@@ -2,6 +2,8 @@ using Android.App;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
+using AndroidX.Activity;
+using AndroidX.Wear.Ambient;
 using Watch.Domain;
 using Watch.Domain.Beat;
 using Watch.Domain.Design;
@@ -16,9 +18,9 @@ namespace Beat.Wear;
 /// what comes next; when it runs out the watch buzzes once (<see cref="WatchTokens.Haptics.RestEnd"/>, O4) and the next set
 /// begins, and a tap cuts it short. Stop, at the foot, is undo-first: the ring empties and the session ends as stopped unless
 /// it is tapped. Done says how long it took and how many exercises, nothing to praise or score (A29), and the session goes to
-/// Constitution (<see cref="HandBack"/>), said as Sending, then Sent, or Waiting when it stays held on the watch. The screen
-/// stays on while the session runs and does not swipe away (its theme). Texts are held during a set through the watch's own Do
-/// Not Disturb, as far as the owner has allowed it (<see cref="QuietHold"/>).
+/// Constitution (<see cref="HandBack"/>), said as Sending, then Sent, or Waiting when it stays held on the watch. The screen does
+/// not swipe away (its theme). Texts are held during a set through the watch's own Do Not Disturb, as far as the owner has
+/// allowed it (<see cref="QuietHold"/>).
 /// <para>
 /// Since D4 (W-7.1.4 to W-7.1.6): the session's exercise runs in Health Services (<see cref="HealthSession"/>), started here off
 /// the main thread. A set shows the heart rate under its unit once one is in; a run, a walk, the treadmill, a ride and a row
@@ -28,11 +30,19 @@ namespace Beat.Wear;
 /// tap. Every few seconds the beat goes to Wave (<see cref="TempoCourier"/>). A tap during a moving session runs the undo ring
 /// before it ends the session as done, since a run is one long set a stray tap would otherwise finish.
 /// </para>
+/// <para>
+/// Since the release D fix round, part 2, the screen only draws: the tick, the readings, the buzzes, the beat to Wave, Do Not
+/// Disturb, the checkpoints and the hand-back are the session's foreground service's (<see cref="SessionService"/>), so a screen
+/// that goes no longer stops them. A tap or Stop moves the run and nudges the service. It no longer keeps the screen on: when
+/// the wrist drops it goes to ambient mode (<c>AmbientLifecycleObserver</c>) and draws once a minute, rather than giving way to
+/// the watch face.
+/// </para>
 /// </summary>
 [Activity(Name = WatchIdentity.BeatSessionActivityName, Exported = false, Theme = "@style/BeatSession")]
-public sealed class SessionActivity : Activity
+public sealed class SessionActivity : ComponentActivity
 {
     private readonly Handler ticker = new(Looper.MainLooper!);
+    private IAmbientLifecycleObserver? ambient;
     private LiveSession? session;
     private FrameLayout root = null!;
     private WatchTextView setName = null!;
@@ -46,7 +56,6 @@ public sealed class SessionActivity : Activity
     private WatchTextView movingNote = null!;
     private WatchTextView easeOffTitle = null!;
     private WatchTextView easeOffLine = null!;
-    private TimeSpan? easeOffUntil;
     private bool finishing;
     private RingView restRing = null!;
     private WatchTextView restHeading = null!;
@@ -60,10 +69,8 @@ public sealed class SessionActivity : Activity
     private WatchTextView doneTitle = null!;
     private WatchTextView doneSummary = null!;
     private WatchTextView doneLine = null!;
-    private RunStep shownStep = RunStep.Ready;
     private DateTimeOffset? stoppedAt;
-    private bool handedBack;
-    private bool ticking;
+    private bool drawing;
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -74,7 +81,9 @@ public sealed class SessionActivity : Activity
             Finish();
             return;
         }
-        Window!.AddFlags(WindowManagerFlags.KeepScreenOn);
+
+        ambient = AmbientLifecycleObserverKt.AmbientLifecycleObserver(this, new Ambient(this));
+        Lifecycle.AddObserver(ambient);
 
         var round = new Round(this);
         root = Screens.Build(this, round);
@@ -141,121 +150,55 @@ public sealed class SessionActivity : Activity
         easeOffLine = Screens.Line(this, root, round, BeatLayout.EaseOffLine, WatchType.Small, WatchTone.Soft);
         Screens.Show(false, easeOffTitle, easeOffLine);
 
-        Listen();
-        Render();
-    }
-
-    // The session's exercise in Health Services: started once a session, off the main thread; a screen made again (the watch
-    // turned, the process kept) takes its readings over.
-    private void Listen()
-    {
-        if (session is null)
-        {
-            return;
-        }
-        if (session.Health is { } health)
-        {
-            Hear(health);
-            return;
-        }
-        if (session.HealthAsked)
-        {
-            return;
-        }
-        session.HealthAsked = true;
-        var started = session;
-        var context = ApplicationContext!;
-        Screens.WhenDone(this, Task.Run(() => HealthSession.StartAsync(context, started)), new HealthStart(null, SensorTrouble.Unavailable), start =>
-        {
-            started.Trouble = start.Trouble;
-            started.Health = start.Health;
-            if (start.Health is { } begun)
-            {
-                if (started.Run.Step == RunStep.Done)
-                {
-                    // The session ended while Health Services was starting: its exercise ends too.
-                    Screens.Unwatched(Task.Run(() => begun.EndAsync(context)));
-                    return;
-                }
-                Hear(begun);
-            }
-            Render();
-        });
-    }
-
-    private void Hear(HealthSession health)
-    {
-        health.EaseOff = EaseOff;
-        health.EndedBySystem = Render;
-    }
-
-    // Ease off (A24): the strongest shape, at the request-to-talk usage so it sounds through a set's Do Not Disturb, and the
-    // words over the session with the heart under them.
-    private void EaseOff(EaseOffReason why)
-    {
-        if (session is null || session.Run.Step == RunStep.Done)
-        {
-            return;
-        }
-        var buzzed = WatchBuzz.Play(this, WatchTokens.Haptics.EaseOff, BuzzUsage.CommunicationRequest);
-        BeatLog.Info(BeatLogLines.Wrist(buzzed ? BeatWristEvent.EaseOffBuzzed : BeatWristEvent.EaseOffNotBuzzed));
-        easeOffUntil = session.Elapsed() + EaseOffScreen.Shown;
         Render();
     }
 
     protected override void OnResume()
     {
         base.OnResume();
-        if (session is not null && !ticking)
-        {
-            ticking = true;
-            ticker.PostDelayed(Tick, (long)BeatWaits.Ticker.TotalMilliseconds);
-        }
+        SessionService.Changed = Render;
+        Watching(true);
+        Render();
     }
 
     protected override void OnPause()
     {
-        // The clock is read again on the way back, so a rest that ran out while the screen was away ends then.
-        ticking = false;
-        ticker.RemoveCallbacks(Tick);
+        // The service goes on without the screen: the rest's end, the readings and the beat to Wave are its.
+        Watching(false);
+        if (SessionService.Changed == Render)
+        {
+            SessionService.Changed = null;
+        }
         base.OnPause();
     }
 
     protected override void OnDestroy()
     {
-        ticker.RemoveCallbacks(Tick);
+        ticker.RemoveCallbacks(Draw);
         base.OnDestroy();
     }
 
-    private void Tick()
+    // Watched (on screen, not ambient): the screen draws as often as the service ticks; else only when the service says.
+    private void Watching(bool on)
     {
-        if (!ticking || session is null)
+        var now = on && ambient?.IsAmbient != true;
+        SessionService.Watched(now);
+        ticker.RemoveCallbacks(Draw);
+        drawing = now;
+        if (now)
+        {
+            ticker.PostDelayed(Draw, (long)BeatWaits.Ticker.TotalMilliseconds);
+        }
+    }
+
+    private void Draw()
+    {
+        if (!drawing)
         {
             return;
         }
-        if (session.Run.Tick(DateTimeOffset.Now))
-        {
-            // The rest ran out: its one buzz (O4), then the next set.
-            var buzzed = WatchBuzz.Play(this, WatchTokens.Haptics.RestEnd, BuzzUsage.Notification);
-            BeatLog.Info(BeatLogLines.Wrist(buzzed ? BeatWristEvent.RestBuzzed : BeatWristEvent.RestNotBuzzed));
-        }
-        var elapsed = session.Elapsed();
-        switch (session.Readings.Look(elapsed))
-        {
-            case ReadingGap.Began:
-                BeatLog.Info(BeatLogLines.Health(BeatHealthEvent.ReadingGap));
-                break;
-            case ReadingGap.Ended:
-                BeatLog.Info(BeatLogLines.Health(BeatHealthEvent.ReadingsBack));
-                break;
-        }
-        if (BeatTempo.For(session.Workout, session.Run, session.Readings.LastCadence) is { } beat && session.Tempo.Due(beat, elapsed)
-            && session.Courier.Tell(this, beat))
-        {
-            session.TempoTold++;
-        }
         Render();
-        ticker.PostDelayed(Tick, (long)BeatWaits.Ticker.TotalMilliseconds);
+        ticker.PostDelayed(Draw, (long)BeatWaits.Ticker.TotalMilliseconds);
     }
 
     // A tap anywhere (A23): the set is done, or the rest is cut short; on Done, the screen goes.
@@ -270,10 +213,10 @@ public sealed class SessionActivity : Activity
             Finish();
             return;
         }
-        if (easeOffUntil is not null)
+        if (session.EaseOffUntil is not null)
         {
             // The first tap takes Ease off away; the session goes on.
-            easeOffUntil = null;
+            session.EaseOffUntil = null;
             Render();
             return;
         }
@@ -287,6 +230,7 @@ public sealed class SessionActivity : Activity
             return;
         }
         session.Run.Tap(DateTimeOffset.Now);
+        SessionService.Nudge();
         Render();
     }
 
@@ -323,6 +267,7 @@ public sealed class SessionActivity : Activity
                     }
                 }
                 stoppedAt = null;
+                SessionService.Nudge();
                 Render();
             });
         Render();
@@ -336,15 +281,9 @@ public sealed class SessionActivity : Activity
         }
         var run = session.Run;
         var now = DateTimeOffset.Now;
-        Moved(run.Step);
-
         var elapsed = session.Elapsed();
-        if (easeOffUntil is { } until && (elapsed >= until || run.Step == RunStep.Done))
-        {
-            easeOffUntil = null;
-        }
         var stopping = stoppedAt is not null;
-        var easing = easeOffUntil is not null && !stopping;
+        var easing = session.EaseOffUntil is { } until && elapsed < until && run.Step != RunStep.Done && !stopping;
         var moving = HealthPlan.Moving(session.Workout.Kind);
         var inSet = run.Step == RunStep.Set && !stopping && !easing && !moving;
         var inRun = run.Step == RunStep.Set && !stopping && !easing && moving;
@@ -411,54 +350,34 @@ public sealed class SessionActivity : Activity
             var screen = SessionScreen.Done(session.Workout, run.Started!.Value, run.Ended!.Value);
             doneTitle.Label = screen.Title;
             doneSummary.Label = screen.Summary;
-            HandOver();
+            doneLine.Label = session.Outcome switch
+            {
+                HandBackResult.Kept => BeatWords.Sent,
+                HandBackResult.Held => BeatWords.Waiting,
+                _ => BeatWords.Sending,
+            };
         }
     }
 
-    // The step moved: Do Not Disturb follows the set (A26), and the heart's watch the rest (ExertionWatch).
-    private void Moved(RunStep step)
-    {
-        if (session is null || step == shownStep)
-        {
-            return;
-        }
-        if (step == RunStep.Rest)
-        {
-            session.Pulse.RestBegan(session.Elapsed());
-        }
-        else if (shownStep == RunStep.Rest)
-        {
-            session.Pulse.RestEnded(session.Elapsed());
-        }
-        shownStep = step;
-        QuietHold.Moved(this, step == RunStep.Set);
-    }
 
-    // Done or stopped: the session is written down and goes to Constitution, once; the screen says how it went.
-    private void HandOver()
+    // Ambient mode (release D fix round, part 2): the screen stays the session's when the wrist drops, drawn once a minute, and
+    // the service ticks once a second for it.
+    private sealed class Ambient(SessionActivity screen) : Java.Lang.Object, IAmbientLifecycleObserverAmbientLifecycleCallback
     {
-        if (session is null || handedBack)
+        public void OnEnterAmbient(AmbientLifecycleObserverAmbientDetails ambientDetails)
         {
-            return;
+            screen.drawing = false;
+            screen.ticker.RemoveCallbacks(screen.Draw);
+            SessionService.Watched(false);
+            screen.Render();
         }
-        handedBack = true;
-        ticking = false;
-        ticker.RemoveCallbacks(Tick);
-        Window!.ClearFlags(WindowManagerFlags.KeepScreenOn);
-        var finished = session;
-        LiveSession.End(finished);
-        doneLine.Label = BeatWords.Sending;
-        var context = ApplicationContext!;
-        if (finished.Health is { } health)
+
+        public void OnExitAmbient()
         {
-            Screens.Unwatched(Task.Run(() => health.EndAsync(context)));
+            screen.Watching(true);
+            screen.Render();
         }
-        if (finished.TempoTold > 0)
-        {
-            BeatLog.Info(BeatLogLines.Wrist(BeatWristEvent.TempoSent, finished.TempoTold));
-        }
-        var record = finished.Record();
-        Screens.WhenDone(this, Task.Run(() => HandBack.FinishAsync(context, record)), HandBackResult.Held, result =>
-            doneLine.Label = result == HandBackResult.Kept ? BeatWords.Sent : BeatWords.Waiting);
+
+        public void OnUpdateAmbient() => screen.Render();
     }
 }

@@ -564,6 +564,24 @@ public class BodyStaysHomeTests
     }
 
     [Fact]
+    public void TheWristsLogIsNoBodyPathAndCarriesNoReading()
+    {
+        // Release D fix round, part 2: Beat's log lines arrive on their own path, kept out of the Beat paths and out of the inbound
+        // Body paths above. The batch's type holds no Body type, and every line is checked again at the intake: one that could
+        // carry a reading is dropped before Constitution's log, which is uploaded, ever sees it.
+        Assert.DoesNotContain(WatchIdentity.BeatLogPath, WatchIdentity.BeatPaths);
+        Assert.DoesNotContain(WatchIdentity.BeatLogPath, BodyOutbound.InboundBodyPaths.Select(entry => entry.Path));
+
+        var walk = TypeGraph.Walk([typeof(Watch.Domain.Wave.Logs.WristLogBatch)], BodyVocabulary.Current.ForbiddenTypes);
+        Assert.True(walk.Leaks.Count == 0, "The wrist's log batch can hold Body data:\n" + string.Join("\n", walk.Leaks));
+
+        foreach (var reading in new[] { "heart 142", "5.2 km", "cadence 9 spm", "pace 5:41", "zone 4", "1,200 meters" })
+        {
+            Assert.True(BeatLogIntake.CarriesBody(reading), reading);
+        }
+    }
+
+    [Fact]
     public void WhatTheWristIsToldCarriesNoBody()
     {
         // Constitution's answers to the wrist: today's workout (with the zone limits, the one named exception) and the word kept.

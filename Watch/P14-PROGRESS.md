@@ -5159,3 +5159,130 @@ Tests first, all failing to compile before any code moved:
 
 - Nothing here has met a device: Health Connect's dialog for the four writes, a write landing after a grant, the Body worker's
   pass writing them, an abandoned start on a real watch, and which exception a real keystore throws when it stumbles.
+
+## Part 2
+
+An independent review asked for four more fixes: the session in a foreground service, a checkpoint that survives a dead
+process, Do Not Disturb never left on, and Beat's log relayed to Constitution on Wave's pattern.
+
+### Red run
+
+The tests were written first. Recorded before any implementation:
+
+- `dotnet test Watch/Watch.Tests/Watch.Tests.csproj`: did not compile. CS0117 `WatchIdentity` has no `BeatSessionServiceName`;
+  CS0234 the namespace `Watch.Domain.Beat.Logs` does not exist. Behind them: `SessionCheckpoints`, `SessionKeep`,
+  `TodayResume`, `SessionRecord.Checkpoint` and `BeatLogCodec` (new tests `Beat/SessionCheckpointsTests`,
+  `Beat/SessionKeepTests`, `Beat/Logs/BeatLogCodecTests`, and the head guards in `Guard/BeatWearInvariantsTests`).
+- `dotnet test Constitution/Constitution.Tests/Constitution.Tests.csproj`: did not compile. CS0234
+  `Watch.Domain.Beat.Logs`; behind it `BeatLogIntake` (`Beat/BeatLogIntakeTests`, `Beat/BeatHeadTests`, `Body/BodyStaysHomeTests`).
+- `dotnet test RepoGuards.Tests/RepoGuards.Tests.csproj` (DashLogsCarryNoPayloadTests): 2 failed, 110 passed.
+  `TheBeatWristsLinesArriveCheckedAgain` (no `BeatLogIntake.cs`) and `TheBeatWristLogsOnlyBeatLines` (no `SessionService.cs`
+  or `BeatLogRelay.cs`).
+
+Once the pure half was in, the head guards were the last red: 8 failed in `BeatWearInvariantsTests` (the service's
+registration, its type and Ongoing Activity, ambient mode, the tick moved out of the screen, the checkpoints, Do Not Disturb on
+abandonment, the manifest's permissions, the log relay).
+
+### Green run
+
+- Watch.Tests: 2934 passed.
+- Constitution.Tests: 7961 passed.
+- RepoGuards.Tests: 537 passed.
+- Codex.Tests: 3917 passed (shared code touched: Score's intake now delegates to `WristLogShapes`).
+- Storyworthtelling.Diagnostics.Tests: 248 passed (`LogSources.Beat`).
+- `dotnet build Watch/Beat.Wear/Beat.Wear.csproj` and `Constitution/Constitution.Android/Constitution.Android.csproj` with
+  `-p:AndroidSdkDirectory=/opt/android-sdk-min -p:AndroidUseApkSigner=false`: both succeed. The dependency check passes for
+  Beat.Wear. `leakscan --ci`: no personal-data shapes.
+
+### What changed
+
+1. **The session's foreground service.**
+   - `SessionService` (`WatchIdentity.BeatSessionServiceName`, `ForegroundServiceType = health`) now owns the session's live
+     work from Start to Done: the tick, the rest's buzz, the reading gaps, the beat to Wave, Health Services' start and
+     callback, Ease off, Do Not Disturb following the set, the checkpoints and the hand-back.
+   - The tick runs at `BeatWaits.Ticker` while the screen is watched and once a second otherwise (`SessionKeep.Ticker`).
+   - A partial wake lock (`Acquire` bounded by `BeatLimits.Session`) keeps a rest's end on time with the screen off.
+   - It is foreground when the heart or activity recognition is actually held (`SessionKeep.CanBeForeground`, the
+     platform's prerequisite for the type). It shows an Ongoing Activity (`Xamarin.AndroidX.Wear.Ongoing` 1.1.0.3, Microsoft's
+     binding, pinned centrally): the session's title, "Under way" and a stopwatch from Start, on channel
+     `WatchIdentity.BeatSessionChannel`. Without either permission, or if the platform refuses, it runs as a plain service,
+     logged `NotForeground`.
+   - `SessionActivity` is now a `ComponentActivity` that only draws. A tap or Stop moves the run and nudges the service.
+     `KeepScreenOn` is gone: it goes to ambient mode through `AmbientLifecycleObserver` (`Xamarin.AndroidX.Wear` 1.4.0.2), draws
+     once a minute there, and the manifest carries `com.google.android.wearable` as an optional library.
+   - The manifest adds `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_HEALTH`, `POST_NOTIFICATIONS` (asked with the sensors on
+     Today) and `WAKE_LOCK`. `BeatWearInvariantsTests` holds the list, the registration, the type and the ownership of the tick.
+2. **Checkpoints.**
+   - Every minute (`SessionCheckpoints.Due`) the service seals the session as it would stand were it stopped then
+     (`SessionRecord.Checkpoint`, `LiveSession.Checkpoint`) under its own id, as `<id>.live`
+     (`WatchIdentity.BeatCheckpointSuffix`) beside the `.sealed` files, through the same keystore seal (`PendingSessions.PutCheckpoint`).
+     It does the same as its service stops before Done, waiting at most `BeatWaits.Checkpoint`.
+   - Each hand-back pass first runs `SessionCheckpoints.Recover`: a checkpoint with no live session behind it is promoted to
+     a held session (`Promote`, a rename) and handed back as the stopped session it is (`BEAT wrist: Recovered n`). One whose
+     session was written down whole is let go.
+   - `HandBack.FinishAsync` marks the session `Finished` first, so no checkpoint is written after it, then removes the
+     checkpoint once the finished copy is written, or once it was kept from memory. Any copy that slips through carries the
+     same id and is answered `kept` by the phone's AlreadyKept.
+3. **Do Not Disturb.**
+   - A set left past `SessionKeep.SetIdle` (20 minutes, or twice the set's own length when longer) puts it back while the session
+     runs on (`QuietIdle`).
+   - A session past `BeatLimits.Session` ends as stopped (`Overdue`).
+   - A service that stops before Done checkpoints the session, puts Do Not Disturb back, ends the exercise and lets the
+     session go (`Abandoned`).
+   - Today's resume no longer skips Do Not Disturb while a session is live. `TodayResume.Decide` says it every time: held only
+     while a running service keeps the session in a set it holds quiet for. A live session no service keeps is checkpointed
+     and let go (`SessionService.LetGo`). `SessionService.Kept` is set before the service is asked to start, so the permission
+     result's resume opens the session rather than ending it.
+4. **Beat's log relay.**
+   - Every `BeatLog` line is also held in a `WristLogRing` in memory (`BeatLogRelay.Held`), never on disk; a failure is held
+     by its type chain only, never its frames.
+   - At most one batch a minute (`RelayPace`) goes on `WatchIdentity.BeatLogPath` (`/beat/log`, kept out of `BeatPaths`),
+     encoded by `BeatLogCodec` (Wave's wire through `WristLogCodec.DecodeOn`, read only on Beat's path with `BeatIds.IsAct`
+     ids). It is sent only to a nearby node (`ConstitutionLink.TellNearAsync`), after Today's answer, after a hand-back pass
+     on open, and when the phone comes near. A batch that doesn't land is counted and dropped. Lines written during the
+     relay's own send are not held (an `AsyncLocal`).
+   - Constitution's `BeatListener` hears the path (a third intent filter) and writes each batch through `BeatLogIntake`
+     (`BeatWristLogs`) under `LogSources.Beat`. The intake drops what Score's drops, now shared as `WristLogShapes.CarriesPayload`
+     in Watch.Domain (Score's `WristLogIntake.CarriesPayload` delegates). It also drops `CarriesBody` lines: a number of two
+     digits or more not after a letter or `v`, a decimal, a thousands mark or a time, and the words bpm, spm, km, kg, kcal,
+     metres, meters, miles, zone and `%`.
+   - `BodyStaysHomeTests` holds that the log path is no Body path and that the batch's type carries no Body field.
+
+### Decisions made (each the owner's to overturn)
+
+- **The Ongoing Activity and ambient mode are used.** Both are Microsoft's bindings (rule 2), pinned in
+  `Directory.Packages.props`.
+- **`POST_NOTIFICATIONS` is asked with the sensors.** A refusal still runs the session foreground, without the notice drawn.
+- **Foreground needs a sensor actually held.** Rather than trust what the session asked for, the service reads the heart
+  and activity recognition grants itself; with neither it is a plain service the platform may stop (then the checkpoint
+  covers it).
+- **A refused foreground start falls back to a plain start** from the screen in front, logged by its shape.
+- **The idle rule is the set's length twice or 20 minutes**, whichever is longer, so a 30-minute run releases at 60, not 20.
+  The session runs on; only Do Not Disturb is put back.
+- **The intake refuses any count of ten or more.** `TempoSent 312` could not be told from a reading. The cost: such lines are
+  counted in the `Lost` line, not written.
+- **Checkpoints keep the session's id**, so a recovered session and a late finished copy are one record on the phone.
+
+### Un-evidenced constants
+
+- `SessionCheckpoints.Every` = 1 minute, `SessionKeep.IdleAfter` = 20 minutes, `SessionKeep.Unwatched` = 1 second,
+  `BeatWaits.Checkpoint` = 2 seconds, `WatchIdentity.BeatSessionNotificationId` = 7401. Chosen, not measured.
+
+### Known limits
+
+- Ambient mode draws the same screen, not a dimmed one: no burn-in handling yet.
+- The notification's small icon is the launcher's colour picture, not a monochrome glyph.
+- A process killed outright (no `OnDestroy`) loses up to a minute after its last checkpoint, and Do Not Disturb stays on until
+  Beat next opens (Today puts it back then, as before).
+
+### Not done, not verified
+
+- Nothing here has met a device:
+  - whether Wear OS 6 accepts the health-type foreground start with only `health.READ_HEART_RATE` or `ACTIVITY_RECOGNITION`
+    granted, and whether a refused `StartForeground` after `StartForegroundService` is let go without the platform's
+    did-not-start crash;
+  - the Ongoing Activity on the watch face, and whether `StopwatchPart`'s time base is `elapsedRealtime` as assumed;
+  - ambient mode's callbacks and how often `OnUpdateAmbient` comes;
+  - the wake lock keeping the rest's buzz on time with the screen off, and heart readings arriving with the screen off;
+  - a checkpoint recovered after a real process death, and the phone deduping it;
+  - the relay reaching Constitution and its lines arriving in the weekly loop.

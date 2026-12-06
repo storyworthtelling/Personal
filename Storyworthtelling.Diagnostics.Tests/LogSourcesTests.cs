@@ -32,6 +32,7 @@ public class LogSourcesTests
     {
         // P14 C4: the lines Wave on the watch relays to Score, written into Score's log for the weekly loop.
         Assert.Equal("Wave", LogSources.Wave);
+        Assert.Equal("Beat", LogSources.Beat);
     }
 
     [Fact]

@@ -41,6 +41,11 @@
          1.2.0.1, whose exact range [1.2.0.1, 1.2.1) the central 1.3.0.4 sits outside, and NuGet then drops it from the graph
          without an error (CLAUDE.md, 17 Nov 2026). BeatInvariantsTests holds this line. -->
     <PackageReference Include="Xamarin.AndroidX.Concurrent.Futures" />
+    <!-- The session in a foreground service of type health (release D fix round, part 2): the Ongoing Activity that shows it
+         on the watch face and in recents, and ambient mode (AmbientLifecycleObserver) for the session screen in place of
+         keeping the screen on. Microsoft's bindings of androidx.wear:wear-ongoing and androidx.wear:wear; versions central. -->
+    <PackageReference Include="Xamarin.AndroidX.Wear.Ongoing" />
+    <PackageReference Include="Xamarin.AndroidX.Wear" />
   </ItemGroup>
 
   <ItemGroup>

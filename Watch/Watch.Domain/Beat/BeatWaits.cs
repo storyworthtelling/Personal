@@ -23,4 +23,10 @@ public static class BeatWaits
 
     /// <summary>How often the session screen looks at the clock: the rest's ring and its end, a quarter of a second late at most.</summary>
     public static readonly TimeSpan Ticker = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// How long a session's service, stopping before Done, waits for its last checkpoint to be sealed and written down (release D
+    /// fix round, part 2): on the main thread, so short; one that takes longer finishes on its own if the process lives.
+    /// </summary>
+    public static readonly TimeSpan Checkpoint = TimeSpan.FromSeconds(2);
 }

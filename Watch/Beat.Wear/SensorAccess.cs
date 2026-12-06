@@ -25,10 +25,16 @@ internal static class SensorAccess
 
     public static string Steps => Manifest.Permission.ActivityRecognition;
 
+    /// <summary>
+    /// The session's notification and Ongoing Activity (release D fix round, part 2): asked with the sensors, since a foreground
+    /// service's notice needs it from Android 13; a refusal still runs the session, foreground, without the notice drawn.
+    /// </summary>
+    public static string Notices => Manifest.Permission.PostNotifications;
+
     /// <summary>What the kind needs that is not yet held.</summary>
     public static string[] Missing(Context context, BeatKind kind)
     {
-        var wanted = HealthPlan.NeedsSteps(kind) ? new[] { Heart, Steps } : [Heart];
+        var wanted = HealthPlan.NeedsSteps(kind) ? new[] { Heart, Steps, Notices } : [Heart, Notices];
         return wanted.Where(permission => context.CheckSelfPermission(permission) != Permission.Granted).ToArray();
     }
 

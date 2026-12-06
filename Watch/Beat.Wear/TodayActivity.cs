@@ -18,6 +18,10 @@ namespace Beat.Wear;
 /// older than <see cref="TodayHold.Fresh"/>, and held in memory only (<see cref="TodayHold"/>); while asked, or when the phone
 /// could not be reached, one plain sentence (WD §6). Coming back while a session runs, it hands the owner straight back to it;
 /// with none running, it puts the watch's Do Not Disturb back if Beat left it on, and tries again any session still held.
+/// Since the release D fix round, part 2, Do Not Disturb is told on every return (<see cref="TodayResume"/>), a live session
+/// included: held only while the session's service keeps it in a set, so a session whose screen and service went no longer
+/// leaves priority mode on; a live session no service keeps is checkpointed and let go. Each return, and each answer, also
+/// lets Beat's log go to Constitution when the phone is near (<see cref="BeatLogRelay"/>).
 /// </summary>
 [Activity(Name = WatchIdentity.BeatTodayActivityName, MainLauncher = true, Exported = true, Icon = "@mipmap/ic_launcher")]
 public sealed class TodayActivity : Activity
@@ -61,7 +65,18 @@ public sealed class TodayActivity : Activity
     protected override void OnResume()
     {
         base.OnResume();
-        if (LiveSession.Current is not null)
+        var context = ApplicationContext!;
+        var live = LiveSession.Current;
+        var step = TodayResume.Decide(live is not null, SessionService.Kept, live?.HoldsQuiet == true);
+
+        // Do Not Disturb is told first, whatever runs: held for a set the service keeps, else put back if Beat left it on (a
+        // crash mid-set, a session whose service went).
+        QuietHold.Moved(this, step.QuietInSet);
+        if (step.EndStale && live is not null)
+        {
+            SessionService.LetGo(context, live);
+        }
+        if (step.OpenSession)
         {
             if (!opening)
             {
@@ -71,11 +86,12 @@ public sealed class TodayActivity : Activity
             return;
         }
 
-        // No session runs: the watch's own Do Not Disturb is put back if Beat left it on (a crash mid-set), and any
-        // finished session still on the watch is tried again (A29).
-        QuietHold.Moved(this, false);
-        var context = ApplicationContext!;
-        Screens.Unwatched(Task.Run(() => HandBack.RetryAsync(context, HandBackCue.Opened)));
+        // No session runs: any finished session still on the watch, and any checkpoint a dead process left, is tried again (A29).
+        Screens.Unwatched(Task.Run(async () =>
+        {
+            await HandBack.RetryAsync(context, HandBackCue.Opened);
+            await BeatLogRelay.Paced(context);
+        }));
         Screens.Unwatched(Task.Run(() => HealthSession.EndLeftOverAsync(context)));
 
         var now = DateTimeOffset.Now;
@@ -90,6 +106,8 @@ public sealed class TodayActivity : Activity
     private void Answered(TodayReply reply)
     {
         asking = false;
+        var context = ApplicationContext!;
+        Screens.Unwatched(Task.Run(() => BeatLogRelay.Paced(context)));
         trouble = reply.Trouble;
         if (reply.Today is { } today)
         {
@@ -157,6 +175,7 @@ public sealed class TodayActivity : Activity
     private void Go(BeatWorkout workout, bool heart, bool steps, bool answered)
     {
         LiveSession.Begin(workout, DateTimeOffset.Now, heart, steps);
+        SessionService.Begin(this);
         opening = answered;
         StartActivity(typeof(SessionActivity));
     }

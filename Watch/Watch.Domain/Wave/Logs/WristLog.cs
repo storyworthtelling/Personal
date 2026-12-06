@@ -101,9 +101,16 @@ public static class WristLogCodec
     }
 
     /// <summary>The batch that arrived on <paramref name="path"/>, or why it was refused.</summary>
-    public static ContractRead<WristLogBatch> Decode(string? path, byte[]? bytes)
+    public static ContractRead<WristLogBatch> Decode(string? path, byte[]? bytes) =>
+        DecodeOn(WatchIdentity.WaveLogPath, WaveIds.IsAct, path, bytes);
+
+    /// <summary>
+    /// The batch that arrived on <paramref name="path"/> when only <paramref name="expected"/> carries this relay, named by an id
+    /// <paramref name="isId"/> accepts: Wave's relay, and Beat's on its own path (<c>BeatLogCodec</c>).
+    /// </summary>
+    internal static ContractRead<WristLogBatch> DecodeOn(string expected, Func<string?, bool> isId, string? path, byte[]? bytes)
     {
-        if (!string.Equals(path, WatchIdentity.WaveLogPath, StringComparison.Ordinal) || bytes is null || bytes.Length == 0 || bytes.Length > MaxBytes)
+        if (!string.Equals(path, expected, StringComparison.Ordinal) || bytes is null || bytes.Length == 0 || bytes.Length > MaxBytes)
         {
             return ContractRead<WristLogBatch>.Refused(ContractRefusal.Unreadable, 0);
         }
@@ -124,7 +131,7 @@ public static class WristLogCodec
             {
                 return ContractRead<WristLogBatch>.Refused(ContractRefusal.Newer, version);
             }
-            var batch = Read(root);
+            var batch = Read(root, isId);
             return batch is null ? ContractRead<WristLogBatch>.Refused(ContractRefusal.Unreadable, version) : ContractRead<WristLogBatch>.Read(batch, version);
         }
         catch (JsonException)
@@ -138,11 +145,11 @@ public static class WristLogCodec
     public static bool IsLine(string? text) =>
         text is { Length: > 0 and <= WristLogLimits.LineChars } && !text.Any(char.IsControl);
 
-    private static WristLogBatch? Read(JsonElement root)
+    private static WristLogBatch? Read(JsonElement root, Func<string?, bool> isId)
     {
         if (!Exactly(root, BatchFields)
             || !root.TryGetProperty(KindField, out var kind) || kind.ValueKind != JsonValueKind.String || kind.GetString() != LinesKind
-            || !root.TryGetProperty(IdField, out var id) || id.ValueKind != JsonValueKind.String || !WaveIds.IsAct(id.GetString())
+            || !root.TryGetProperty(IdField, out var id) || id.ValueKind != JsonValueKind.String || !isId(id.GetString())
             || !root.TryGetProperty(DroppedField, out var dropped) || dropped.ValueKind != JsonValueKind.Number || !dropped.TryGetInt32(out var lost) || lost < 0
             || !root.TryGetProperty(LinesField, out var array) || array.ValueKind != JsonValueKind.Array || array.GetArrayLength() > WristLogLimits.BatchLines)
         {

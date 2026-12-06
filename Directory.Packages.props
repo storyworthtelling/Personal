@@ -45,6 +45,10 @@
     <PackageVersion Include="Xamarin.AndroidX.Health.ServicesClient" Version="1.1.0-alpha03" />
     <PackageVersion Include="Xamarin.AndroidX.Media3.ExoPlayer" Version="1.8.0.2" />
     <PackageVersion Include="Xamarin.AndroidX.Media3.Session" Version="1.8.0.2" />
+    <!-- Beat's session (P14 release D fix round, part 2): ambient mode for the session screen, and the Ongoing Activity its
+         foreground service shows on the watch face. Microsoft's bindings. -->
+    <PackageVersion Include="Xamarin.AndroidX.Wear" Version="1.4.0.2" />
+    <PackageVersion Include="Xamarin.AndroidX.Wear.Ongoing" Version="1.1.0.3" />
     <PackageVersion Include="Xamarin.AndroidX.Wear.Tiles" Version="1.6.2" />
     <PackageVersion Include="Xamarin.AndroidX.Work.Runtime" Version="2.10.2" />
     <PackageVersion Include="Xamarin.Google.Dagger" Version="2.57.2.1" />

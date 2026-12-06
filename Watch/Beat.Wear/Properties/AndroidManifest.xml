@@ -23,12 +23,22 @@
   <!-- Steps a minute on foot (W-7.1.4). Asked only for a run, a walk or the treadmill. No location of any kind (A23). -->
   <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
+  <!-- The session in a foreground service of type health (release D fix round, part 2): Wear OS reads the heart in the
+       background only for one. Its notice and Ongoing Activity (POST_NOTIFICATIONS, asked with the sensors), and a partial wake
+       lock bounded by the longest session, so the rest's end buzzes on time with the screen off; ambient mode asks for it too. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_HEALTH" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+
   <!-- beat/tempo (PC3): Android 11's package visibility, so Beat can see that Wave is there before it tells it the beat. -->
   <queries>
     <package android:name="com.storyworthtelling.focusphone.audio" />
   </queries>
 
   <application>
+    <!-- Ambient mode for the session screen (AmbientLifecycleObserver): the watch's own library, not required to install. -->
+    <uses-library android:name="com.google.android.wearable" android:required="false" />
     <!-- Not standalone: it is nothing without Constitution's plan on the phone (A25). -->
     <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />
   </application>

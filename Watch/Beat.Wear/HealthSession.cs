@@ -14,11 +14,12 @@ internal sealed record HealthStart(HealthSession? Health, SensorTrouble Trouble)
 /// The session's exercise in Health Services (P14 D4, W-7.1.1, W-7.1.4, A23, A64): an exercise of the session's kind through
 /// <c>ExerciseClient</c>, asking for heart rate always, steps a minute and distance on foot, distance on a ride and a row, heart
 /// rate alone for strength and mobility (<see cref="HealthPlan"/>), with GPS off, so never a route. Readings arrive on the
-/// screen's own thread (the main executor) and go straight to <see cref="SessionReadings"/>, so Ease off is judged as they come.
+/// main thread (the main executor) and go straight to <see cref="SessionReadings"/>, so Ease off is judged as they come.
 /// Every call is waited for at most <see cref="BeatWaits.Health"/>, off the main thread; a call past it, or a refusal, leaves the
 /// session running without readings. Every outcome is logged by a word and a count (<see cref="BeatLogLines.Health"/>), never a
-/// reading. No foreground service: the session screen keeps the watch awake, and an exercise a dead process left running is
-/// ended the next time Today opens (<see cref="EndLeftOverAsync"/>).
+/// reading. Since the release D fix round, part 2, the session's foreground service of type health starts it and hears it
+/// (<see cref="SessionService"/>), so the heart is read with the screen off; an exercise a dead process left running is ended
+/// the next time Today opens (<see cref="EndLeftOverAsync"/>).
 /// </summary>
 internal sealed class HealthSession : Java.Lang.Object, IExerciseUpdateCallback
 {

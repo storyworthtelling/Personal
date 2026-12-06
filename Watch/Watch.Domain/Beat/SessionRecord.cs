@@ -63,6 +63,23 @@ public static class SessionRecord
             Marks(easeOffs, length));
     }
 
+    /// <summary>
+    /// A live session's checkpoint (release D fix round, part 2): the session as it would stand were it stopped at
+    /// <paramref name="now"/>, under its own id, so a checkpoint handed back after a dead process is that stopped session, and
+    /// the phone's AlreadyKept dedupes any copy.
+    /// </summary>
+    public static BeatSession Checkpoint(
+        string id,
+        BeatWorkout workout,
+        DateTimeOffset start,
+        DateTimeOffset now,
+        IEnumerable<SetDone> sets,
+        IEnumerable<HeartPoint> heart,
+        IEnumerable<CadencePoint> cadence,
+        IEnumerable<EaseOffMark> easeOffs,
+        int metres) =>
+        Build(id, workout, start, now, SessionEnd.Stopped, sets, heart, cadence, easeOffs, metres);
+
     private static DateTimeOffset WholeSecond(DateTimeOffset instant) => DateTimeOffset.FromUnixTimeSeconds(instant.ToUnixTimeSeconds());
 
     private static TimeSpan Second(TimeSpan at) => TimeSpan.FromSeconds(Math.Floor(at.TotalSeconds));

@@ -46,6 +46,33 @@ internal sealed class ConstitutionLink : Java.Lang.Object, MessageClient.IOnMess
         return answer.Message as SessionKept;
     }
 
+    /// <summary>
+    /// Tells Constitution something that needs no answer (Beat's log, release D fix round, part 2), only when its phone is near
+    /// over Bluetooth: never through the cloud, so the relay costs nothing away from the phone. Null when sent, else why not.
+    /// Bounded like every send; never on the main thread.
+    /// </summary>
+    public static async Task<BeatTrouble?> TellNearAsync(Context context, string path, byte[] bytes)
+    {
+        try
+        {
+            var capabilities = WearableClass.GetCapabilityClient(context);
+            var capability = await BoundedAsync(capabilities.GetCapabilityAsync(WatchIdentity.ConstitutionCapability, CapabilityClient.FilterReachable), BeatWaits.Find);
+            if (capability?.Nodes?.FirstOrDefault(node => node.IsNearby)?.Id is not { } node)
+            {
+                return BeatTrouble.NoPhone;
+            }
+            await BoundedAsync(WearableClass.GetMessageClient(context).SendMessageAsync(node, path, bytes), BeatWaits.Deliver);
+            BeatLog.Info(BeatLogLines.Sent(path));
+            return null;
+        }
+        catch (Exception failure)
+        {
+            // Play services refused, the phone went out of reach, or the send outlived its wait: the batch is not sent.
+            BeatLog.Warn(BeatLogLines.NotSent(path, failure));
+            return BeatTrouble.NoPhone;
+        }
+    }
+
     /// <summary>An answer from the phone, on Play services' listener thread: matched to the ask that waits for it.</summary>
     public void OnMessageReceived(IMessageEvent messageEvent)
     {

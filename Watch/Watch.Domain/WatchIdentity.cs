@@ -212,6 +212,13 @@ public static class WatchIdentity
     /// <summary>Every Beat path release D uses, in the plan's order (<c>beat/day</c> joins in release E).</summary>
     public static readonly IReadOnlyList<string> BeatPaths = [BeatTodayPath, BeatSessionPath];
 
+    /// <summary>
+    /// Beat → Constitution, told and not answered (release D fix round, part 2, Wave's pattern): Beat's own log lines, batched, so
+    /// the weekly log loop sees what happens on the watch (<c>BeatLogCodec</c>). Kept apart from <see cref="BeatPaths"/>, which
+    /// carry the plan and the Body record: this carries diagnostics, never a reading, and Constitution checks every line again.
+    /// </summary>
+    public const string BeatLogPath = "/beat/log";
+
     // ---- beat/tempo (P14 D4, PC3): Beat tells Wave the beat on the one watch, by broadcast, not the Data Layer ----
 
     /// <summary>The contract's name in the log.</summary>
@@ -251,6 +258,24 @@ public static class WatchIdentity
     public const string BeatSessionActivityName = "com.storyworthtelling.constitution.beat.SessionActivity";
 
     public static readonly IReadOnlyList<string> BeatComponents = [BeatTodayActivityName, BeatSessionActivityName];
+
+    /// <summary>
+    /// The session's foreground service of type health (release D fix round, part 2): it holds the live session's tick, its
+    /// readings and its checkpoints while the screen comes and goes. Not a screen, so not among <see cref="BeatComponents"/>.
+    /// </summary>
+    public const string BeatSessionServiceName = "com.storyworthtelling.constitution.beat.SessionService";
+
+    /// <summary>The notification channel of the session's ongoing notification.</summary>
+    public const string BeatSessionChannel = "beat-session";
+
+    /// <summary>The ongoing notification's own number, so each session's notification replaces the last.</summary>
+    public const int BeatSessionNotificationId = 7401;
+
+    /// <summary>
+    /// The ending of a live session's checkpoint file, beside the finished sessions in <see cref="BeatPendingFolder"/>: sealed
+    /// the same way, under the session's own id, and handed back as a stopped session when no live session is behind it.
+    /// </summary>
+    public const string BeatCheckpointSuffix = ".live";
 
     /// <summary>
     /// Beat's ear for Constitution's phone coming within reach (<see cref="ConstitutionCapability"/> changing), so a session

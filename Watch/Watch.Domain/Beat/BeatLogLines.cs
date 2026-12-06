@@ -102,6 +102,24 @@ public enum BeatWristEvent
 
     /// <summary>The beats told Wave in a session, counted at its end (P14 D4).</summary>
     TempoSent,
+
+    /// <summary>A set left past <see cref="SessionKeep.SetIdle"/>: Do Not Disturb put back while the session runs on.</summary>
+    QuietIdle,
+
+    /// <summary>The session's service couldn't be foreground (no heart or steps granted, or the platform refused): it runs on.</summary>
+    NotForeground,
+
+    /// <summary>A live session's checkpoint couldn't be sealed and written down this time.</summary>
+    CheckpointNotSealed,
+
+    /// <summary>Checkpoints with no live session behind them handed back as stopped sessions, counted.</summary>
+    Recovered,
+
+    /// <summary>The session's service stopped before the session ended: checkpointed, and Do Not Disturb put back.</summary>
+    Abandoned,
+
+    /// <summary>A session that ran past the longest one, ended as stopped.</summary>
+    Overdue,
 }
 
 /// <summary>What Health Services did (P14 D4), said by a word and a count. Never a reading.</summary>

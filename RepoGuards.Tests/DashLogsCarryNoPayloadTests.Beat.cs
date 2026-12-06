@@ -90,7 +90,7 @@ public partial class DashLogsCarryNoPayloadTests
         // memory; its log holds neither. Every line goes through BeatLog, as a BeatLogLines line or a plain literal.
         var sources = Sources(BeatWrist).ToList();
         Assert.Contains(sources, source => source.Path == BeatWristLog);
-        foreach (var file in new[] { "ConstitutionLink.cs", "HandBack.cs", "PendingSessions.cs", "QuietHold.cs", "SessionActivity.cs", "TodayActivity.cs", "PhoneNearListener.cs", "HealthSession.cs", "SensorAccess.cs", "TempoCourier.cs" })
+        foreach (var file in new[] { "ConstitutionLink.cs", "HandBack.cs", "PendingSessions.cs", "QuietHold.cs", "SessionActivity.cs", "TodayActivity.cs", "PhoneNearListener.cs", "HealthSession.cs", "SensorAccess.cs", "TempoCourier.cs", "SessionService.cs", "BeatLogRelay.cs" })
         {
             Assert.Contains(sources, source => source.Path.EndsWith(file, StringComparison.Ordinal));
         }
@@ -161,6 +161,40 @@ public partial class DashLogsCarryNoPayloadTests
         };
     }
 
+    [Fact]
+    public void TheBeatWristsLinesArriveCheckedAgain()
+    {
+        // Release D fix round, part 2, Wave's pattern: Constitution writes the wrist's relayed lines into its own log, under the
+        // source "Beat", only through the intake, which refuses a newer or malformed batch and drops any line shaped like an
+        // address, a token, an id or a Body reading before it is written.
+        var constitution = string.Join("\n", Sources(ConstitutionBeat).Select(source => Code(source.Text)));
+        var intake = Code(Read(ConstitutionBeatRules + "/BeatLogIntake.cs"));
+
+        Assert.Contains("BeatLogIntake.Take(", constitution, StringComparison.Ordinal);
+        Assert.Contains("LogSources.Beat", constitution, StringComparison.Ordinal);
+        Assert.Contains("WatchIdentity.BeatLogPath", constitution, StringComparison.Ordinal);
+        Assert.Contains("CarriesPayload(", intake, StringComparison.Ordinal);
+        Assert.Contains("CarriesBody(", intake, StringComparison.Ordinal);
+        Assert.Contains("BeatLogCodec.Decode(", intake, StringComparison.Ordinal);
+        Assert.Contains("public const string Beat = \"Beat\";", Read("Storyworthtelling.Diagnostics/LogSources.cs"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("HeadLog.Info(LogSources.Beat, BeatLogIntake.Line(line))")]
+    [InlineData("HeadLog.Warn(LogSources.Beat, BeatLogIntake.Lost(taken.DroppedOnWrist, taken.Refused))")]
+    public void TheBeatRuleTakesTheIntakesLines(string call)
+    {
+        Assert.True(IsBeatLine(call));
+    }
+
+    [Theory]
+    [InlineData("HeadLog.Info(LogSources.Beat, BeatLogIntake.Line(line) + reading)")]
+    [InlineData("HeadLog.Info(LogSources.Beat, line.Text)")]
+    public void TheBeatRuleSeesAnUncheckedWristLine(string call)
+    {
+        Assert.False(IsBeatLine(call));
+    }
+
     [GeneratedRegex(@"\bBeatLog\s*\.\s*\w+\s*\(")]
     private static partial Regex BeatWristCall();
 
@@ -177,7 +211,10 @@ public partial class DashLogsCarryNoPayloadTests
         }
 
         var message = arguments[1];
-        var line = message.StartsWith("BeatLogLines.", StringComparison.Ordinal) && !message.Contains('+', StringComparison.Ordinal)
+        // Release D fix round, part 2: a line the wrist relayed is written through the intake, which refused anything shaped like
+        // a payload or a reading first.
+        var line = (message.StartsWith("BeatLogLines.", StringComparison.Ordinal) || message.StartsWith("BeatLogIntake.", StringComparison.Ordinal))
+            && !message.Contains('+', StringComparison.Ordinal)
             || PlainLiteral().IsMatch(message);
         return name switch
         {

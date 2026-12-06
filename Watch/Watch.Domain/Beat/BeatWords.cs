@@ -42,6 +42,12 @@ public static class BeatWords
     /// <summary>Over Stop's undo ring: the session ends when the ring empties (WD §9).</summary>
     public const string Stopping = "Stopping";
 
+    /// <summary>The notification channel the session's foreground service posts in, as the watch's settings name it.</summary>
+    public const string Channel = "Workouts";
+
+    /// <summary>The session's notification and Ongoing Activity, under the session's title.</summary>
+    public const string UnderWay = "Under way";
+
     /// <summary>Under Stop's undo ring, as Dash says it.</summary>
     public const string TapToUndo = "Tap to undo";
 

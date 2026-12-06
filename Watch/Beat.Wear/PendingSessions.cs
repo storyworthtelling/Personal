@@ -29,10 +29,85 @@ internal sealed class PendingSessions
 
     private static readonly object Gate = new();
 
+    // The sessions handed to the hand-back whole, in memory: a checkpoint of one is never written again (release D fix round,
+    // part 2), so a slow checkpoint can't land after the finished session and be handed back as a second, stopped copy.
+    private static readonly HashSet<string> FinishedIds = new(StringComparer.Ordinal);
+
     public static PendingSessions Shared { get; } = new();
 
     /// <summary>Seals and writes a session down, replacing any copy of the same id.</summary>
-    public void Put(Context context, BeatSession session)
+    public void Put(Context context, BeatSession session) => Write(context, session, Suffix, false);
+
+    /// <summary>
+    /// Seals and writes down a live session's checkpoint (release D fix round, part 2): the session as it would stand were it
+    /// stopped now, under its own id and <see cref="WatchIdentity.BeatCheckpointSuffix"/>, so it is never mistaken for a finished
+    /// session until the hand-back promotes it. Skipped once the session was finished.
+    /// </summary>
+    public void PutCheckpoint(Context context, BeatSession checkpoint) => Write(context, checkpoint, WatchIdentity.BeatCheckpointSuffix, true);
+
+    /// <summary>The session is finished and goes to the hand-back whole: no checkpoint of it is written after this.</summary>
+    public void Finished(string id)
+    {
+        lock (Gate)
+        {
+            FinishedIds.Add(id);
+        }
+    }
+
+    /// <summary>Every checkpoint's id.</summary>
+    public IReadOnlyList<string> CheckpointIds(Context context)
+    {
+        lock (Gate)
+        {
+            var folder = Folder(context);
+            if (!Directory.Exists(folder))
+            {
+                return [];
+            }
+            return Directory.EnumerateFiles(folder, "*" + WatchIdentity.BeatCheckpointSuffix)
+                .Select(path => Path.GetFileName(path)[..^WatchIdentity.BeatCheckpointSuffix.Length])
+                .Order(StringComparer.Ordinal)
+                .ToList();
+        }
+    }
+
+    /// <summary>
+    /// A checkpoint with no live session behind it becomes the held session it is, under the same id, and is handed back as one.
+    /// When a finished copy is already held, the checkpoint is let go instead. Called by the hand-back alone.
+    /// </summary>
+    public void Promote(Context context, string id)
+    {
+        lock (Gate)
+        {
+            var checkpoint = Path.Combine(Folder(context), id + WatchIdentity.BeatCheckpointSuffix);
+            var held = Path.Combine(Folder(context), id + Suffix);
+            if (!File.Exists(checkpoint))
+            {
+                return;
+            }
+            if (File.Exists(held))
+            {
+                File.Delete(checkpoint);
+                return;
+            }
+            File.Move(checkpoint, held);
+        }
+    }
+
+    /// <summary>Deletes a session's checkpoint. Called by the hand-back alone.</summary>
+    public void RemoveCheckpoint(Context context, string id)
+    {
+        lock (Gate)
+        {
+            var path = Path.Combine(Folder(context), id + WatchIdentity.BeatCheckpointSuffix);
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    private void Write(Context context, BeatSession session, string suffix, bool checkpoint)
     {
         var plain = BeatCodec.Encode(session);
         var cipher = Cipher.GetInstance(Transformation)!;
@@ -47,9 +122,13 @@ internal sealed class PendingSessions
 
         lock (Gate)
         {
+            if (checkpoint && FinishedIds.Contains(session.Id))
+            {
+                return;
+            }
             var folder = Folder(context);
             Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, session.Id + Suffix);
+            var path = Path.Combine(folder, session.Id + suffix);
             var writing = path + ".part";
             File.WriteAllBytes(writing, file);
             File.Move(writing, path, overwrite: true);

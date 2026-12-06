@@ -23,13 +23,13 @@ public class BeatHeadTests
     }
 
     [Fact]
-    public void TheListenerIsRegisteredByItsFrozenNameForBothPaths()
+    public void TheListenerIsRegisteredByItsFrozenNameForEachPath()
     {
         var listener = Sources().Where(source => source.Code.Contains(": WearableListenerService", StringComparison.Ordinal)).ToList();
 
         var (_, code) = Assert.Single(listener);
         Assert.Contains("[Service(Name = ConstitutionIdentity.BeatListenerName, Exported = true)]", code, StringComparison.Ordinal);
-        foreach (var path in new[] { "WatchIdentity.BeatTodayPath", "WatchIdentity.BeatSessionPath" })
+        foreach (var path in new[] { "WatchIdentity.BeatTodayPath", "WatchIdentity.BeatSessionPath", "WatchIdentity.BeatLogPath" })
         {
             Assert.Contains(
                 "[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = \"wear\", DataHost = \"*\", DataPath = " + path + ")]",
@@ -37,7 +37,20 @@ public class BeatHeadTests
                 StringComparison.Ordinal);
         }
 
-        Assert.Equal(2, Regex.Matches(code, @"\[IntentFilter\(").Count);
+        Assert.Equal(3, Regex.Matches(code, @"\[IntentFilter\(").Count);
+    }
+
+    [Fact]
+    public void TheWristsLogIsWrittenOnlyThroughTheIntake()
+    {
+        // Release D fix round, part 2: Beat's relayed lines reach Constitution's log only through BeatLogIntake, which refused
+        // anything shaped like an address, a token, an id or a reading first, under the shared source "Beat"; nothing is answered.
+        var code = string.Join("\n", Sources().Select(source => source.Code));
+
+        Assert.Contains("BeatLogIntake.Take(", code, StringComparison.Ordinal);
+        Assert.Contains("LogSources.Beat", code, StringComparison.Ordinal);
+        Assert.Matches(@"WatchIdentity\.BeatLogPath[\s\S]*BeatWristLogs\.Write\(", code);
+        Assert.DoesNotContain("BeatLogPath, deadline", code, StringComparison.Ordinal);
     }
 
     [Fact]

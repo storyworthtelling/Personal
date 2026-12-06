@@ -27,10 +27,15 @@ internal static class HandBack
     // Each held session's failed tries in a row and its last try, in memory: a new process starts them again.
     private static readonly Dictionary<string, (int Failures, DateTimeOffset Last)> Tries = new(StringComparer.Ordinal);
 
-    /// <summary>A session just finished: written down, then handed back at once.</summary>
+    /// <summary>
+    /// A session just finished: written down, then handed back at once. Its checkpoint goes once the finished copy is written
+    /// (or kept), and none is written after (release D fix round, part 2): the same id, so a copy that slipped through is answered
+    /// <c>kept</c> by the phone's AlreadyKept and written nowhere twice.
+    /// </summary>
     public static async Task<HandBackResult> FinishAsync(Context context, BeatSession session)
     {
         var pending = PendingSessions.Shared;
+        pending.Finished(session.Id);
         var written = true;
         try
         {
@@ -47,10 +52,19 @@ internal static class HandBack
         await OnePass.WaitAsync();
         try
         {
+            if (written)
+            {
+                pending.RemoveCheckpoint(context, session.Id);
+            }
             var kept = await TryAsync(context, session);
             if (kept && written)
             {
                 pending.Remove(context, session.Id);
+            }
+            else if (kept)
+            {
+                // Kept from memory with nothing written: the last checkpoint is let go too, or it would come back as a copy.
+                pending.RemoveCheckpoint(context, session.Id);
             }
             return kept ? HandBackResult.Kept : HandBackResult.Held;
         }
@@ -70,6 +84,7 @@ internal static class HandBack
         try
         {
             var pending = PendingSessions.Shared;
+            Recover(context, pending);
             var held = pending.Held(context);
             var letGo = HandBackPace.LetGo(held);
             foreach (var id in letGo)
@@ -130,6 +145,26 @@ internal static class HandBack
         finally
         {
             OnePass.Release();
+        }
+    }
+
+    // A live session's checkpoints (release D fix round, part 2): one with no live session behind it (the process died
+    // mid-session) is held as the stopped session it is and handed back with the rest; one whose session was written down whole
+    // is let go. The live session's own is left alone.
+    private static void Recover(Context context, PendingSessions pending)
+    {
+        var recovery = SessionCheckpoints.Recover(pending.Held(context), pending.CheckpointIds(context), LiveSession.Current?.Id);
+        foreach (var id in recovery.Discard)
+        {
+            pending.RemoveCheckpoint(context, id);
+        }
+        foreach (var id in recovery.Promote)
+        {
+            pending.Promote(context, id);
+        }
+        if (recovery.Promote.Count > 0)
+        {
+            BeatLog.Warn(BeatLogLines.Wrist(BeatWristEvent.Recovered, recovery.Promote.Count));
         }
     }
 

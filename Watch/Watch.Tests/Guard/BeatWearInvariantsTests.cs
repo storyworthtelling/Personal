@@ -29,6 +29,10 @@ public class BeatWearInvariantsTests
 
     private static string AllCode() => string.Join('\n', Sources().Select(Code));
 
+    // The screens and the session's service run their own code on the main thread.
+    private static bool OnTheMainThread(string path) =>
+        Path.GetFileName(path).EndsWith("Activity.cs", StringComparison.Ordinal) || Path.GetFileName(path) == "SessionService.cs";
+
     [Fact]
     public void BeatsNamesAreFrozen()
     {
@@ -40,8 +44,11 @@ public class BeatWearInvariantsTests
         Assert.Equal("beat-pending", WatchIdentity.BeatPendingFolder);
         Assert.Equal("beatQuiet", WatchIdentity.BeatQuietPreferences);
         Assert.Equal("held", WatchIdentity.BeatQuietHeldKey);
+        Assert.Equal("com.storyworthtelling.constitution.beat.SessionService", WatchIdentity.BeatSessionServiceName);
+        Assert.Equal("beat-session", WatchIdentity.BeatSessionChannel);
+        Assert.Equal(".live", WatchIdentity.BeatCheckpointSuffix);
         Assert.Equal([WatchIdentity.BeatTodayActivityName, WatchIdentity.BeatSessionActivityName], WatchIdentity.BeatComponents);
-        Assert.All(WatchIdentity.BeatComponents.Append(WatchIdentity.BeatPhoneNearListenerName),
+        Assert.All(WatchIdentity.BeatComponents.Append(WatchIdentity.BeatPhoneNearListenerName).Append(WatchIdentity.BeatSessionServiceName),
             name => Assert.StartsWith(WatchIdentity.BeatPackage + ".beat.", name, StringComparison.Ordinal));
     }
 
@@ -67,7 +74,10 @@ public class BeatWearInvariantsTests
         // The rest's end and Ease off (VIBRATE); the watch's Do Not Disturb during a set (ACCESS_NOTIFICATION_POLICY, granted by
         // hand); and, since D4, the heart (BODY_SENSORS up to Android 15, health.READ_HEART_RATE from Android 16, which replaces
         // it for an app that targets 36) and steps a minute (ACTIVITY_RECOGNITION) for Health Services. No location of any kind
-        // (A23: distance, never a route); the beat/tempo permission is declared and requested in ContractPermissions.cs.
+        // (A23: distance, never a route); the beat/tempo permission is declared and requested in ContractPermissions.cs. Since
+        // the release D fix round, part 2: the session's foreground service of type health (FOREGROUND_SERVICE and
+        // FOREGROUND_SERVICE_HEALTH), its notification and Ongoing Activity (POST_NOTIFICATIONS, asked with the sensors), and the
+        // wake lock that keeps the rest's end on time with the screen off and that ambient mode asks for (WAKE_LOCK).
         var manifest = Text(Beat("Properties", "AndroidManifest.xml"));
         var asked = Regex.Matches(manifest, @"<uses-permission android:name=""([^""]+)""")
             .Select(match => match.Groups[1].Value).Order(StringComparer.Ordinal).ToList();
@@ -75,7 +85,8 @@ public class BeatWearInvariantsTests
         Assert.Equal(
             [
                 "android.permission.ACCESS_NOTIFICATION_POLICY", "android.permission.ACTIVITY_RECOGNITION", "android.permission.BODY_SENSORS",
-                "android.permission.VIBRATE", "android.permission.health.READ_HEART_RATE",
+                "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_HEALTH", "android.permission.POST_NOTIFICATIONS",
+                "android.permission.VIBRATE", "android.permission.WAKE_LOCK", "android.permission.health.READ_HEART_RATE",
             ],
             asked);
         Assert.Contains("<uses-permission android:name=\"android.permission.BODY_SENSORS\" android:maxSdkVersion=\"35\" />", manifest, StringComparison.Ordinal);
@@ -100,6 +111,7 @@ public class BeatWearInvariantsTests
     [InlineData(nameof(WatchIdentity.BeatTodayActivityName), "TodayActivity.cs")]
     [InlineData(nameof(WatchIdentity.BeatSessionActivityName), "SessionActivity.cs")]
     [InlineData(nameof(WatchIdentity.BeatPhoneNearListenerName), "PhoneNearListener.cs")]
+    [InlineData(nameof(WatchIdentity.BeatSessionServiceName), "SessionService.cs")]
     public void EachBeatComponentIsRegisteredByItsName(string constant, string file)
     {
         Assert.Contains($"Name = WatchIdentity.{constant}", Code(Beat(file)), StringComparison.Ordinal);
@@ -150,7 +162,7 @@ public class BeatWearInvariantsTests
     [Fact]
     public void BeatWaitsOffTheMainThread()
     {
-        var calls = Sources().Where(path => Path.GetFileName(path).EndsWith("Activity.cs", StringComparison.Ordinal))
+        var calls = Sources().Where(OnTheMainThread)
             .SelectMany(path => Code(path).Split('\n').Where(line => Regex.IsMatch(line, @"\.(AskTodayAsync|HandBackAsync)\(")).Select(line => (Path: Path.GetFileName(path), Line: line)))
             .ToList();
 
@@ -217,11 +229,18 @@ public class BeatWearInvariantsTests
     }
 
     [Fact]
-    public void TheSessionScreenStaysOnAndTapsAnywhere()
+    public void TheSessionScreenIsAmbientAndTapsAnywhere()
     {
+        // Release D fix round, part 2: the screen no longer keeps the watch awake; the session's service does the work, and the
+        // screen goes to ambient mode (AmbientLifecycleObserver) rather than the watch face when the wrist drops.
         var session = Code(Beat("SessionActivity.cs"));
 
-        Assert.Contains("WindowManagerFlags.KeepScreenOn", session, StringComparison.Ordinal);
+        Assert.DoesNotContain("KeepScreenOn", session, StringComparison.Ordinal);
+        Assert.Contains(": ComponentActivity", session, StringComparison.Ordinal);
+        Assert.Contains("AmbientLifecycleObserverKt.AmbientLifecycleObserver(", session, StringComparison.Ordinal);
+        Assert.Contains("Lifecycle.AddObserver(", session, StringComparison.Ordinal);
+        Assert.Contains("OnUpdateAmbient()", session, StringComparison.Ordinal);
+        Assert.Contains("<uses-library android:name=\"com.google.android.wearable\" android:required=\"false\" />", Text(Beat("Properties", "AndroidManifest.xml")), StringComparison.Ordinal);
         Assert.Contains("SessionScreen.Set(", session, StringComparison.Ordinal);
         Assert.Contains("SessionScreen.Rest(", session, StringComparison.Ordinal);
         Assert.Contains("new UndoRingView(", session, StringComparison.Ordinal);
@@ -295,7 +314,7 @@ public class BeatWearInvariantsTests
     [Fact]
     public void HealthServicesIsStartedOffTheMainThread()
     {
-        var calls = Sources().Where(path => Path.GetFileName(path).EndsWith("Activity.cs", StringComparison.Ordinal))
+        var calls = Sources().Where(OnTheMainThread)
             .SelectMany(path => Code(path).Split('\n').Where(line => Regex.IsMatch(line, @"HealthSession\.(StartAsync|EndLeftOverAsync)\(|\.EndAsync\(")).Select(line => (Path: Path.GetFileName(path), Line: line)))
             .ToList();
 
@@ -353,5 +372,115 @@ public class BeatWearInvariantsTests
         var handBack = Code(Beat("HandBack.cs"));
         Assert.Contains("HeldOpenings.LetGo(", handBack, StringComparison.Ordinal);
         Assert.Contains("BeatWristEvent.NotOpenedYet", handBack, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheSessionLivesInAForegroundServiceOfTypeHealth()
+    {
+        // Release D fix round, part 2: the session's live work runs in a service of type health, foreground when the heart or the
+        // steps are granted (the platform's own prerequisite), shown on the watch face as an Ongoing Activity, and kept awake by a
+        // wake lock bounded by the longest session.
+        var service = Code(Beat("SessionService.cs"));
+
+        Assert.Contains("[Service(Name = WatchIdentity.BeatSessionServiceName, Exported = false, ForegroundServiceType = ForegroundService.TypeHealth)]", service, StringComparison.Ordinal);
+        Assert.Contains("SessionKeep.CanBeForeground(", service, StringComparison.Ordinal);
+        Assert.Matches(@"StartForeground\([^;]*ForegroundService\.TypeHealth\)", service);
+        Assert.Contains("new OngoingActivity.Builder(", service, StringComparison.Ordinal);
+        Assert.Contains(".Apply(", service, StringComparison.Ordinal);
+        Assert.Contains("WatchIdentity.BeatSessionChannel", service, StringComparison.Ordinal);
+        Assert.Contains("NewWakeLock(", service, StringComparison.Ordinal);
+        Assert.Contains("Acquire((long)BeatLimits.Session.TotalMilliseconds)", service, StringComparison.Ordinal);
+        Assert.Contains("SessionService.Begin(", Code(Beat("TodayActivity.cs")), StringComparison.Ordinal);
+        Assert.Contains("StartForegroundService(", service, StringComparison.Ordinal);
+        Assert.Contains("<PackageReference Include=\"Xamarin.AndroidX.Wear.Ongoing\" />", Text(Beat("Beat.Wear.csproj")), StringComparison.Ordinal);
+        Assert.Contains("<PackageReference Include=\"Xamarin.AndroidX.Wear\" />", Text(Beat("Beat.Wear.csproj")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheServiceOwnsTheTickAndTheReadingsAndTheScreenOnlyDraws()
+    {
+        // The rest's buzz, the gap in readings, the beat told to Wave, Ease off and Health Services' callback are the service's:
+        // a screen that goes away no longer stops them.
+        var service = Code(Beat("SessionService.cs"));
+        var screen = Code(Beat("SessionActivity.cs"));
+
+        foreach (var call in new[] { "Run.Tick(", "Readings.Look(", "Courier.Tell(", "WatchBuzz.Play(", "HealthSession.StartAsync(", "HandBack.FinishAsync(" })
+        {
+            Assert.Contains(call, service, StringComparison.Ordinal);
+            Assert.DoesNotContain(call, screen, StringComparison.Ordinal);
+        }
+        Assert.Contains("SessionKeep.Ticker(", service, StringComparison.Ordinal);
+        Assert.Contains("SessionKeep.Overdue(", service, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheLiveSessionIsCheckpointedEveryMinuteAndWhenItsServiceStops()
+    {
+        var service = Code(Beat("SessionService.cs"));
+        var pending = Code(Beat("PendingSessions.cs"));
+        var handBack = Code(Beat("HandBack.cs"));
+
+        Assert.Contains("SessionCheckpoints.Due(", service, StringComparison.Ordinal);
+        Assert.Contains(".PutCheckpoint(", service, StringComparison.Ordinal);
+        var destroy = service[service.IndexOf("public override void OnDestroy()", StringComparison.Ordinal)..];
+        Assert.Contains("Checkpoint(", destroy, StringComparison.Ordinal);
+
+        // Sealed as a finished session is, under its own suffix, so it is never mistaken for one before it is recovered.
+        Assert.Contains("WatchIdentity.BeatCheckpointSuffix", pending, StringComparison.Ordinal);
+        Assert.Contains("public void PutCheckpoint(", pending, StringComparison.Ordinal);
+
+        // Recovered on the next open, as a stopped session under the same id; let go once handed back normally.
+        Assert.Contains("SessionCheckpoints.Recover(", handBack, StringComparison.Ordinal);
+        Assert.Contains(".Promote(", handBack, StringComparison.Ordinal);
+        var finish = handBack[handBack.IndexOf("FinishAsync(", StringComparison.Ordinal)..handBack.IndexOf("RetryAsync(", StringComparison.Ordinal)];
+        Assert.Contains(".RemoveCheckpoint(", finish, StringComparison.Ordinal);
+        Assert.Contains(".Finished(", finish, StringComparison.Ordinal);
+
+        var letting = Sources().Where(path => Regex.IsMatch(Code(path), @"\.(RemoveCheckpoint|Promote)\(")).Select(Path.GetFileName).ToList();
+        Assert.Equal(["HandBack.cs"], letting);
+    }
+
+    [Fact]
+    public void DoNotDisturbIsLetGoWhenASessionIsAbandoned()
+    {
+        // Release D fix round, part 2: a set left too long, a service that stops mid-session and Today finding a live session no
+        // service keeps all put Do Not Disturb back; Today's resume no longer skips it while a session is live.
+        var service = Code(Beat("SessionService.cs"));
+        Assert.Contains("SessionKeep.SetIdle(", service, StringComparison.Ordinal);
+        var destroy = service[service.IndexOf("public override void OnDestroy()", StringComparison.Ordinal)..];
+        Assert.Contains("QuietHold.Moved(this, false)", destroy, StringComparison.Ordinal);
+
+        var today = Code(Beat("TodayActivity.cs"));
+        Assert.Contains("TodayResume.Decide(", today, StringComparison.Ordinal);
+        Assert.Contains("QuietHold.Moved(this, step.QuietInSet)", today, StringComparison.Ordinal);
+        var resume = today[today.IndexOf("protected override void OnResume()", StringComparison.Ordinal)..];
+        Assert.True(
+            resume.IndexOf("QuietHold.Moved(", StringComparison.Ordinal) < resume.IndexOf("StartActivity(", StringComparison.Ordinal),
+            "Today's resume says Do Not Disturb before it hands back to the session.");
+    }
+
+    [Fact]
+    public void BeatsLogIsHeldInMemoryAndToldToConstitutionWhenThePhoneIsNear()
+    {
+        // Release D fix round, part 2, Wave's pattern: every line BeatLog writes is also held in a ring in memory, never on disk,
+        // and one paced batch goes to Constitution on its own path when the phone is near; a batch that doesn't land is counted.
+        var log = Code(Beat("BeatLog.cs"));
+        var relay = Code(Beat("BeatLogRelay.cs"));
+
+        Assert.Contains("new WristLogRing(", relay, StringComparison.Ordinal);
+        Assert.Contains("BeatLogRelay.Held.Add(", log, StringComparison.Ordinal);
+        Assert.Contains("RelayPace.Due(", relay, StringComparison.Ordinal);
+        Assert.Contains("BeatLogCodec.Encode(", relay, StringComparison.Ordinal);
+        Assert.Contains("WatchIdentity.BeatLogPath", relay, StringComparison.Ordinal);
+        Assert.Contains("TellNearAsync(", relay, StringComparison.Ordinal);
+        Assert.Contains(".Lost(", relay, StringComparison.Ordinal);
+        Assert.Contains("IsNearby", Code(Beat("ConstitutionLink.cs")), StringComparison.Ordinal);
+        Assert.DoesNotContain("File.", relay, StringComparison.Ordinal);
+        Assert.DoesNotContain("GetSharedPreferences", relay, StringComparison.Ordinal);
+
+        // A failure's frames hold offsets and a build's id: the ring keeps the line and the failure's types only.
+        var holding = log[log.IndexOf("private static void Hold(", StringComparison.Ordinal)..];
+        Assert.DoesNotContain(".StackTrace", holding, StringComparison.Ordinal);
+        Assert.Contains("Types(failure)", log, StringComparison.Ordinal);
     }
 }

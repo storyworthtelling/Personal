@@ -4,8 +4,10 @@ using Android.OS;
 using Codex.Ui;
 using Constitution.Domain;
 using Constitution.Infrastructure.Beat;
+using Storyworthtelling.Diagnostics;
 using Watch.Domain;
 using Watch.Domain.Updates;
+using Watch.Domain.Wave.Logs;
 
 namespace Constitution.Beat;
 
@@ -13,11 +15,14 @@ namespace Constitution.Beat;
 /// Constitution's ear for Beat on the watch (P14 D2): Play services binds it for a message on <c>beat/today</c> or <c>beat/session</c>,
 /// sent by Beat, which carries Constitution's package and signature. Each message is taken off Play services' thread and waited for
 /// here, so the service and its process stay while it is answered, and never past its turn (<see cref="BeatReplies.TurnWait"/>).
-/// Everything it does is <see cref="BeatCarrier"/>'s. Built, device check pending.
+/// Everything it does is <see cref="BeatCarrier"/>'s. Since the release D fix round, part 2, it also hears Beat's own log on
+/// <c>beat/log</c>, written into Constitution's log through <see cref="BeatWristLogs"/> and never answered. Built, device check
+/// pending.
 /// </summary>
 [Service(Name = ConstitutionIdentity.BeatListenerName, Exported = true)]
 [IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.BeatTodayPath)]
 [IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.BeatSessionPath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.BeatLogPath)]
 public sealed class BeatListener : WearableListenerService
 {
     private const string Tag = "Beat";  // not copy: a log tag
@@ -25,6 +30,12 @@ public sealed class BeatListener : WearableListenerService
     public override void OnMessageReceived(IMessageEvent messageEvent)
     {
         var path = messageEvent.Path;
+        if (string.Equals(path, WatchIdentity.BeatLogPath, StringComparison.Ordinal))
+        {
+            BeatWristLogs.Write(messageEvent.GetData());
+            return;
+        }
+
         if (path is null || !WatchIdentity.BeatPaths.Contains(path, StringComparer.Ordinal))
         {
             return;
@@ -44,6 +55,40 @@ public sealed class BeatListener : WearableListenerService
         if (!turn.Wait(BeatReplies.TurnWait))
         {
             HeadLog.Warn(Tag, "BEAT a message from the wrist ran past its turn; it finishes on its own");
+        }
+    }
+}
+
+/// <summary>
+/// Beat's own log, relayed (P14 release D fix round, part 2, Wave's pattern): each batch through <see cref="BeatLogIntake"/>,
+/// which refuses a newer or malformed batch and drops any line shaped like an address, a token, an id or a Body reading, and each
+/// kept line written into Constitution's own log under <see cref="LogSources.Beat"/>, so it rides the outbox to the weekly loop.
+/// Nothing is answered.
+/// </summary>
+internal static class BeatWristLogs
+{
+    public static void Write(byte[]? bytes)
+    {
+        var taken = BeatLogIntake.Take(bytes);
+        if (taken.Refusal != ContractRefusal.None)
+        {
+            HeadLog.Warn(LogSources.Beat, BeatLogIntake.Refused(taken.Refusal));
+            return;
+        }
+        foreach (var line in taken.Lines)
+        {
+            if (line.Level == WristLevel.Warn)
+            {
+                HeadLog.Warn(LogSources.Beat, BeatLogIntake.Line(line));
+            }
+            else
+            {
+                HeadLog.Info(LogSources.Beat, BeatLogIntake.Line(line));
+            }
+        }
+        if (taken.DroppedOnWrist > 0 || taken.Refused > 0)
+        {
+            HeadLog.Warn(LogSources.Beat, BeatLogIntake.Lost(taken.DroppedOnWrist, taken.Refused));
         }
     }
 }
