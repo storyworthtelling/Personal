@@ -26,7 +26,8 @@ public class PwhlCalendarSourceTests
         // The link is replaced each season by hand (D354). The 2026-27 file is named for its season; the last
         // season's link answers "asset not found" now.
         Assert.EndsWith("/Regular_Season_PWHL_2627.ics", PwhlCalendarSource.CalendarUrl, StringComparison.Ordinal);
-        Assert.StartsWith("https://assets.contentstack.io/v3/assets/", PwhlCalendarSource.CalendarUrl, StringComparison.Ordinal);
+        // The league's stack id on the asset host, which does not change between seasons (only the asset and file do).
+        Assert.StartsWith("https://assets.contentstack.io/v3/assets/bltebdb4296e05d53db/", PwhlCalendarSource.CalendarUrl, StringComparison.Ordinal);
     }
 
     private static string Entry(string uid, string start, string summary, string description = "You have booked some invented games", string location = "Invented Arena | Nowhere") =>
