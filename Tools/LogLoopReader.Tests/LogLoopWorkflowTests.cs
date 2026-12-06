@@ -26,7 +26,12 @@ public class LogLoopWorkflowTests
     {
         var gate = Workflow("log-loop-automerge.yml");
 
-        Assert.Contains("pull_request_target:", gate);
+        // workflow_run and issues also take their definition from the default branch, so the gate is still main's.
+        // pull_request_target is gone: it started on every PR, could not be limited to log-fix branches, and began
+        // failing at startup (no jobs) on every PR once the repository went public.
+        Assert.DoesNotContain("pull_request_target:", gate);
+        Assert.Contains("workflow_run:", gate);
+        Assert.Contains("issues:", gate);
         Assert.DoesNotContain("\n  pull_request:", gate);
         Assert.Contains("ref: ${{ github.event.repository.default_branch }}", gate);
         Assert.DoesNotContain("github.event.pull_request.head.sha }}", gate);
