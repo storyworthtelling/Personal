@@ -416,7 +416,12 @@ public static class ActionCard
         {
             foreach (var (view, was) in hidden)
             {
-                view.ImportantForAccessibility = was;
+                // A tap on a row can fold the dog-ear away first; a released view has a zero handle and
+                // touching its managed peer throws ObjectDisposedException.
+                if (view.Handle != IntPtr.Zero)
+                {
+                    view.ImportantForAccessibility = was;
+                }
             }
             Hidden.Remove(host);
         }
