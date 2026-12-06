@@ -17,6 +17,8 @@ public static class TrailLevel
         // a run with no setup or nobody to plan for, a recipe box too small to plan from). "not planned" alone is not here: the partner's phone
         // is not the planner every week, and that is no problem.
         "not delivered", "not built", "not configured", "no one to plan", "too small",
+        // The watch's day not reaching Body through Health Connect (W-9.1.1): the weekly log loop's sign that the Fitbit pipe stopped.
+        "nothing arrived", "only empty records",
     ];
 
     public static bool IsProblem(string phrase) =>

@@ -184,13 +184,13 @@ build and sign every watch APK and the face, with fatal **APP ID**, **FORM** (ea
 | `wave/settings` | Score → Wave | per-show speed, skip-silence, the equalizer (A18) |
 | `beat/today` | Constitution → Beat | today's session: exercises, sets, reps, rests, tempo bands, duration, zone limits as numbers (A26) |
 | `beat/session` | Beat → Constitution | the finished session (HR series, cadence, distance, sets), deleted from the watch once confirmed (A29) |
-| `beat/day` | Beat → Constitution | all-day steps and resting HR (E9) |
 | `update/apk`, `update/installed` | Flyleaf ↔ Point installer | APKs over `ChannelClient`; the installed versions back |
 | `keys/google` | Post, Score → watch | the handed-over tokens (§2.4) |
 
 Every message carries an integer `v`; a receiver refuses a newer one it cannot read and logs the
 contract and outcome only, never the payload (the suite's contract rule). Body values cross only on
-`beat/session` and `beat/day`, and both are on `BodyStaysHomeTests`' allowlist as named paths (TF §7).
+`beat/session`, which is on `BodyStaysHomeTests`' allowlist as a named path (TF §7). (`beat/day` was dropped in chunk E1:
+Fitbit already writes the watch's all-day steps, resting HR and sleep to Health Connect, which Body reads; see W-9.1.1.)
 
 ### 2.6 Plan choices (the owner's to overturn)
 
@@ -382,8 +382,10 @@ birthdate on the household roster (Foreword owns it; both phones read it); only 
 
 ### E9 — Beat: the day, and her watch
 
-**W-9.1.1 · All-day steps and resting heart rate** through Health Services passive monitoring, to the
-phone in batches (A27). **M · Device · L3 · high**
+**W-9.1.1 · All-day steps and resting heart rate** (A27). *Corrected in chunk E1:* not through Health Services
+passive monitoring and a `beat/day` path, which is dropped. Fitbit writes the watch's day to Health Connect and Body already
+reads steps, resting HR and sleep there; Body's trail now says, for yesterday, whether each arrived and from which writer
+(words and counts), so the weekly log loop sees a stopped pipe. **S · Tests + Device · L2 · medium**
 **W-9.1.2 · Sleep stays Fitbit's** (A65): Fitbit keeps writing sleep to Health Connect; Body compares it
 with the bed as P13 already does. No new code beyond the device check. **XS · Device · L1 · low**
 **W-9.1.3 · The eating-out card**, silent, at the dinner hour when away (A28). **S · Tests + Device · L2 · medium**

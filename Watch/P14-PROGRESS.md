@@ -5286,3 +5286,71 @@ abandonment, the manifest's permissions, the log relay).
   - the wake lock keeping the rest's buzz on time with the screen off, and heart readings arriving with the screen off;
   - a checkpoint recovered after a real process death, and the phone deduping it;
   - the relay reaching Constitution and its lines arriving in the weekly loop.
+
+# Chunk E1 · The watch's day through Health Connect, said in the Body trail (W-9.1.1, W-9.1.2, A27, A65, A66)
+
+W-9.1.1 asks for all-day steps and resting heart rate (A27, which allows "Fitbit or Health Connect in the background if that is
+easier"); W-9.1.2 keeps sleep Fitbit's (A65) with no new code. Owner ruling for this chunk: assume the pipe works as the online
+documentation says, and log around it so the weekly log fixer can act on anything unexpected.
+
+## Decision, with the evidence: `beat/day` is dropped
+
+The plan (§2.5, E9) had Beat send the day to Constitution on a `beat/day` path through Health Services passive monitoring. The
+code shows Body already receives all three through Health Connect, so that path would be a second copy of the same steps:
+
+- `Constitution.Android/Health/HealthConnectSource.RecordClassOf` reads `StepsRecord` (steps), `RestingHeartRateRecord` (resting
+  heart rate) and `SleepSessionRecord` (sleep, with its stages), among its seven record types, in the background
+  (`BodySyncWorker`, `READ_HEALTH_DATA_IN_BACKGROUND`) and at app open; `BodySignals.HealthConnect` lists all three.
+- Fitbit on the phone writes the Pixel Watch's steps, resting heart rate and sleep to Health Connect (its documented behaviour;
+  A65 keeps it as the pipe). Each record carries its writer's package (`Metadata.DataOrigin.PackageName`, read into
+  `HealthSample.Origin`).
+- `DailyReadings.From` already refuses to add two writers' running totals together (the fuller source's day wins), so Beat's own
+  step records written back to Health Connect (D2, A66) cannot double-count against Fitbit's. A `beat/day` path from Health
+  Services would be a third writer of the same walk, at a battery cost (A27's own finding), for nothing Body lacks.
+
+So nothing new is read and nothing new crosses the Data Layer. The smallest correct change is the trail: each Body pass says,
+for yesterday, whether steps, resting heart rate and sleep arrived and from which writer, as words and counts.
+
+## Red run
+
+Tests first: `Constitution.Tests/Body/DayArrivalsTests.cs` (16), one in `Body/BodyLogsCarryNoValuesTests.cs`
+(`YesterdaysArrivalLineCarriesNoReadingAndNoPackage`) and three phrases in `Diagnostics/TrailLevelTests.cs`.
+`dotnet test Constitution/Constitution.Tests/Constitution.Tests.csproj` failed to compile: CS0103 `DataOrigins` (and, behind it,
+`DayArrivals`) does not exist in the current context.
+
+## Green run
+
+- `Constitution.Tests`: 7,982 passed. `Watch.Tests`: 2,934 passed. `RepoGuards.Tests`: 537 passed.
+- `Constitution.Android` builds (0 errors). `leakscan --ci`: no personal-data shapes.
+
+## What was built
+
+- **`Constitution.Domain/Body/DayArrivals.cs`** (pure):
+  - `DataOrigins.Word(origin)`: a writer's package as a word — `fitbit` (`com.fitbit.FitbitMobile`), `fit` (Google Fit),
+    `constitution` (Beat's sessions written back), `unknown` (no origin), else `other`. The trail never carries a package name.
+  - `DayArrivals.Watched` (steps, resting heart rate, sleep) and `DayArrivals.Line(signal, samples, day)`:
+    `body yesterday steps: arrived, from fitbit (2 records), constitution (1 record)`, `body yesterday sleep: nothing arrived`, or
+    `… only empty records, from fitbit (1 record)`. Writers fullest first; record counts, never an amount.
+- **`SignalReader.ReadOneAsync`** logs the line for each watched signal after an ok read, when yesterday is inside the pass's
+  range (so not on install day, and not after a refused or failed read, which already has its own line).
+- **`TrailLevel`**: "nothing arrived" and "only empty records" are problem phrases, so the line is a WARN in the weekly upload.
+- Comments on `HealthSample` and `HealthConnectSource.OriginOf` now say the origin reaches a log only as that word.
+- **`Watch/P14-PLAN.md`**: `beat/day` struck from §2.5 and W-9.1.1 rewritten (see there).
+
+## Decisions made (each the owner's to overturn)
+
+- **No `beat/day`, no passive monitoring.** Fitbit through Health Connect is the pipe for all three (A27 allows it); Beat's only
+  Body path stays `/beat/session`.
+- **Yesterday, for all three.** It is a whole day for steps and resting heart rate, and the night that ended yesterday morning is
+  complete; today's would read "nothing arrived" every morning before Fitbit syncs.
+- **A missing day is a WARN**, even when the cause is a watch left off: the log fixer sees the run of days, and one missing day
+  among six arrived ones is read as that.
+- **Only Fitbit, Google Fit and Constitution are named**; every other writer is `other`, counted. A new writer showing up as
+  `other` is itself something for the fixer to notice.
+
+## Not done, not verified
+
+- Nothing here has met a device: whether Fitbit really writes the Pixel Watch's resting heart rate and sleep to Health Connect on
+  the owner's phones, under which package, and how late in the day it syncs; and whether Body's background read sees them with
+  the app closed. The new line is what the weekly loop will read to answer exactly that.
+- W-9.1.2 (sleep stays Fitbit's) is the device check alone: sleep compared with the bed as P13 does, now with the writer named.

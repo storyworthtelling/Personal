@@ -209,7 +209,7 @@ public static class WatchIdentity
     /// </summary>
     public const string BeatSessionPath = "/beat/session";
 
-    /// <summary>Every Beat path release D uses, in the plan's order (<c>beat/day</c> joins in release E).</summary>
+    /// <summary>Every Beat path, in the plan's order (<c>beat/day</c> was dropped in chunk E1: the watch's day reaches Body through Health Connect).</summary>
     public static readonly IReadOnlyList<string> BeatPaths = [BeatTodayPath, BeatSessionPath];
 
     /// <summary>
