@@ -22,7 +22,10 @@ public sealed class RecordingHandler : HttpMessageHandler
     {
         Requests.Add(request);
         Bodies.Add(request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken));
-        return responses.Count > 0 ? responses.Dequeue() : RecordingHandler.Ok();
+        // A real handler hands back the request it answered; the stand-in does the same.
+        var response = responses.Count > 0 ? responses.Dequeue() : RecordingHandler.Ok();
+        response.RequestMessage ??= request;
+        return response;
     }
 }
 
