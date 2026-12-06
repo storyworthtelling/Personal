@@ -56,7 +56,7 @@ public class BeatCodecTests
         var read = BeatCodec.Decode(sent.Path, bytes);
 
         Assert.True(read.Accepted, $"{name}: {read.Refusal}");
-        Assert.Equal(BeatCodec.Version, read.Version);
+        Assert.Equal(BeatCodec.VersionOf(sent), read.Version);
         Assert.Equal(sent, read.Message);
         Assert.Equal(bytes, BeatCodec.Encode(read.Message!));
     }
@@ -68,7 +68,82 @@ public class BeatCodecTests
         using var json = JsonDocument.Parse(BeatCodec.Encode(Messages[name]));
 
         Assert.Equal(JsonValueKind.Number, json.RootElement.GetProperty("v").ValueKind);
-        Assert.Equal(BeatCodec.Version, json.RootElement.GetProperty("v").GetInt32());
+        Assert.Equal(BeatCodec.VersionOf(Messages[name]), json.RootElement.GetProperty("v").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("today ask", 1)]
+    [InlineData("today", 1)]
+    [InlineData("rest day", 1)]
+    [InlineData("session", 1)]
+    [InlineData("kept", 1)]
+    [InlineData("away at dinner", 2)]
+    [InlineData("home at dinner", 2)]
+    public void EachMessageIsWrittenAtTheLowestVersionThatReadsIt(string name, int version)
+    {
+        // Chunk E2: the dinner hour arrived in v2. Everything else is still written as v1, so a watch on the older build keeps
+        // reading its workouts and its kept answers, and refuses only a today carrying the dinner hour, as newer.
+        Assert.Equal(version, BeatCodec.VersionOf(Messages[name]));
+        Assert.Equal(2, BeatCodec.Version);
+    }
+
+    [Fact]
+    public void TheDinnerHourTravelsAsMinutesAndAWord()
+    {
+        // A28: the hour, its length and whether the phone judged the person away. Nothing about where, or why.
+        var dinner = Json("away at dinner")["dinner"]!.AsObject();
+
+        Assert.Equal(["at", "length", "away"], dinner.Select(field => field.Key));
+        Assert.Equal(18 * 60, dinner["at"]!.GetValue<int>());
+        Assert.Equal(60, dinner["length"]!.GetValue<int>());
+        Assert.True(dinner["away"]!.GetValue<bool>());
+        var read = Assert.IsType<BeatToday>(BeatCodec.Decode(WatchIdentity.BeatTodayPath, BeatCodec.Encode(Messages["home at dinner"])).Message);
+        Assert.Equal(HomeAtDinner, read.Dinner);
+    }
+
+    [Fact]
+    public void ATodayWithNoDinnerHourHasNoDinnerField()
+    {
+        Assert.DoesNotContain(Json("today"), field => field.Key == "dinner");
+        Assert.Null(Assert.IsType<BeatToday>(BeatCodec.Decode(WatchIdentity.BeatTodayPath, BeatCodec.Encode(Messages["today"])).Message).Dinner);
+    }
+
+    [Fact]
+    public void AVersionOneTodayCarryingADinnerIsUnreadable()
+    {
+        // v1 never had the field: one that carries it is not a v1 message.
+        var json = Json("away at dinner");
+        json["v"] = 1;
+
+        Assert.Equal(ContractRefusal.Unreadable, Decode(WatchIdentity.BeatTodayPath, json.ToJsonString()).Refusal);
+    }
+
+    [Theory]
+    [InlineData("dinner/at", "-1")]
+    [InlineData("dinner/at", "1440")]
+    [InlineData("dinner/at", "1080.5")]
+    [InlineData("dinner/at", null)]
+    [InlineData("dinner/length", "0")]
+    [InlineData("dinner/length", "361")]
+    [InlineData("dinner/length", null)]
+    [InlineData("dinner/away", "\"yes\"")]
+    [InlineData("dinner/away", "1")]
+    [InlineData("dinner/away", null)]
+    [InlineData("dinner/where", "\"out\"")]
+    [InlineData("dinner", "[]")]
+    public void AMalformedDinnerIsUnreadable(string at, string? value)
+    {
+        Assert.Equal(ContractRefusal.Unreadable, Decode(WatchIdentity.BeatTodayPath, Changed("away at dinner", at, value)).Refusal);
+    }
+
+    [Fact]
+    public void ADinnerRunningPastMidnightIsUnreadable()
+    {
+        var json = Json("away at dinner");
+        json["dinner"]!["at"] = 23 * 60;
+        json["dinner"]!["length"] = 61;
+
+        Assert.Equal(ContractRefusal.Unreadable, Decode(WatchIdentity.BeatTodayPath, json.ToJsonString()).Refusal);
     }
 
     [Theory]
@@ -173,10 +248,10 @@ public class BeatCodecTests
     [Fact]
     public void ANewerVersionIsRefused()
     {
-        var read = Decode(WatchIdentity.BeatTodayPath, "{\"v\":2,\"kind\":\"ask\"}");
+        var read = Decode(WatchIdentity.BeatTodayPath, "{\"v\":3,\"kind\":\"ask\"}");
 
         Assert.Equal(ContractRefusal.Newer, read.Refusal);
-        Assert.Equal(2, read.Version);
+        Assert.Equal(3, read.Version);
         Assert.Null(read.Message);
     }
 
@@ -460,7 +535,7 @@ public class BeatCodecTests
         Assert.Equal(
             ["v", "kind", "ask", "today", "session", "kept", "day", "workout", "change", "from", "id", "sport", "length", "zone", "floors", "maximum",
                 "exercises", "name", "sets", "reps", "rest", "tempoLow", "tempoHigh", "start", "end", "ended", "heart", "cadence", "metres",
-                "exercise", "set", "at", "easeOffs", "why"],
+                "exercise", "set", "at", "easeOffs", "why", "dinner", "away"],
             typeof(BeatCodec).GetFields(BindingFlags.Public | BindingFlags.Static)
                 .Where(field => field.IsLiteral && field.FieldType == typeof(string))
                 .Select(field => (string)field.GetRawConstantValue()!));
@@ -475,5 +550,9 @@ public class BeatCodecTests
 
         Assert.DoesNotContain(words, word => word.Contains("birth", StringComparison.OrdinalIgnoreCase)
             || word.Contains("age", StringComparison.OrdinalIgnoreCase) || word.Contains("born", StringComparison.OrdinalIgnoreCase));
+
+        // Chunk E2: nor where anyone is. The dinner hour says away, never a place.
+        Assert.DoesNotContain(words, word => word.Contains("place", StringComparison.OrdinalIgnoreCase)
+            || word.Contains("location", StringComparison.OrdinalIgnoreCase) || word.Contains("lat", StringComparison.OrdinalIgnoreCase));
     }
 }

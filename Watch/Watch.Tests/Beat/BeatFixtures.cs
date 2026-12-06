@@ -35,6 +35,11 @@ public static class BeatFixtures
         [new SetDone(0, 1, 10, TimeSpan.FromSeconds(60)), new SetDone(0, 2, 10, TimeSpan.FromSeconds(150))],
         [new EaseOffMark(TimeSpan.FromSeconds(140), EaseOffReason.NotRecovering)]);
 
+    /// <summary>An invented household's dinner hour, six to seven, and whether the phone judged the person away for it (A28).</summary>
+    public static readonly BeatDinner AwayAtDinner = new(new TimeOnly(18, 0), TimeSpan.FromMinutes(60), true);
+
+    public static readonly BeatDinner HomeAtDinner = AwayAtDinner with { Away = false };
+
     public static readonly IReadOnlyDictionary<string, BeatMessage> Messages = new Dictionary<string, BeatMessage>
     {
         ["today ask"] = new TodayAsk(),
@@ -43,6 +48,8 @@ public static class BeatFixtures
         ["run today"] = new BeatToday(Day, Run, MorningChange.None),
         ["rest day"] = new BeatToday(Day, null, MorningChange.None),
         ["skipped"] = new BeatToday(Day, null, new MorningChange(ChangeKind.Skipped, BeatKind.Walk)),
+        ["away at dinner"] = new BeatToday(Day, Strength, MorningChange.None) { Dinner = AwayAtDinner },
+        ["home at dinner"] = new BeatToday(Day, null, MorningChange.None) { Dinner = HomeAtDinner },
         ["session"] = Recorded,
         ["run session"] = new BeatSession("beat-2", RunId, T0, T0.AddMinutes(31), SessionEnd.Stopped,
             [new HeartPoint(TimeSpan.Zero, 101), new HeartPoint(TimeSpan.FromSeconds(30), 142)],

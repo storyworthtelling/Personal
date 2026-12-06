@@ -47,6 +47,22 @@ public class BeatWordsTests
     }
 
     [Fact]
+    public void TheEatingOutCardsWords()
+    {
+        // A28: a reminder to log food, in the suite's fixed copy: sentence case, no "please", no digit, curly quotes only.
+        Assert.Equal("Eating out", BeatWords.DinnerTitle);
+        Assert.Equal("Log dinner on your phone with “I ate something else.”", BeatWords.DinnerText);
+        Assert.Equal("Dinner", BeatWords.DinnerChannel);
+        Assert.All(new[] { BeatWords.DinnerTitle, BeatWords.DinnerText, BeatWords.DinnerChannel }, words =>
+        {
+            Assert.DoesNotMatch(@"\d", words);
+            Assert.DoesNotContain("please", words, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("\"", words, StringComparison.Ordinal);
+            Assert.DoesNotContain("!", words, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
     public void NoWordIsAnExclamationOrPraise()
     {
         var all = Enum.GetValues<BeatKind>().Select(BeatWords.Title)

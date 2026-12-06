@@ -15,8 +15,19 @@ namespace Watch.Domain.Beat;
 /// </summary>
 public static class BeatCodec
 {
-    /// <summary>The version both ends write and read.</summary>
-    public const int Version = 1;
+    /// <summary>
+    /// The newest version both ends read. Since chunk E2 that is 2, which added the dinner hour to <c>beat/today</c>; every message is
+    /// written at the lowest version that reads it (<see cref="VersionOf"/>), so a watch still on v1 reads its workouts and its kept
+    /// answers, and refuses only a today carrying the dinner hour, as newer.
+    /// </summary>
+    public const int Version = 2;
+
+    /// <summary>The first version, and the one every message but a today with a dinner hour is still written at.</summary>
+    public const int FirstVersion = 1;
+
+    /// <summary>The version a message is written at: 2 for a today carrying the dinner hour, else 1.</summary>
+    public static int VersionOf(BeatMessage message) =>
+        message is BeatToday { Dinner: not null } ? Version : FirstVersion;
 
     // Wire words, frozen: the envelope and the kinds.
     public const string VersionField = "v";
@@ -55,6 +66,8 @@ public static class BeatCodec
     public const string AtField = "at";
     public const string EaseOffsField = "easeOffs";
     public const string WhyField = "why";
+    public const string DinnerField = "dinner";
+    public const string AwayField = "away";
 
     // Wire words, frozen, in each enum's order.
     private static readonly string[] KindWords = ["strength", "run", "walk", "treadmill", "cycle", "row", "mobility"];
@@ -69,6 +82,9 @@ public static class BeatCodec
     private static readonly string[] SessionFields = [IdField, WorkoutField, StartField, EndField, EndedField, HeartField, CadenceField, MetresField, SetsField, EaseOffsField];
     private static readonly string[] SetFields = [ExerciseField, SetField, RepsField, AtField];
     private static readonly string[] EaseOffFields = [AtField, WhyField];
+    private static readonly string[] DinnerFields = [AtField, LengthField, AwayField];
+
+    private const long MinutesInADay = 24 * 60;
 
     private const string DayFormat = "yyyy-MM-dd";
 
@@ -89,7 +105,7 @@ public static class BeatCodec
         using (var writer = new Utf8JsonWriter(json, Writing))
         {
             writer.WriteStartObject();
-            writer.WriteNumber(VersionField, Version);
+            writer.WriteNumber(VersionField, VersionOf(message));
             switch (message)
             {
                 case TodayAsk:
@@ -108,6 +124,16 @@ public static class BeatCodec
                         writer.WritePropertyName(WorkoutField);
                         writer.WriteStartObject();
                         WriteWorkout(writer, workout);
+                        writer.WriteEndObject();
+                    }
+                    if (today.Dinner is { } dinner)
+                    {
+                        // The hour as minutes after midnight and its length in minutes: whole minutes, as the household gave them.
+                        writer.WritePropertyName(DinnerField);
+                        writer.WriteStartObject();
+                        writer.WriteNumber(AtField, (long)dinner.At.ToTimeSpan().TotalMinutes);
+                        writer.WriteNumber(LengthField, (long)dinner.Length.TotalMinutes);
+                        writer.WriteBoolean(AwayField, dinner.Away);
                         writer.WriteEndObject();
                     }
                     break;
@@ -155,7 +181,7 @@ public static class BeatCodec
             }
 
             var kind = root.TryGetProperty(KindField, out var said) && said.ValueKind == JsonValueKind.String ? said.GetString() : null;
-            var message = Read(path, kind, root);
+            var message = Read(path, kind, root, version);
             return message is null
                 ? ContractRead<BeatMessage>.Refused(ContractRefusal.Unreadable, version)
                 : ContractRead<BeatMessage>.Read(message, version);
@@ -266,23 +292,31 @@ public static class BeatCodec
 
     // ---- reading ----
 
-    private static BeatMessage? Read(string path, string? kind, JsonElement root) => (path, kind) switch
+    private static BeatMessage? Read(string path, string? kind, JsonElement root, int version) => (path, kind) switch
     {
         (WatchIdentity.BeatTodayPath, AskKind) => Exactly(root, []) ? new TodayAsk() : null,
-        (WatchIdentity.BeatTodayPath, TodayKind) => ReadToday(root),
+        (WatchIdentity.BeatTodayPath, TodayKind) => ReadToday(root, version),
         (WatchIdentity.BeatSessionPath, SessionKind) => ReadSession(root),
         (WatchIdentity.BeatSessionPath, KeptKind) => Exactly(root, [IdField]) && Id(root, IdField, BeatIds.IsAct, out var id) ? new SessionKept(id) : null,
         _ => null,
     };
 
     // The day, the morning's change and what it changed from, and today's session when there is one. A swap has a session
-    // of another kind; a skip and a rest day have none; only a change names what it changed from.
-    private static BeatToday? ReadToday(JsonElement root)
+    // of another kind; a skip and a rest day have none; only a change names what it changed from. The dinner hour is v2's, so a
+    // v1 message that carries one is not a v1 message.
+    private static BeatToday? ReadToday(JsonElement root, int version)
     {
         var hasFrom = root.TryGetProperty(FromField, out var fromSaid) && fromSaid.ValueKind != JsonValueKind.Undefined;
         var hasWorkout = root.TryGetProperty(WorkoutField, out var said);
-        string[] fields = [DayField, ChangeField, .. hasFrom ? new[] { FromField } : [], .. hasWorkout ? new[] { WorkoutField } : []];
+        var hasDinner = root.TryGetProperty(DinnerField, out var dinnerSaid);
+        string[] fields = [DayField, ChangeField, .. hasFrom ? new[] { FromField } : [], .. hasWorkout ? new[] { WorkoutField } : [], .. hasDinner ? new[] { DinnerField } : []];
         if (!Exactly(root, fields) || !Day(root, out var day) || !Pick(root, ChangeField, ChangeWords, out var picked))
+        {
+            return null;
+        }
+
+        BeatDinner? dinner = null;
+        if (hasDinner && (version < Version || (dinner = ReadDinner(dinnerSaid)) is null))
         {
             return null;
         }
@@ -311,7 +345,23 @@ public static class BeatCodec
             ChangeKind.Skipped => from is not null && workout is null,
             _ => false,
         };
-        return agrees ? new BeatToday(day, workout, new MorningChange(what, from)) : null;
+        return agrees ? new BeatToday(day, workout, new MorningChange(what, from)) { Dinner = dinner } : null;
+    }
+
+    // The dinner hour: a start inside the day, a length of a minute up to the longest the wire carries that ends by midnight, and
+    // the word away.
+    private static BeatDinner? ReadDinner(JsonElement element)
+    {
+        if (!Only(element, DinnerFields)
+            || !Whole(element, AtField, 0, MinutesInADay - 1, out var at)
+            || !Whole(element, LengthField, 1, (long)BeatLimits.LongestDinner.TotalMinutes, out var length)
+            || at + length > MinutesInADay
+            || !element.TryGetProperty(AwayField, out var away) || away.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return null;
+        }
+
+        return new BeatDinner(TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(at)), TimeSpan.FromMinutes(length), away.GetBoolean());
     }
 
     // The zone limits are both there or both absent (P14 D2): a workout with no birthdate and too little history behind it

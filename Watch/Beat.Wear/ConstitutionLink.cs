@@ -33,9 +33,12 @@ internal sealed class ConstitutionLink : Java.Lang.Object, MessageClient.IOnMess
     public static ConstitutionLink Shared { get; } = new();
 
     /// <summary>Asks Constitution for today's session and waits for its answer. Never on the main thread.</summary>
-    public async Task<TodayReply> AskTodayAsync(Context context)
+    public Task<TodayReply> AskTodayAsync(Context context) => AskTodayAsync(context, BeatWaits.Today);
+
+    /// <summary>The same, waiting at most <paramref name="wait"/> for the answer once the ask is sent (the dinner hour's check).</summary>
+    public async Task<TodayReply> AskTodayAsync(Context context, TimeSpan wait)
     {
-        var answer = await ExchangeAsync(context, new TodayAsk(), message => message is BeatToday, BeatWaits.Today);
+        var answer = await ExchangeAsync(context, new TodayAsk(), message => message is BeatToday, wait);
         return answer.Trouble is { } trouble ? new TodayReply(null, trouble) : new TodayReply((BeatToday)answer.Message!, null);
     }
 

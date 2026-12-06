@@ -73,7 +73,7 @@ internal static class BeatCarrier
             HeadLog.Warn(Tag, "BEAT the household roster couldn’t be read, so the zone limits come from the history alone");
         }
 
-        if (read.Today is not { } today)
+        if (read.Today is not { } planned)
         {
             // An unreadable week: not answered, so the wrist keeps what it has and asks again.
             HeadLog.Warn(Tag, BeatLogLines.Outcome(WatchIdentity.BeatTodayPath, BeatOutcome.NoPlan));
@@ -85,10 +85,24 @@ internal static class BeatCarrier
             HeadLog.Info(Tag, "BEAT no owner is marked on this phone, so today is a rest day");
         }
 
+        // The eating-out card's half (P14 E2): the dinner hour and whether the owner is away for it, said in the log as a word; an
+        // unread calendar is worth the weekly record.
+        var dinner = await BeatDinnerSource.ReadAsync(context, CancellationToken.None);
+        var today = planned with { Dinner = dinner.Dinner };
+        if (dinner.Judged == DinnerJudgement.CalendarUnread)
+        {
+            HeadLog.Warn(Tag, BeatLogLines.Dinner(dinner.Judged));
+        }
+        else
+        {
+            HeadLog.Info(Tag, BeatLogLines.Dinner(dinner.Judged));
+        }
+
         HeadLog.Info(Tag, BeatLogLines.Outcome(WatchIdentity.BeatTodayPath, BeatOutcome.Answered));
+
         if (await LandsAsync(node, WatchIdentity.BeatTodayPath, deadline, wait => SendToday(context, node!, today, wait)))
         {
-            HeadLog.Info(Tag, BeatLogLines.Sent(WatchIdentity.BeatTodayPath));
+            HeadLog.Info(Tag, BeatLogLines.Sent(WatchIdentity.BeatTodayPath, BeatCodec.VersionOf(today)));
         }
     }
 

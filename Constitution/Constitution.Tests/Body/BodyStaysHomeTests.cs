@@ -590,6 +590,10 @@ public class BodyStaysHomeTests
         Assert.True(walk.Leaks.Count == 0, "An answer to the wrist can hold Body data:\n" + string.Join("\n", walk.Leaks));
         Assert.Contains(typeof(ZoneLimits), walk.Reached);
         Assert.Contains(typeof(BeatExercise), walk.Reached);
+
+        // Chunk E2: the dinner hour and the word away ride on today's answer (A28); neither is Body, and no location goes with them.
+        Assert.Contains(typeof(BeatDinner), walk.Reached);
+        Assert.Equal(["At", "Away", "Length"], typeof(BeatDinner).GetProperties().Select(property => property.Name).Where(name => name != "EqualityContract").Order(StringComparer.Ordinal));
     }
 
     [Fact]

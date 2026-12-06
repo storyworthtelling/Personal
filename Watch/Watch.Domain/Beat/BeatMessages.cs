@@ -84,12 +84,23 @@ public sealed record BeatWorkout(string Id, BeatKind Kind, TimeSpan Length, int 
 }
 
 /// <summary>
+/// The household's dinner hour, as the wrist needs it for the eating-out card (P14 E2, W-9.1.3, A28): when it starts on the clock
+/// (whole minutes), how long it lasts, and whether the phone judged the person away for it tonight. Nothing says where, or why:
+/// the judgement is the phone's (<c>DinnerAway</c>), from tonight's planned dinner and the person's calendars, never a location.
+/// </summary>
+public sealed record BeatDinner(TimeOnly At, TimeSpan Length, bool Away);
+
+/// <summary>
 /// Constitution's answer, and its word at the morning's turn: the day, today's session (null on a rest day or a skipped one)
-/// and what the morning changed (A25: "Swapped from a run").
+/// and what the morning changed (A25: "Swapped from a run"). Since chunk E2 it may carry the dinner hour (<see cref="Dinner"/>,
+/// null when the household has not given one), which makes it a v2 message (<see cref="BeatCodec.VersionOf"/>).
 /// </summary>
 public sealed record BeatToday(DateOnly Day, BeatWorkout? Workout, MorningChange Change) : BeatMessage
 {
     public override string Path => WatchIdentity.BeatTodayPath;
+
+    /// <summary>The household's dinner hour and whether the person is away for it tonight (A28); null when there is no hour.</summary>
+    public BeatDinner? Dinner { get; init; }
 }
 
 // ---- beat/session ----

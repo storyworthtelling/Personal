@@ -112,6 +112,9 @@ public sealed class TodayActivity : Activity
         if (reply.Today is { } today)
         {
             TodayHold.Shared.Keep(today, DateTimeOffset.Now);
+
+            // The eating-out card's next check comes from each answer (P14 E2): the dinner hour, or no alarm when there is none.
+            DinnerAlarm.Schedule(context, today.Dinner);
         }
         Render();
     }

@@ -52,6 +52,20 @@ public enum BeatOutcome
     HealthFailed,
 }
 
+/// <summary>
+/// How the phone judged tonight's dinner for the eating-out card (P14 E2, W-9.1.3, A28): no hour given by the household, home,
+/// eating out by tonight's plan, something on the person's calendars across the dinner hour, or a calendar it couldn't read (no
+/// card: a guess would be a card on an evening at home).
+/// </summary>
+public enum DinnerJudgement
+{
+    NoHour,
+    Home,
+    EatingOut,
+    OnTheCalendar,
+    CalendarUnread,
+}
+
 /// <summary>What happened on the wrist itself (P14 D3), said by a word and a count.</summary>
 public enum BeatWristEvent
 {
@@ -218,10 +232,11 @@ public static class BeatLogLines
         };
     }
 
-    public static string Sent(string path)
+    /// <param name="version">The version the message was written at (<see cref="BeatCodec.VersionOf"/>).</param>
+    public static string Sent(string path, int version = BeatCodec.FirstVersion)
     {
         var contract = Contract(path);
-        return $"CONTRACT {contract}: sent v{BeatCodec.Version}";
+        return $"CONTRACT {contract}: sent v{version}";
     }
 
     /// <param name="failure">What stopped the send: only its type's name is written, never its message.</param>
@@ -258,6 +273,12 @@ public static class BeatLogLines
         var typeName = failure.GetType().Name;
         return $"CONTRACT {contract}: not sent, {typeName}";
     }
+
+    /// <summary>How the phone judged tonight's dinner for the eating-out card (P14 E2): a word, never the hour or a place.</summary>
+    public static string Dinner(DinnerJudgement judgement) => $"BEAT beat/today dinner: {judgement}";
+
+    /// <summary>What the wrist did with the eating-out card at the dinner hour (P14 E2): a word, never the hour.</summary>
+    public static string Dinner(DinnerVerdict verdict) => $"BEAT dinner: {verdict}";
 
     public static string Outcome(string path, BeatOutcome outcome, int count = 0)
     {

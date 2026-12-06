@@ -34,6 +34,45 @@ public class BeatWearInvariantsTests
         Path.GetFileName(path).EndsWith("Activity.cs", StringComparison.Ordinal) || Path.GetFileName(path) == "SessionService.cs";
 
     [Fact]
+    public void TheEatingOutCardsNamesAreFrozen()
+    {
+        // Chunk E2: the receiver is registered by name, and a pending alarm and its channel outlive a build.
+        Assert.Equal("com.storyworthtelling.constitution.beat.DinnerCheckReceiver", WatchIdentity.BeatDinnerReceiverName);
+        Assert.Equal("com.storyworthtelling.constitution.beat.action.DINNER_CHECK", WatchIdentity.BeatDinnerCheckAction);
+        Assert.Equal("com.storyworthtelling.constitution.beat.action.DINNER_TAP", WatchIdentity.BeatDinnerTapAction);
+        Assert.Equal("beat-dinner", WatchIdentity.BeatDinnerChannel);
+        Assert.Equal(7402, WatchIdentity.BeatDinnerNotificationId);
+        Assert.NotEqual(WatchIdentity.BeatSessionNotificationId, WatchIdentity.BeatDinnerNotificationId);
+        Assert.Equal("beatDinner", WatchIdentity.BeatDinnerPreferences);
+        Assert.Equal("shown", WatchIdentity.BeatDinnerShownKey);
+        Assert.Equal("at", WatchIdentity.BeatDinnerAtExtra);
+        Assert.Equal("length", WatchIdentity.BeatDinnerLengthExtra);
+    }
+
+    [Fact]
+    public void TheEatingOutCardIsSilentAndNeverDuringASession()
+    {
+        // A28: one silent card. Its channel makes no sound and no buzz, the card itself is silenced as well, and the rule that
+        // decides it is told whether a session is live. The alarm is inexact, so Beat asks for no exact-alarm permission.
+        var alarm = Code(Beat("DinnerAlarm.cs"));
+        Assert.Contains("WatchIdentity.BeatDinnerChannel", alarm, StringComparison.Ordinal);
+        Assert.Contains("SetSound(null, null)", alarm, StringComparison.Ordinal);
+        Assert.Contains("EnableVibration(false)", alarm, StringComparison.Ordinal);
+        Assert.Contains("SetSilent(true)", alarm, StringComparison.Ordinal);
+        Assert.Contains("SetAndAllowWhileIdle(", alarm, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetExact", alarm, StringComparison.Ordinal);
+        Assert.DoesNotContain("Vibrat", alarm.Replace("EnableVibration(false)", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+
+        var receiver = Code(Beat("DinnerCheckReceiver.cs"));
+        Assert.Contains("[BroadcastReceiver(Name = WatchIdentity.BeatDinnerReceiverName, Exported = false)]", receiver, StringComparison.Ordinal);
+        Assert.Contains("DinnerCard.Decide(", receiver, StringComparison.Ordinal);
+        Assert.Contains("LiveSession.Current is not null", receiver, StringComparison.Ordinal);
+        Assert.Contains("DinnerCard.After(", receiver, StringComparison.Ordinal);
+        Assert.Contains("GoAsync()", receiver, StringComparison.Ordinal);
+        Assert.Contains("DinnerAlarm.Schedule(", Code(Beat("TodayActivity.cs")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void BeatsNamesAreFrozen()
     {
         // Registered names outlive a build: the launcher's shortcut, the system's record of the ear, the keystore's alias.
@@ -209,8 +248,14 @@ public class BeatWearInvariantsTests
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(["PendingSessions.cs", "QuietHold.cs"], writers);
+        Assert.Equal(["DinnerAlarm.cs", "PendingSessions.cs", "QuietHold.cs"], writers);
         Assert.DoesNotContain("BeatSession", Code(Beat("QuietHold.cs")), StringComparison.Ordinal);
+
+        // Chunk E2: the eating-out card remembers only the day it was last shown, so it comes once a day at most.
+        var dinner = Code(Beat("DinnerAlarm.cs"));
+        Assert.DoesNotContain("BeatSession", dinner, StringComparison.Ordinal);
+        Assert.Single(Regex.Matches(dinner, @"\.PutString\("));
+        Assert.Contains("WatchIdentity.BeatDinnerShownKey", dinner, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -294,6 +294,32 @@ public static class WatchIdentity
 
     public const string BeatQuietHeldKey = "held";
 
+    // ---- the eating-out card (P14 E2, W-9.1.3, A28): one silent card at the dinner hour when away ----
+
+    /// <summary>The receiver the dinner hour's alarm and the card's tap reach. Not a screen, so not among <see cref="BeatComponents"/>.</summary>
+    public const string BeatDinnerReceiverName = "com.storyworthtelling.constitution.beat.DinnerCheckReceiver";
+
+    /// <summary>The alarm at the dinner hour: ask the phone, then decide the card.</summary>
+    public const string BeatDinnerCheckAction = "com.storyworthtelling.constitution.beat.action.DINNER_CHECK";
+
+    /// <summary>The card tapped: it goes, and nothing opens (no route from the watch to the phone's screen without a new package).</summary>
+    public const string BeatDinnerTapAction = "com.storyworthtelling.constitution.beat.action.DINNER_TAP";
+
+    /// <summary>The card's channel: no sound, no buzz.</summary>
+    public const string BeatDinnerChannel = "beat-dinner";
+
+    public const int BeatDinnerNotificationId = 7402;
+
+    /// <summary>Beat's second preferences file: only the day the card was last shown, so it comes once a day at most.</summary>
+    public const string BeatDinnerPreferences = "beatDinner";
+
+    public const string BeatDinnerShownKey = "shown";
+
+    /// <summary>The alarm's extras: the last known dinner hour's start and length, in minutes, so a check with no answer can be retried.</summary>
+    public const string BeatDinnerAtExtra = "at";
+
+    public const string BeatDinnerLengthExtra = "length";
+
     // ---- Post's half of Dash (P14 B2): the phone end of the same contracts ----
 
     /// <summary>What Post advertises (its <c>android_wear_capabilities</c>), so Dash can find the phone that carries the texts.</summary>

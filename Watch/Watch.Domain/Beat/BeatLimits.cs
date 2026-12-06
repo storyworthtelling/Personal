@@ -53,4 +53,10 @@ public static class BeatLimits
 
     /// <summary>The farthest one session goes, in metres.</summary>
     public const int Metres = 200_000;
+
+    /// <summary>
+    /// The longest dinner hour the wire carries (P14 E2): six hours, past any family dinner; a longer one is cut to it on the phone.
+    /// Chosen, not measured.
+    /// </summary>
+    public static readonly TimeSpan LongestDinner = TimeSpan.FromHours(6);
 }

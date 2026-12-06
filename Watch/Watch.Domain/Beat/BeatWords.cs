@@ -45,6 +45,15 @@ public static class BeatWords
     /// <summary>The notification channel the session's foreground service posts in, as the watch's settings name it.</summary>
     public const string Channel = "Workouts";
 
+    /// <summary>The eating-out card's channel, as the watch's settings name it (P14 E2).</summary>
+    public const string DinnerChannel = "Dinner";
+
+    /// <summary>The eating-out card's title (A28): one silent card at the dinner hour when away.</summary>
+    public const string DinnerTitle = "Eating out";
+
+    /// <summary>The eating-out card's line: where the meal is logged, the phone's own button by its name.</summary>
+    public const string DinnerText = "Log dinner on your phone with “I ate something else.”";
+
     /// <summary>The session's notification and Ongoing Activity, under the session's title.</summary>
     public const string UnderWay = "Under way";
 

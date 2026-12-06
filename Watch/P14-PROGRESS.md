@@ -5357,3 +5357,97 @@ Tests first: `Constitution.Tests/Body/DayArrivalsTests.cs` (16), one in `Body/Bo
   the owner's phones, under which package, and how late in the day it syncs; and whether Body's background read sees them with
   the app closed. The new line is what the weekly loop will read to answer exactly that.
 - W-9.1.2 (sleep stays Fitbit's) is the device check alone: sleep compared with the bed as P13 does, now with the writer named.
+
+# Chunk E2 · The eating-out card (W-9.1.3, A28, A39)
+
+W-9.1.3: outside workouts, one silent card, a reminder to log food when away at the dinner hour (A28). Owner ruling for this
+chunk: assume the platform works as its documentation says, and log around it so the weekly log fixer can act on anything
+unexpected.
+
+## Decisions, with the evidence
+
+- **The dinner hour is the household rhythm's, and it already reaches the phone.** Foreword owns `HouseholdRhythm.DinnerStart`
+  and its length (`Storyworthtelling.People`); Constitution's `HouseholdMirror` follows it into the planning setup
+  (`DinnerStart = rhythm.DinnerStart`), which `SetupRules.From` turns into `HouseholdRules.Dinner` (`FamilyDinner`: start and
+  length). A setup that gave none marks `AssumedSetting.DinnerTime`; that stand-in is nobody's choice, so it times no card
+  (`DinnerAway.HourOf` returns null). Least new surface: no new path. The hour rides `/beat/today` as one optional field,
+  `dinner: {at, length, away}` (minutes of the day, minutes, a word), so `BeatPaths` and the Body paths are unchanged.
+- **The version moves only where the field is.** `BeatCodec.Version` is now 2, but each message is written at the lowest version
+  that reads it (`BeatCodec.VersionOf`): a today with a dinner is v2, everything else stays v1. A watch on release D's code
+  therefore refuses only a dinner-carrying today (as Newer, already logged) and keeps everything else; a v1 today carrying a
+  dinner is Unreadable. `BeatLimits.LongestDinner` (6 hours) bounds the length; an hour running past midnight is refused.
+- **"Away" needs no location and no new permission.** It is judged on the phone, from what Constitution already reads for the
+  meal planner: tonight's planned dinner is eating out (`DinnerKind.EatOut` in the saved meal week), or something on the person's
+  calendars overlaps the dinner window (`BusyTime.ForDay` over the same calendar read the meal run does, and the meal planner's
+  own who-is-home rule, `MealFacts.IsHome`). A calendar that won't read in `BeatReplies.CalendarWait` (5 s), or refuses, is
+  `CalendarUnread` and shows no card: a card on an evening at home is worse than none. The judgement is logged as a word on the
+  phone (`BEAT beat/today dinner: EatingOut`, a WARN when the calendar was unread), never the hour.
+- **Silent, once a day, never in a session.** The watch sets an inexact alarm (`SetAndAllowWhileIdle`, so no exact-alarm
+  permission) for the hour's start, carrying the last known hour; `DinnerCheckReceiver` asks the phone for today then, inside
+  `BeatWaits.DinnerCheck` (9 s, under the receiver's `GoAsync` limit), and `DinnerCard.Decide` shows the card only when the phone
+  answered, the hour is on, the phone judged away, no session runs, Beat may post, and it wasn't shown today. A session or a
+  silent phone is tried again every `DinnerCard.Retry` (15 min) while the hour lasts; everything else waits for tomorrow's hour.
+  The card's channel has no sound and no vibration, and the card is `SetSilent`; the person sees it on raising the wrist. Its
+  words follow the fixed copy: "Eating out" / "Log dinner on your phone with “I ate something else.”"
+- **The tap dismisses.** There is no route from the watch to the phone's "I ate something else" without a new package (the
+  Wear remote-interactions library), so the card cancels itself on a tap and the tap is logged as a word.
+- **The partner's watch (A39)** runs the same code against her own phone: `BeatDinnerSource` reads the owner marked on the phone
+  that answers (`WorkoutsTabServices.OwnerOf`, as Today's clipping does), her meal week and her calendars.
+- **The day the card was shown** is the one thing written down on the watch (`beatDinner`/`shown`, a date);
+  `NothingElseOfTheBodyIsWrittenDown` now names `DinnerAlarm.cs` with its one write.
+
+## Red run
+
+Tests first: `Watch.Tests/Beat/DinnerCardTests.cs`, the dinner cases in `BeatCodecTests`, `BeatLogLinesTests`, `BeatWordsTests`,
+`BeatWaitsTests` and `Guard/BeatWearInvariantsTests`; `Constitution.Tests/Beat/DinnerAwayTests.cs` and the dinner case in
+`Body/BodyStaysHomeTests.WhatTheWristIsToldCarriesNoBody`.
+
+- `dotnet test Watch/Watch.Tests/Watch.Tests.csproj` failed to compile: CS0246 `BeatDinner`, `DinnerVerdict`; CS0103
+  `DinnerVerdict`.
+- `dotnet test Constitution/Constitution.Tests/Constitution.Tests.csproj` failed to compile: CS0103 `DinnerAway`,
+  `DinnerJudgement`; CS0117 `BeatLimits.LongestDinner`; CS0246 `BeatDinner`.
+
+## Green run
+
+- `Watch.Tests`: 2,994 passed. `Constitution.Tests`: 7,994 passed. `RepoGuards.Tests`: 537 passed.
+- `Beat.Wear` and `Constitution.Android` build (0 errors). `leakscan --ci`: no personal-data shapes.
+
+## What was built
+
+- **`Watch.Domain/Beat`**: `BeatDinner` on `BeatToday`; the codec's `dinner` field and `VersionOf`; `DinnerCard` (the rule, the
+  next check and the retry) and `DinnerVerdict`; `DinnerJudgement`; the log lines `BeatLogLines.Dinner` (both halves, words only)
+  and `Sent` with its version; `BeatWords.Dinner*`; `BeatWaits.DinnerCheck`; `BeatLimits.LongestDinner`; frozen names in
+  `WatchIdentity` (`BeatDinnerReceiverName`, the check and tap actions, the channel, the notification id, the preferences, the
+  extras).
+- **`Beat.Wear`**: `DinnerAlarm` (the alarm, the card, the shown day), `DinnerCheckReceiver`, `ConstitutionLink.AskTodayAsync`
+  with a wait, and each answer on Today setting the next check.
+- **Constitution**: `Constitution.Infrastructure/Beat/DinnerAway` (pure: the hour, tonight, the judgement),
+  `BeatReplies.CalendarWait`, `Constitution.Android/Beat/BeatDinnerSource` (gathers them; kept out of `BeatTodaySource`, the one
+  file allowed the birthdate, which logs nothing), and `BeatCarrier` adding the dinner to today and logging the judgement.
+- **Guards extended**: `BodyStaysHomeTests` (the dinner's fields are an hour, a length and a word), the Beat log-hole and
+  parameter lists in `DashLogsCarryNoPayloadTests.Beat`, the wire names and no-age/no-place words in `BeatCodecTests`.
+
+## Un-evidenced constants
+
+`DinnerCard.Retry` 15 minutes, `BeatWaits.DinnerCheck` 9 seconds, `BeatReplies.CalendarWait` 5 seconds,
+`BeatLimits.LongestDinner` 6 hours: chosen, not measured.
+
+## Owner setup
+
+Beat's notifications are asked for with the sensors at the first Start; until they are allowed the check logs `NotAllowed`
+(a WARN) and shows nothing.
+
+## Known limits
+
+- No boot receiver: after the watch restarts, the alarm comes back the next time Beat's Today screen gets an answer.
+- Tomorrow's check is today's hour a day on at today's offset, so across a clock change it is an hour off until the next answer.
+- The tap only dismisses (see above).
+- The card follows the watch's clock, so a person in another zone is reminded at their dinner time there, while the phone judges
+  away on the household's clock.
+
+## Not done, not verified
+
+Nothing here has met a device: the inexact alarm's timing in Doze, the receiver's whole check inside `GoAsync`, whether a
+silent Default-importance card shows on wrist raise and stays quiet, the calendar read finishing in 5 seconds from a Data Layer
+service, and the meal week read on the partner's phone. The phone's judgement line and the watch's verdict line are what the
+weekly loop reads to answer each.
