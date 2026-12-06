@@ -372,6 +372,7 @@ public sealed class SleepIqClient : ISleepIqClient
     private const int NamedKeysAtMost = 12;
 
     // An entry's shape for the trail: its plain keys and the kind of value each holds, in the reply's order, never a value.
+    // A newer reply holds a sessions array instead of days; its first session's keys are told the same way.
     private static string EntryShape(JsonElement entry)
     {
         if (entry.ValueKind != JsonValueKind.Object)
@@ -379,6 +380,22 @@ public sealed class SleepIqClient : ISleepIqClient
             return $"entry is {entry.ValueKind}";
         }
 
+        var shape = "entry keys: " + KeyShape(entry);
+        if (entry.TryGetProperty("sessions", out var sessions)
+            && sessions.ValueKind == JsonValueKind.Array
+            && sessions.GetArrayLength() > 0)
+        {
+            var first = sessions[0];
+            shape += first.ValueKind == JsonValueKind.Object
+                ? "; session keys: " + KeyShape(first)
+                : $"; session is {first.ValueKind}";
+        }
+
+        return shape;
+    }
+
+    private static string KeyShape(JsonElement entry)
+    {
         var named = new List<string>();
         var unnamed = 0;
         var more = 0;
@@ -409,7 +426,7 @@ public sealed class SleepIqClient : ISleepIqClient
             parts.Add($"{unnamed} unnamed");
         }
 
-        return parts.Count == 0 ? "entry has no keys" : "entry keys: " + string.Join(", ", parts);
+        return parts.Count == 0 ? "none" : string.Join(", ", parts);
     }
 
     private static NightParse ParseNight(JsonElement root, DateOnly day, out TimeSpan asleep, out string reason)
