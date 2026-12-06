@@ -90,7 +90,7 @@ public sealed record SealedWriteResult(SealedWriteOutcome Outcome, string? Detai
 /// seen the file before, or one that only reads (the partner's), passes false, so a search that missed it
 /// cannot create a second copy beside it.</param>
 /// <param name="Verify">Read the file back after writing and put the previous one back if it does not open.</param>
-public sealed record SealedWriteOptions(bool MayCreate = true, bool Verify = true)
+public sealed record SealedWriteOptions(bool MayCreate = true, bool Verify = true, bool RecreateIfGone = false)
 {
     public static SealedWriteOptions Default { get; } = new();
 }

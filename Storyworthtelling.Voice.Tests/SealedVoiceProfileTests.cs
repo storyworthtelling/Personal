@@ -34,6 +34,18 @@ public class SealedVoiceProfileTests
     }
 
     [Fact]
+    public async Task AProfileThatWentMissingFromDriveIsWrittenAgain()
+    {
+        // The profile is learned from the manuscripts, so a lost copy costs nothing a relearn cannot restore. An
+        // install that found the file before must still be able to write it again, not fail every ingest for good.
+        Drive(DriveVoiceProfileStore.SealedFileName).HasFoundBefore = true;
+
+        await Store().SaveAsync(Profile("a passage learned again"), default);
+
+        Assert.Equal("a passage learned again", (await Store().LoadAsync(default)).Examples.Single().Text);
+    }
+
+    [Fact]
     public async Task ThePlaintextProfileIsReadUntilTheSealedOneIsWrittenThenTrashed()
     {
         Drive(DriveVoiceProfileStore.FileName).Content = JsonSerializer.Serialize(Profile("old plaintext passage"));
