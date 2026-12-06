@@ -91,6 +91,44 @@ public class WorksheetDeliveryServiceTests
     }
 
     [Fact]
+    public async Task LookupRefusedByTheService_StillUploads_WithoutTheReplaceStep()
+    {
+        // The service refuses the listing the replace step needs (405). Delivery must still go up.
+        using var db = new TestDatabase();
+        var remarkable = new FakeRemarkableClient
+        {
+            DownloadFailure = new HttpRequestException(
+                "reMarkable list failed: 405 (MethodNotAllowed)", null, System.Net.HttpStatusCode.MethodNotAllowed),
+        };
+        var service = Create(new DateTimeOffset(2026, 9, 30, 9, 0, 0, TimeSpan.Zero), db, remarkable,
+            new IncomeEstimate(9_350m, true, null, []));
+
+        var result = await service.RunCycleAsync(default);
+
+        Assert.True(result.Delivered);
+        var upload = Assert.Single(remarkable.Uploads);
+        Assert.Equal(WorksheetTitles.Current, upload.Title);
+        Assert.Empty(remarkable.Trashed);
+    }
+
+    [Fact]
+    public async Task LookupFailingForAnotherReason_StillFailsDelivery()
+    {
+        using var db = new TestDatabase();
+        var remarkable = new FakeRemarkableClient
+        {
+            DownloadFailure = new HttpRequestException("boom", null, System.Net.HttpStatusCode.InternalServerError),
+        };
+        var service = Create(new DateTimeOffset(2026, 9, 30, 9, 0, 0, TimeSpan.Zero), db, remarkable,
+            new IncomeEstimate(9_350m, true, null, []));
+
+        var result = await service.RunCycleAsync(default);
+
+        Assert.False(result.Delivered);
+        Assert.Empty(remarkable.Uploads);
+    }
+
+    [Fact]
     public async Task DeliveryFailure_StillReturnsAResult_AndDoesNotRecordAWorksheetOrder()
     {
         using var db = new TestDatabase();

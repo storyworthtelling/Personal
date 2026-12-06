@@ -14,6 +14,7 @@ public sealed class FakeRemarkableClient : IRemarkableClient
     public RemarkableDoc? Existing { get; set; }
     public bool ThrowOnUpload { get; set; }
     public bool ThrowOnDownload { get; set; }
+    public Exception? DownloadFailure { get; set; }
 
     public Task Upload(string title, byte[] pdfBytes, string? parentFolderId, CancellationToken cancellationToken)
     {
@@ -32,6 +33,10 @@ public sealed class FakeRemarkableClient : IRemarkableClient
 
     public Task<RemarkableDoc?> DownloadByTitle(string title)
     {
+        if (DownloadFailure is not null)
+        {
+            throw DownloadFailure;
+        }
         if (ThrowOnDownload)
         {
             throw new InvalidOperationException("download failed");
