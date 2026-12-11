@@ -33,6 +33,21 @@ public static class ForewordIdentity
 }
 
 /// <summary>
+/// Post's receiver for taking back what it added, which Foreword asks when a box on the morning page is marked. Post's own
+/// frozen names, copied here; RepoGuards reads both files to prove they agree.
+/// </summary>
+public static class PostUndoContract
+{
+    public const string Package = "com.storyworthtelling.focusphone.communication";
+    public const string Receiver = Package + ".PostUndoReceiver";
+    public const string Action = Package + ".action.UNDO_CHANGES";
+    public const string Permission = Package + ".RECEIVE_POST_UNDO";
+
+    // not copy: the wire name of the string-array extra
+    public const string IdsExtra = "ids";
+}
+
+/// <summary>
 /// The nine SharedPreferences keys, as literals.
 ///
 /// <para>They were <c>nameof(TheProperty)</c>, which looks tidy and is a trap: renaming a

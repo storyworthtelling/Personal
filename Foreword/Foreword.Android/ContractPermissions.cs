@@ -11,3 +11,7 @@ using Foreword.Domain.Identity;
 // What Post added to the calendars: Post sends, PostAddedReceiver receives for the next morning's page.
 [assembly: Permission(Name = ForewordIdentity.PostAddedPermission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = ForewordIdentity.PostAddedPermission)]
+
+// Taking back what Post added: Foreword sends, Post's PostUndoReceiver receives.
+[assembly: Permission(Name = PostUndoContract.Permission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = PostUndoContract.Permission)]

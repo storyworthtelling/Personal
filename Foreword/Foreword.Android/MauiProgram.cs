@@ -180,6 +180,9 @@ public static class MauiProgram
             new Foreword.Infrastructure.Post.PostAddedFile(
                 Path.Combine(FileSystem.AppDataDirectory, Foreword.Android.Platforms.Android.PostAddedReceiver.FileName),
                 () => DateTimeOffset.UtcNow));
+        builder.Services.AddSingleton<Foreword.Domain.Interfaces.IPostUndoRequests, PostUndoSender>();
+        builder.Services.AddHttpClient<Foreword.Domain.Interfaces.IUndoMarkReader, Foreword.Infrastructure.Post.ClaudeUndoMarkReader>()
+            .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
         builder.Services.AddTransient<IGoogleTasksClient, GoogleTasksClient>();
         builder.Services.AddTransient<CalendarColumnMapper>();
         builder.Services.AddTransient<WorkScheduleAugmenter>();

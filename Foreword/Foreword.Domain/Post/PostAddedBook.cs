@@ -8,6 +8,9 @@ namespace Foreword.Domain.Post;
 /// </summary>
 public sealed record PostAddedLine(string Id, string Text, string Source = PostAddedSources.Post);
 
+/// <summary>The changes a printed page offered a box for, in the order of its numbers (the first is box 1).</summary>
+public sealed record ShownPostLines(DateOnly Date, IReadOnlyList<string> Ids);
+
 public static class PostAddedSources
 {
     // not copy: wire names of the two senders
@@ -21,7 +24,7 @@ public static class PostAddedSources
 /// What Post has told this phone it added or changed, waiting for the next morning's page. Post sends its whole recent list each
 /// time, so a new list replaces what is waiting (an undone change drops out) and a line already printed is never waiting again.
 /// </summary>
-public sealed record PostAddedBook(IReadOnlyList<PostAddedLine> Pending, IReadOnlyDictionary<string, DateTimeOffset> PrintedIds)
+public sealed record PostAddedBook(IReadOnlyList<PostAddedLine> Pending, IReadOnlyDictionary<string, DateTimeOffset> PrintedIds, ShownPostLines? LastShown = null)
 {
     public const int MostPending = 40;
     public const int MostText = 120;
@@ -51,8 +54,16 @@ public sealed record PostAddedBook(IReadOnlyList<PostAddedLine> Pending, IReadOn
             printed[id] = now;
         }
 
-        return new(Pending.Where(line => !done.Contains(line.Id)).ToList(), printed);
+        return this with { Pending = Pending.Where(line => !done.Contains(line.Id)).ToList(), PrintedIds = printed };
     }
+
+    /// <summary>The numbered boxes a page carried, so the next morning's read of that page knows which change each one meant.</summary>
+    public PostAddedBook Shown(DateOnly date, IReadOnlyList<string> undoableIds) => this with { LastShown = new ShownPostLines(date, undoableIds) };
+
+    public ShownPostLines? ShownOn(DateOnly date) => LastShown is { } shown && shown.Date == date ? shown : null;
+
+    /// <summary>Forgotten once its page has been read, so a page is never read twice.</summary>
+    public PostAddedBook ReadBack() => this with { LastShown = null };
 
     public PostAddedBook Prune(DateTimeOffset now) =>
         this with { PrintedIds = PrintedIds.Where(pair => now - pair.Value <= KeepPrinted).ToDictionary(pair => pair.Key, pair => pair.Value) };

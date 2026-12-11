@@ -11,6 +11,9 @@ namespace Foreword.Domain.Models;
 /// into one with a weather page and the outlook. Four files on a tablet are four things to find in
 /// a list; one tabbed document is one thing to open.</para>
 /// </summary>
+/// <summary>One line of the Added by Post strip. A line Post made carries a box number: a pen mark in that box undoes the change.</summary>
+public sealed record PrintedPostLine(string Text, int? Box = null);
+
 public sealed record DayDocument
 {
     public required DateOnly Date { get; init; }
@@ -38,7 +41,7 @@ public sealed record DayDocument
     public IReadOnlyList<PrintedTask> SharedTasks { get; init; } = [];
 
     /// <summary>What Post added to or changed on the calendars since the last page, as lines for the week-ahead page.</summary>
-    public IReadOnlyList<string> AddedByPost { get; init; } = [];
+    public IReadOnlyList<PrintedPostLine> AddedByPost { get; init; } = [];
 
     /// <summary>What came back from the weather calls, which may be nothing at all.</summary>
     public WeatherReport Weather { get; init; } = WeatherReport.Nothing;

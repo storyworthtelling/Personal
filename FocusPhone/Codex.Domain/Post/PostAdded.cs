@@ -55,3 +55,28 @@ public static class PostAddedDigest
     private static string Cut(string text) =>
         text.Length <= PostAddedContract.MaxText ? text : text[..(PostAddedContract.MaxText - 1)] + "…";
 }
+
+/// <summary>
+/// Foreword asks Post to take back changes the owner marked on the morning page. Post's own receiver, a signature permission and
+/// an integer version, as every contract is; Foreword's identity file holds the same names and a guard reads both.
+/// </summary>
+public static class PostUndoContract
+{
+    public const string Package = "com.storyworthtelling.focusphone.communication";
+    public const string Receiver = Package + ".PostUndoReceiver";
+    public const string Action = Package + ".action.UNDO_CHANGES";
+    public const string Permission = Package + ".RECEIVE_POST_UNDO";
+
+    // not copy: the wire name of the string-array extra
+    public const string IdsExtra = "ids";
+}
+
+public static class PostUndoRequest
+{
+    public const int MostIds = PostAddedContract.MaxLines;
+    public const int MaxIdLength = 64;
+
+    /// <summary>The ids worth acting on: non-blank, short, once each, and no more than a page ever offers.</summary>
+    public static IReadOnlyList<string> Clean(IEnumerable<string?> ids) =>
+        [.. ids.Where(id => !string.IsNullOrWhiteSpace(id) && id.Length <= MaxIdLength).Select(id => id!).Distinct().Take(MostIds)];
+}

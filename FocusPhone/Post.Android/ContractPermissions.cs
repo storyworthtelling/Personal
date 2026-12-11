@@ -20,3 +20,7 @@ using Codex.Domain.Post;
 // What Post added to the calendars: Post sends, Foreword's PostAddedReceiver receives for the next morning's page.
 [assembly: Permission(Name = PostAddedContract.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = PostAddedContract.Permission)]
+
+// Taking back what Post added: Foreword sends, Post's PostUndoReceiver receives.
+[assembly: Permission(Name = PostUndoContract.Permission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = PostUndoContract.Permission)]

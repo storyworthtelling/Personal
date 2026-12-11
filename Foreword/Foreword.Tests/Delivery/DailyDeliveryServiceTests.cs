@@ -72,10 +72,33 @@ public class DailyDeliveryServiceTests
             NullLogger<DailyDeliveryService>.Instance,
             voice,
             sharedChores: sharedChores,
-            postAdded: postAdded);
+            postAdded: postAdded,
+            undoMarks: undoMarks,
+            undoRequests: undoRequests);
 
     private Foreword.Domain.Interfaces.ISharedChoreLines? sharedChores;
     private Foreword.Domain.Interfaces.IPostAddedLines? postAdded;
+
+    private Foreword.Domain.Interfaces.IUndoMarkReader? undoMarks;
+    private Foreword.Domain.Interfaces.IPostUndoRequests? undoRequests;
+
+    private sealed class FakeUndoMarks(string reply) : Foreword.Domain.Interfaces.IUndoMarkReader
+    {
+        public int Boxes { get; private set; }
+
+        public Task<string> ReadAsync(byte[] page, int boxes, CancellationToken cancellationToken)
+        {
+            Boxes = boxes;
+            return Task.FromResult(reply);
+        }
+    }
+
+    private sealed class FakeUndoRequests : Foreword.Domain.Interfaces.IPostUndoRequests
+    {
+        public List<string> Asked { get; } = [];
+
+        public void Request(IReadOnlyList<string> changeIds) => Asked.AddRange(changeIds);
+    }
 
     private sealed class FakePostAdded(params string[] texts) : Foreword.Domain.Interfaces.IPostAddedLines
     {
@@ -85,6 +108,16 @@ public class DailyDeliveryServiceTests
             [.. texts.Select((text, index) => new Foreword.Domain.Post.PostAddedLine("p" + index, text))];
 
         public void Printed(IEnumerable<string> ids) => PrintedIds.AddRange(ids);
+
+        public Foreword.Domain.Post.ShownPostLines? ShownPage { get; set; }
+
+        public bool WasReadBack { get; private set; }
+
+        public void Shown(DateOnly date, IReadOnlyList<string> undoableIds) => ShownPage = new(date, undoableIds);
+
+        public Foreword.Domain.Post.ShownPostLines? ShownOn(DateOnly date) => ShownPage is { } page && page.Date == date ? page : null;
+
+        public void ReadBack() => WasReadBack = true;
     }
 
     [Fact]
@@ -97,8 +130,56 @@ public class DailyDeliveryServiceTests
 
         await CreateService().DeliverDailyDocuments(Date);
 
-        Assert.Equal(["Added: Recital, Wed Dec 16, 6:00 pm", "Added: Picture day, Tue Dec 15"], composed!.AddedByPost);
+        Assert.Equal(["Added: Recital, Wed Dec 16, 6:00 pm", "Added: Picture day, Tue Dec 15"], composed!.AddedByPost.Select(line => line.Text));
         Assert.Equal(["p0", "p1"], fake.PrintedIds);
+    }
+
+    [Fact]
+    public async Task EachChangePostMadeGetsABoxNumberAndThePageIsRememberedForTheNextReadBack()
+    {
+        var fake = new FakePostAdded("Added: Recital, Wed Dec 16, 6:00 pm", "Added: Picture day, Tue Dec 15");
+        postAdded = fake;
+        DayDocument? composed = null;
+        dayComposer.Setup(c => c.Compose(It.IsAny<DayDocument>())).Callback<DayDocument>(d => composed = d).Returns([1]);
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Equal([1, 2], composed!.AddedByPost.Select(line => line.Box));
+        Assert.Equal(["p0", "p1"], fake.ShownOn(Date)!.Ids);
+    }
+
+    [Fact]
+    public async Task AMarkedBoxOnYesterdaysPageAsksPostToUndoThatChange()
+    {
+        var fake = new FakePostAdded { ShownPage = new(Date.AddDays(-1), ["c1", "c2", "c3"]) };
+        postAdded = fake;
+        var reader = new FakeUndoMarks("""{"marked":[2]}""");
+        undoMarks = reader;
+        var requests = new FakeUndoRequests();
+        undoRequests = requests;
+        SetupYesterdayDoc("The Day 2026-06-01", "day-y", []);
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Equal(3, reader.Boxes);
+        Assert.Equal(["c2"], requests.Asked);
+        Assert.True(fake.WasReadBack);
+    }
+
+    [Fact]
+    public async Task APageWithNoBoxesShownIsNotReadForMarks()
+    {
+        postAdded = new FakePostAdded();
+        var reader = new FakeUndoMarks("""{"marked":[1]}""");
+        undoMarks = reader;
+        var requests = new FakeUndoRequests();
+        undoRequests = requests;
+        SetupYesterdayDoc("The Day 2026-06-01", "day-y", []);
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Equal(0, reader.Boxes);
+        Assert.Empty(requests.Asked);
     }
 
     [Fact]
@@ -129,6 +210,12 @@ public class DailyDeliveryServiceTests
         public IReadOnlyList<Foreword.Domain.Post.PostAddedLine> Waiting() => throw new IOException("cannot open");
 
         public void Printed(IEnumerable<string> ids) => throw new IOException("cannot open");
+
+        public void Shown(DateOnly date, IReadOnlyList<string> undoableIds) => throw new IOException("cannot open");
+
+        public Foreword.Domain.Post.ShownPostLines? ShownOn(DateOnly date) => throw new IOException("cannot open");
+
+        public void ReadBack() => throw new IOException("cannot open");
     }
 
     private sealed class FakeChoreLines(Func<IReadOnlyList<PrintedTask>> answer) : Foreword.Domain.Interfaces.ISharedChoreLines

@@ -189,6 +189,35 @@ internal sealed class PostEvents
         }
     }
 
+    /// <summary>
+    /// Takes back changes the owner marked on the morning page: a created event is deleted, a changed one put back as it was. Each
+    /// is its own try, so one the calendar refuses does not hold the rest. Returns how many were taken back.
+    /// </summary>
+    public async Task<int> UndoAsync(IReadOnlyList<string> changeIds)
+    {
+        var undone = 0;
+        foreach (var id in changeIds)
+        {
+            try
+            {
+                var after = await service.UndoAsync(book, id, household);
+                if (after.Entries.Count(entry => entry.Undone) > book.Entries.Count(entry => entry.Undone))
+                {
+                    undone++;
+                }
+
+                book = after;
+                file.Save(book);
+            }
+            catch (Exception e)
+            {
+                PostDiagnostics.LogWarning("Events", "Could not take back a change", e);
+            }
+        }
+
+        return undone;
+    }
+
     // The household's Maps key, which the vault holds for Foreword. Nothing is asked of Routes without one, and a missing
     // or unreadable vault is not an error: drive times are then simply not checked.
     private static async Task<string?> ReadMapsKeyAsync()

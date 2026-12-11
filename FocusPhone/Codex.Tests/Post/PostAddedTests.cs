@@ -84,3 +84,27 @@ public class PostAddedTests
         Assert.EndsWith(".RECEIVE_POST_ADDED", PostAddedContract.Permission);
     }
 }
+
+public class PostUndoRequestTests
+{
+    [Fact]
+    public void BlankRepeatedAndOverlongIdsAreDroppedAndTheListIsCapped()
+    {
+        var ids = new[] { "a", " ", "a", new string('x', 200) }.Concat(Enumerable.Range(0, 50).Select(index => "i" + index)).ToArray();
+
+        var clean = PostUndoRequest.Clean(ids);
+
+        Assert.Equal("a", clean[0]);
+        Assert.DoesNotContain(clean, id => id.Length > PostUndoRequest.MaxIdLength || string.IsNullOrWhiteSpace(id));
+        Assert.Equal(clean.Distinct().Count(), clean.Count);
+        Assert.True(clean.Count <= PostUndoRequest.MostIds);
+    }
+
+    [Fact]
+    public void TheContractNamesPostsOwnReceiverUnderASignaturePermission()
+    {
+        Assert.Equal("com.storyworthtelling.focusphone.communication", PostUndoContract.Package);
+        Assert.StartsWith(PostUndoContract.Package + ".", PostUndoContract.Receiver);
+        Assert.EndsWith(".RECEIVE_POST_UNDO", PostUndoContract.Permission);
+    }
+}

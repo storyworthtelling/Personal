@@ -10,6 +10,9 @@ using Microsoft.Maui.Hosting;
 [assembly: UsesPermission(global::Android.Manifest.Permission.ReceiveBootCompleted)]
 [assembly: UsesPermission(global::Android.Manifest.Permission.WakeLock)]
 [assembly: UsesPermission("android.permission.POST_NOTIFICATIONS")]
+// The undo request asks whether Post is installed before it sends; this head's XML manifest is not merged, so package
+// visibility is declared here.
+[assembly: UsesPermission(global::Android.Manifest.Permission.QueryAllPackages)]
 [assembly: UsesPermission("android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS")]
 
 namespace Foreword.Android.Platforms.Android;

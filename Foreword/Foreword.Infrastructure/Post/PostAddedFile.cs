@@ -23,6 +23,18 @@ public sealed class PostAddedFile(string path, Func<DateTimeOffset> clock) : IPo
         }
     }
 
+    public void Shown(DateOnly date, IReadOnlyList<string> undoableIds) => Change(book => book.Shown(date, undoableIds));
+
+    public ShownPostLines? ShownOn(DateOnly date)
+    {
+        lock (gate)
+        {
+            return Load().ShownOn(date);
+        }
+    }
+
+    public void ReadBack() => Change(book => book.ReadBack());
+
     public void Printed(IEnumerable<string> ids) => Change(book => book.Printed(ids, clock()));
 
     private void Change(Func<PostAddedBook, PostAddedBook> edit)

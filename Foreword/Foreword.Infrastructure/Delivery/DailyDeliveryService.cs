@@ -36,7 +36,9 @@ public class DailyDeliveryService(
     IMorningVoice? voice = null,
     IDayShapeSource? dayShape = null,
     ISharedChoreLines? sharedChores = null,
-    IPostAddedLines? postAdded = null)
+    IPostAddedLines? postAdded = null,
+    IUndoMarkReader? undoMarks = null,
+    IPostUndoRequests? undoRequests = null)
 {
     /// <summary>The most the week-ahead page lists; the rest wait for the next morning rather than being cut.</summary>
     public const int MostPostLines = 10;
@@ -68,7 +70,7 @@ public class DailyDeliveryService(
             Outlook = outlook,
             Tasks = tasks,
             SharedTasks = await SharedChoreLines(date),
-            AddedByPost = [.. added.Select(line => line.Text)],
+            AddedByPost = PrintedLines(added),
             Weather = weather,
             UnreadableCarryovers = carryovers,
             Columns = columnMapper.Layout.Printed,
@@ -79,13 +81,42 @@ public class DailyDeliveryService(
         var failure = await TryUpload(DayTitles.Document(date), dayComposer.Compose(document));
         if (failure is null)
         {
-            MarkPostLinesPrinted(added);
+            MarkPostLinesPrinted(added, date);
             await TrashDocs(yesterdayDocIds);
         }
         else
             logger.LogWarning("Skipping trash of yesterday’s documents because the upload failed for {Date}", date);
 
         return new DayResult(failure is null, failure, agenda.UnreadableCalendars);
+    }
+
+    // Post's own lines carry a numbered box, counted in the order printed; a balance a statement set has none.
+    private static IReadOnlyList<PrintedPostLine> PrintedLines(IReadOnlyList<PostAddedLine> lines)
+    {
+        var box = 0;
+        return [.. lines.Select(line => new PrintedPostLine(line.Text, line.Source == PostAddedSources.Post ? ++box : null))];
+    }
+
+    // The boxes marked on yesterday's page become requests to Post. Best effort, and once: the page is marked read either way.
+    private async Task ReadUndoMarks(DateOnly page, byte[] pdf)
+    {
+        if (postAdded is null || undoMarks is null || undoRequests is null)
+            return;
+        try
+        {
+            if (postAdded.ShownOn(page) is not { } shown)
+                return;
+            var reply = await undoMarks.ReadAsync(pdf, shown.Ids.Count, CancellationToken.None);
+            postAdded.ReadBack();
+            var ids = UndoMarks.Parse(reply, shown);
+            if (ids.Count > 0)
+                undoRequests.Request(ids);
+            logger.LogInformation("Undo marks read: {Count} asked", ids.Count);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Reading the undo marks failed ({Kind})", ex.GetType().Name);
+        }
     }
 
     // What Post added is a courtesy on the page: if its list cannot be read the day goes without it.
@@ -105,13 +136,16 @@ public class DailyDeliveryService(
     }
 
     // Only once the page is on the tablet, so a failed upload lists the same lines on the retry.
-    private void MarkPostLinesPrinted(IReadOnlyList<PostAddedLine> printed)
+    private void MarkPostLinesPrinted(IReadOnlyList<PostAddedLine> printed, DateOnly date)
     {
         if (postAdded is null || printed.Count == 0)
             return;
         try
         {
             postAdded.Printed(printed.Select(line => line.Id));
+            var undoable = UndoMarks.Undoable(printed);
+            if (undoable.Count > 0)
+                postAdded.Shown(date, [.. undoable.Select(line => line.Id)]);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -235,6 +269,9 @@ public class DailyDeliveryService(
                 if (doc is null)
                     continue;
                 docIds.Add(doc.Id);
+
+                if (title == DayTitles.Document(yesterday))
+                    await ReadUndoMarks(yesterday, doc.PdfBytes);
 
                 foreach (var note in await handwriting.Extract(doc.PdfBytes))
                 {
