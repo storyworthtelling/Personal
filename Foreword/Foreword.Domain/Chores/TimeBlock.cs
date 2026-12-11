@@ -37,7 +37,8 @@ public static class ProtectedWindows
 public static class BusyTimes
 {
     /// <summary>
-    /// Timed events and work blocks, clipped to the day. An all-day entry or a day off says nothing
+    /// Timed events and work blocks, clipped to the day. Our own Task time blocks are not busy, or a
+    /// plan could never move the block it wrote. An all-day entry or a day off says nothing
     /// about the hours inside it, so it takes none of them.
     /// </summary>
     public static IReadOnlyList<TimeBlock> From(IEnumerable<CalendarEvent> events, DateOnly date)
@@ -47,7 +48,7 @@ public static class BusyTimes
         return
         [
             .. events
-                .Where(e => !e.IsAllDay && e.Kind != EventKind.OffDay)
+                .Where(e => !e.IsAllDay && e.Kind != EventKind.OffDay && e.TaskTimeKey is null)
                 .Select(e => new TimeBlock(e.Start < dayStart ? dayStart : e.Start, e.End > dayEnd ? dayEnd : e.End))
                 .Where(block => block.End > block.Start)
                 .OrderBy(block => block.Start),
@@ -95,4 +96,13 @@ public static class GapFinder
 
         return [.. gaps.Where(gap => gap.Length >= minimum)];
     }
+
+    /// <summary>What is left of the gaps from <paramref name="now"/> on: a block cannot be put in the past.</summary>
+    public static IReadOnlyList<TimeBlock> After(IEnumerable<TimeBlock> gaps, DateTime now, TimeSpan minimum) =>
+    [
+        .. gaps
+            .Where(gap => gap.End > now)
+            .Select(gap => gap.Start < now ? gap with { Start = now } : gap)
+            .Where(gap => gap.Length >= minimum),
+    ];
 }

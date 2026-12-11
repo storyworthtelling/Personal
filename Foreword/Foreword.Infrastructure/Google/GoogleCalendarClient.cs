@@ -2,6 +2,7 @@ using global::Google.Apis.Calendar.v3;
 using global::Google.Apis.Calendar.v3.Data;
 using Microsoft.Extensions.Options;
 using Foreword.Domain.Calendar;
+using Foreword.Domain.Chores;
 using Foreword.Domain.Interfaces;
 using Foreword.Domain.Models;
 using GoogleCalendar = global::Google.Apis.Calendar.v3.Data.Calendar;
@@ -139,6 +140,7 @@ public class GoogleCalendarClient : IGoogleCalendarClient
             IsAllDay = isAllDay,
             Recurrence = recurrence,
             RecurrenceCount = count,
+            TaskTimeKey = e.ExtendedProperties?.Private__ is { } own && own.TryGetValue(TaskTimeKey.Property, out var key) ? key : null,
 
             // Who was invited. Read FIRST when splitting a shared calendar (D31), because an
             // invited address is a fact about who is going where a name in a title is a heuristic.
