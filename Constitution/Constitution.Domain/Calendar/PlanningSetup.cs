@@ -7,14 +7,12 @@ namespace Constitution.Domain.Calendar;
 /// </summary>
 /// <param name="Name">The name as the household uses it: it names the adult in a title, a key and a work schedule.</param>
 /// <param name="CalendarId">The calendar's id, or null when none is set.</param>
-/// <param name="OnPickup">Whether the adult is on pickup duty; null when not said (taken as yes, and noted as assumed).</param>
 /// <param name="Addresses">The adult's email addresses, which a guest list names.</param>
 /// <param name="OtherNames">What else the family calls them.</param>
 /// <param name="DeliversHere">True on the adult whose pages this phone's tablet receives: each phone is paired to its own tablet.</param>
 public sealed record HouseholdAdult(
     string Name,
     string? CalendarId,
-    bool? OnPickup = null,
     IReadOnlyList<string>? Addresses = null,
     IReadOnlyList<string>? OtherNames = null,
     bool DeliversHere = false);

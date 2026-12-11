@@ -14,16 +14,16 @@ internal static class RosterData
     public const string PartnerWriter = "partner-install";
 
     public static RosterPerson Sam() =>
-        new(new PersonId("sam"), "Sam", MemberRole.Adult, new Birthdate(new DateOnly(1900, 1, 1)), onPickup: true, googleAddress: "sam@example.com");
+        new(new PersonId("sam"), "Sam", MemberRole.Adult, new Birthdate(new DateOnly(1900, 1, 1)), googleAddress: "sam@example.com");
 
     public static RosterPerson Lee() =>
-        new(new PersonId("lee"), "Lee", MemberRole.Adult, new Birthdate(new DateOnly(1900, 2, 2)), onPickup: false, googleAddress: null);
+        new(new PersonId("lee"), "Lee", MemberRole.Adult, new Birthdate(new DateOnly(1900, 2, 2)), googleAddress: null);
 
     public static RosterPerson Robin() =>
-        new(new PersonId("robin"), "Robin", MemberRole.Child, new Birthdate(new DateOnly(1900, 3, 3)), onPickup: false, googleAddress: null);
+        new(new PersonId("robin"), "Robin", MemberRole.Child, new Birthdate(new DateOnly(1900, 3, 3)), googleAddress: null);
 
     public static RosterPerson Juniper() =>
-        new(new PersonId("juniper"), "Juniper", MemberRole.Child, null, onPickup: false, googleAddress: null);
+        new(new PersonId("juniper"), "Juniper", MemberRole.Child, null, googleAddress: null);
 
     public static HlcTimestamp At(long millis, int counter = 0) => new(millis, counter);
 

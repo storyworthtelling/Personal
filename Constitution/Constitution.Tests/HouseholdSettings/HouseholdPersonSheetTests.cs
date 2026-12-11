@@ -7,8 +7,8 @@ public class HouseholdPersonSheetTests
 {
     private static readonly RosterEditor Owner = new(RosterRole.Owner);
 
-    private static HouseholdPersonDraft Draft(string who = "Pat", MemberRole role = MemberRole.Adult, bool pickup = false, string? address = null) =>
-        new(null, who, role, pickup, address);
+    private static HouseholdPersonDraft Draft(string who = "Pat", MemberRole role = MemberRole.Adult, string? address = null) =>
+        new(null, who, role, address);
 
     [Fact]
     public void AValidDraftBecomesAPerson()
@@ -48,8 +48,6 @@ public class HouseholdPersonSheetTests
     {
         Assert.Contains(PersonProblem.NameMissing, HouseholdPersonSheet.Check(Owner, HouseholdData.Roster(), Draft("  ")).Problems);
         Assert.Contains(PersonProblem.NameTooLong, HouseholdPersonSheet.Check(Owner, HouseholdData.Roster(), Draft(new string('a', 81))).Problems);
-        Assert.Contains(PersonProblem.ChildOnPickup,
-            HouseholdPersonSheet.Check(Owner, HouseholdData.Roster(), Draft(role: MemberRole.Child, pickup: true)).Problems);
         Assert.Contains(PersonProblem.AddressShape,
             HouseholdPersonSheet.Check(Owner, HouseholdData.Roster(), Draft(address: "not an address")).Problems);
     }

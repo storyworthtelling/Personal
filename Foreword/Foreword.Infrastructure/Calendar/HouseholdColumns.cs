@@ -116,7 +116,6 @@ public static class HouseholdColumns
                 column.Name,
                 IsChild: !column.HasAccount,
                 Birthdate: null,
-                OnPickup: false,
                 GoogleAddress: column.HasAccount && mapping.PersonAddresses.TryGetValue(new PersonColumn(column.Name), out var addresses)
                     ? addresses.FirstOrDefault(address => !string.IsNullOrWhiteSpace(address))
                     : null))

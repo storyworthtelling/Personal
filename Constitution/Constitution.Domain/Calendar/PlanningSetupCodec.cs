@@ -8,7 +8,7 @@ namespace Constitution.Domain.Calendar;
 /// The household's setup as one small JSON file in the phone's own storage. Read tolerantly and never thrown from: a file that cannot be
 /// used is <see cref="HouseholdSetupRead.NotSet"/> with a plain sentence, and the sentence quotes nothing from the document (it holds
 /// addresses). The shape is
-/// <c>{"version":1,"zone":"…","adults":[{"name","calendar","pickup","addresses":[…],"otherNames":[…],"deliversHere"}],
+/// <c>{"version":1,"zone":"…","adults":[{"name","calendar","addresses":[…],"otherNames":[…],"deliversHere"}],
 /// "familyCalendar":"…","noFamilyCalendar":false,"childrenCalendars":[…],"noChildren":false,"dinner":"HH:mm","dinnerMinutes":45,"bedtime":"HH:mm"}</c>,
 /// keys matched without case, every key but the adults optional.
 ///
@@ -77,11 +77,6 @@ public static class PlanningSetupCodec
                 if (adult.CalendarId is { } calendar)
                 {
                     writer.WriteString("calendar", calendar);
-                }
-
-                if (adult.OnPickup is { } pickup)
-                {
-                    writer.WriteBoolean("pickup", pickup);
                 }
 
                 WriteList(writer, "addresses", adult.Addresses);
@@ -165,7 +160,6 @@ public static class PlanningSetupCodec
             adults.Add(new HouseholdAdult(
                 name,
                 Text(item, "calendar"),
-                Flag(item, "pickup"),
                 Texts(item, "addresses"),
                 Texts(item, "otherNames"),
                 Flag(item, "deliversHere") ?? false));

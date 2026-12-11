@@ -989,6 +989,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         Invalidate();
         LoadOpenThread();
         ShowAnyProposedDate();
+        ShowAnyEventAsk();
 
         if (promptCallNoteForNumber is not null)
         {
@@ -1777,6 +1778,64 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
             "Put it in the calendar",
             () => AddToCalendar(offer.Event)));
     }
+
+    // An event Post was not sure of, or would have changed one already there, waits here for the owner. Confirming
+    // writes it through the same planner as the sync; nothing reaches a calendar before then.
+    private void ShowAnyEventAsk()
+    {
+        var sources = openItems.Select(item => item.SourceId).ToHashSet(StringComparer.Ordinal);
+        var ask = PostEvents.Asks(Host).FirstOrDefault(pending => sources.Contains(pending.SourceId));
+        if (ask is null)
+        {
+            DogEar.SetNotice(Host, Overlay, NoticeKeys.EventAsk, null);
+            return;
+        }
+
+        var day = ask.Event.StartsOn.ToString("ddd, MMM d", System.Globalization.CultureInfo.InvariantCulture);
+        var detail = ask.Reason switch
+        {
+            ConfirmReason.ChangesAnEvent => $"{day}. It would change something already on the calendar.",
+            ConfirmReason.Clash when ask.Clash is { } clash => $"{TimeOf(ask.Event)}, {day}. {ClashWords(clash)}",
+            _ => $"{day}. Post wasn’t sure this one is right.",
+        };
+        DogEar.SetNotice(Host, Overlay, NoticeKeys.EventAsk, new DogEar.Notice(
+            ask.Event.Title, detail, PaperTheme.CautionMark, ask.Reason == ConfirmReason.Clash ? "Keep both" : "Put it in the calendar", () => ConfirmEventAsk(ask.Id)));
+    }
+
+    private static string TimeOf(ExtractedEvent item) =>
+        item.StartsAt is { } at ? TimeFormats.Clock12(item.StartsOn.ToDateTime(at)) : "All day";
+
+    // Both events are named, and the owner decides: the new one goes on, or it doesn't. Nothing is sent to anyone.
+    private static string ClashWords(EventClash clash)
+    {
+        var other = $"{clash.Title}, {TimeFormats.Clock12(clash.Start.DateTime)} to {TimeFormats.Clock12(clash.End.DateTime)}";
+        return clash.Kind switch
+        {
+            ClashKind.Overlap => $"This overlaps {other}.",
+            ClashKind.NobodyCanTake => $"Both parents are busy then ({other}).",
+            _ => $"The drive from or to {other} is longer than the time between.",
+        };
+    }
+
+    private void ConfirmEventAsk(string pendingId) =>
+        Task.Run(async () =>
+        {
+            var events = await PostEvents.OpenAsync(Host);
+            var done = events is not null && await events.ConfirmAsync(pendingId);
+            Host.RunOnUiThread(() =>
+            {
+                if (done)
+                {
+                    ShowAnyEventAsk();
+                    return;
+                }
+
+                DogEar.SetNotice(Host, Overlay, NoticeKeys.EventAsk, new DogEar.Notice(
+                    "That didn’t reach the calendar.",
+                    "The event is still waiting here; nothing was lost.",
+                    PaperTheme.ProblemMark));
+            });
+        });
 
     private void AddToCalendar(ProposedEvent proposal)
     {

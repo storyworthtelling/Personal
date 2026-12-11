@@ -29,7 +29,7 @@ public class OwnerBirthdateTests
     [Fact]
     public void ANameHeldTwiceWithTwoBirthdatesIsNoneRatherThanAGuess()
     {
-        var twin = new RosterPerson(new PersonId("sam-2"), "Sam", MemberRole.Adult, new Birthdate(new DateOnly(1900, 9, 9)), false, null);
+        var twin = new RosterPerson(new PersonId("sam-2"), "Sam", MemberRole.Adult, new Birthdate(new DateOnly(1900, 9, 9)), null);
         var document = HouseholdRecords.Put(RosterData.Household(), RosterMaps.Person, twin, RosterData.At(5000), RosterData.OwnerWriter);
 
         Assert.Null(OwnerBirthdate.Of(document, "Sam"));

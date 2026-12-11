@@ -30,9 +30,9 @@ internal static class PeopleRecords
             ["name"] = person.Name,
             ["child"] = Flag(person.IsChild),
             ["birthdate"] = person.Birthdate?.ToString(DateFormat, CultureInfo.InvariantCulture) ?? string.Empty,
-            ["pickup"] = Flag(person.OnPickup),
             ["google-address"] = person.GoogleAddress ?? string.Empty,
             ["calendar"] = person.CalendarId ?? string.Empty,
+            ["keywords"] = string.Join('\n', person.Keywords),
         };
         foreach (var link in person.Links)
         {
@@ -55,11 +55,11 @@ internal static class PeopleRecords
                 Text(fields, "name") ?? throw new FormatException("the person has no name"),
                 ReadFlag(fields, "child"),
                 Text(fields, "birthdate") is { } date ? ParseDate(date) : null,
-                ReadFlag(fields, "pickup"),
                 Text(fields, "google-address"),
                 Text(fields, "calendar"))
             {
                 Links = links,
+                Keywords = (Text(fields, "keywords") ?? string.Empty).Split('\n'),
             };
         }
         catch (ArgumentException exception)

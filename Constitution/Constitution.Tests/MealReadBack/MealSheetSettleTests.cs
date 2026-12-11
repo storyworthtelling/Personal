@@ -92,7 +92,7 @@ public class MealSheetSettleTests
     public void TwoAdultsOfOneNameAreNotGuessedBetween()
     {
         using var rig = new MealRig();
-        var twin = new RosterPerson(new PersonId("sam-two"), "Sam", MemberRole.Adult, null, false, null);
+        var twin = new RosterPerson(new PersonId("sam-two"), "Sam", MemberRole.Adult, null, null);
         rig.Edit(document => new RosterEditor(RosterRole.Owner).Save(document, twin, RosterData.At(3000), RosterData.OwnerWriter).Document);
         var document = Sheet();
 

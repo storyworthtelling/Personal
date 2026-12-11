@@ -1,3 +1,5 @@
+using Codex.Ui;
+using Storyworthtelling.Diagnostics;
 using Storyworthtelling.Voice;
 using Android.Content;
 using Codex.Ui.Voice;
@@ -84,7 +86,8 @@ public sealed class ReadBackServices
         return RemarkableConnection.Create(
             HeadHttp.WithTimeout(RemarkableLimits.Timeout),
             new LiveOptions<RemarkableOptions>(() => new RemarkableOptions { DeviceToken = new ConstitutionConnections(appContext).RemarkableDeviceToken }),
-            HeadCredentialHealth.Store());
+            HeadCredentialHealth.Store(),
+            HeadLog.Trail(LogSources.Remarkable));
     }
 
     /// <summary>The page reader. With no Claude key it answers that it cannot read yet, which callers treat as "unknown".</summary>

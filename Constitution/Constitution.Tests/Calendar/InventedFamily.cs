@@ -68,9 +68,9 @@ internal static class InventedFamily
     public static CalendarEntry OnMonday(string title, int fromHour, int toHour, Availability availability = Availability.Busy, IReadOnlyList<string>? guests = null) =>
         CalendarEntry.Timed(title, Edt(10, 26, fromHour), Edt(10, 26, toHour), availability, guests);
 
-    public static Adult SamAdult(bool onPickup = true) => new(Sam, onPickup, [SamAddress]);
+    public static Adult SamAdult() => new(Sam, [SamAddress]);
 
-    public static Adult LeeAdult(bool onPickup = true) => new(Lee, onPickup, [LeeAddress]);
+    public static Adult LeeAdult() => new(Lee, [LeeAddress]);
 
     /// <summary>
     /// The rules with clean numbers: dinner 6 to 7, a 45-minute bedtime routine ending at 8, and a
@@ -80,12 +80,10 @@ internal static class InventedFamily
         WorkSchedule? work = null,
         FamilyDinner? dinner = null,
         BedtimeRoutine? bedtime = null,
-        WorkFromHomeLunch? lunch = null,
-        bool samOnPickup = true,
-        bool leeOnPickup = true) =>
+        WorkFromHomeLunch? lunch = null) =>
         new(
             Zone,
-            [SamAdult(samOnPickup), LeeAdult(leeOnPickup)],
+            [SamAdult(), LeeAdult()],
             work ?? WorkSchedule.Read(ForewordSchedule),
             dinner ?? new FamilyDinner(new TimeOnly(18, 0), TimeSpan.FromMinutes(60)),
             bedtime ?? new BedtimeRoutine(new TimeOnly(20, 0), TimeSpan.FromMinutes(45)),

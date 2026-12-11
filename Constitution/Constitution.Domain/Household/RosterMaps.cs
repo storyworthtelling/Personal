@@ -3,7 +3,7 @@ using Constitution.Domain.Household.Records;
 namespace Constitution.Domain.Household;
 
 /// <summary>
-/// The <c>person</c> record: id, name, role, pickup, optional Google address and optional birthdate. The
+/// The <c>person</c> record: id, name, role, optional Google address and optional birthdate. The
 /// birthdate is written to the record's <c>birthdate</c> field and to no other; reading it back
 /// reports a date it cannot parse without repeating it.
 /// </summary>
@@ -26,7 +26,6 @@ internal sealed class PersonMap : RecordMap<RosterPerson>
             .Text("person", value.Id.Value)
             .Text("name", value.Name)
             .Word("role", Roles, value.Role)
-            .Flag("pickup", value.OnPickup)
             .Text("google", value.GoogleAddress)
             .Date("birthdate", value.Birthdate?.Date)
             .Fields;
@@ -41,12 +40,11 @@ internal sealed class PersonMap : RecordMap<RosterPerson>
                 record.Text("name"),
                 record.Word("role", Roles),
                 record.OptionalDate("birthdate") is { } date ? new Birthdate(date) : null,
-                record.OptionalFlag("pickup"),
                 record.OptionalText("google"));
         }
         catch (ArgumentException exception)
         {
-            // A person the rules refuse (a child on pickup, a bad address) is an unreadable record, not a crash.
+            // A person the rules refuse (a bad address) is an unreadable record, not a crash.
             throw new HouseholdRecordException(record.Key, exception.Message);
         }
     }

@@ -202,7 +202,7 @@ public sealed class SettingsArea(Activity host)
                 RaiseChanged();
                 break;
             case PersonSheetAction.Save:
-                RunSheetChange($"Saving {input.Name.Trim()}.", () => changes.SaveAsync(id, input.Name, input.OnPickup, input.Address, CancellationToken.None),
+                RunSheetChange($"Saving {input.Name.Trim()}.", () => changes.SaveAsync(id, input.Name, input.Address, CancellationToken.None),
                     _ => "Saved.");
                 break;
             case PersonSheetAction.Remove:

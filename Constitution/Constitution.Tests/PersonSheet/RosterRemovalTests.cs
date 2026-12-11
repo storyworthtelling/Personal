@@ -205,7 +205,7 @@ public class RosterRemovalTests
         var removed = Remove(SheetData.Full(), SheetData.Robin);
         var again = Owner.Save(
             removed.Document,
-            new RosterPerson(SheetData.Robin, "Robin Again", MemberRole.Child, null, false, null),
+            new RosterPerson(SheetData.Robin, "Robin Again", MemberRole.Child, null, null),
             SheetData.After(removed.Document), RosterData.OwnerWriter).Document;
 
         var result = Restore(again, removed.Removed!);

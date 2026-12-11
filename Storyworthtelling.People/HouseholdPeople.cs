@@ -17,8 +17,6 @@ public sealed record HouseholdPeople(IReadOnlyList<HouseholdPerson> People, Hous
 
     public IReadOnlyList<HouseholdPerson> Children => People.Where(person => person.IsChild).ToList();
 
-    public IReadOnlyList<HouseholdPerson> PickupAdults => People.Where(person => person.OnPickup).ToList();
-
     /// <summary>The calendars the children's days are on, one per child who has one.</summary>
     public IReadOnlyList<string> ChildrenCalendarIds => Children.Select(child => child.CalendarId).OfType<string>().Distinct().ToList();
 

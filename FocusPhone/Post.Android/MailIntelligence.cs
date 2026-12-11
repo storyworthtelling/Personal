@@ -31,6 +31,9 @@ internal static class MailIntelligence
         var placed = 0;
         var remembered = 0;
         var stoppedAfterFailure = false;
+        // The household's calendars, opened once a pass and only when there is a reader to find events: null means the
+        // dates are offered on the correspondence as before.
+        var events = reader is null ? null : await PostEvents.OpenAsync(context);
 
         foreach (var item in database.Cache.LoadRecent(limit: 300))
         {
@@ -54,14 +57,33 @@ internal static class MailIntelligence
 
                 // After a failed call the rest of the pass is rules only: a refused key, a rate limit or an empty
                 // balance would refuse every message the same way, and each refusal is a request (audit 11 §10).
-                var (reading, byClaude) = await ReadAsync(item, promotions, stoppedAfterFailure ? null : reader);
+                var (reading, byClaude) = await ReadAsync(item, promotions, stoppedAfterFailure ? null : reader, events?.ZoneName);
                 if (byClaude)
                 {
                     asked++;
                     placed += reading.Kind is null ? 0 : 1;
                     stoppedAfterFailure = reading.CallFailed;
                 }
-                OfferAnyDetectedDate(context, item, reading.Event, now);
+                var placedEvents = byClaude && events is not null && reading.Kind is not MailClass.Marketing && reading.Events.Count > 0
+                    ? await events.ApplyAsync(item, reading)
+                    : EventsPlaced.No;
+                if (placedEvents == EventsPlaced.No)
+                {
+                    OfferAnyDetectedDate(context, item, reading.Event, now);
+                }
+
+                if (placedEvents == EventsPlaced.Settled && item.Kind == TimelineItemKind.Email)
+                {
+                    // Handled: the email is filed (a ghost kept, the source delete owed), not deleted. Its verdict is
+                    // remembered, but it is not put back in the cache.
+                    Filing.File(context, item, now);
+                    if (reading.Kind is not null)
+                    {
+                        database.Judgements.Remember(item.SourceId, reading.Kind.Value, now);
+                    }
+
+                    continue;
+                }
 
                 if (reading.Kind is null)
                 {
@@ -99,7 +121,7 @@ internal static class MailIntelligence
     // and dropped the event on the floor — the detection ran, cost a token, and produced
     // nothing anywhere, so there was no way to tell whether it worked.
     private static async Task<(MailReading Reading, bool ByClaude)> ReadAsync(
-        TimelineItem item, SenderPromotions promotions, MailReadingClient? reader)
+        TimelineItem item, SenderPromotions promotions, MailReadingClient? reader, string? zoneName)
     {
         var from = item.FromAddress ?? item.ContactKey;
         var signals = new MailSignals(from, item.Subject, HasListUnsubscribe: false);
@@ -118,7 +140,8 @@ internal static class MailIntelligence
                 promotions.Apply(signals, verdict.KnownMachine ? MailClass.Marketing : null), Event: null), false);
         }
 
-        var reading = await reader.ReadAsync(from, item.Subject, item.Body);
+        var reading = await reader.ReadAsync(
+            from, item.Subject, item.Body, sentOn: DateOnly.FromDateTime(item.TimestampUtc.LocalDateTime), zoneName: zoneName);
         return (reading with { Kind = promotions.Apply(signals, reading.Kind) }, true);
     }
 

@@ -33,11 +33,11 @@ public class HouseholdColumnsTests
         return document;
     }
 
-    private static HouseholdPerson Sam => new("sam", "Sam", false, null, true, "sam@example.com", "sam@example.com");
+    private static HouseholdPerson Sam => new("sam", "Sam", false, null, "sam@example.com", "sam@example.com");
 
-    private static HouseholdPerson Lee => new("lee", "Lee", false, null, false, null, null);
+    private static HouseholdPerson Lee => new("lee", "Lee", false, null, null, null);
 
-    private static HouseholdPerson Robin => new("robin", "Robin", true, null, false, null, "robin-cal@example.com");
+    private static HouseholdPerson Robin => new("robin", "Robin", true, null, null, "robin-cal@example.com");
 
     private static (CalendarMappingOptions Mapping, WorkScheduleOptions Work) Fresh() => (new CalendarMappingOptions(), new WorkScheduleOptions());
 

@@ -41,7 +41,6 @@ public static class PlanningSetupFromRoster
             .Select(entry => new HouseholdAdult(
                 entry.Name,
                 CalendarOf(choices, entry.Name),
-                entry.OnPickup,
                 entry.GoogleAddress is { } address ? [address] : null,
                 null,
                 Delivers(choices, entry.Name)))
@@ -79,7 +78,6 @@ public static class PlanningSetupFromRoster
             .Select(adult => adult with
             {
                 CalendarId = choices.AdultCalendars.Any(pair => Same(pair.Key, adult.Name)) ? CalendarOf(choices, adult.Name) : adult.CalendarId,
-                OnPickup = choices.Pickup.Where(pair => Same(pair.Key, adult.Name)).Select(pair => (bool?)pair.Value).FirstOrDefault() ?? adult.OnPickup,
                 DeliversHere = Delivers(choices, adult.Name),
             })
             .ToList();

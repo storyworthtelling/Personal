@@ -143,7 +143,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<IRemarkableClient>(sp => RemarkableConnection.Create(
             sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(RemarkableConnection)),
             sp.GetRequiredService<IOptions<RemarkableOptions>>(),
-            sp.GetService<ICredentialHealthSink>()));
+            sp.GetService<ICredentialHealthSink>(),
+            MauiLog.Trail(LogSources.Remarkable)));
         builder.Services.AddSingleton<IPaperDelivery>(sp => new PaperDelivery(sp.GetRequiredService<IRemarkableClient>()));
         // The one-time device-code pairing, now via the shared library instead of an inline POST.
         builder.Services.AddHttpClient<IRemarkableRegistration, RemarkableRegistrationClient>()

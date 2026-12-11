@@ -158,7 +158,7 @@ public sealed class HouseholdPeopleEditor(bool canEdit)
                 }
             }
 
-            var added = new HouseholdPerson(id, incoming.Name, incoming.IsChild, incoming.Birthdate, incoming.OnPickup && !incoming.IsChild, incoming.GoogleAddress, null)
+            var added = new HouseholdPerson(id, incoming.Name, incoming.IsChild, incoming.Birthdate, incoming.GoogleAddress, null)
             {
                 Links = new Dictionary<string, string>(StringComparer.Ordinal) { [app] = incoming.LocalId },
             };

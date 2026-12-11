@@ -61,7 +61,7 @@ public class HouseholdGroupTests
         Assert.False(model.CanAddPerson);
         Assert.Equal(RosterEditor.PartnerReadOnlySentence, model.ReadOnlyNote);
         Assert.All(model.People, row => Assert.False(row.Editable));
-        Assert.All(model.Pickup, row => Assert.False(row.Editable));
+        Assert.All(model.Adults, row => Assert.False(row.Editable));
     }
 
     [Fact]
@@ -86,13 +86,12 @@ public class HouseholdGroupTests
     }
 
     [Fact]
-    public void NoRosterStillEditsPickupFromTheSetup()
+    public void NoRosterStillListsTheAdultsFromTheSetup()
     {
         var model = HouseholdGroupModel.Build(null, RosterRole.Owner, new HouseholdSetupRead.Configured(HouseholdData.Setup()));
 
-        Assert.Equal(["Sam", "Lee"], model.Pickup.Select(row => row.Name));
-        Assert.All(model.Pickup, row => Assert.True(row.Editable));
-        Assert.True(model.Pickup[0].OnPickup);
+        Assert.Equal(["Sam", "Lee"], model.Adults.Select(row => row.Name));
+        Assert.All(model.Adults, row => Assert.True(row.Editable));
     }
 
     [Fact]

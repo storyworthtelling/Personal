@@ -4,8 +4,7 @@ namespace Constitution.Domain.Calendar;
 
 /// <summary>
 /// The rules the weekly run plans by (<see cref="PlanningRules"/>) made from what the household gave, with every setting it did not give
-/// replaced by its stated stand-in (<c>FamilyDinner.Assumed</c>, <c>BedtimeRoutine.Assumed</c>, <c>WorkFromHomeLunch.Assumed</c>, pickup duty for
-/// everyone) and named in <see cref="Assumed"/>. An assumption nobody is told about is a setting nobody can correct, so the list goes to
+/// replaced by its stated stand-in (<c>FamilyDinner.Assumed</c>, <c>BedtimeRoutine.Assumed</c>, <c>WorkFromHomeLunch.Assumed</c>) and named in <see cref="Assumed"/>. An assumption nobody is told about is a setting nobody can correct, so the list goes to
 /// the Diagnostics export (<see cref="AssumedSetting"/>) and the run never invents a value silently.
 ///
 /// <para>A setting that was given but cannot be used (a dinner that runs past midnight, a bedtime too early for a routine before it, a zone the
@@ -34,12 +33,8 @@ public sealed record SetupRules(PlanningRules Rules, IReadOnlyList<AssumedSettin
         }
 
         var adults = setup.Adults
-            .Select(adult => new Adult(adult.Name, adult.OnPickup ?? true, adult.Addresses, adult.OtherNames))
+            .Select(adult => new Adult(adult.Name, adult.Addresses, adult.OtherNames))
             .ToList();
-        if (setup.Adults.Any(adult => adult.OnPickup is null))
-        {
-            assumed.Add(AssumedSetting.PickupDuty);
-        }
 
         var work = WorkSchedule.Read(workScheduleJson);
         if (!work.IsKnown)

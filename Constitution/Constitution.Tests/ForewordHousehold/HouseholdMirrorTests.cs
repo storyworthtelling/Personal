@@ -34,14 +34,14 @@ public class HouseholdMirrorTests
         return HouseholdPeople.From(document);
     }
 
-    private static HouseholdPerson Sam => new("sam", "Sam", false, null, true, "sam@example.com", "sam@example.com");
+    private static HouseholdPerson Sam => new("sam", "Sam", false, null, "sam@example.com", "sam@example.com");
 
-    private static HouseholdPerson Lee => new("p-1a2b", "Lee", false, null, false, null, "lee@example.com")
+    private static HouseholdPerson Lee => new("p-1a2b", "Lee", false, null, null, "lee@example.com")
     {
         Links = new Dictionary<string, string> { [PeopleApps.Constitution] = "lee-7" },
     };
 
-    private static HouseholdPerson Robin => new("robin", "Robin", true, new DateOnly(2016, 4, 9), false, null, "robin-cal@example.com");
+    private static HouseholdPerson Robin => new("robin", "Robin", true, new DateOnly(2016, 4, 9), null, "robin-cal@example.com");
 
     private static HouseholdDocument Mirror(HouseholdDocument document, HouseholdPeople suite) =>
         HouseholdMirror.Apply(document, suite, Next, "phone-owner");
@@ -52,7 +52,7 @@ public class HouseholdMirrorTests
         var roster = RosterView.From(Mirror(HouseholdDocument.Empty, Suite(null, Sam, Lee, Robin)));
 
         Assert.Equal(["Lee", "Robin", "Sam"], roster.Entries.Select(entry => entry.Name).Order());
-        Assert.Equal(["Sam"], roster.PickupAdults.Select(entry => entry.Name));
+        Assert.Equal(["Lee", "Sam"], roster.Adults.Select(entry => entry.Name).Order());
         Assert.Equal(["Robin"], roster.Children.Select(entry => entry.Name));
     }
 
@@ -69,7 +69,7 @@ public class HouseholdMirrorTests
     {
         // Constitution knew Lee as "lee-7"; Foreword removes that copy and keeps one it never linked to Constitution.
         var document = Mirror(HouseholdDocument.Empty, Suite(null, Sam, Lee));
-        var kept = new HouseholdPerson("p-9f0e", "Lee", false, null, false, null, "lee@example.com");
+        var kept = new HouseholdPerson("p-9f0e", "Lee", false, null, null, "lee@example.com");
 
         document = Mirror(document, Suite(null, Sam, kept));
 
@@ -79,7 +79,7 @@ public class HouseholdMirrorTests
     [Fact]
     public void AnIdConstitutionCannotHoldIsMadeOneItCan()
     {
-        var odd = new HouseholdPerson("Juniper Ann", "Juniper", true, null, false, null, null);
+        var odd = new HouseholdPerson("Juniper Ann", "Juniper", true, null, null, null);
 
         Assert.Equal(new PersonId("juniper-ann"), HouseholdMirror.IdFor(odd));
     }
@@ -91,16 +91,6 @@ public class HouseholdMirrorTests
 
         var robin = HouseholdRecords.Read(document, RosterMaps.Person).Items.Single(person => person.Name == "Robin");
         Assert.Equal(new Birthdate(new DateOnly(2016, 4, 9)), robin.Birthdate);
-    }
-
-    [Fact]
-    public void PickupChangedInForewordReachesTheRoster()
-    {
-        var document = Mirror(HouseholdDocument.Empty, Suite(null, Sam, Lee));
-
-        document = Mirror(document, Suite(null, Sam with { OnPickup = false }, Lee with { OnPickup = true }));
-
-        Assert.Equal(["Lee"], RosterView.From(document).PickupAdults.Select(entry => entry.Name));
     }
 
     [Fact]

@@ -33,6 +33,7 @@ public class TabletListingUnsupportedTests
     [Theory]
     [InlineData(HttpStatusCode.MethodNotAllowed, true)]
     [InlineData(HttpStatusCode.NotImplemented, true)]
+    [InlineData(HttpStatusCode.NotFound, true)]
     [InlineData(HttpStatusCode.Unauthorized, false)]
     [InlineData(HttpStatusCode.InternalServerError, false)]
     public void OnlyAnAnswerThatSaysListingIsNotOfferedCountsAsUnsupported(HttpStatusCode status, bool expected) =>

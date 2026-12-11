@@ -126,32 +126,13 @@ public class RosterTests
         Assert.Equal(7, record.SchemaVersion);
     }
 
-    [Fact]
-    public void PickupIsOnlyEverAnAdultsAndAChildCannotHaveIt()
-    {
-        Assert.Throws<ArgumentException>(() =>
-            new RosterPerson(new PersonId("kid"), "Kid", MemberRole.Child, null, onPickup: true, googleAddress: null));
-
-        var view = RosterView.From(RosterData.Household());
-        Assert.Equal(["Sam"], view.PickupAdults.Select(entry => entry.Name));
-    }
-
-    [Fact]
-    public void AChildMadeOnPickupByWithIsRefusedAtSave()
-    {
-        var child = RosterData.Robin() with { OnPickup = true };
-
-        Assert.Throws<ArgumentException>(() => Owner.Save(HouseholdDocument.Empty, child, RosterData.At(1), RosterData.OwnerWriter));
-        Assert.Throws<ArgumentException>(() => RosterMaps.Person.FieldsOf(child));
-    }
-
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
     public void ANameIsRequired(string name)
     {
         Assert.Throws<ArgumentException>(() =>
-            new RosterPerson(new PersonId("x"), name, MemberRole.Adult, null, onPickup: false, googleAddress: null));
+            new RosterPerson(new PersonId("x"), name, MemberRole.Adult, null, googleAddress: null));
     }
 
     [Theory]
@@ -162,7 +143,7 @@ public class RosterTests
     public void AGoogleAddressMustLookLikeOne(string address)
     {
         Assert.Throws<ArgumentException>(() =>
-            new RosterPerson(new PersonId("x"), "X", MemberRole.Adult, null, onPickup: false, googleAddress: address));
+            new RosterPerson(new PersonId("x"), "X", MemberRole.Adult, null, googleAddress: address));
     }
 
     [Theory]
@@ -211,7 +192,7 @@ public class RosterTests
     {
         var entries = RosterView.From(RosterData.Household()).Entries.ToDictionary(entry => entry.Name);
 
-        Assert.Equal("Sam, adult, on pickup", RosterLabel.For(entries["Sam"]));
+        Assert.Equal("Sam, adult", RosterLabel.For(entries["Sam"]));
         Assert.Equal("Lee, adult", RosterLabel.For(entries["Lee"]));
         Assert.Equal("Juniper, child", RosterLabel.For(entries["Juniper"]));
     }

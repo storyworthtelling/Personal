@@ -9,20 +9,18 @@ using Constitution.Domain.Settings;
 namespace Constitution.Settings;
 
 /// <summary>What the owner has typed on the person sheet. Held by the page, not by the views, so a redraw does not lose it.</summary>
-public sealed class PersonSheetInput(string name, bool onPickup, string address)
+public sealed class PersonSheetInput(string name, string address)
 {
     public string Name { get; set; } = name;
 
-    public bool OnPickup { get; set; } = onPickup;
-
     public string Address { get; set; } = address;
 
-    public static PersonSheetInput From(RosterEntry entry) => new(entry.Name, entry.OnPickup, entry.GoogleAddress ?? string.Empty);
+    public static PersonSheetInput From(RosterEntry entry) => new(entry.Name, entry.GoogleAddress ?? string.Empty);
 }
 
 /// <summary>
 /// The person sheet's page and its pinned bar, painted from <see cref="PersonSheetModel"/> (book p.17). The page opens with the Serif
-/// header, then who they are and the pickup facts the roster already holds; the owner's fields appear only when the model says the
+/// header, then who they are; the owner's fields appear only when the model says the
 /// sheet can be edited. The bar paints exactly the actions the model lists, so a sheet that offers no removal has no such button to
 /// hide. A sentence under the header is the one place any outcome is said: no dialog, no toast, no spinner.
 /// </summary>
@@ -39,11 +37,6 @@ public static class PersonSheetView
 
         column.AddView(PaperUi.ScreenHeader(context, model.Title, PaperTheme.Ink));
         column.AddView(PaperUi.Body(context, model.RoleLine));
-        if (model.PickupLine is { } pickup)
-        {
-            column.AddView(PaperUi.Secondary(context, pickup), Gap(DesignTokens.Space.X1));
-        }
-
         if (model.CalendarLine is { } calendar)
         {
             column.AddView(PaperUi.Secondary(context, calendar), Gap(DesignTokens.Space.X1));
@@ -99,14 +92,6 @@ public static class PersonSheetView
         name.Text = input.Name;
         name.TextChanged += (_, _) => input.Name = name.Text ?? string.Empty;
         column.AddView(name, gap(DesignTokens.Space.X1));
-
-        if (model.PickupLine is not null)
-        {
-            column.AddView(PaperUi.Label(context, "Pickup"), gap(DesignTokens.Space.X4));
-            column.AddView(
-                PaperUi.Segmented(context, ["Off pickup", "On pickup"], index => input.OnPickup = index == 1, input.OnPickup ? 1 : 0),
-                gap(DesignTokens.Space.X1));
-        }
 
         column.AddView(PaperUi.Label(context, "Google address"), gap(DesignTokens.Space.X4));
         var address = PaperUi.MonoField(context, "Calendar address, if they have one");

@@ -8,12 +8,12 @@ namespace Constitution.Domain.Household;
 /// absent: there is no member that could hold one, so no row can print it by accident. That is the shape
 /// <c>BirthdateShapeTests</c> holds for every view.
 /// </summary>
-public sealed record RosterEntry(PersonId Id, string Name, MemberRole Role, bool OnPickup, string? GoogleAddress)
+public sealed record RosterEntry(PersonId Id, string Name, MemberRole Role, string? GoogleAddress)
 {
     public static RosterEntry From(RosterPerson person)
     {
         ArgumentNullException.ThrowIfNull(person);
-        return new RosterEntry(person.Id, person.Name, person.Role, person.OnPickup, person.GoogleAddress);
+        return new RosterEntry(person.Id, person.Name, person.Role, person.GoogleAddress);
     }
 }
 
@@ -23,9 +23,6 @@ public sealed record RosterView(IReadOnlyList<RosterEntry> Entries, IReadOnlyLis
     public IReadOnlyList<RosterEntry> Adults => Entries.Where(entry => entry.Role == MemberRole.Adult).ToList();
 
     public IReadOnlyList<RosterEntry> Children => Entries.Where(entry => entry.Role == MemberRole.Child).ToList();
-
-    /// <summary>The adults who do the school and nursery run.</summary>
-    public IReadOnlyList<RosterEntry> PickupAdults => Entries.Where(entry => entry.OnPickup).ToList();
 
     /// <summary>The live people of the document, in key order. Reading is allowed on either install.</summary>
     public static RosterView From(HouseholdDocument document)
@@ -42,6 +39,6 @@ public static class RosterLabel
     {
         ArgumentNullException.ThrowIfNull(entry);
         var role = entry.Role == MemberRole.Child ? "child" : "adult";
-        return entry.OnPickup ? $"{entry.Name}, {role}, on pickup" : $"{entry.Name}, {role}";
+        return $"{entry.Name}, {role}";
     }
 }

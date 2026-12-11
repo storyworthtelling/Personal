@@ -73,7 +73,8 @@ public sealed class PlateRemarkable(VoiceGoogleAccount account)
         var tablet = RemarkableConnection.Create(
             HeadHttp.WithTimeout(RemarkableLimits.Timeout),
             new LiveOptions<RemarkableOptions>(() => new RemarkableOptions { DeviceToken = DeviceToken }),
-            HeadCredentialHealth.Store());
+            HeadCredentialHealth.Store(),
+            HeadLog.Trail(LogSources.Remarkable));
         await new PaperDelivery(tablet).DeliverToRemarkableRoot(title, pdf, cancellationToken);
     }
 

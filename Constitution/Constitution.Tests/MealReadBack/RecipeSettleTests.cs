@@ -118,7 +118,7 @@ public class RecipeSettleTests
     public void AnEaterNotOnTheRosterIsReportedAfterTheOthersAreKept()
     {
         using var rig = new MealRig();
-        rig.Edit(document => HouseholdRecords.Remove(document, RosterMaps.Person.KeyOf(new RosterPerson(Robin, "Robin", MemberRole.Child, null, false, null)), RosterData.At(6000), RosterData.OwnerWriter));
+        rig.Edit(document => HouseholdRecords.Remove(document, RosterMaps.Person.KeyOf(new RosterPerson(Robin, "Robin", MemberRole.Child, null, null)), RosterData.At(6000), RosterData.OwnerWriter));
         var document = Recipe();
 
         Assert.ThrowsAny<InvalidOperationException>(

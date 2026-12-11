@@ -18,10 +18,8 @@ public sealed record UnreadableCalendar(CalendarSource Source, string Reason);
 ///   a name in the title; "Lee's parents visit" is Sam's evening too.</item>
 ///   <item>The <b>children's events</b>, by who they name (a guest address that is theirs, or a name standing
 ///   alone in the title). An event naming a parent blocks that parent, and only them; one naming both blocks
-///   both; <b>one naming nobody blocks every adult on pickup</b>. The pickup flag decides who an unnamed
-///   event belongs to and nothing else: a named parent is blocked on or off pickup, because an event with
-///   their name on it puts them there whatever the rota says. (That last clause is the one place this
-///   departs from the acceptance's literal wording, and it departs toward blocking.)</item>
+///   both; <b>one naming nobody blocks every adult</b>. The household no longer says who is on pickup
+///   (owner's ruling, D182), so an unnamed event belongs to all of them.</item>
 /// </list>
 /// Entries marked <see cref="Availability.Free"/> take no time. All-day entries that are not free take
 /// the whole local day.</para>
@@ -246,13 +244,13 @@ public sealed class BusyTime
     }
 
     // A children's event is this adult's when it names them; when it names no adult it is the
-    // pickup adults'. Naming wins over the pickup flag (see the class summary).
+    // every adult's. Naming wins (see the class summary).
     private static bool BlocksAdult(CalendarEntry entry, Adult adult, IReadOnlyList<Adult> adults)
     {
         var named = NamedAdults.In(entry, adults);
         return named.Count > 0
             ? named.Any(other => string.Equals(other.Name, adult.Name, StringComparison.OrdinalIgnoreCase))
-            : adult.OnPickup;
+            : true;
     }
 
     private static void AddEntries(List<BusyInterval> into, IEnumerable<CalendarEntry> entries, BusyReason reason, TimeZoneInfo zone)

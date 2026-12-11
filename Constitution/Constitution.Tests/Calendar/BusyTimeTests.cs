@@ -10,7 +10,7 @@ namespace Constitution.Tests.Calendar;
 /// it blocks and what it must leave alone.
 ///
 /// <para>The rules, as the acceptance words them: <b>busy</b> is the person's own calendar, the
-/// family calendar, and the children's events when that person is on pickup (an event naming a
+/// family calendar, and the children's events when it names them or names nobody (an event naming a
 /// parent blocks that parent, one naming nobody blocks both); <b>never-placed</b> time is work
 /// hours from Foreword's schedule (a free WFH lunch gap allowed), family dinner and the children's
 /// bedtime routine. The edge cases (merging, midnight, all-day, daylight-saving) are in
@@ -73,7 +73,7 @@ public class BusyTimeTests
         Assert.Equal([Family(15, 16)], ForSam(calendars).Busy);
     }
 
-    // ---- busy: the children's events, when on pickup ----
+    // ---- busy: the children's events ----
 
     [Fact]
     public void ChildEventNamingAParentBlocksThatParent()
@@ -105,44 +105,10 @@ public class BusyTimeTests
     [Fact]
     public void ChildEventNamingTheOtherParentSparesMe()
     {
-        // Sam is on pickup and the event names Lee: it is Lee's, not Sam's.
+        // The event names Lee: it is Lee's, not Sam's.
         var calendars = Calendars(children: [OnMonday("Robin soccer, Lee drives", 16, 17)]);
 
-        Assert.Empty(ForSam(calendars, Rules(samOnPickup: true)).Busy);
-    }
-
-    [Fact]
-    public void UnnamedChildEventSparesOffPickup()
-    {
-        // The pickup flag is per person: Sam is on it, Lee is not.
-        var calendars = Calendars(children: [OnMonday("Juniper swimming", 16, 17)]);
-        var rules = Rules(samOnPickup: true, leeOnPickup: false);
-
-        Assert.Equal([Child(16, 17)], ForSam(calendars, rules).Busy);
-        Assert.Empty(ForLee(calendars, rules).Busy);
-    }
-
-    [Fact]
-    public void NobodyOnPickupBlocksNoUnnamedEvent()
-    {
-        var calendars = Calendars(children: [OnMonday("Juniper swimming", 16, 17)]);
-        var rules = Rules(samOnPickup: false, leeOnPickup: false);
-
-        Assert.Empty(ForSam(calendars, rules).Busy);
-        Assert.Empty(ForLee(calendars, rules).Busy);
-    }
-
-    [Fact]
-    public void ANamedParentIsBlockedEvenOffPickup()
-    {
-        // The one place this departs from the acceptance's literal wording ("when that person is on
-        // pickup"). An event that names Lee puts Lee at it whatever the pickup rota says, and the
-        // wrong answer here is a workout over an event with her name on it. The pickup flag decides
-        // who an event naming nobody belongs to, not whether a named parent is free.
-        var calendars = Calendars(children: [OnMonday("Robin soccer, Lee drives", 16, 17)]);
-        var rules = Rules(leeOnPickup: false);
-
-        Assert.Equal([Child(16, 17)], ForLee(calendars, rules).Busy);
+        Assert.Empty(ForSam(calendars).Busy);
     }
 
     [Fact]
@@ -217,7 +183,7 @@ public class BusyTimeTests
     {
         var rules = new PlanningRules(
             Zone,
-            [new Adult(Sam, true, [SamAddress], ["Dad"]), LeeAdult()],
+            [new Adult(Sam, [SamAddress], ["Dad"]), LeeAdult()],
             WorkSchedule.Read(ForewordSchedule),
             new FamilyDinner(new TimeOnly(18, 0), TimeSpan.FromMinutes(60)),
             BedtimeRoutine.None,

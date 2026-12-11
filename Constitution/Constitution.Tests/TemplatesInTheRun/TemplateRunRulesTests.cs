@@ -17,7 +17,7 @@ public class TemplateRunRulesTests
     [Fact]
     public void LabelsStopAtTheSheetsFiveLines()
     {
-        var adults = Enumerable.Range(1, 7).Select(number => new Adult($"Guest{number}", true, [$"guest{number}@example.com"])).ToList();
+        var adults = Enumerable.Range(1, 7).Select(number => new Adult($"Guest{number}", [$"guest{number}@example.com"])).ToList();
 
         var labels = TemplateRunRules.Labels(InventedFamily.Rules() with { Adults = adults });
 

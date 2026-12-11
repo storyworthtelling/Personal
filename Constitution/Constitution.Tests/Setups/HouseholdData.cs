@@ -15,8 +15,8 @@ internal static class HouseholdData
 
     public static PlanningSetup Setup() => new(
     [
-        new HouseholdAdult("Sam", "sam@example.com", true, ["sam@example.com"], ["Dad"], DeliversHere: true),
-        new HouseholdAdult("Lee", "lee@example.com", false, ["lee@example.com"]),
+        new HouseholdAdult("Sam", "sam@example.com", ["sam@example.com"], ["Dad"], DeliversHere: true),
+        new HouseholdAdult("Lee", "lee@example.com", ["lee@example.com"]),
     ])
     {
         FamilyCalendarId = "family@example.com",

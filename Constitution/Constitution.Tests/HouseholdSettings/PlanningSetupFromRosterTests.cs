@@ -15,8 +15,6 @@ public class PlanningSetupFromRosterTests
         Assert.Equal(["Lee", "Sam"], setup.Adults.Select(adult => adult.Name).Order());
         Assert.Equal("sam@example.com", setup.CalendarOf("Sam"));
         Assert.Equal(["sam@example.com"], setup.FindAdult("Sam")!.Addresses);
-        Assert.True(setup.FindAdult("Sam")!.OnPickup);
-        Assert.False(setup.FindAdult("Lee")!.OnPickup);
         Assert.Equal(["Sam"], setup.DeliverFor);
         Assert.False(setup.NoChildren);
         Assert.Equal(new TimeOnly(19, 30), setup.Bedtime);
@@ -29,7 +27,7 @@ public class PlanningSetupFromRosterTests
     {
         // A household with duplicates (Sam twice) wrote a setup the codec refuses (two adults sharing a name), so the family calendar
         // never arrived. The first Sam stands for both.
-        var sam = RosterEntry.From(new RosterPerson(new PersonId("sam-2"), "sam", MemberRole.Adult, null, false, null));
+        var sam = RosterEntry.From(new RosterPerson(new PersonId("sam-2"), "sam", MemberRole.Adult, null, null));
         var roster = HouseholdData.Roster();
         var doubled = new RosterView(roster.Entries.Append(sam).ToList(), []);
         var choices = HouseholdData.Choices() with { FamilyCalendarId = "family@example.com" };
@@ -126,13 +124,11 @@ public class PlanningSetupFromRosterTests
             Bedtime = new TimeOnly(20, 0),
             DeliversHere = "Lee",
             AdultCalendars = new Dictionary<string, string> { ["Lee"] = "lee@example.com" },
-            Pickup = new Dictionary<string, bool> { ["Lee"] = false },
         };
 
         var setup = PlanningSetupFromRoster.Apply(HouseholdData.Setup(), choices).Setup!;
 
         Assert.Equal("lee@example.com", setup.CalendarOf("Lee"));
-        Assert.False(setup.FindAdult("Lee")!.OnPickup);
         Assert.Equal(["Lee"], setup.DeliverFor);
         Assert.Equal(new TimeOnly(20, 0), setup.Bedtime);
         Assert.Equal(["sam@example.com"], setup.FindAdult("Sam")!.Addresses);

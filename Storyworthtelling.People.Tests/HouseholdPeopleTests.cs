@@ -16,13 +16,32 @@ public class HouseholdPeopleTests
     }
 
     [Fact]
-    public void TheRosterSplitsAdultsChildrenAndPickup()
+    public void AChildsKeywordsRoundTripAndAnEditClearsThem()
+    {
+        var document = owner.Put(HouseholdDocument.Empty, Household.Robin() with { Keywords = ["Otters", "Room 4"] }, Household.Next(), Household.Writer).Document;
+
+        Assert.Equal(["Otters", "Room 4"], HouseholdPeople.From(document).Find("robin")!.Keywords);
+
+        document = owner.Put(document, Household.Robin(), Household.Next(), Household.Writer).Document;
+
+        Assert.Empty(HouseholdPeople.From(document).Find("robin")!.Keywords);
+    }
+
+    [Fact]
+    public void KeywordsAreTrimmedDeduplicatedAndNeverBlank()
+    {
+        var robin = Household.Robin() with { Keywords = [" Otters ", "otters", "", "  ", "Room 4"] };
+
+        Assert.Equal(["Otters", "Room 4"], robin.Keywords);
+    }
+
+    [Fact]
+    public void TheRosterSplitsAdultsAndChildren()
     {
         var people = HouseholdPeople.From(Household.WithFour());
 
         Assert.Equal(["Lee", "Sam"], people.Adults.Select(person => person.Name).Order());
         Assert.Equal(["Juniper", "Robin"], people.Children.Select(person => person.Name).Order());
-        Assert.Equal(["Sam"], people.PickupAdults.Select(person => person.Name));
         Assert.Equal(["robin-cal@example.com"], people.ChildrenCalendarIds);
     }
 
@@ -30,13 +49,6 @@ public class HouseholdPeopleTests
     public void ANameIsFoundWithoutCase()
     {
         Assert.Equal("lee", HouseholdPeople.From(Household.WithFour()).FindByName(" LEE ")!.Id);
-    }
-
-    [Fact]
-    public void AChildIsNeverOnPickup()
-    {
-        Assert.Throws<ArgumentException>(() => Household.Robin() with { OnPickup = true }).ToString();
-        Assert.Throws<ArgumentException>(() => owner.Put(HouseholdDocument.Empty, Household.Robin() with { OnPickup = true }, Household.Next(), Household.Writer));
     }
 
     [Fact]
@@ -60,7 +72,7 @@ public class HouseholdPeopleTests
         var partner = new HouseholdPeopleEditor(canEdit: false);
         var before = Household.WithFour();
 
-        var edit = partner.Put(before, Household.Sam() with { OnPickup = false }, Household.Next(), "phone-partner");
+        var edit = partner.Put(before, Household.Sam() with { CalendarId = "x@example.com" }, Household.Next(), "phone-partner");
 
         Assert.False(edit.Accepted);
         Assert.Same(before, edit.Document);
@@ -68,12 +80,12 @@ public class HouseholdPeopleTests
     }
 
     [Fact]
-    public void ChangingPickupKeepsEveryOtherField()
+    public void ChangingOneFieldKeepsEveryOtherField()
     {
-        var document = owner.Put(Household.WithFour(), Household.Sam() with { OnPickup = false }, Household.Next(), Household.Writer).Document;
+        var document = owner.Put(Household.WithFour(), Household.Sam() with { CalendarId = "sam-new@example.com" }, Household.Next(), Household.Writer).Document;
 
         var sam = HouseholdPeople.From(document).Find("sam")!;
-        Assert.False(sam.OnPickup);
+        Assert.Equal("sam-new@example.com", sam.CalendarId);
         Assert.Equal("sam@example.com", sam.GoogleAddress);
     }
 

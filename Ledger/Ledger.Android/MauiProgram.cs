@@ -241,7 +241,8 @@ public static class MauiProgram
         builder.Services.AddSingleton<IRemarkableClient>(sp => RemarkableConnection.Create(
             sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(RemarkableConnection)),
             sp.GetRequiredService<IOptions<RemarkableOptions>>(),
-            sp.GetService<ICredentialHealthSink>()));
+            sp.GetService<ICredentialHealthSink>(),
+            MauiLog.Trail(LogSources.Remarkable)));
         builder.Services.AddSingleton<IPaperDelivery>(sp => new PaperDelivery(sp.GetRequiredService<IRemarkableClient>()));
 
         // The shared Claude key already lives in DriveVoiceOptions above (the same key Folio's

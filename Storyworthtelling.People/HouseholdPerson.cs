@@ -1,7 +1,7 @@
 namespace Storyworthtelling.People;
 
 /// <summary>
-/// One person in the household. A child is never on pickup. <see cref="GoogleAddress"/> is the person's own Google account, when they
+/// One person in the household. <see cref="GoogleAddress"/> is the person's own Google account, when they
 /// have one (so they can be invited and a calendar shared with them); <see cref="CalendarId"/> is the calendar their own events are on —
 /// for an adult usually their primary calendar, for a child a calendar a parent owns.
 ///
@@ -15,11 +15,10 @@ public sealed record HouseholdPerson
     public const int MaxNameLength = 80;
 
     private readonly string name = string.Empty;
-    private readonly bool onPickup;
     private readonly bool isChild;
     private readonly string? googleAddress;
 
-    public HouseholdPerson(string id, string name, bool IsChild, DateOnly? Birthdate, bool OnPickup, string? GoogleAddress, string? CalendarId)
+    public HouseholdPerson(string id, string name, bool IsChild, DateOnly? Birthdate, string? GoogleAddress, string? CalendarId)
     {
         if (string.IsNullOrWhiteSpace(id))
         {
@@ -30,7 +29,6 @@ public sealed record HouseholdPerson
         this.isChild = IsChild;
         this.Name = name;
         this.Birthdate = Birthdate;
-        this.OnPickup = OnPickup;
         this.GoogleAddress = GoogleAddress;
         this.CalendarId = string.IsNullOrWhiteSpace(CalendarId) ? null : CalendarId.Trim();
     }
@@ -55,24 +53,10 @@ public sealed record HouseholdPerson
     public bool IsChild
     {
         get => isChild;
-        init
-        {
-            isChild = value;
-            RefusePickupForAChild();
-        }
+        init => isChild = value;
     }
 
     public DateOnly? Birthdate { get; init; }
-
-    public bool OnPickup
-    {
-        get => onPickup;
-        init
-        {
-            onPickup = value;
-            RefusePickupForAChild();
-        }
-    }
 
     public string? GoogleAddress
     {
@@ -91,26 +75,34 @@ public sealed record HouseholdPerson
 
     public string? CalendarId { get; init; }
 
+    private IReadOnlyList<string> keywords = [];
+
+    /// <summary>
+    /// The words that place a message on this person's calendar: a teacher, a team, a room, a school. Trimmed, never blank, one of each
+    /// (case aside). Whose they are is the household's business, so they live in the encrypted household file and never in the repository.
+    /// </summary>
+    public IReadOnlyList<string> Keywords
+    {
+        get => keywords;
+        init => keywords = (value ?? [])
+            .Select(word => word?.Trim() ?? string.Empty)
+            .Where(word => word.Length > 0)
+            .DistinctBy(word => word, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     /// <summary>App name (<see cref="PeopleApps"/>) → that app's own id for this person.</summary>
     public IReadOnlyDictionary<string, string> Links { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     public bool Equals(HouseholdPerson? other) =>
         other is not null
-        && Id == other.Id && Name == other.Name && IsChild == other.IsChild && Birthdate == other.Birthdate && OnPickup == other.OnPickup
-        && GoogleAddress == other.GoogleAddress && CalendarId == other.CalendarId
+        && Id == other.Id && Name == other.Name && IsChild == other.IsChild && Birthdate == other.Birthdate
+        && GoogleAddress == other.GoogleAddress && CalendarId == other.CalendarId && Keywords.SequenceEqual(other.Keywords, StringComparer.Ordinal)
         && Links.Count == other.Links.Count && Links.All(pair => other.Links.TryGetValue(pair.Key, out var theirs) && theirs == pair.Value);
 
-    public override int GetHashCode() => HashCode.Combine(Id, Name, IsChild, Birthdate, OnPickup, GoogleAddress, CalendarId);
+    public override int GetHashCode() => HashCode.Combine(Id, Name, IsChild, Birthdate, GoogleAddress, CalendarId);
 
     public override string ToString() => nameof(HouseholdPerson) + "(" + Id + ")";
-
-    private void RefusePickupForAChild()
-    {
-        if (isChild && onPickup)
-        {
-            throw new ArgumentException("A child is never on pickup; pickup is an adult’s.", nameof(OnPickup));
-        }
-    }
 
     private static bool LooksLikeAnAddress(string address)
     {
@@ -143,4 +135,4 @@ public sealed record HouseholdRhythm
 }
 
 /// <summary>A person as an app knew them before the household was shared, for <see cref="HouseholdPeopleEditor.Import"/>.</summary>
-public sealed record ImportedPerson(string LocalId, string Name, bool IsChild, DateOnly? Birthdate, bool OnPickup, string? GoogleAddress);
+public sealed record ImportedPerson(string LocalId, string Name, bool IsChild, DateOnly? Birthdate, string? GoogleAddress);

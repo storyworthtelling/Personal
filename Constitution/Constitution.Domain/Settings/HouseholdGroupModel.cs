@@ -9,8 +9,8 @@ namespace Constitution.Domain.Settings;
 /// <summary>One person in the Household list: name, tag and one muted line. No birthdate member exists.</summary>
 public sealed record HouseholdPersonRow(PersonId Id, string Name, string Tag, string? MutedLine, bool Editable);
 
-/// <summary>One adult's pickup switch.</summary>
-public sealed record HouseholdPickupRow(string Name, bool OnPickup, bool Editable);
+/// <summary>One adult in the household.</summary>
+public sealed record HouseholdAdultRow(string Name, bool Editable);
 
 /// <summary>A time setting in mono. <see cref="IsAssumed"/> means nothing was set and the run uses <see cref="Value"/>.</summary>
 public sealed record HouseholdTimeRow(string Label, string Helper, string Value, bool IsAssumed);
@@ -34,7 +34,7 @@ public sealed class HouseholdGroupModel
 
     /// <summary>Said in place of the editing once Foreword holds the household (it owns who lives here, for every app).</summary>
     public const string ForewordOwnsSentence =
-        "The household is changed in Foreword: the people, pickup, calendars, dinner and bedtime. Who this phone delivers for stays here.";
+        "The household is changed in Foreword: the people, calendars, dinner and bedtime. Who this phone delivers for stays here.";
 
     private const string ChildTag = "child";
     private const string AdultTag = "adult";
@@ -64,7 +64,7 @@ public sealed class HouseholdGroupModel
 
     public string AddLabel => "Add a person";
 
-    public IReadOnlyList<HouseholdPickupRow> Pickup { get; private init; } = [];
+    public IReadOnlyList<HouseholdAdultRow> Adults { get; private init; } = [];
 
     public HouseholdTimeRow Bedtime { get; private init; } = new("Children’s bedtime", string.Empty, string.Empty, true);
 
@@ -91,9 +91,9 @@ public sealed class HouseholdGroupModel
                 editor.CanEdit))
             .ToList();
 
-        var pickup = roster is not null
-            ? roster.Adults.Select(entry => new HouseholdPickupRow(entry.Name, entry.OnPickup, editor.CanEdit)).ToList()
-            : (saved?.Adults ?? []).Select(adult => new HouseholdPickupRow(adult.Name, adult.OnPickup ?? true, true)).ToList();
+        var adults = roster is not null
+            ? roster.Adults.Select(entry => new HouseholdAdultRow(entry.Name, editor.CanEdit)).ToList()
+            : (saved?.Adults ?? []).Select(adult => new HouseholdAdultRow(adult.Name, true)).ToList();
 
         var bedtime = Row("Children’s bedtime", "Nothing is planned in the hour before", saved?.Bedtime, BedtimeRoutine.Assumed.Bedtime);
         var dinner = Row("Family dinner", "Nothing else is planned over it", saved?.DinnerStart, FamilyDinner.Assumed.Start);
@@ -114,10 +114,10 @@ public sealed class HouseholdGroupModel
             ForewordOwns = forewordOwns,
             People = people,
             CanAddPerson = roster is not null && editor.CanEdit,
-            Pickup = pickup,
+            Adults = adults,
             Bedtime = bedtime,
             Dinner = dinner,
-            Calendars = CalendarRows(roster, saved, pickup),
+            Calendars = CalendarRows(roster, saved, adults),
         };
     }
 
@@ -169,7 +169,7 @@ public sealed class HouseholdGroupModel
 
     private static string Clock(TimeOnly time) => TimeFormats.Clock12(new DateTime(2000, 1, 1, time.Hour, time.Minute, 0));
 
-    private static List<HouseholdCalendarRow> CalendarRows(RosterView? roster, PlanningSetup? saved, IReadOnlyList<HouseholdPickupRow> adults)
+    private static List<HouseholdCalendarRow> CalendarRows(RosterView? roster, PlanningSetup? saved, IReadOnlyList<HouseholdAdultRow> adults)
     {
         const string notSet = "Not set.";
         var rows = new List<HouseholdCalendarRow>();
@@ -200,7 +200,6 @@ public enum PersonProblem
 {
     NameMissing,
     NameTooLong,
-    ChildOnPickup,
     AddressShape,
     NotOnTheRoster,
 }
@@ -209,7 +208,7 @@ public enum PersonProblem
 /// A person as the add/edit sheet holds them before saving. A null <see cref="Id"/> is a new person. <b>It has no birthdate</b>: the sheet's
 /// birthdate is handed to <see cref="HouseholdPersonSheet.Check"/> as the roster's own value type, so no list-shaped type can hold one.
 /// </summary>
-public sealed record HouseholdPersonDraft(PersonId? Id, string Name, MemberRole Role, bool OnPickup, string? GoogleAddress);
+public sealed record HouseholdPersonDraft(PersonId? Id, string Name, MemberRole Role, string? GoogleAddress);
 
 /// <summary>The sheet's check: the person to save, or the problems, or the roster's refusal.</summary>
 public sealed record HouseholdPersonCheck(RosterPerson? Person, IReadOnlyList<PersonProblem> Problems, RosterRefusal? Refusal)
@@ -244,11 +243,6 @@ public static class HouseholdPersonSheet
             problems.Add(PersonProblem.NameTooLong);
         }
 
-        if (draft.Role == MemberRole.Child && draft.OnPickup)
-        {
-            problems.Add(PersonProblem.ChildOnPickup);
-        }
-
         if (problems.Count > 0)
         {
             return new HouseholdPersonCheck(null, problems, null);
@@ -261,7 +255,6 @@ public static class HouseholdPersonSheet
                 name,
                 draft.Role,
                 birthdate,
-                draft.OnPickup,
                 draft.GoogleAddress);
             return new HouseholdPersonCheck(person, [], null);
         }
