@@ -176,6 +176,10 @@ public static class MauiProgram
             new Foreword.Infrastructure.Chores.ChoreLinesSource(
                 sp.GetRequiredService<Foreword.Infrastructure.Chores.ChoreFile>(),
                 () => ChoreMorning.MyPersonId(ForewordHousehold.FileFrom(sp).People)));
+        builder.Services.AddSingleton<Foreword.Domain.Interfaces.IPostAddedLines>(_ =>
+            new Foreword.Infrastructure.Post.PostAddedFile(
+                Path.Combine(FileSystem.AppDataDirectory, Foreword.Android.Platforms.Android.PostAddedReceiver.FileName),
+                () => DateTimeOffset.UtcNow));
         builder.Services.AddTransient<IGoogleTasksClient, GoogleTasksClient>();
         builder.Services.AddTransient<CalendarColumnMapper>();
         builder.Services.AddTransient<WorkScheduleAugmenter>();

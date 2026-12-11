@@ -21,6 +21,13 @@ public static class ForewordIdentity
     /// </summary>
     public const string ApplicationId = "com.storyworthtelling.dailyloader";
 
+    /// <summary>Post's list of what it added: Post sends, <c>PostAddedReceiver</c> receives. Pinned equal to Post's own constants by RepoGuards.</summary>
+    public const string PostAddedPermission = ApplicationId + ".RECEIVE_POST_ADDED";
+
+    public const string PostAddedAction = ApplicationId + ".action.POST_ADDED";
+
+    public const string PostAddedReceiver = ApplicationId + ".PostAddedReceiver";
+
     /// <summary>The name the owner sees on the phone.</summary>
     public const string DisplayName = "Foreword";
 }

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Foreword.Domain.Interfaces;
+using Foreword.Domain.Post;
 using Foreword.Domain.Calendar;
 using Foreword.Domain.Document;
 using Foreword.Domain.Models;
@@ -34,8 +35,12 @@ public class DailyDeliveryService(
     ILogger<DailyDeliveryService> logger,
     IMorningVoice? voice = null,
     IDayShapeSource? dayShape = null,
-    ISharedChoreLines? sharedChores = null)
+    ISharedChoreLines? sharedChores = null,
+    IPostAddedLines? postAdded = null)
 {
+    /// <summary>The most the week-ahead page lists; the rest wait for the next morning rather than being cut.</summary>
+    public const int MostPostLines = 10;
+
     private const int OutlookDays = 6; // today + 6 = a seven-day window
 
     /// <summary>
@@ -54,6 +59,7 @@ public class DailyDeliveryService(
         var outlook = await BuildOutlook(date);
         var weather = await ReadWeather(date);
         var tasks = await PlaceTasks(date, weather);
+        var added = WaitingFromPost();
 
         var document = new DayDocument
         {
@@ -62,6 +68,7 @@ public class DailyDeliveryService(
             Outlook = outlook,
             Tasks = tasks,
             SharedTasks = await SharedChoreLines(date),
+            AddedByPost = [.. added.Select(line => line.Text)],
             Weather = weather,
             UnreadableCarryovers = carryovers,
             Columns = columnMapper.Layout.Printed,
@@ -71,11 +78,45 @@ public class DailyDeliveryService(
 
         var failure = await TryUpload(DayTitles.Document(date), dayComposer.Compose(document));
         if (failure is null)
+        {
+            MarkPostLinesPrinted(added);
             await TrashDocs(yesterdayDocIds);
+        }
         else
             logger.LogWarning("Skipping trash of yesterday’s documents because the upload failed for {Date}", date);
 
         return new DayResult(failure is null, failure, agenda.UnreadableCalendars);
+    }
+
+    // What Post added is a courtesy on the page: if its list cannot be read the day goes without it.
+    private IReadOnlyList<PostAddedLine> WaitingFromPost()
+    {
+        if (postAdded is null)
+            return [];
+        try
+        {
+            return [.. postAdded.Waiting().Take(MostPostLines)];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("The list of what Post added was left off The Day ({Kind})", ex.GetType().Name);
+            return [];
+        }
+    }
+
+    // Only once the page is on the tablet, so a failed upload lists the same lines on the retry.
+    private void MarkPostLinesPrinted(IReadOnlyList<PostAddedLine> printed)
+    {
+        if (postAdded is null || printed.Count == 0)
+            return;
+        try
+        {
+            postAdded.Printed(printed.Select(line => line.Id));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Marking what Post added as printed failed ({Kind})", ex.GetType().Name);
+        }
     }
 
     // The shared chores are another file's and another phone's business: if they cannot be read the day goes

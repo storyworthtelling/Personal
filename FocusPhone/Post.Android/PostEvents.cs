@@ -30,6 +30,8 @@ internal sealed class PostEvents
     public const string CalendarScope = "https://www.googleapis.com/auth/calendar";
 
     private const string BookFileName = "post-change-book.json"; // not copy: a file on the phone
+
+    internal static string BookPath(Context context) => Path.Combine(context.FilesDir!.AbsolutePath, BookFileName);
     private const string PeopleFolder = "household-people"; // not copy: a folder on the phone
 
     private readonly MailEventService service;
@@ -63,7 +65,7 @@ internal sealed class PostEvents
                 return null;
             }
 
-            var file = new PostChangeBookFile(Path.Combine(context.FilesDir!.AbsolutePath, BookFileName));
+            var file = new PostChangeBookFile(BookPath(context));
             var book = file.Load(out var readable);
             if (!readable)
             {
@@ -161,7 +163,7 @@ internal sealed class PostEvents
     {
         try
         {
-            return new PostChangeBookFile(Path.Combine(context.FilesDir!.AbsolutePath, BookFileName)).Load(out _).Pending;
+            return new PostChangeBookFile(BookPath(context)).Load(out _).Pending;
         }
         catch (Exception e)
         {

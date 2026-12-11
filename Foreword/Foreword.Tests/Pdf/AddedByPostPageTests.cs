@@ -1,0 +1,59 @@
+using Foreword.Domain.Models;
+using Foreword.Infrastructure.Pdf;
+using Foreword.Tests.Calendar;
+using UglyToad.PdfPig;
+using Xunit;
+
+namespace Foreword.Tests.Pdf;
+
+public class AddedByPostPageTests
+{
+    private static readonly DateOnly Today = new(2026, 12, 14);
+
+    private static string WeekPage(params string[] added)
+    {
+        var pdf = new DayPdfComposer().Compose(new DayDocument
+        {
+            Date = Today,
+            Agenda = new DayAgenda { Date = Today, Events = [] },
+            Columns = Household.Layout.Printed,
+            AddedByPost = added,
+        });
+        using var read = PdfDocument.Open(pdf);
+        return read.GetPage(3).Text;
+    }
+
+    [Fact]
+    public void TheWeekAheadListsWhatPostAdded()
+    {
+        var text = WeekPage("Added: Piano recital, Wed Dec 16, 6:00 pm", "Changed: Practice, was Sat Dec 12, 4:00 pm, now Sun Dec 13, 9:30 am");
+
+        Assert.Contains("Added by Post", text);
+        Assert.Contains("Piano recital", text);
+        Assert.Contains("Practice", text);
+    }
+
+    [Fact]
+    public void WithNothingAddedThereIsNoSection()
+    {
+        Assert.DoesNotContain("Added by Post", WeekPage());
+    }
+
+    [Fact]
+    public void AFullListStillFitsOnTheSheetAndAddsNoPage()
+    {
+        var lines = Enumerable.Range(1, 10).Select(index => $"Added: Event number {index} with a fairly long title, Wed Dec 16, 6:00 pm").ToArray();
+        var pdf = new DayPdfComposer().Compose(new DayDocument
+        {
+            Date = Today,
+            Agenda = new DayAgenda { Date = Today, Events = [] },
+            Columns = Household.Layout.Printed,
+            AddedByPost = lines,
+        });
+
+        using var read = PdfDocument.Open(pdf);
+
+        Assert.Equal(4, read.NumberOfPages);
+        Assert.Contains("Event number 10", read.GetPage(3).Text);
+    }
+}

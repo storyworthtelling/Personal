@@ -71,9 +71,65 @@ public class DailyDeliveryServiceTests
             Options.Create(new AnthropicOptions { ConfidenceThreshold = 0.6 }),
             NullLogger<DailyDeliveryService>.Instance,
             voice,
-            sharedChores: sharedChores);
+            sharedChores: sharedChores,
+            postAdded: postAdded);
 
     private Foreword.Domain.Interfaces.ISharedChoreLines? sharedChores;
+    private Foreword.Domain.Interfaces.IPostAddedLines? postAdded;
+
+    private sealed class FakePostAdded(params string[] texts) : Foreword.Domain.Interfaces.IPostAddedLines
+    {
+        public List<string> PrintedIds { get; } = [];
+
+        public IReadOnlyList<Foreword.Domain.Post.PostAddedLine> Waiting() =>
+            [.. texts.Select((text, index) => new Foreword.Domain.Post.PostAddedLine("p" + index, text))];
+
+        public void Printed(IEnumerable<string> ids) => PrintedIds.AddRange(ids);
+    }
+
+    [Fact]
+    public async Task WhatPostAddedIsOnTheDayAndIsMarkedPrintedOnlyOnceItReachedTheTablet()
+    {
+        var fake = new FakePostAdded("Added: Recital, Wed Dec 16, 6:00 pm", "Added: Picture day, Tue Dec 15");
+        postAdded = fake;
+        DayDocument? composed = null;
+        dayComposer.Setup(c => c.Compose(It.IsAny<DayDocument>())).Callback<DayDocument>(d => composed = d).Returns([1]);
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Equal(["Added: Recital, Wed Dec 16, 6:00 pm", "Added: Picture day, Tue Dec 15"], composed!.AddedByPost);
+        Assert.Equal(["p0", "p1"], fake.PrintedIds);
+    }
+
+    [Fact]
+    public async Task NothingIsMarkedPrintedWhenTheUploadFails()
+    {
+        var fake = new FakePostAdded("Added: Recital, Wed Dec 16, 6:00 pm");
+        postAdded = fake;
+        remarkable.Setup(r => r.Upload(It.IsAny<string>(), It.IsAny<byte[]>(), null, It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("down"));
+
+        var result = await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.False(result.Uploaded);
+        Assert.Empty(fake.PrintedIds);
+    }
+
+    [Fact]
+    public async Task APostListThatCannotBeReadDoesNotStopTheDay()
+    {
+        postAdded = new ThrowingPostAdded();
+
+        var result = await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.True(result.Uploaded);
+    }
+
+    private sealed class ThrowingPostAdded : Foreword.Domain.Interfaces.IPostAddedLines
+    {
+        public IReadOnlyList<Foreword.Domain.Post.PostAddedLine> Waiting() => throw new IOException("cannot open");
+
+        public void Printed(IEnumerable<string> ids) => throw new IOException("cannot open");
+    }
 
     private sealed class FakeChoreLines(Func<IReadOnlyList<PrintedTask>> answer) : Foreword.Domain.Interfaces.ISharedChoreLines
     {

@@ -1,0 +1,13 @@
+using global::Android.App;
+using global::Android.Content.PM;
+using Foreword.Domain.Identity;
+
+// Every cross-app contract Foreword takes part in, from either end (RepoGuards ContractPermissionsTests).
+// Declared at signature level, so only an app signed with the suite's one keystore can hold it, and requested,
+// because declaring a permission does not grant it to the declaring app: a broadcast sent under P reaches only a
+// receiver whose app holds P, and a receiver guarded by P accepts only a sender holding it. Both apps of a contract
+// declare it, so it exists whichever is installed first.
+
+// What Post added to the calendars: Post sends, PostAddedReceiver receives for the next morning's page.
+[assembly: Permission(Name = ForewordIdentity.PostAddedPermission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = ForewordIdentity.PostAddedPermission)]

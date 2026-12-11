@@ -16,3 +16,7 @@ using Codex.Domain.Post;
 // The card read: the Rolodex starts Plate's PaperReadActivity, which only a holder may start.
 [assembly: Permission(Name = ReadRequest.PaperPermission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = ReadRequest.PaperPermission)]
+
+// What Post added to the calendars: Post sends, Foreword's PostAddedReceiver receives for the next morning's page.
+[assembly: Permission(Name = PostAddedContract.Permission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = PostAddedContract.Permission)]

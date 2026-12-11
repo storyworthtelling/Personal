@@ -10,9 +10,9 @@ public class ChoreParticipantsTests
     private static readonly DateTime Start = new(2026, 12, 14, 9, 0, 0);
 
     private static HouseholdPerson Adult(string id, string name, string? address = "x@example.com", string? calendar = null) =>
-        new(id, name, false, null, false, address, calendar);
+        new(id, name, false, null, address, calendar);
 
-    private static HouseholdPerson Child(string id, string name) => new(id, name, true, null, false, null, null);
+    private static HouseholdPerson Child(string id, string name) => new(id, name, true, null, null, null);
 
     private static CalendarEvent Event(string title, params string[] columns) => new()
     {
