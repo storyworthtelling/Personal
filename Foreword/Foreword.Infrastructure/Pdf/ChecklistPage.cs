@@ -24,7 +24,7 @@ internal static class ChecklistPage
     private const double AddStripHeight = 86;
     private const double NoteHeight = 10;
 
-    public static void Draw(SkiaPageLayout layout, IReadOnlyList<PrintedTask> tasks, string voice)
+    public static void Draw(SkiaPageLayout layout, IReadOnlyList<PrintedTask> tasks, IReadOnlyList<PrintedTask> shared, string voice)
     {
         if (!string.IsNullOrWhiteSpace(voice))
         {
@@ -39,33 +39,67 @@ internal static class ChecklistPage
         var bands = Enum.GetValues<TaskBand>();
         var top = layout.Y;
         var bottom = layout.BottomY - AddStripHeight;
+        var sharedTop = bottom;
+        if (shared.Count > 0)
+        {
+            // The shared section sits under the owner's three bands and takes only the rows it needs
+            // (three to a row, so nine chores are three rows), never more than half of what is left.
+            var rows = (int)Math.Ceiling(shared.Count / (double)SharedColumns);
+            var wanted = SharedHeadingHeight + Math.Min(rows, MostSharedRows) * (RowHeight + NoteHeight);
+            sharedTop = Math.Max(top + (bottom - top) / 2, bottom - wanted);
+        }
+
+        var ownBottom = shared.Count > 0 ? sharedTop - 6 : bottom;
         var width = (DayPageFurniture.ContentWidth(layout) - BandGap * (bands.Length - 1)) / bands.Length;
 
         for (var i = 0; i < bands.Length; i++)
         {
             DrawBand(layout, bands[i],
                 [.. tasks.Where(printed => TaskBands.For(printed.Task) == bands[i])],
-                SkiaPageLayout.Margin + i * (width + BandGap), top, width, bottom);
+                SkiaPageLayout.Margin + i * (width + BandGap), top, width, ownBottom);
+        }
+
+        if (shared.Count > 0)
+        {
+            DrawShared(layout, shared, sharedTop, bottom);
         }
 
         DrawAddStrip(layout, bottom);
     }
 
-    private static void DrawBand(
-        SkiaPageLayout layout, TaskBand band, IReadOnlyList<PrintedTask> tasks,
-        double x, double top, double width, double bottom)
+    private const int SharedColumns = 3;
+    private const int MostSharedRows = 4;
+    private const double SharedHeadingHeight = 18;
+
+    /// <summary>
+    /// The household's chores that are this person's, in a section of their own. They are told apart from
+    /// the owner's tasks by a rule and a heading, not by a different box: the box is the same, since a
+    /// chore is ticked the same way.
+    /// </summary>
+    private static void DrawShared(SkiaPageLayout layout, IReadOnlyList<PrintedTask> shared, double top, double bottom)
     {
         var headingFont = SkiaPageLayout.Sans(PaperTypeScale.Label, bold: true);
+        var hue = PaperPalette.ResolveRole(ColorRole.Positive, ColorTier.Mark, UiColorProfile.DocumentColor);
+        var contentWidth = DayPageFurniture.ContentWidth(layout);
+
+        layout.DrawText("Shared", headingFont, SkiaPageLayout.Margin, top, contentWidth, 11, TextAlign.TopLeft, hue);
+        layout.DrawRect(SkiaPageLayout.Margin, top + 13, contentWidth, 1.6, fill: hue);
+
+        var columnWidth = (contentWidth - BandGap * (SharedColumns - 1)) / SharedColumns;
+        var rowsPerColumn = Math.Max(1, (int)((bottom - top - SharedHeadingHeight) / (RowHeight + NoteHeight)));
+        for (var column = 0; column < SharedColumns; column++)
+        {
+            var slice = shared.Skip(column * rowsPerColumn).Take(rowsPerColumn).ToList();
+            DrawRows(layout, slice, SkiaPageLayout.Margin + column * (columnWidth + BandGap), top + SharedHeadingHeight, columnWidth, bottom);
+        }
+    }
+
+    private static void DrawRows(SkiaPageLayout layout, IReadOnlyList<PrintedTask> tasks, double x, double top, double width, double bottom)
+    {
         var taskFont = SkiaPageLayout.Sans(PaperTypeScale.Body);
         var kindFont = SkiaPageLayout.Sans(PaperTypeScale.Label);
 
-        var hue = PaperPalette.ResolveRole(BandRole(band), ColorTier.Mark, UiColorProfile.DocumentColor);
-
-        layout.DrawText(TaskBands.Heading(band), headingFont, x, top,
-            width, 11, TextAlign.TopLeft, hue);
-        layout.DrawRect(x, top + 13, width, 1.6, fill: hue);
-
-        var y = top + 18;
+        var y = top;
 
         foreach (var printed in tasks)
         {
@@ -109,10 +143,24 @@ internal static class ChecklistPage
             layout.DrawLine(x, y + rowHeight, x + width, y + rowHeight, SkiaPageLayout.Hairline, 0.5f);
             y += rowHeight;
         }
+    }
+
+    private static void DrawBand(
+        SkiaPageLayout layout, TaskBand band, IReadOnlyList<PrintedTask> tasks,
+        double x, double top, double width, double bottom)
+    {
+        var headingFont = SkiaPageLayout.Sans(PaperTypeScale.Label, bold: true);
+        var hue = PaperPalette.ResolveRole(BandRole(band), ColorTier.Mark, UiColorProfile.DocumentColor);
+
+        layout.DrawText(TaskBands.Heading(band), headingFont, x, top,
+            width, 11, TextAlign.TopLeft, hue);
+        layout.DrawRect(x, top + 13, width, 1.6, fill: hue);
+
+        DrawRows(layout, tasks, x, top + 18, width, bottom);
 
         if (tasks.Count == 0)
         {
-            layout.DrawText("nothing", SkiaPageLayout.Sans(PaperTypeScale.Label), x, y + 4,
+            layout.DrawText("nothing", SkiaPageLayout.Sans(PaperTypeScale.Label), x, top + 22,
                 width, 12, TextAlign.TopLeft, SkiaPageLayout.InkMuted);
         }
     }

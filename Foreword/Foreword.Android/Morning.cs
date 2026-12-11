@@ -31,6 +31,7 @@ internal static class Morning
                 // The household's people are the columns: meet it first, so a person added or renamed yesterday prints today.
                 await ForewordHousehold.RefreshAsync(services, CancellationToken.None);
                 await daily.EnsureColumnCalendars();
+                await ChoreMorning.RunAsync(services, today, CancellationToken.None);
                 var day = await daily.DeliverDailyDocuments(today);
                 CredentialStore.UnreadableCalendars = UnreadableCalendarNotice.Store(day.UnreadableCalendars);
                 if (!day.Uploaded)

@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
+using Foreword.Domain.Chores;
 using Foreword.Domain.Interfaces;
 using Foreword.Domain.Tasks;
+using Foreword.Infrastructure.Tasks;
 using Storyworthtelling.Maui;
 
 namespace Foreword.Android.Pages;
@@ -8,12 +10,8 @@ namespace Foreword.Android.Pages;
 /// <summary>
 /// T3. Everything that could print, in one list, with the kind marked.
 ///
-/// <para>Foreword's own rules and Google's tasks are merged before they get here, so "one list, not
-/// three" is a fact about the data rather than an arrangement on a screen.</para>
-///
-/// <para>There is no tick. Only the reMarkable closes a task, which is why one closed in Google's
-/// own app is shown struck through rather than removed — the owner can see <i>why</i> it will not
-/// print instead of wondering where it went.</para>
+/// <para>Every task is Foreword's own, so "one list, not three" is a fact about the data rather than
+/// an arrangement on a screen.</para>
 /// </summary>
 public partial class TasksPage : BinderPage
 {
@@ -31,16 +29,128 @@ public partial class TasksPage : BinderPage
     /// </summary>
     public static string? CarriedProblem { get; set; }
 
+    /// <summary>A shared chore taken off the list as this page was returned to, offered back from the dog-ear.</summary>
+    public static (string Hint, Foreword.Domain.Chores.SharedChore Chore)? CarriedUndo { get; set; }
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         ProblemLabel.Text = CarriedProblem ?? string.Empty;
         ProblemLabel.IsVisible = CarriedProblem is not null;
         CarriedProblem = null;
-        await Render();
+        Render();
+        await RenderSharedAsync();
+
+        if (CarriedUndo is { } undo)
+        {
+            CarriedUndo = null;
+            OfferUndo(undo.Hint, () => _ = RestoreAsync(undo.Chore));
+        }
+
+        // Google Tasks is read once, here or in the morning, whichever comes first. Best effort: the
+        // phone's own tasks are already drawn, and the next open looks again if this one could not.
+        try
+        {
+            var before = store.All().Count;
+            await IPlatformApplication.Current!.Services.GetRequiredService<GoogleTaskAbsorber>().AbsorbOnce();
+            if (store.All().Count != before)
+            {
+                Render();
+            }
+        }
+        catch (Exception ex)
+        {
+            Storyworthtelling.Maui.Diagnostics.MauiLog.Current?.Write("Tasks", Microsoft.Extensions.Logging.LogLevel.Warning, "Google tasks couldn’t be absorbed yet", ex);
+        }
     }
 
-    private async Task Render()
+    /// <summary>
+    /// The shared section, read from this phone's copy of the chore file. A file that will not read says so under the heading
+    /// rather than showing an empty list that looks like there are no chores.
+    /// </summary>
+    private async Task RenderSharedAsync()
+    {
+        SharedRows.Clear();
+        SharedStatusLabel.IsVisible = false;
+
+        try
+        {
+            var household = ChoreAccess.Household();
+            var book = await ChoreAccess.File.ReadAsync(CancellationToken.None);
+            var rows = ChoreListing.Rows(book.Chores, household.Names, DateOnly.FromDateTime(DateTime.Today));
+            SharedEmptyLabel.IsVisible = rows.Count == 0;
+
+            foreach (var row in rows)
+            {
+                AddSharedRow(row);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Storyworthtelling.Maui.Diagnostics.MauiLog.Current?.Write("Chores", Microsoft.Extensions.Logging.LogLevel.Warning, "The shared chores couldn’t be read", exception);
+            SharedStatusLabel.IsVisible = true;
+            SharedStatusLabel.Text = "Couldn’t read the shared chores: " + Storyworthtelling.Diagnostics.PlainError.Describe(exception, "Foreword") + ".";
+        }
+    }
+
+    private void AddSharedRow(ChoreRow row)
+    {
+        if (SharedRows.Count > 0)
+        {
+            SharedRows.Add(new BoxView
+            {
+                HeightRequest = DesignTokens.Shape.HairlineDp,
+                Color = PaperResources.Colour("Hairline"),
+            });
+        }
+
+        var title = new Label { Text = row.Title, Style = PaperResources.Token<Style>("CardRowTitle") };
+        if (row.Done)
+        {
+            title.TextDecorations = TextDecorations.Strikethrough;
+            title.TextColor = PaperResources.Colour("InkMuted");
+        }
+
+        var grid = new Grid
+        {
+            Padding = new Thickness(row.IsPiece ? 32 : 16, 12, 16, 12),
+            MinimumHeightRequest = DesignTokens.Shape.TouchTargetDp,
+            Children =
+            {
+                new VerticalStackLayout
+                {
+                    Children =
+                    {
+                        title,
+                        new Label { Text = row.Minutes + " · " + row.For, Style = PaperResources.Token<Style>("CardRowDescription") },
+                    },
+                },
+            },
+        };
+
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += async (_, _) => await Navigation.PushAsync(new SharedChoreEditPage(row.Id));
+        grid.GestureRecognizers.Add(tap);
+        SharedRows.Add(grid);
+    }
+
+    private async Task RestoreAsync(Foreword.Domain.Chores.SharedChore chore)
+    {
+        try
+        {
+            await ChoreAccess.File.SaveAsync(chore, CancellationToken.None);
+            await ChoreAccess.SyncAfterEditAsync();
+            await RenderSharedAsync();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Storyworthtelling.Maui.Diagnostics.MauiLog.Current?.Write("Chores", Microsoft.Extensions.Logging.LogLevel.Warning, "The chore couldn’t be put back", exception);
+            SharedStatusLabel.IsVisible = true;
+            SharedStatusLabel.Text = "Couldn’t put the chore back: " + Storyworthtelling.Diagnostics.PlainError.Describe(exception, "Foreword") + ".";
+        }
+    }
+
+    private void Render()
     {
         Rows.Clear();
 
@@ -51,31 +161,13 @@ public partial class TasksPage : BinderPage
               + $"{away.From:d MMMM}–{away.Until:d MMMM}, while away."
             : string.Empty;
 
-        var tasks = GoogleTaskMirror.Merge(store.All(), await ReadGoogle());
+        var tasks = store.All();
 
         EmptyLabel.IsVisible = tasks.Count == 0;
 
         foreach (var task in tasks)
         {
             AddRow(task, Rows.Count > 0);
-        }
-    }
-
-    /// <summary>
-    /// Google's half, best-effort. Foreword's own rules are on the phone and must still be listed
-    /// when the network is not — a screen that showed nothing because a sync failed would look like
-    /// a screen that had lost everything.
-    /// </summary>
-    private async Task<IReadOnlyList<Domain.Models.TodoItem>> ReadGoogle()
-    {
-        try
-        {
-            return await IPlatformApplication.Current!.Services
-                .GetRequiredService<IGoogleTasksClient>().GetMyTasks();
-        }
-        catch
-        {
-            return [];
         }
     }
 
@@ -170,6 +262,9 @@ public partial class TasksPage : BinderPage
 
     private async void OnAddClicked(object sender, EventArgs e) =>
         await Navigation.PushAsync(new NewTaskPage());
+
+    private async void OnAddChoreClicked(object sender, EventArgs e) =>
+        await Navigation.PushAsync(new NewTaskPage(shared: true));
 
     private async void OnAwayClicked(object sender, EventArgs e) =>
         await Navigation.PushAsync(new AwayPage());

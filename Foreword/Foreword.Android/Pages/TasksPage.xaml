@@ -33,12 +33,23 @@
                 <!-- A task the read-back screen saved here but could not put in Google. -->
                 <Label x:Name="ProblemLabel" Style="{StaticResource ErrorLabel}" IsVisible="False" />
 
-                <Border Style="{StaticResource GroupCard}" Margin="0,16,0,0">
+                <Label Text="Yours" Style="{StaticResource GroupLabel}" Margin="0,16,0,0" />
+                <Border Style="{StaticResource GroupCard}">
                     <VerticalStackLayout x:Name="Rows" />
                 </Border>
 
                 <Label x:Name="EmptyLabel" Style="{StaticResource CardCaption}" IsVisible="False"
                        Text="Nothing yet. Everything that could print appears here — the rules you write and the tasks in Google." />
+
+                <!-- The shared section: the household's chores. Only these are shared with the other
+                     phone; everything above stays on this one. -->
+                <Label Text="Shared" Style="{StaticResource GroupLabel}" Margin="0,24,0,0" />
+                <Label x:Name="SharedStatusLabel" Style="{StaticResource ErrorLabel}" IsVisible="False" />
+                <Border Style="{StaticResource GroupCard}">
+                    <VerticalStackLayout x:Name="SharedRows" />
+                </Border>
+                <Label x:Name="SharedEmptyLabel" Style="{StaticResource CardCaption}" IsVisible="False"
+                       Text="No shared chores yet. Add one and Foreword puts it in a gap on somebody’s day." />
 
             </VerticalStackLayout>
         </ScrollView>
@@ -47,6 +58,8 @@
         <kit:PaperBar Grid.Row="1">
                 <Button Text="Away" Clicked="OnAwayClicked"
                         Style="{StaticResource QuietButton}" />
+                <Button Text="Add a chore" Clicked="OnAddChoreClicked"
+                        Style="{StaticResource SecondaryButton}" />
                 <Button Text="Add a task" Clicked="OnAddClicked" />
         </kit:PaperBar>
     </Grid>

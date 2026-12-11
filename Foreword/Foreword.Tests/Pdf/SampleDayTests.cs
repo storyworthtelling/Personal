@@ -69,6 +69,12 @@ public class SampleDayTests
         { Columns = Household.Layout.Printed,
             Date = day,
             Agenda = agenda,
+            SharedTasks =
+            [
+                new(new Foreword.Domain.Tasks.ForewordTask { Id = "c1", Title = "Wipe the counters", Kind = Foreword.Domain.Tasks.TaskKind.Once }, "10 min"),
+                new(new Foreword.Domain.Tasks.ForewordTask { Id = "c2", Title = "Take out the bins", Kind = Foreword.Domain.Tasks.TaskKind.Rule }, "5 min"),
+                new(new Foreword.Domain.Tasks.ForewordTask { Id = "c3", Title = "Sort the shelves", Kind = Foreword.Domain.Tasks.TaskKind.Once }, "15 min · part of Garage"),
+            ],
             Voice = "Two of Sam\u2019s land on top of each other at half three, and the lawn has moved to today.",
             ChecklistVoice = "Eight things, and the lawn is the only one that will take you an hour.",
             Outlook =

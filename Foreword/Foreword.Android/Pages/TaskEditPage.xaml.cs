@@ -47,6 +47,10 @@ public partial class TaskEditPage : BinderPage
             Style = PaperResources.Token<Style>("MonoEntry"),
         }.Committing(value => Commit(task with { Title = value })));
 
+        AddRow("When", Segmented(
+            ["Not set", "Morning", "During the day", "Evening"], WhenName(task.When),
+            picked => Commit(task with { When = WhenOf(picked) })));
+
         switch (task.Kind)
         {
             case TaskKind.Rule:
@@ -132,14 +136,10 @@ public partial class TaskEditPage : BinderPage
         }));
 
     /// <summary>
-    /// What the screen says under the form. A once task says where it lives, because its title and
-    /// date are Google's and an owner who did not know that would wonder why an edit here changed
-    /// their phone's task list.
+    /// What the screen says under the form.
     /// </summary>
     private string Foot() => task.Kind switch
     {
-        TaskKind.Once when task.GoogleTaskId is { Length: > 0 } =>
-            "This one lives in Google Tasks. Changes here are written back there.",
         TaskKind.Rule when task.Repeat == Repeat.Daily =>
             "Printed every morning. Paused only while you are away.",
         _ => string.Empty,
@@ -157,12 +157,12 @@ public partial class TaskEditPage : BinderPage
             return;
         }
 
-        _ = Save();
+        Save();
     }
 
-    private async Task Save()
+    private void Save()
     {
-        var result = await IPlatformApplication.Current!.Services
+        var result = IPlatformApplication.Current!.Services
             .GetRequiredService<TaskEditor>().Save(task);
 
         StatusLabel.IsVisible = !result.Saved;
@@ -174,7 +174,7 @@ public partial class TaskEditPage : BinderPage
         // Audit 11 §15: an async void with no try crashed the app on a failure; it is said on the page instead.
         try
         {
-            var result = await IPlatformApplication.Current!.Services
+            var result = IPlatformApplication.Current!.Services
                 .GetRequiredService<TaskEditor>().Delete(task);
 
             if (!result.Saved)
@@ -313,6 +313,22 @@ public partial class TaskEditPage : BinderPage
             Children = { stepper, reading },
         };
     }
+
+    private static string WhenName(TaskBand? when) => when switch
+    {
+        TaskBand.Morning => "Morning",
+        TaskBand.DuringTheDay => "During the day",
+        TaskBand.Evening => "Evening",
+        _ => "Not set",
+    };
+
+    private static TaskBand? WhenOf(string name) => name switch
+    {
+        "Morning" => TaskBand.Morning,
+        "During the day" => TaskBand.DuringTheDay,
+        "Evening" => TaskBand.Evening,
+        _ => null,
+    };
 
     private static string WindowName(TaskWindow window) => window switch
     {

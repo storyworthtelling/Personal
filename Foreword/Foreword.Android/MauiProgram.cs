@@ -169,6 +169,12 @@ public static class MauiProgram
                 sp.GetRequiredService<IGoogleAccessTokenProvider>(),
                 new Storyworthtelling.Google.Android.GoogleHttpClientFactory()));
         builder.Services.AddTransient<IGoogleCalendarClient, GoogleCalendarClient>();
+        builder.Services.AddTransient<Foreword.Infrastructure.Chores.ITaskTimeCalendar, Foreword.Infrastructure.Google.GoogleTaskTimeCalendar>();
+        builder.Services.AddSingleton<Foreword.Infrastructure.Chores.TaskTimeWriter>();
+        builder.Services.AddSingleton<Foreword.Domain.Interfaces.ISharedChoreLines>(sp =>
+            new Foreword.Infrastructure.Chores.ChoreLinesSource(
+                sp.GetRequiredService<Foreword.Infrastructure.Chores.ChoreFile>(),
+                () => ChoreMorning.MyPersonId(ForewordHousehold.FileFrom(sp).People)));
         builder.Services.AddTransient<IGoogleTasksClient, GoogleTasksClient>();
         builder.Services.AddTransient<CalendarColumnMapper>();
         builder.Services.AddTransient<WorkScheduleAugmenter>();
@@ -176,6 +182,7 @@ public static class MauiProgram
         builder.Services.AddTransient<IDayPdfComposer, DayPdfComposer>();
         builder.Services.AddSingleton<ITaskStore, TaskStore>();
         builder.Services.AddTransient<TaskEditor>();
+        builder.Services.AddTransient<GoogleTaskAbsorber>();
         builder.Services.AddHttpClient<ITaskReadingClient, ClaudeTaskReader>()
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
         // Storyworthtelling.Handwriting (Index-P11 Release F): Foreword supplies its own exact
@@ -209,6 +216,7 @@ public static class MauiProgram
         builder.Services.AddHttpClient<GoogleGeocodingClient>()
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
         builder.Services.AddTransient<HomeLocator>();
+        builder.Services.AddSingleton<IDayShapeSource>(sp => new OwnDayShape(sp));
         builder.Services.AddTransient<DailyDeliveryService>();
 
         // Prayer (P9 Release H): the third document. Its own composer and its own two Claude calls,
@@ -289,6 +297,26 @@ public static class MauiProgram
                     role,
                     () => DateTimeOffset.UtcNow),
                 Storyworthtelling.People.PeopleFileAccess.Owner);
+        });
+
+        // The household's shared chores: one encrypted merge-safe Drive file that both phones read and write. Its own folder,
+        // so its install id and clock are not the household's.
+        builder.Services.AddSingleton(sp =>
+        {
+            var role = () => ForewordHousehold.Role;
+            var folder = Path.Combine(ForewordHousehold.Folder, "chores");
+            return new Foreword.Infrastructure.Chores.ChoreFile(
+                new Storyworthtelling.Household.LocalHouseholdStore(folder, Foreword.Infrastructure.Chores.ChoreFile.FileName),
+                new Storyworthtelling.Household.DriveHouseholdStore(
+                    new DriveTextFile(VoiceDriveFactory(sp), Foreword.Infrastructure.Chores.ChoreFile.FileName, sp.GetRequiredService<InMemoryDriveFileIdStore>(), readCache: DriveReadCache.Shared),
+                    Foreword.Infrastructure.Chores.ChoreFile.FileName,
+                    () => CredentialStore.VaultPassphrase,
+                    () => Storyworthtelling.Household.HouseholdSync.MayCreateFile(role())),
+                new Storyworthtelling.People.PeopleInstallStore(folder),
+                new Foreword.Infrastructure.Chores.ChoreFileSeams(
+                    () => CredentialStore.VaultPassphrase.Length > 0,
+                    () => CredentialStore.GoogleAccountEmail.Length > 0,
+                    () => DateTimeOffset.UtcNow));
         });
 
         // The private prayer archive: its own Drive file, encrypted with the same passphrase the

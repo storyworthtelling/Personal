@@ -50,6 +50,10 @@ public class CalendarEvent
     // Classification used by the outlook selector and work-block augmentation.
     public EventKind Kind { get; set; } = EventKind.Normal;
 
+    // Set only on a Task time block Foreword itself wrote, read back from the event's private
+    // property. It is how a plan tells its own blocks from the household's events.
+    public string? TaskTimeKey { get; init; }
+
     public RecurrenceFrequency Recurrence { get; init; } = RecurrenceFrequency.None;
 
     // The COUNT from the event's RRULE when present (null when open-ended or non-recurring).

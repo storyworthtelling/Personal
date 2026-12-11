@@ -70,7 +70,42 @@ public class DailyDeliveryServiceTests
             handwriting.Object, remarkable.Object, new PaperDelivery(remarkable.Object),
             Options.Create(new AnthropicOptions { ConfidenceThreshold = 0.6 }),
             NullLogger<DailyDeliveryService>.Instance,
-            voice);
+            voice,
+            sharedChores: sharedChores);
+
+    private Foreword.Domain.Interfaces.ISharedChoreLines? sharedChores;
+
+    private sealed class FakeChoreLines(Func<IReadOnlyList<PrintedTask>> answer) : Foreword.Domain.Interfaces.ISharedChoreLines
+    {
+        public Task<IReadOnlyList<PrintedTask>> ForAsync(DateOnly date, AwayPause away) => Task.FromResult(answer());
+    }
+
+    [Fact]
+    public async Task TheDayCarriesThisPersonsSharedChoresApartFromTheirOwnTasks()
+    {
+        var chore = new PrintedTask(new ForewordTask { Id = "c1", Title = "Wipe counters", Kind = TaskKind.Once }, "10 min");
+        sharedChores = new FakeChoreLines(() => [chore]);
+        DayDocument? composed = null;
+        dayComposer.Setup(c => c.Compose(It.IsAny<DayDocument>())).Callback<DayDocument>(d => composed = d).Returns([1]);
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Equal([chore], composed!.SharedTasks);
+        Assert.DoesNotContain(composed.Tasks, t => t.Task.Id == "c1");
+    }
+
+    [Fact]
+    public async Task AChoreSourceThatFailsDoesNotStopTheDay()
+    {
+        sharedChores = new FakeChoreLines(() => throw new InvalidOperationException("the chore file would not open"));
+        DayDocument? composed = null;
+        dayComposer.Setup(c => c.Compose(It.IsAny<DayDocument>())).Callback<DayDocument>(d => composed = d).Returns([1]);
+
+        var result = await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Empty(composed!.SharedTasks);
+        Assert.NotNull(result);
+    }
 
     private IMorningVoice? voice;
 
@@ -130,6 +165,8 @@ public class DailyDeliveryServiceTests
         public void Delete(string id) => tasks.Remove(id);
 
         public AwayPause Away { get; set; } = AwayPause.None;
+
+        public bool GoogleAbsorbed { get; set; } = true;
     }
 
     private void SetupYesterdayDoc(string title, string id, IReadOnlyList<SharedParsedNote> notes)
@@ -170,7 +207,7 @@ public class DailyDeliveryServiceTests
         await CreateService().DeliverDailyDocuments(Date);
 
         calendar.Verify(c => c.AddEvent(It.Is<CalendarEvent>(e => e.Title == "Jo recital")), Times.Once);
-        tasks.Verify(t => t.AddTask("renew passport", It.IsAny<DateOnly?>()), Times.Once);
+        Assert.Contains(taskStore.All(), t => t.Title == "renew passport" && t.Kind == TaskKind.Once);
         remarkable.Verify(r => r.MoveToTrash("cal-y"), Times.Once);
         remarkable.Verify(r => r.MoveToTrash("chk-y"), Times.Once);
     }
@@ -186,7 +223,7 @@ public class DailyDeliveryServiceTests
 
         await CreateService().DeliverDailyDocuments(Date);
 
-        tasks.Verify(t => t.AddTask("renew passport", It.IsAny<DateOnly?>()), Times.Once);
+        Assert.Contains(taskStore.All(), t => t.Title == "renew passport" && t.Kind == TaskKind.Once);
         remarkable.Verify(r => r.MoveToTrash("day-y"), Times.Once);
     }
 
@@ -305,7 +342,7 @@ public class DailyDeliveryServiceTests
 
         await CreateService().DeliverDailyDocuments(Date);
 
-        tasks.Verify(t => t.AddTask("renew passport", It.IsAny<DateOnly?>()), Times.Once);
+        Assert.Contains(taskStore.All(), t => t.Title == "renew passport" && t.Kind == TaskKind.Once);
     }
 
     [Fact]

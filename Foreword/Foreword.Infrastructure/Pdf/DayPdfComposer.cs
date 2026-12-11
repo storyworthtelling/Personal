@@ -87,7 +87,7 @@ public class DayPdfComposer : IDayPdfComposer
         // control anywhere in the app.
         layout.NewPage();
         DayPageFurniture.Draw(layout, DaySection.Checklist, "Checklist");
-        ChecklistPage.Draw(layout, document.Tasks, document.ChecklistVoice);
+        ChecklistPage.Draw(layout, document.Tasks, document.SharedTasks, document.ChecklistVoice);
 
         return layout.ToPdf();
     }

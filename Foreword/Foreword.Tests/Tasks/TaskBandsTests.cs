@@ -75,4 +75,65 @@ public class TaskBandsTests
         Assert.Equal("smart", TaskBands.Kind(Task("Mow the lawn", TaskKind.Smart)));
         Assert.Equal("once", TaskBands.Kind(Task("Call Mom")));
     }
+
+    // ---- the owner's own choice, and the shape of the day (Phase 0) ----
+
+    [Fact]
+    public void ATasksOwnChoiceBeatsTheKeywords()
+    {
+        // "Bins out" would be Evening by its words; the owner put it in the middle of the day.
+        var task = Task("Bins out") with { When = TaskBand.DuringTheDay };
+        Assert.Equal(TaskBand.DuringTheDay, TaskBands.For(task));
+
+        Assert.Equal(TaskBand.Evening, TaskBands.For(Task("Call Mom") with { When = TaskBand.Evening }));
+        Assert.Equal(TaskBand.Morning, TaskBands.For(Task("Call Mom") with { When = TaskBand.Morning }));
+    }
+
+    [Fact]
+    public void NoChoiceFallsBackToTheKeywords()
+    {
+        Assert.Equal(TaskBand.Morning, TaskBands.For(Task("Vitamins") with { When = null }));
+    }
+
+    /// <summary>A repeating task keeps its usual band whatever day it falls on, weekends included.</summary>
+    [Fact]
+    public void ARepeatingTaskKeepsItsBandOnAnyDay()
+    {
+        var rule = Task("Call the school", TaskKind.Rule) with { When = TaskBand.Morning };
+
+        Assert.Equal(TaskBand.Morning, TaskBands.For(rule));
+    }
+
+    private static readonly DayShape Shape = new(new TimeOnly(8, 0), new TimeOnly(20, 0));
+
+    [Theory]
+    [InlineData(6, 30, TaskBand.Morning)]
+    [InlineData(7, 59, TaskBand.Morning)]
+    [InlineData(8, 0, TaskBand.DuringTheDay)]
+    [InlineData(12, 0, TaskBand.DuringTheDay)]
+    [InlineData(19, 59, TaskBand.DuringTheDay)]
+    [InlineData(20, 0, TaskBand.Evening)]
+    [InlineData(21, 30, TaskBand.Evening)]
+    public void ATimeFallsBeforeWorkDuringTheDayOrAfterBedtime(int hour, int minute, TaskBand expected)
+    {
+        Assert.Equal(expected, TaskBands.ForTime(new TimeOnly(hour, minute), Shape));
+    }
+
+    [Fact]
+    public void WithoutWorkHoursNothingIsBeforeWork()
+    {
+        var shape = new DayShape(null, new TimeOnly(20, 0));
+
+        Assert.Equal(TaskBand.DuringTheDay, TaskBands.ForTime(new TimeOnly(6, 0), shape));
+        Assert.Equal(TaskBand.Evening, TaskBands.ForTime(new TimeOnly(21, 0), shape));
+    }
+
+    [Fact]
+    public void WithoutABedtimeNothingIsAfterIt()
+    {
+        var shape = new DayShape(new TimeOnly(8, 0), null);
+
+        Assert.Equal(TaskBand.Morning, TaskBands.ForTime(new TimeOnly(7, 0), shape));
+        Assert.Equal(TaskBand.DuringTheDay, TaskBands.ForTime(new TimeOnly(22, 0), shape));
+    }
 }

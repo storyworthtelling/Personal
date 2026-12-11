@@ -42,14 +42,18 @@ public class ClaudeTaskReader(
         "the new year, e.g. 11 to 2), " +
         "\"ifNoDay\": \"printAnyway\" | \"skipTheWeek\" — what to do when no day in the window " +
         "qualifies; prefer printAnyway unless the sentence says the task genuinely cannot be done, " +
-        "\"due\": an ISO date or null (once only). " +
+        "\"due\": an ISO date or null (once only), " +
+        "\"minutes\": a whole number, how long it usually takes, or null when you cannot tell, " +
+        "\"when\": \"morning\" (before the owner's work starts) | \"day\" | \"evening\" (after the " +
+        "children's bedtime), or null when the sentence gives no hint. Use the times in the context " +
+        "line when there is one. Never guess from the kind of chore alone. " +
         "Choose \"smart\" only when the sentence gives a window AND a condition. A sentence with a " +
         "plain schedule is a \"rule\"; one with neither is \"once\".";
 
     private readonly AnthropicOptions options = options.Value;
     private readonly ClaudeMessagesClient claude = new(httpClient, () => options.Value.ApiKey, healthSink);
 
-    public async Task<ForewordTask?> Read(string sentence)
+    public async Task<ForewordTask?> Read(string sentence, DayShape? shape = null)
     {
         // Nothing to read, and asking a model to read nothing spends a call to be told so.
         if (string.IsNullOrWhiteSpace(sentence) || string.IsNullOrWhiteSpace(options.ApiKey))
@@ -60,7 +64,7 @@ public class ClaudeTaskReader(
         try
         {
             var reply = await claude.SendAsync(
-                ClaudeRequest.Plain(options.Model, 512, Instruction, sentence), CancellationToken.None);
+                ClaudeRequest.Plain(options.Model, 512, Instruction, WithContext(sentence, shape)), CancellationToken.None);
             return Parse(reply.Text, sentence);
         }
         catch (ClaudeRequestException ex)
@@ -73,6 +77,27 @@ public class ClaudeTaskReader(
             logger.LogWarning(ex, "Task reading failed for: {Sentence}", sentence);
             return null;
         }
+    }
+
+    /// <summary>
+    /// The sentence, and under it what the model needs to place the task in the day. Only what is
+    /// known: an unset edge is left out rather than filled with a guess.
+    /// </summary>
+    private static string WithContext(string sentence, DayShape? shape)
+    {
+        var facts = new List<string>();
+
+        if (shape?.WorkStart is { } start)
+        {
+            facts.Add($"the owner's work starts at {start:HH\\:mm}");
+        }
+
+        if (shape?.Bedtime is { } bedtime)
+        {
+            facts.Add($"the children's bedtime is {bedtime:HH\\:mm}");
+        }
+
+        return facts.Count == 0 ? sentence : $"{sentence}\n\nContext: {string.Join(" and ", facts)}.";
     }
 
     private static ForewordTask? Parse(string text, string sentence)
@@ -115,6 +140,8 @@ public class ClaudeTaskReader(
                 ? NoDayFallback.SkipTheWeek
                 : NoDayFallback.PrintAnyway,
             Due = Date(String(rule, "due")),
+            When = When(String(rule, "when")),
+            Minutes = Minutes(Int(rule, "minutes")),
 
             // Kept whatever happens, so the rule can be read again later and so the edit screen can
             // offer "retype it in your own words" against what they actually wrote.
@@ -146,6 +173,16 @@ public class ClaudeTaskReader(
             return null;
         }
     }
+
+    private static int? Minutes(int? said) => said is > 0 ? TaskMinutes.Clamp(said.Value) : null;
+
+    private static TaskBand? When(string word) => word.ToLowerInvariant() switch
+    {
+        "morning" => TaskBand.Morning,
+        "day" => TaskBand.DuringTheDay,
+        "evening" => TaskBand.Evening,
+        _ => null,
+    };
 
     private static SeasonRange Season(JsonElement rule) =>
         Int(rule, "seasonFrom") is { } from && Int(rule, "seasonTo") is { } to

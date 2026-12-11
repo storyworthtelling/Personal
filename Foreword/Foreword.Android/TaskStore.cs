@@ -7,10 +7,8 @@ namespace Foreword.Android;
 /// <summary>
 /// Foreword's own tasks and the away pause, on the phone.
 ///
-/// <para>Once tasks are deliberately absent: they live in Google and are mirrored, so the two can
-/// never disagree about a title or a due date. What is here is the part Google Tasks cannot express
-/// — a window, a season, a condition — plus the pause, which is the one thing the owner asked for
-/// that Google has no shape for at all.</para>
+/// <para>Every kind of task is here, once tasks too: Google Tasks was read once and absorbed, and is
+/// never written, so Foreword is the only copy.</para>
 ///
 /// <para>Written through the same codec the calendar screens use, so the enums go to the wire as
 /// words. That is not a style choice: a document written with numbers and read expecting words comes
@@ -44,6 +42,12 @@ public sealed class TaskStore : ITaskStore
     {
         get => CalendarMappingCodec.Read<AwayPause>(CredentialStore.AwayJson) ?? AwayPause.None;
         set => CredentialStore.AwayJson = CalendarMappingCodec.Write(value);
+    }
+
+    public bool GoogleAbsorbed
+    {
+        get => CredentialStore.GoogleAbsorbed;
+        set => CredentialStore.GoogleAbsorbed = value;
     }
 
     private static void Write(IReadOnlyList<ForewordTask> tasks) =>

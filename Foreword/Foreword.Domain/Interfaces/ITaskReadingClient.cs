@@ -19,6 +19,10 @@ public interface ITaskReadingClient
     /// not the shape asked for. The caller keeps the sentence anyway as an unparsed once task and
     /// tries again later, so a rule typed on a dead network becomes a rule without anyone retyping
     /// it.
+    ///
+    /// <para><paramref name="shape"/> tells the reader when this person's work starts and the
+    /// children go to bed, so "call the school before work" can be put in Morning. Nothing is
+    /// guessed without it.</para>
     /// </summary>
-    Task<ForewordTask?> Read(string sentence);
+    Task<ForewordTask?> Read(string sentence, DayShape? shape = null);
 }

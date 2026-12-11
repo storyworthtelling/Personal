@@ -119,4 +119,27 @@ public class TaskStoreCodecTests
     {
         Assert.Null(CalendarMappingCodec.Read<List<ForewordTask>>("{not json"));
     }
+
+    [Fact]
+    public void WhenInTheDayIsWrittenAsAWordAndReadsBack()
+    {
+        var task = new ForewordTask
+        {
+            Id = "call", Title = "Call the school", Kind = TaskKind.Once, When = TaskBand.Morning,
+        };
+
+        var written = CalendarMappingCodec.Write(task);
+
+        Assert.Contains("\"Morning\"", written, StringComparison.Ordinal);
+        Assert.Equal(TaskBand.Morning, CalendarMappingCodec.Read<ForewordTask>(written)!.When);
+    }
+
+    [Fact]
+    public void ATaskStoredBeforeWhenExistedHasNone()
+    {
+        var tasks = CalendarMappingCodec.Read<List<ForewordTask>>(
+            """[{ "Id": "v", "Title": "Vitamins", "Kind": "Rule" }]""");
+
+        Assert.Null(tasks![0].When);
+    }
 }

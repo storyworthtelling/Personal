@@ -28,8 +28,23 @@ public static partial class TaskBands
 
     public static TaskBand For(ForewordTask task)
     {
+        // The owner's own choice, then the words as a fallback for a task that has none.
+        if (task.When is { } chosen) return chosen;
         if (Mentions(task.Title, MorningWords)) return TaskBand.Morning;
         if (Mentions(task.Title, EveningWords)) return TaskBand.Evening;
+
+        return TaskBand.DuringTheDay;
+    }
+
+    /// <summary>
+    /// The band a clock time falls in for one person: before their work starts is Morning, from the
+    /// children's bedtime on is Evening, and the rest is the day. A missing end is no edge — with no
+    /// work hours nothing is before work, and with no bedtime nothing is after it.
+    /// </summary>
+    public static TaskBand ForTime(TimeOnly time, DayShape shape)
+    {
+        if (shape.WorkStart is { } start && time < start) return TaskBand.Morning;
+        if (shape.Bedtime is { } bedtime && time >= bedtime) return TaskBand.Evening;
 
         return TaskBand.DuringTheDay;
     }

@@ -7,6 +7,7 @@ using Foreword.Domain.Models;
 using Foreword.Domain.Tasks;
 using Foreword.Infrastructure.Calendar;
 using Foreword.Infrastructure.Handwriting;
+using Foreword.Infrastructure.Tasks;
 using Storyworthtelling.Paper;
 using Storyworthtelling.Remarkable;
 
@@ -31,7 +32,9 @@ public class DailyDeliveryService(
     IPaperDelivery delivery,
     IOptions<AnthropicOptions> anthropicOptions,
     ILogger<DailyDeliveryService> logger,
-    IMorningVoice? voice = null)
+    IMorningVoice? voice = null,
+    IDayShapeSource? dayShape = null,
+    ISharedChoreLines? sharedChores = null)
 {
     private const int OutlookDays = 6; // today + 6 = a seven-day window
 
@@ -58,6 +61,7 @@ public class DailyDeliveryService(
             Agenda = agenda,
             Outlook = outlook,
             Tasks = tasks,
+            SharedTasks = await SharedChoreLines(date),
             Weather = weather,
             UnreadableCarryovers = carryovers,
             Columns = columnMapper.Layout.Printed,
@@ -72,6 +76,23 @@ public class DailyDeliveryService(
             logger.LogWarning("Skipping trash of yesterday’s documents because the upload failed for {Date}", date);
 
         return new DayResult(failure is null, failure, agenda.UnreadableCalendars);
+    }
+
+    // The shared chores are another file's and another phone's business: if they cannot be read the day goes
+    // without them, and says so in the log, rather than not going.
+    private async Task<IReadOnlyList<PrintedTask>> SharedChoreLines(DateOnly date)
+    {
+        if (sharedChores is null)
+            return [];
+        try
+        {
+            return await sharedChores.ForAsync(date, taskStore.Away);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "The shared chores were left off The Day for {Date}", date);
+            return [];
+        }
     }
 
     // A line in the owner's voice, or nothing (audit W10.4): never a reason The Day does not go.
@@ -203,7 +224,14 @@ public class DailyDeliveryService(
     {
         if (note.IsTask)
         {
-            await googleTasks.AddTask(note.Text, note.When is { } w ? DateOnly.FromDateTime(w) : null);
+            taskStore.Save(new ForewordTask
+            {
+                Id = Guid.NewGuid().ToString("N"),
+                Title = note.Text,
+                Kind = TaskKind.Once,
+                Due = note.When is { } w ? DateOnly.FromDateTime(w) : null,
+                Written = note.Text,
+            });
             logger.LogInformation("Added task from handwriting: {Text}", note.Text);
             return;
         }
@@ -284,31 +312,37 @@ public class DailyDeliveryService(
     /// <summary>
     /// What prints on the checklist this morning.
     ///
-    /// <para>Foreword's own rules and Google's tasks are merged into ONE list first (T3's "one list,
-    /// not three" as a fact about the data rather than an arrangement on a page), then placed: the
+    /// <para>Every task is Foreword's own, one list (T3's "one list, not three" as a fact about the
+    /// data rather than an arrangement on a page), placed: the
     /// smart ones choose their own day from the forecast, the season and their preference, and the
     /// recurring ones sit out the mornings the owner is away.</para>
     /// </summary>
     private async Task<IReadOnlyList<PrintedTask>> PlaceTasks(
         DateOnly date, Domain.Weather.WeatherReport weather)
     {
-        IReadOnlyList<TodoItem> google = [];
-        try
-        {
-            google = await googleTasks.GetMyTasks();
-        }
-        catch (Exception ex)
-        {
-            // Google's half can fail without costing Foreword's own rules, which are on the phone.
-            logger.LogWarning(ex, "Could not read Google tasks for {Date}", date);
-        }
+        await AbsorbGoogleTasks(date);
 
         await ReadWhatCouldNotBeReadBefore();
 
-        var everything = GoogleTaskMirror.Merge(taskStore.All(), google);
-
         return TaskPlacement.ForToday(
-            everything, date, DryHoursForecast.From(weather), taskStore.Away);
+            taskStore.All(), date, DryHoursForecast.From(weather), taskStore.Away);
+    }
+
+    /// <summary>
+    /// Google Tasks is read once and brought across; after that this does nothing. A failure is
+    /// logged and tried again next morning, and never costs the owner's own tasks, which are on the
+    /// phone.
+    /// </summary>
+    private async Task AbsorbGoogleTasks(DateOnly date)
+    {
+        try
+        {
+            await new GoogleTaskAbsorber(googleTasks, taskStore).AbsorbOnce();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not absorb Google tasks for {Date}", date);
+        }
     }
 
     /// <summary>
@@ -334,7 +368,7 @@ public class DailyDeliveryService(
 
             try
             {
-                if (await taskReader.Read(unparsed.Written) is { } read)
+                if (await taskReader.Read(unparsed.Written, dayShape?.Current()) is { } read)
                 {
                     taskStore.Save(read with { Id = unparsed.Id, Unparsed = false });
                     logger.LogInformation("Read a task that could not be read before: {Title}", read.Title);
