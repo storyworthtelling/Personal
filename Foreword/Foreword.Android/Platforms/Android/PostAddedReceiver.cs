@@ -73,5 +73,5 @@ public class PostAddedReceiver : BroadcastReceiver
     public const string FileName = "post-added.json"; // not copy: a file on the phone
 
     private static void Say(string line) =>
-        MauiLog.Current?.Write(LogSources.Contract(Contract), Microsoft.Extensions.Logging.LogLevel.Information, line);
+        MauiLog.Current?.Write(LogSources.Contract(Contract), Microsoft.Extensions.Logging.LogLevel.Information, line, null);
 }
