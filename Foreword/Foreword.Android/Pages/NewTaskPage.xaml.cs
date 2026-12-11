@@ -43,7 +43,9 @@ public partial class NewTaskPage : BinderPage
         {
             var reader = IPlatformApplication.Current!.Services.GetRequiredService<ITaskReadingClient>();
 
-            if (await reader.Read(sentence) is { } read)
+            var shape = IPlatformApplication.Current!.Services.GetService<IDayShapeSource>()?.Current();
+
+            if (await reader.Read(sentence, shape) is { } read)
             {
                 await Navigation.PushAsync(new TaskReadBackPage(sentence, read));
                 return;

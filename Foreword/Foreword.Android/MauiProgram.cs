@@ -209,6 +209,7 @@ public static class MauiProgram
         builder.Services.AddHttpClient<GoogleGeocodingClient>()
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
         builder.Services.AddTransient<HomeLocator>();
+        builder.Services.AddSingleton<IDayShapeSource>(sp => new OwnDayShape(sp));
         builder.Services.AddTransient<DailyDeliveryService>();
 
         // Prayer (P9 Release H): the third document. Its own composer and its own two Claude calls,

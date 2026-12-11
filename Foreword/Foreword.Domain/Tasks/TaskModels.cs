@@ -70,6 +70,13 @@ public sealed record ForewordTask
     public required string Title { get; init; }
     public required TaskKind Kind { get; init; }
 
+    /// <summary>
+    /// Where in the day the owner put it, or nothing when they have not said. A choice, never an
+    /// inference from the title, so a task with no keyword in it still lands where it belongs
+    /// instead of in the middle column. A repeating task keeps it every day it comes round.
+    /// </summary>
+    public TaskBand? When { get; init; }
+
     // ---- a rule ----
     public Repeat Repeat { get; init; } = Repeat.Daily;
 

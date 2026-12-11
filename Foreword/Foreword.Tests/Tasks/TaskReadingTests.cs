@@ -163,4 +163,61 @@ public class TaskReadingTests
             HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
     }
+
+    // ---- when in the day (Phase 0) ----
+
+    [Theory]
+    [InlineData("morning", TaskBand.Morning)]
+    [InlineData("day", TaskBand.DuringTheDay)]
+    [InlineData("evening", TaskBand.Evening)]
+    public async Task TheReplyNamesWhenInTheDay(string word, TaskBand expected)
+    {
+        var reader = Reader(_ => Reply($$"""{"title":"Call the school","kind":"once","when":"{{word}}"}"""));
+
+        var task = await reader.Read("call the school");
+
+        Assert.Equal(expected, task!.When);
+    }
+
+    [Theory]
+    [InlineData("""{"title":"Call Mom","kind":"once"}""")]
+    [InlineData("""{"title":"Call Mom","kind":"once","when":null}""")]
+    [InlineData("""{"title":"Call Mom","kind":"once","when":"whenever"}""")]
+    public async Task NoWhenOrAnUnknownOneIsLeftBlank(string reply)
+    {
+        var reader = Reader(_ => Reply(reply));
+
+        Assert.Null((await reader.Read("call mom"))!.When);
+    }
+
+    [Fact]
+    public async Task TheModelIsToldWhenTheirWorkStartsAndTheKidsGoToBed()
+    {
+        string? sent = null;
+        var reader = Reader(request =>
+        {
+            sent = request.Content!.ReadAsStringAsync().Result;
+            return Reply("""{"title":"Call Mom","kind":"once"}""");
+        });
+
+        await reader.Read("call mom", new DayShape(new TimeOnly(8, 30), new TimeOnly(19, 45)));
+
+        Assert.Contains("08:30", sent, StringComparison.Ordinal);
+        Assert.Contains("19:45", sent, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WithNoShapeTheModelIsToldNothingAboutTheDay()
+    {
+        string? sent = null;
+        var reader = Reader(request =>
+        {
+            sent = request.Content!.ReadAsStringAsync().Result;
+            return Reply("""{"title":"Call Mom","kind":"once"}""");
+        });
+
+        await reader.Read("call mom");
+
+        Assert.DoesNotContain("goes to bed", sent, StringComparison.Ordinal);
+    }
 }

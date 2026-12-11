@@ -31,7 +31,8 @@ public class DailyDeliveryService(
     IPaperDelivery delivery,
     IOptions<AnthropicOptions> anthropicOptions,
     ILogger<DailyDeliveryService> logger,
-    IMorningVoice? voice = null)
+    IMorningVoice? voice = null,
+    IDayShapeSource? dayShape = null)
 {
     private const int OutlookDays = 6; // today + 6 = a seven-day window
 
@@ -334,7 +335,7 @@ public class DailyDeliveryService(
 
             try
             {
-                if (await taskReader.Read(unparsed.Written) is { } read)
+                if (await taskReader.Read(unparsed.Written, dayShape?.Current()) is { } read)
                 {
                     taskStore.Save(read with { Id = unparsed.Id, Unparsed = false });
                     logger.LogInformation("Read a task that could not be read before: {Title}", read.Title);

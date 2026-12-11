@@ -47,6 +47,10 @@ public partial class TaskEditPage : BinderPage
             Style = PaperResources.Token<Style>("MonoEntry"),
         }.Committing(value => Commit(task with { Title = value })));
 
+        AddRow("When", Segmented(
+            ["Not set", "Morning", "During the day", "Evening"], WhenName(task.When),
+            picked => Commit(task with { When = WhenOf(picked) })));
+
         switch (task.Kind)
         {
             case TaskKind.Rule:
@@ -313,6 +317,22 @@ public partial class TaskEditPage : BinderPage
             Children = { stepper, reading },
         };
     }
+
+    private static string WhenName(TaskBand? when) => when switch
+    {
+        TaskBand.Morning => "Morning",
+        TaskBand.DuringTheDay => "During the day",
+        TaskBand.Evening => "Evening",
+        _ => "Not set",
+    };
+
+    private static TaskBand? WhenOf(string name) => name switch
+    {
+        "Morning" => TaskBand.Morning,
+        "During the day" => TaskBand.DuringTheDay,
+        "Evening" => TaskBand.Evening,
+        _ => null,
+    };
 
     private static string WindowName(TaskWindow window) => window switch
     {
