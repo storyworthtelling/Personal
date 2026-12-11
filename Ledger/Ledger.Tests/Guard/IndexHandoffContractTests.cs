@@ -99,7 +99,7 @@ public class IndexHandoffContractTests
     {
         var receiver = ReceiverSource();
         Assert.Contains("GetStringExtra(SenderExtra)", receiver, StringComparison.Ordinal);
-        Assert.Contains("ApplyBalanceReceiptAsync(", receiver, StringComparison.Ordinal);
+        Assert.Contains("ReceiveBalanceAsync(", receiver, StringComparison.Ordinal);
     }
 
     // ---- helpers ----
