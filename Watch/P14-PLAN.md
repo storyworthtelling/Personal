@@ -402,6 +402,8 @@ with nobody marked says `NoOwner`; her setup is in §7. **M · Device · L2 · m
 
 **W-10.1.1 · The device test plan**, `Watch/P14-DEVICE-TEST-PLAN.md`, invented data only, results kept in
 the owner's own copy; a guard fails if a PBI marked Device has no check. **M · Tests · L2 · medium**
+*Built in chunk F1:* [`P14-DEVICE-TEST-PLAN.md`](P14-DEVICE-TEST-PLAN.md), groups A–L; `Watch.Tests/Guard/DeviceTestPlanCoversPlanTests`
+also fails on a device-pending chunk or an un-evidenced constant from the progress file that the plan does not name.
 **W-10.1.2 · The run**, with the owner on both watches and phones. **Device · owner**
 
 ---

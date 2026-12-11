@@ -5659,3 +5659,93 @@ and `RepoGuards.Tests` (the Beat log-line parameter list without the version).
 Nothing here has met a device: the boot and package-replaced broadcasts reaching an exported receiver on Wear OS 6, the windowed
 alarm's timing in Doze, a release-D phone ignoring `/beat/dinner`, and a release-D watch reading this phone's today. The
 `BEAT beat/dinner:` and `BEAT dinner:` lines, `CONTRACT beat/dinner:` and the rearm lines are what the weekly loop reads.
+
+---
+
+# Release F · On the watches
+
+# Chunk F1 · the device test plan and its guard (W-10.1.1)
+
+## What it is
+
+- **`Watch/P14-DEVICE-TEST-PLAN.md`**, on Constitution's template (`CONSTITUTION-P13-DEVICE-TEST-PLAN.md`): twelve groups, 107
+  checks, each with an id, its steps, what passing looks like and what to bring back, and the PBIs it covers on its own line. A
+  setup (plan §7, her watch's adb install included), B the first `build-watch.yml` main run, C Point, D the installer and Flyleaf's
+  updates, E Dash, F Wave, G Beat, H Body's day from Fitbit, I her watch, J the weekly log loop, K the constants nobody has evidence
+  for, L battery over a real day (R6). A coverage table maps every chunk and fix round that left something for a device to its
+  checks. Invented data only; results go in the owner's own copy in Drive, and a failure reopens its PBI here.
+- **`Watch.Tests/Guard/DeviceTestPlanCoversPlanTests`** reads `P14-PLAN.md`, this file and the test plan by content. It fails if a
+  PBI flagged Device (22 today, W-10.1.2 the run itself included; the retired W-5.1.8 is not a PBI) is named on no check's line, if
+  a check id repeats, if a chunk or fix round here whose notes say a device is pending is not named in the test plan, or if a name
+  in backticks under an "Un-evidenced constants" heading is missing from it.
+
+## Tests written first
+
+`DevicePbisAreReadFromTheirFlags`, `AFlagUnderTheNextHeadingIsNotThePbis`, `OnlyACheckLineCoversAPbiAndALongerIdDoesNot`,
+`AChunkIsPendingWhenItsNotesSaySo`, `ConstantsComeOnlyFromTheirSections`, `ThePlanHasDevicePbisToCover`, `EveryDevicePbiHasACheck`,
+`EveryCheckIdIsItsOwn`, `EveryDevicePendingChunkIsInThePlan`, `EveryUnevidencedConstantIsInThePlan`, `ResultsStayOutOfTheRepository`.
+
+## Red
+
+With no test plan: **11 tests, 6 failed.** Five failed for the missing file (`FileNotFoundException`), and
+`OnlyACheckLineCoversAPbiAndALongerIdDoesNot` failed on its own expectation, which was wrong (a check naming W-2.1.11 does cover
+W-2.1.11; what matters is that it does not cover W-2.1.1); the test was corrected, and the next run was 11 tests, 5 failed, all
+for the missing file. With a one-line stand-in plan the three coverage tests named everything missing: the 22 Device PBIs, 32
+chunks and fix rounds, and 27 constants.
+
+## Green
+
+With the test plan: 11 of 11. The whole suite then caught this section itself (its notes say a device is pending), so the
+test plan's coverage table names Chunk F1 too, against A1.
+
+## Decisions made (each the owner's to overturn)
+
+- **A check covers a PBI only on its own line**, so a PBI mentioned in passing in a step does not count as checked.
+- **Constants named in prose, not backticks** (Ease off's 60 s and 12 bpm, Tanaka's formula, Dash's waits, cadence's band) are in
+  group K by hand; the guard holds only the backticked names, since prose has no shape to read.
+- **The first `build-watch.yml` main run is group B, before the face**, since every install depends on it.
+
+## Not done, not verified
+
+- W-10.1.2, the run itself, is the owner's: nothing in this chunk has met a device.
+- A chunk is "device-pending" by its words ("device check pending", "met a watch", "on a device" and the like); a future note
+  phrased otherwise would slip past the guard.
+
+**Totals:** `Watch.Tests` 3024, `RepoGuards.Tests` 537, all passed.
+
+# Release F fix round
+
+An independent review of chunk F1 found a wrong logcat tag, constants missing from group K, three guard gaps and four wrong or
+thin checks. The guard changes were written test-first; the figures are from real runs on 11 Dec 2026.
+
+## Red runs
+
+- **Red 1, the guard's new tests against stubs:** `DeviceTestPlanCoversPlanTests` **14 tests, 4 failed**:
+  `AStruckPbiBoundsThePbiAboveIt` (a retired PBI's flags were read as the PBI's above), `AChunkCountsOnlyInTheCoverageTable`
+  (`NotImplementedException`), `EveryDevicePendingChunkIsInThePlan` (the same stub) and `DottedNamesBesideChosenNotMeasuredAreConstants`
+  (only the "Un-evidenced" sections were read). The last test's expectation first listed an undotted name from the middle of a
+  paragraph; the rule settled on dotted names and a paragraph's lead name, since a mid-paragraph undotted name is as often an API
+  (`MessageClient`) or a test, and the expectation was corrected before the code was written.
+- **Red 2, the real files after the code:** 14 tests, 1 failed: `EveryUnevidencedConstantIsInThePlan` named `BeatLimits`,
+  `DashLimits`, `DashReplies.BridgeCallWait`, `JustEndedCall.SightingLag`, `WaveLimits` and `WaveWaits`.
+
+## What changed
+
+- **The logcat tags are the code's:** `Point` (the installer, `Point.Installer/Background.cs`; `UPDATE` is only its lines' prefix),
+  `Dash`, `Wave` and `Beat`. D4, D6, D7 and D9 say `adb logcat -d -s Point` and quote the installer's own lines; G17 quotes
+  `TEMPO follows Beat` (`WaveLogLines.TempoFollows`); G19 quotes Beat's two re-arm lines.
+- **The guard:** each PBI ends at the next PBI marker, struck through or not; at least 22 Device PBIs must be read from the plan; a
+  chunk counts only as a row of the coverage table; and the constants now include, beside the "Un-evidenced" sections, every
+  dotted name and every paragraph's lead name in a paragraph saying "chosen, not measured", "chosen and not measured" or
+  "unevidenced".
+- **Group K grows to K15:** K13 (Dash's limits, Post's waits, the Rolodex's pages, the after-call waits), K14 (Wave's limits and
+  waits, `WaveReplies.ConnectWait`, one play in 15 minutes), K15 (Beat's limits, the strength rest and zones per kind, the
+  two-Ease-offs rule). The prose-only constants the sweep found are in them by hand.
+- **K1 names the right constants:** Ease off's 60 s is `ExertionWatch.AboveFor` (with its other constants); `SustainedFor` is the
+  zone limits' history peak, now listed under them.
+- **E17:** a contact kept only on the phone rings the watch first time (Release B fix round). **H1:** a day with no Beat session,
+  since Beat's written-back steps read as `constitution`. **G19:** the re-arm after an app update as well as a restart.
+
+## Totals
+
+`Watch.Tests` 3027, all passed. The test plan has 111 checks.
