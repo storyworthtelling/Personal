@@ -61,7 +61,7 @@ public sealed class HouseholdSetupStore(Context context, Func<RosterView?> roste
     }
 
     /// <summary>
-    /// Makes this phone's setup the household's (Foreword's): its adults, pickup, calendars, dinner and bedtime, keeping who this phone
+    /// Makes this phone's setup the household's (Foreword's): its adults, calendars, dinner and bedtime, keeping who this phone
     /// delivers for. Written only when something differs; nothing when the household is empty. Returns what to say, or null.
     /// </summary>
     public string? FollowHousehold(Storyworthtelling.People.HouseholdPeople household)

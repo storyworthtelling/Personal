@@ -65,7 +65,6 @@ public static class DiagnosticsPhrases
         AssumedSetting.DinnerTime => "Dinner time",
         AssumedSetting.BedtimeRoutine => "Bedtime routine",
         AssumedSetting.LunchGap => "Lunch gap",
-        AssumedSetting.PickupDuty => "Pickup duty",
         AssumedSetting.WorkHours => "Work hours",
         AssumedSetting.TimeZone => "Time zone",
         _ => throw Undefined(nameof(setting)),

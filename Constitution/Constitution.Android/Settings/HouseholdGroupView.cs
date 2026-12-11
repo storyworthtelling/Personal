@@ -13,7 +13,7 @@ namespace Constitution.Settings;
 
 /// <summary>
 /// The body of the Household group (book p.17): the people with their tag and one muted line, the children's bedtime in mono, the
-/// family dinner, pickup, who this phone delivers for, and the calendars. Drawn from <see cref="HouseholdGroupModel"/>; a change is
+/// family dinner, who this phone delivers for, and the calendars. Drawn from <see cref="HouseholdGroupModel"/>; a change is
 /// written through <see cref="PlanningSetupFromRoster"/> and <see cref="PlanningSetupFile"/> (by <see cref="HouseholdSetupStore"/>) and
 /// answered by one inline sentence, never a toast or a dialog. The model carries no birthdate, so this view cannot show one.
 /// </summary>
@@ -59,7 +59,7 @@ public static class HouseholdGroupView
             body.AddView(PaperUi.Secondary(context, readOnly), Gap(DesignTokens.Space.X2));
         }
 
-        AddPickup(context, body, model, choices, store, onSaved, Gap);
+        AddDelivery(context, body, model, choices, store, onSaved, Gap);
         AddTime(context, body, model.Bedtime, choices.Bedtime ?? BedtimeRoutine.Assumed.Bedtime,
             time => HouseholdGroupModel.CheckBedtime(time) ?? store.Save(choices with { Bedtime = time }), onSaved, Gap, !model.ForewordOwns);
         AddTime(context, body, model.Dinner, choices.DinnerStart ?? FamilyDinner.Assumed.Start,
@@ -85,36 +85,13 @@ public static class HouseholdGroupView
         return body;
     }
 
-    private static void AddPickup(
+    private static void AddDelivery(
         Context context, LinearLayout body, HouseholdGroupModel model, HouseholdChoices choices, HouseholdSetupStore store,
         Action<string> onSaved, Func<int, LinearLayout.LayoutParams> gap)
     {
-        foreach (var row in model.Pickup)
+        if (model.Adults.Count > 0)
         {
-            var line = new LinearLayout(context) { Orientation = Orientation.Horizontal };
-            line.SetGravity(GravityFlags.CenterVertical);
-            line.AddView(PaperUi.Body(context, row.Name), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
-            if (row.Editable)
-            {
-                var name = row.Name;
-                line.AddView(PaperUi.Segmented(context, ["Off pickup", "On pickup"], index =>
-                {
-                    var pickup = choices.Pickup.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
-                    pickup[name] = index == 1;
-                    onSaved(store.Save(choices with { Pickup = pickup }));
-                }, row.OnPickup ? 1 : 0));
-            }
-            else
-            {
-                line.AddView(PaperUi.Secondary(context, row.OnPickup ? "on pickup" : "not on pickup"));
-            }
-
-            body.AddView(line, gap(DesignTokens.Space.X3));
-        }
-
-        if (model.Pickup.Count > 0)
-        {
-            var names = model.Pickup.Select(row => row.Name).ToList();
+            var names = model.Adults.Select(row => row.Name).ToList();
             var selected = names.FindIndex(name => string.Equals(name, choices.DeliversHere, StringComparison.OrdinalIgnoreCase));
             body.AddView(PaperUi.Label(context, "Pages delivered here for"), gap(DesignTokens.Space.X4));
             body.AddView(

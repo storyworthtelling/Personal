@@ -23,12 +23,10 @@ public class PlanningSetupCodecTests
         Assert.Equal(["Sam", "Lee"], setup.Adults.Select(adult => adult.Name));
         var sam = setup.Adults[0];
         Assert.Equal("sam@example.com", sam.CalendarId);
-        Assert.True(sam.OnPickup);
         Assert.Equal(["sam@example.com"], sam.Addresses);
         Assert.Equal(["Dad"], sam.OtherNames);
         Assert.True(sam.DeliversHere);
         var lee = setup.Adults[1];
-        Assert.False(lee.OnPickup);
         Assert.False(lee.DeliversHere);
         Assert.Equal("family@example.com", setup.FamilyCalendarId);
         Assert.Equal(["robin@example.com", "juniper@example.com"], setup.ChildrenCalendarIds);
@@ -60,7 +58,7 @@ public class PlanningSetupCodecTests
     {
         var written = PlanningSetupCodec.Write(HouseholdData.Setup());
 
-        foreach (var key in new[] { "version", "zone", "adults", "name", "calendar", "pickup", "addresses", "otherNames", "deliversHere", "familyCalendar", "childrenCalendars", "dinner", "dinnerMinutes", "bedtime" })
+        foreach (var key in new[] { "version", "zone", "adults", "name", "calendar", "addresses", "otherNames", "deliversHere", "familyCalendar", "childrenCalendars", "dinner", "dinnerMinutes", "bedtime" })
         {
             Assert.Contains($"\"{key}\"", written, StringComparison.Ordinal);
         }
@@ -135,7 +133,6 @@ public class PlanningSetupCodecTests
         Assert.Null(setup.DinnerStart);
         Assert.Null(setup.DinnerLength);
         Assert.Null(setup.Bedtime);
-        Assert.Null(setup.Adults[0].OnPickup);
         Assert.Empty(setup.DeliverFor);
     }
 

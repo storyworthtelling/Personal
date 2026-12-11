@@ -12,19 +12,19 @@ internal static class Household
     public static HlcTimestamp Next() => new(++wall, 0);
 
     public static HouseholdPerson Sam() =>
-        new("sam", "Sam", IsChild: false, Birthdate: null, OnPickup: true, GoogleAddress: "sam@example.com", CalendarId: "sam@example.com");
+        new("sam", "Sam", IsChild: false, Birthdate: null, GoogleAddress: "sam@example.com", CalendarId: "sam@example.com");
 
     public static HouseholdPerson Lee() =>
-        new("lee", "Lee", IsChild: false, Birthdate: null, OnPickup: false, GoogleAddress: "lee@example.com", CalendarId: "lee@example.com");
+        new("lee", "Lee", IsChild: false, Birthdate: null, GoogleAddress: "lee@example.com", CalendarId: "lee@example.com");
 
     public static HouseholdPerson Robin() =>
-        new("robin", "Robin", IsChild: true, Birthdate: new DateOnly(2016, 4, 9), OnPickup: false, GoogleAddress: null, CalendarId: "robin-cal@example.com");
+        new("robin", "Robin", IsChild: true, Birthdate: new DateOnly(2016, 4, 9), GoogleAddress: null, CalendarId: "robin-cal@example.com");
 
     public static HouseholdDocument WithFour()
     {
         var editor = new HouseholdPeopleEditor(canEdit: true);
         var document = HouseholdDocument.Empty;
-        foreach (var person in new[] { Sam(), Lee(), Robin(), new HouseholdPerson("juniper", "Juniper", true, null, false, null, null) })
+        foreach (var person in new[] { Sam(), Lee(), Robin(), new HouseholdPerson("juniper", "Juniper", true, null, null, null) })
         {
             document = editor.Put(document, person, Next(), Writer).Document;
         }

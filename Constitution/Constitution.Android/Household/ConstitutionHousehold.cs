@@ -71,7 +71,7 @@ public sealed class ConstitutionHousehold
             {
                 await Service.SyncAsync(token);
 
-                // Foreword's household follows every pass: the people, pickup, calendars, dinner and bedtime.
+                // Foreword's household follows every pass: the people, calendars, dinner and bedtime.
                 await ConstitutionPeople.For(context).RefreshAsync(token);
             },
             exception => HeadLog.Warn(LogTag, "A household pass failed unexpectedly: " + exception.GetType().Name),

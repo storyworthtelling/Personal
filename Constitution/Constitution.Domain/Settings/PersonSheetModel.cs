@@ -23,7 +23,6 @@ public sealed record PersonSheetModel(
     PersonId Id,
     string Title,
     string RoleLine,
-    string? PickupLine,
     string? CalendarLine,
     bool CanEdit,
     string? ReadOnlyNote,
@@ -65,7 +64,6 @@ public sealed record PersonSheetModel(
             entry.Id,
             entry.Name,
             entry.Role == MemberRole.Child ? "Child" : "Adult",
-            entry.Role == MemberRole.Adult ? (entry.OnPickup ? "On pickup" : "Not on pickup") : null,
             entry.GoogleAddress is { } address ? "Calendar shared with " + address : null,
             editor.CanEdit,
             editor.ReadOnlyNote,
@@ -78,7 +76,6 @@ public sealed record PersonSheetModel(
     {
         PersonProblem.NameMissing => "Give them a name.",
         PersonProblem.NameTooLong => $"A name can be at most {RosterPerson.MaxNameLength} characters.",
-        PersonProblem.ChildOnPickup => "A child is never on pickup; pickup is an adult’s.",
         PersonProblem.AddressShape => "That isn’t an address: it needs one @ with something on each side and no spaces.",
         PersonProblem.NotOnTheRoster => RosterRemoval.NotOnTheRosterSentence,
         _ => throw new ArgumentOutOfRangeException(nameof(problem), problem, "That problem has no words yet."),
@@ -92,14 +89,14 @@ public sealed record PersonSheetSave(HouseholdDocument Document, IReadOnlyList<P
 }
 
 /// <summary>
-/// Saves what the sheet edits (name, pickup, Google address) over the person's record, checked by the roster's own rules
+/// Saves what the sheet edits (name, Google address) over the person's record, checked by the roster's own rules
 /// (<see cref="HouseholdPersonSheet.Check"/>). The role is not edited here. The person's existing birthdate is read from the record
 /// and handed back to the same write, so an edit never clears it, and the sheet's caller never holds one.
 /// </summary>
 public static class PersonSheetEdit
 {
     public static PersonSheetSave Apply(
-        RosterEditor editor, HouseholdDocument document, PersonId id, string name, bool onPickup, string? googleAddress, HlcTimestamp stamp, string writer)
+        RosterEditor editor, HouseholdDocument document, PersonId id, string name, string? googleAddress, HlcTimestamp stamp, string writer)
     {
         ArgumentNullException.ThrowIfNull(editor);
         ArgumentNullException.ThrowIfNull(document);
@@ -114,7 +111,7 @@ public static class PersonSheetEdit
             return new PersonSheetSave(document, [PersonProblem.NotOnTheRoster], null);
         }
 
-        var draft = new HouseholdPersonDraft(id, name, existing.Role, onPickup, googleAddress);
+        var draft = new HouseholdPersonDraft(id, name, existing.Role, googleAddress);
         var check = HouseholdPersonSheet.Check(editor, RosterView.From(document), draft, existing.Birthdate);
         if (check.Refusal is not null || check.Person is null)
         {

@@ -22,7 +22,7 @@ internal static class HouseholdData
     };
 
     public static PlanningSetup Setup() => new([
-        new HouseholdAdult("Sam", "sam@example.com", true, ["sam@example.com"], null, true),
-        new HouseholdAdult("Lee", null, null),
+        new HouseholdAdult("Sam", "sam@example.com", ["sam@example.com"], null, true),
+        new HouseholdAdult("Lee", null),
     ]);
 }

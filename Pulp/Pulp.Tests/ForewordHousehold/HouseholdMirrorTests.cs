@@ -31,12 +31,12 @@ public class HouseholdMirrorTests
         return HouseholdPeople.From(document);
     }
 
-    private static HouseholdPerson Sam => new("sam", "Sam", false, null, true, "sam@example.com", null)
+    private static HouseholdPerson Sam => new("sam", "Sam", false, null, "sam@example.com", null)
     {
         Links = new Dictionary<string, string> { [PeopleApps.Pulp] = "viewer-sam" },
     };
 
-    private static HouseholdPerson Robin => new("robin", "Robin", true, null, false, null, null);
+    private static HouseholdPerson Robin => new("robin", "Robin", true, null, null, null);
 
     private static HouseholdDocument Mirror(HouseholdDocument document, HouseholdPeople suite) =>
         HouseholdMirror.Apply(document, suite, Next, "phone-owner");
@@ -56,7 +56,7 @@ public class HouseholdMirrorTests
     {
         // Pulp knew Sam as "viewer-sam"; Foreword removes that copy and keeps one it never linked to Pulp.
         var document = Mirror(HouseholdDocument.Empty, Suite(Sam, Robin));
-        var kept = new HouseholdPerson("p-3c1d", "Sam", false, null, true, "sam@example.com", null);
+        var kept = new HouseholdPerson("p-3c1d", "Sam", false, null, "sam@example.com", null);
 
         var view = HouseholdView.Of(Mirror(document, Suite(kept, Robin)));
 

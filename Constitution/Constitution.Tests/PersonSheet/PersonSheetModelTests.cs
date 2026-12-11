@@ -14,35 +14,30 @@ public class PersonSheetModelTests
         PersonSheetModel.Build(roster ?? Roster(), id, role)!;
 
     private static IEnumerable<string> Words(PersonSheetModel model) =>
-        new[] { model.Title, model.RoleLine, model.PickupLine, model.CalendarLine, model.ReadOnlyNote, model.KeepNote, model.ToString() }
+        new[] { model.Title, model.RoleLine, model.CalendarLine, model.ReadOnlyNote, model.KeepNote, model.ToString() }
             .Concat(model.Actions.Select(PersonSheetModel.LabelOf))
             .OfType<string>();
 
     [Fact]
-    public void AnAdultShowsNameRolePickupAndCalendar()
+    public void AnAdultShowsNameRoleAndCalendar()
     {
         var sheet = Sheet(SheetData.Sam);
 
         Assert.Equal("Sam", sheet.Title);
         Assert.Equal("Adult", sheet.RoleLine);
-        Assert.Equal("On pickup", sheet.PickupLine);
         Assert.Equal("Calendar shared with sam@example.com", sheet.CalendarLine);
     }
 
     [Fact]
-    public void AnAdultOffPickupSaysSo()
+    public void AnAdultWithNoAddressHasNoCalendarLine()
     {
-        Assert.Equal("Not on pickup", Sheet(SheetData.Lee).PickupLine);
         Assert.Null(Sheet(SheetData.Lee).CalendarLine);
     }
 
     [Fact]
-    public void AChildHasNoPickupLine()
+    public void AChildIsLabelledAsOne()
     {
-        var sheet = Sheet(SheetData.Robin);
-
-        Assert.Equal("Child", sheet.RoleLine);
-        Assert.Null(sheet.PickupLine);
+        Assert.Equal("Child", Sheet(SheetData.Robin).RoleLine);
     }
 
     [Fact]

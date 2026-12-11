@@ -58,10 +58,10 @@ internal static class DocsData
 
     public static IReadOnlyList<RosterEntry> People() =>
     [
-        new(new PersonId("sam"), Sam, MemberRole.Adult, true, null),
-        new(new PersonId("lee"), Lee, MemberRole.Adult, true, null),
-        new(new PersonId("robin"), Robin, MemberRole.Child, false, null),
-        new(new PersonId("juniper"), Juniper, MemberRole.Child, false, null),
+        new(new PersonId("sam"), Sam, MemberRole.Adult, null),
+        new(new PersonId("lee"), Lee, MemberRole.Adult, null),
+        new(new PersonId("robin"), Robin, MemberRole.Child, null),
+        new(new PersonId("juniper"), Juniper, MemberRole.Child, null),
     ];
 
     public static MonthlyBudgets MonthBudget(decimal budget, decimal spent) =>

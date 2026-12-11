@@ -70,7 +70,7 @@ public class HouseholdRosterChangesTests
         var before = await Kept(rig);
 
         var removed = await new HouseholdRosterChanges(rig.Service).RemoveAsync(SheetData.Robin, CancellationToken.None);
-        var saved = await new HouseholdRosterChanges(rig.Service).SaveAsync(SheetData.Robin, "Robin R", false, null, CancellationToken.None);
+        var saved = await new HouseholdRosterChanges(rig.Service).SaveAsync(SheetData.Robin, "Robin R", null, CancellationToken.None);
 
         Assert.False(removed.Done);
         Assert.Equal(RosterEditor.PartnerReadOnlySentence, removed.Sentence);
@@ -100,7 +100,7 @@ public class HouseholdRosterChangesTests
         var before = await Kept(rig);
 
         var removed = await new HouseholdRosterChanges(rig.Service).RemoveAsync(SheetData.Robin, CancellationToken.None);
-        var saved = await new HouseholdRosterChanges(rig.Service).SaveAsync(SheetData.Sam, "Sam S", true, null, CancellationToken.None);
+        var saved = await new HouseholdRosterChanges(rig.Service).SaveAsync(SheetData.Sam, "Sam S", null, CancellationToken.None);
 
         Assert.False(removed.Done);
         Assert.Equal(rig.Service.BlockedSentence, removed.Sentence);
@@ -117,7 +117,7 @@ public class HouseholdRosterChangesTests
         using var rig = new HeadRig();
         await Hold(rig, SheetData.Full());
 
-        var result = await new HouseholdRosterChanges(rig.Service).SaveAsync(SheetData.Robin, "Robin R", false, null, CancellationToken.None);
+        var result = await new HouseholdRosterChanges(rig.Service).SaveAsync(SheetData.Robin, "Robin R", null, CancellationToken.None);
 
         Assert.True(result.Done);
         Assert.Contains("Robin R", Names(rig));
@@ -130,7 +130,7 @@ public class HouseholdRosterChangesTests
         using var rig = new HeadRig();
         await Hold(rig, SheetData.Full());
 
-        var result = await new HouseholdRosterChanges(rig.Service).SaveAsync(SheetData.Sam, "Sam", true, "not an address", CancellationToken.None);
+        var result = await new HouseholdRosterChanges(rig.Service).SaveAsync(SheetData.Sam, "Sam", "not an address", CancellationToken.None);
 
         Assert.False(result.Done);
         Assert.Contains("address", result.Sentence!, StringComparison.OrdinalIgnoreCase);

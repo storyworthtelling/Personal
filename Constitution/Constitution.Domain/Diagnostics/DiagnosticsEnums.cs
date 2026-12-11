@@ -115,9 +115,6 @@ public enum AssumedSetting
     /// <summary>The lunch gap freed on a day worked from home (<c>WorkFromHomeLunch.Assumed</c>); no setting for it exists yet.</summary>
     LunchGap,
 
-    /// <summary>Whether an adult is on pickup duty, taken as yes for anyone not known to be off it.</summary>
-    PickupDuty,
-
     /// <summary>Foreword's work schedule was missing or unreadable, so weekday hours were assumed.</summary>
     WorkHours,
 

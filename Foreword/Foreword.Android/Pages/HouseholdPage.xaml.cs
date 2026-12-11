@@ -9,7 +9,7 @@ using Storyworthtelling.Time;
 namespace Foreword.Android.Pages;
 
 /// <summary>
-/// The household every app reads, edited here: the people (name, adult or child, Google account, pickup, birthday, calendar) and the
+/// The household every app reads, edited here: the people (name, adult or child, Google account, birthday, calendar) and the
 /// household's rhythm (the family calendar, dinner, bedtime). <b>Foreword owns it</b> (<see cref="ForewordHousehold"/>): on the owner's
 /// phone every change is written to the household at once and sent to Drive; on the partner's phone the same page reads it.
 ///
@@ -134,7 +134,7 @@ public partial class HouseholdPage : BinderPage
         });
 
         var kind = new PaperSegmented([AdultWord, ChildWord], person.IsChild ? ChildWord : AdultWord) { IsEnabled = editable };
-        kind.Picked += picked => _ = Put(person with { OnPickup = picked != ChildWord && person.OnPickup, IsChild = picked == ChildWord });
+        kind.Picked += picked => _ = Put(person with { IsChild = picked == ChildWord });
 
         var account = new Entry
         {
@@ -224,13 +224,6 @@ public partial class HouseholdPage : BinderPage
             Spacing = DesignTokens.Space.X2,
             Children = { name, kind, account },
         };
-
-        if (!person.IsChild)
-        {
-            var pickup = new PaperSegmented(["Off pickup", "On pickup"], person.OnPickup ? "On pickup" : "Off pickup") { IsEnabled = editable };
-            pickup.Picked += picked => _ = Put(person with { OnPickup = picked == "On pickup" });
-            row.Children.Add(pickup);
-        }
 
         row.Children.Add(calendar);
         if (person.IsChild)
@@ -388,7 +381,7 @@ public partial class HouseholdPage : BinderPage
         }
 
         var id = "p-" + Guid.NewGuid().ToString("N")[..10]; // not copy: a record id
-        await Put(new HouseholdPerson(id, typed, IsChild: false, Birthdate: null, OnPickup: false, GoogleAddress: null, CalendarId: null));
+        await Put(new HouseholdPerson(id, typed, IsChild: false, Birthdate: null, GoogleAddress: null, CalendarId: null));
     }
 
     private async Task Put(HouseholdPerson person, Action? onRefused = null)

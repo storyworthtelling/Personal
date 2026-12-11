@@ -189,9 +189,9 @@ public class HouseholdPeopleFileTests : IDisposable
 
         var again = File();
         await again.ReadAsync(CancellationToken.None);
-        await again.EditAsync((editor, document, next, writer) => editor.Put(document, Household.Sam() with { OnPickup = false }, next(), writer), CancellationToken.None);
+        await again.EditAsync((editor, document, next, writer) => editor.Put(document, Household.Sam() with { CalendarId = "sam-new@example.com" }, next(), writer), CancellationToken.None);
 
-        Assert.False(again.People.Find("sam")!.OnPickup);
+        Assert.Equal("sam-new@example.com", again.People.Find("sam")!.CalendarId);
     }
 
     [Fact]

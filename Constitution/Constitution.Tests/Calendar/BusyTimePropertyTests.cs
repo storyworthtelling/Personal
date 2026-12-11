@@ -55,8 +55,6 @@ public class BusyTimePropertyTests
 
     private static void CheckWeek(Random random, int seed)
     {
-        var samOnPickup = random.Next(2) == 0;
-        var leeOnPickup = random.Next(4) != 0;
 
         // Entries, and for each the minutes it truly takes, by person.
         var samEntries = new List<CalendarEntry>();
@@ -93,8 +91,8 @@ public class BusyTimePropertyTests
             var titled = ChildTitles[random.Next(ChildTitles.Length)];
             var (entry, minutes) = RandomEntry(random, titled.Title);
             childEntries.Add(entry);
-            var blocksSam = titled.Names.Length > 0 ? titled.Names.Contains(Sam) : samOnPickup;
-            var blocksLee = titled.Names.Length > 0 ? titled.Names.Contains(Lee) : leeOnPickup;
+            var blocksSam = titled.Names.Length > 0 ? titled.Names.Contains(Sam) : true;
+            var blocksLee = titled.Names.Length > 0 ? titled.Names.Contains(Lee) : true;
             if (blocksSam)
             {
                 Mark(sam, minutes);
@@ -107,7 +105,7 @@ public class BusyTimePropertyTests
         }
 
         var calendars = Calendars(samEntries, leeEntries, familyEntries, childEntries);
-        var rules = Rules(samOnPickup: samOnPickup, leeOnPickup: leeOnPickup);
+        var rules = Rules();
 
         Check(Sam, sam, WorkMinutes(8, 0, 16, 0), rules, calendars, random, seed);
         Check(Lee, lee, WorkMinutes(8, 0, 15, 30), rules, calendars, random, seed);

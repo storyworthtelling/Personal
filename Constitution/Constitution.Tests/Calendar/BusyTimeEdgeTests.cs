@@ -545,7 +545,7 @@ public class BusyTimeEdgeTests
     [Fact]
     public void RulesWithTwoAdultsOfOneNameAreRefused()
     {
-        var rules = Rules() with { Adults = [SamAdult(), new Adult("SAM", true)] };
+        var rules = Rules() with { Adults = [SamAdult(), new Adult("SAM")] };
 
         Assert.Throws<ArgumentException>(() => Day(Sam, Monday, Calendars(), rules));
     }

@@ -6,7 +6,7 @@ using Storyworthtelling.People;
 namespace Foreword.Android;
 
 /// <summary>
-/// The household (<see cref="PeopleFile.FileName"/>): who lives here, their accounts, pickup and calendars, and the family calendar,
+/// The household (<see cref="PeopleFile.FileName"/>): who lives here, their accounts and calendars, and the family calendar,
 /// dinner and bedtime. <b>Foreword owns it</b>: the owner's phone edits it here and every other app (and the partner's phone) reads it.
 ///
 /// <para><see cref="RefreshAsync"/> is one round: read this phone's copy, meet Drive, then — on the owner's phone — bring across the

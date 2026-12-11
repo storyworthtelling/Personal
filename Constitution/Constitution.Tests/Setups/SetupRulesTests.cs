@@ -28,8 +28,6 @@ public class SetupRulesTests
         var rules = Made().Rules;
 
         Assert.Equal(["Sam", "Lee"], rules.Adults.Select(adult => adult.Name));
-        Assert.True(rules.FindAdult("Sam")!.OnPickup);
-        Assert.False(rules.FindAdult("Lee")!.OnPickup);
         Assert.Equal(["sam@example.com"], rules.FindAdult("Sam")!.Addresses);
         Assert.Equal(["Dad"], rules.FindAdult("Sam")!.OtherNames);
     }
@@ -97,27 +95,6 @@ public class SetupRulesTests
         Assert.DoesNotContain(AssumedSetting.BedtimeRoutine, made.Assumed);
     }
 
-    [Fact]
-    public void PickupNotSaidIsYesAndAssumed()
-    {
-        var setup = new PlanningSetup([new HouseholdAdult("Sam", "sam@example.com"), new HouseholdAdult("Lee", "lee@example.com", false)])
-        {
-            DinnerStart = new TimeOnly(18, 0),
-            Bedtime = new TimeOnly(20, 0),
-        };
-        var made = Made(setup);
-
-        Assert.True(made.Rules.FindAdult("Sam")!.OnPickup);
-        Assert.False(made.Rules.FindAdult("Lee")!.OnPickup);
-        Assert.Contains(AssumedSetting.PickupDuty, made.Assumed);
-    }
-
-    [Fact]
-    public void PickupSaidForEveryoneAssumesNothingAboutIt()
-    {
-        Assert.DoesNotContain(AssumedSetting.PickupDuty, Made().Assumed);
-    }
-
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -169,7 +146,7 @@ public class SetupRulesTests
         Assert.Equal(made.Assumed.Distinct(), made.Assumed);
         Assert.Equal(made.Assumed.Order(), made.Assumed);
         Assert.Equal(
-            [AssumedSetting.DinnerTime, AssumedSetting.BedtimeRoutine, AssumedSetting.LunchGap, AssumedSetting.PickupDuty, AssumedSetting.WorkHours, AssumedSetting.TimeZone],
+            [AssumedSetting.DinnerTime, AssumedSetting.BedtimeRoutine, AssumedSetting.LunchGap, AssumedSetting.WorkHours, AssumedSetting.TimeZone],
             made.Assumed);
     }
 

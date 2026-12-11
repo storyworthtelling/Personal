@@ -38,7 +38,6 @@ public static class HouseholdMirror
                 person.Name.Length > RosterPerson.MaxNameLength ? person.Name[..RosterPerson.MaxNameLength] : person.Name,
                 person.IsChild ? MemberRole.Child : MemberRole.Adult,
                 person.Birthdate is { } date ? new Birthdate(date) : null,
-                !person.IsChild && person.OnPickup,
                 person.GoogleAddress))
             .ToList();
     }
@@ -79,7 +78,7 @@ public static class HouseholdMirror
     }
 
     /// <summary>
-    /// The week's choices from the household: each adult's calendar and pickup, the family and children's calendars, dinner, bedtime and
+    /// The week's choices from the household: each adult's calendar, the family and children's calendars, dinner, bedtime and
     /// the zone. Who this phone delivers for is this phone's own (each phone is paired to its own tablet), so it is kept from
     /// <paramref name="thisPhone"/>.
     /// </summary>
@@ -88,15 +87,12 @@ public static class HouseholdMirror
         ArgumentNullException.ThrowIfNull(household);
         ArgumentNullException.ThrowIfNull(thisPhone);
         var calendars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var pickup = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         foreach (var adult in household.Adults)
         {
             if (adult.CalendarId is { } calendar)
             {
                 calendars[adult.Name] = calendar;
             }
-
-            pickup[adult.Name] = adult.OnPickup;
         }
 
         var rhythm = household.Rhythm;
@@ -112,7 +108,6 @@ public static class HouseholdMirror
             NoChildren = household.Children.Count == 0,
             DeliversHere = thisPhone.DeliversHere,
             AdultCalendars = calendars,
-            Pickup = pickup,
         };
     }
 

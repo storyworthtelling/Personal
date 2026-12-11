@@ -16,7 +16,7 @@ public class HouseholdImportTests
     [Fact]
     public void ASameNamedPersonIsLinkedNotDuplicated()
     {
-        var edit = Import(Household.WithFour(), PeopleApps.Pulp, new ImportedPerson("viewer-7", "sam", false, null, true, null));
+        var edit = Import(Household.WithFour(), PeopleApps.Pulp, new ImportedPerson("viewer-7", "sam", false, null, null));
 
         var people = HouseholdPeople.From(edit.Document);
         Assert.Equal(4, people.People.Count);
@@ -27,20 +27,19 @@ public class HouseholdImportTests
     public void ANewPersonKeepsTheAppsId()
     {
         var edit = Import(HouseholdDocument.Empty, PeopleApps.Constitution,
-            new ImportedPerson("p-41", "Sam", false, null, true, "sam@example.com"),
-            new ImportedPerson("p-42", "Robin", true, new DateOnly(2016, 4, 9), false, null));
+            new ImportedPerson("p-41", "Sam", false, null, "sam@example.com"),
+            new ImportedPerson("p-42", "Robin", true, new DateOnly(2016, 4, 9), null));
 
         var people = HouseholdPeople.From(edit.Document);
         Assert.Equal(["p-41", "p-42"], people.People.Select(person => person.Id).Order());
         Assert.Equal("p-42", people.FindByLink(PeopleApps.Constitution, "p-42")!.Id);
         Assert.Equal(new DateOnly(2016, 4, 9), people.Find("p-42")!.Birthdate);
-        Assert.True(people.Find("p-41")!.OnPickup);
     }
 
     [Fact]
     public void AnIdAlreadyTakenGetsTheAppsName()
     {
-        var edit = Import(Household.WithFour(), PeopleApps.Pulp, new ImportedPerson("sam", "Alex", false, null, false, null));
+        var edit = Import(Household.WithFour(), PeopleApps.Pulp, new ImportedPerson("sam", "Alex", false, null, null));
 
         Assert.Equal("Alex", HouseholdPeople.From(edit.Document).FindByLink(PeopleApps.Pulp, "sam")!.Name);
         Assert.Equal("sam-pulp", HouseholdPeople.From(edit.Document).FindByLink(PeopleApps.Pulp, "sam")!.Id);
@@ -50,21 +49,20 @@ public class HouseholdImportTests
     public void ImportFillsBlanksButNeverOverwritesForeword()
     {
         var edit = Import(Household.WithFour(), PeopleApps.Constitution,
-            new ImportedPerson("c-1", "Juniper", true, new DateOnly(2019, 1, 2), false, null),
-            new ImportedPerson("c-2", "Sam", false, null, false, "other@example.com"));
+            new ImportedPerson("c-1", "Juniper", true, new DateOnly(2019, 1, 2), null),
+            new ImportedPerson("c-2", "Sam", false, null, "other@example.com"));
 
         var people = HouseholdPeople.From(edit.Document);
         Assert.Equal(new DateOnly(2019, 1, 2), people.Find("juniper")!.Birthdate);
-        Assert.True(people.Find("sam")!.OnPickup);
         Assert.Equal("sam@example.com", people.Find("sam")!.GoogleAddress);
     }
 
     [Fact]
     public void ImportingTwiceChangesNothing()
     {
-        var first = Import(HouseholdDocument.Empty, PeopleApps.Pulp, new ImportedPerson("viewer-1", "Lee", false, null, false, null));
+        var first = Import(HouseholdDocument.Empty, PeopleApps.Pulp, new ImportedPerson("viewer-1", "Lee", false, null, null));
 
-        var second = Import(first.Document, PeopleApps.Pulp, new ImportedPerson("viewer-1", "Lee (renamed in Pulp)", false, null, false, null));
+        var second = Import(first.Document, PeopleApps.Pulp, new ImportedPerson("viewer-1", "Lee (renamed in Pulp)", false, null, null));
 
         Assert.Same(first.Document, second.Document);
     }
@@ -74,7 +72,7 @@ public class HouseholdImportTests
     {
         var partner = new HouseholdPeopleEditor(canEdit: false);
 
-        var edit = partner.Import(HouseholdDocument.Empty, PeopleApps.Pulp, [new ImportedPerson("viewer-1", "Lee", false, null, false, null)], Household.Next, "phone-partner");
+        var edit = partner.Import(HouseholdDocument.Empty, PeopleApps.Pulp, [new ImportedPerson("viewer-1", "Lee", false, null, null)], Household.Next, "phone-partner");
 
         Assert.False(edit.Accepted);
         Assert.Empty(HouseholdPeople.From(edit.Document).People);
@@ -97,7 +95,7 @@ public class HouseholdImportTests
     {
         var document = new HouseholdPeopleEditor(canEdit: true).Remove(Household.WithFour(), "lee", Household.Next(), Household.Writer).Document;
 
-        var edit = Import(document, PeopleApps.Foreword, new ImportedPerson("lee", "Lee", false, null, false, null));
+        var edit = Import(document, PeopleApps.Foreword, new ImportedPerson("lee", "Lee", false, null, null));
 
         Assert.DoesNotContain(HouseholdPeople.From(edit.Document).People, person => person.Name == "Lee");
     }
@@ -105,9 +103,9 @@ public class HouseholdImportTests
     [Fact]
     public void ANameAlreadyLinkedElsewhereIsNotAddedAgain()
     {
-        var linked = Import(Household.WithFour(), PeopleApps.Foreword, new ImportedPerson("Sam", "Sam", false, null, false, null)).Document;
+        var linked = Import(Household.WithFour(), PeopleApps.Foreword, new ImportedPerson("Sam", "Sam", false, null, null)).Document;
 
-        var edit = Import(linked, PeopleApps.Foreword, new ImportedPerson("sam-2", "Sam", false, null, false, null));
+        var edit = Import(linked, PeopleApps.Foreword, new ImportedPerson("sam-2", "Sam", false, null, null));
 
         Assert.Single(HouseholdPeople.From(edit.Document).People, person => person.Name == "Sam");
     }

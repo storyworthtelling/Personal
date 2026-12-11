@@ -55,13 +55,13 @@ public sealed class HouseholdRosterChanges(HouseholdFileService service)
         return refused is null ? new RosterChangeResult(true, null) : new RosterChangeResult(false, refused);
     }
 
-    public async Task<RosterChangeResult> SaveAsync(PersonId id, string name, bool onPickup, string? googleAddress, CancellationToken cancellationToken)
+    public async Task<RosterChangeResult> SaveAsync(PersonId id, string name, string? googleAddress, CancellationToken cancellationToken)
     {
         var editor = new RosterEditor(service.RosterRole);
         var refused = await TryEditAsync(
             (document, stamp, writer) =>
             {
-                var saved = PersonSheetEdit.Apply(editor, document, id, name, onPickup, googleAddress, stamp, writer);
+                var saved = PersonSheetEdit.Apply(editor, document, id, name, googleAddress, stamp, writer);
                 if (saved.Refusal is { } refusal)
                 {
                     throw new RefusedInsideTheEdit(refusal.Sentence);

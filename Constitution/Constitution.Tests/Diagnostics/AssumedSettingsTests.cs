@@ -15,7 +15,7 @@ public class AssumedSettingsTests
     public void EveryAssumedSettingHasItsFixedPhrase()
     {
         Assert.Equal(
-            ["Dinner time", "Bedtime routine", "Lunch gap", "Pickup duty", "Work hours", "Time zone"],
+            ["Dinner time", "Bedtime routine", "Lunch gap", "Work hours", "Time zone"],
             Enum.GetValues<AssumedSetting>().Select(DiagnosticsPhrases.Of));
     }
 

@@ -25,7 +25,7 @@ public class RatingRowsSettleTests
         new(document.Kind, document.Day, document.Subject, document.Person, document.Session, document.Pages);
 
     private static void Rename(MealRig rig, PersonId id, string name) =>
-        rig.Edit(held => HouseholdRecords.Put(held, RosterMaps.Person, new RosterPerson(id, name, MemberRole.Child, null, false, null), RosterData.At(6000), RosterData.OwnerWriter));
+        rig.Edit(held => HouseholdRecords.Put(held, RosterMaps.Person, new RosterPerson(id, name, MemberRole.Child, null, null), RosterData.At(6000), RosterData.OwnerWriter));
 
     private static void Retitle(MealRig rig, string title) =>
         rig.Edit(held => HouseholdRecords.Put(held, RecipeMaps.Recipe, Noodles() with { Title = title }, RosterData.At(6001), RosterData.OwnerWriter));
@@ -75,7 +75,7 @@ public class RatingRowsSettleTests
     public void TwoPeopleOfOneNameAreNoLongerAnAmbiguity()
     {
         using var rig = new MealRig();
-        rig.Edit(held => HouseholdRecords.Put(held, RosterMaps.Person, new RosterPerson(new PersonId("robin-two"), "Robin", MemberRole.Adult, null, false, null), RosterData.At(6000), RosterData.OwnerWriter));
+        rig.Edit(held => HouseholdRecords.Put(held, RosterMaps.Person, new RosterPerson(new PersonId("robin-two"), "Robin", MemberRole.Adult, null, null), RosterData.At(6000), RosterData.OwnerWriter));
         var document = Recipe();
 
         rig.Hook.Settled(document, RecipeResult(document, NextMorning, Circle(3, "Fine")));
@@ -87,7 +87,7 @@ public class RatingRowsSettleTests
     public void ACarriedPersonRemovedFromTheRosterIsStillReported()
     {
         using var rig = new MealRig();
-        rig.Edit(held => HouseholdRecords.Remove(held, RosterMaps.Person.KeyOf(new RosterPerson(Robin, "Robin", MemberRole.Child, null, false, null)), RosterData.At(6000), RosterData.OwnerWriter));
+        rig.Edit(held => HouseholdRecords.Remove(held, RosterMaps.Person.KeyOf(new RosterPerson(Robin, "Robin", MemberRole.Child, null, null)), RosterData.At(6000), RosterData.OwnerWriter));
         var document = Recipe();
 
         Assert.ThrowsAny<InvalidOperationException>(

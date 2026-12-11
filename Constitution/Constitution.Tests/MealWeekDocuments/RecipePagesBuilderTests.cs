@@ -186,7 +186,7 @@ public class RecipePagesBuilderTests
     [Fact]
     public void MoreEatersThanThePageHoldsIsRefusedNotTrimmed()
     {
-        var five = People().Append(new RosterEntry(new PersonId("wren"), "Wren", MemberRole.Child, false, null)).ToList();
+        var five = People().Append(new RosterEntry(new PersonId("wren"), "Wren", MemberRole.Child, null)).ToList();
 
         var error = Assert.Throws<ArgumentException>(() => Build(people: five));
 

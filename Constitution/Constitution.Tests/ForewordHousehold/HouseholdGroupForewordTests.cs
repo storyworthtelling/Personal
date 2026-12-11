@@ -21,7 +21,7 @@ public class HouseholdGroupForewordTests
         Assert.True(model.ForewordOwns);
         Assert.False(model.CanAddPerson);
         Assert.All(model.People, row => Assert.False(row.Editable));
-        Assert.All(model.Pickup, row => Assert.False(row.Editable));
+        Assert.All(model.Adults, row => Assert.False(row.Editable));
         Assert.Equal(HouseholdGroupModel.ForewordOwnsSentence, model.ReadOnlyNote);
         Assert.Contains("Foreword", model.ReadOnlyNote);
     }

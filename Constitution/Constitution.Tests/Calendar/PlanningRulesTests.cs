@@ -147,15 +147,14 @@ public class PlanningRulesTests
     [Fact]
     public void AnAdultNeedsAName()
     {
-        Assert.Throws<ArgumentException>(() => new Adult("  ", true));
+        Assert.Throws<ArgumentException>(() => new Adult("  "));
     }
 
     [Fact]
     public void AnAdultKeepsTheirAddressesAndOtherNames()
     {
-        var adult = new Adult(Sam, false, [SamAddress], ["Dad"]);
+        var adult = new Adult(Sam, [SamAddress], ["Dad"]);
 
-        Assert.False(adult.OnPickup);
         Assert.Equal([SamAddress], adult.Addresses);
         Assert.Equal(["Dad"], adult.OtherNames);
     }
@@ -163,7 +162,7 @@ public class PlanningRulesTests
     [Fact]
     public void AnAdultWithNoAddressesStillWorks()
     {
-        var adult = new Adult(Sam, true);
+        var adult = new Adult(Sam);
 
         Assert.Empty(adult.Addresses);
         Assert.Empty(adult.OtherNames);
