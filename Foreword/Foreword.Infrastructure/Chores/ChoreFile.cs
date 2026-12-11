@@ -34,7 +34,7 @@ public sealed record ChoreStanding(ChoreFileState State, DateTimeOffset? LastSyn
 public sealed record ChoreFileSeams(Func<bool> HasPassphrase, Func<bool> HasAccount, Func<DateTimeOffset> Now);
 
 /// <summary>Everything the shared section holds, as this phone's copy last read it.</summary>
-public sealed record ChoreBook(IReadOnlyList<SharedChore> Chores, ChoreCaps Caps);
+public sealed record ChoreBook(IReadOnlyList<SharedChore> Chores, ChoreCaps Caps, DateTimeOffset? OwnerLastHeard = null);
 
 /// <summary>
 /// The household's chores, kept in one encrypted merge-safe Drive file that <b>both</b> phones read
@@ -86,7 +86,8 @@ public sealed class ChoreFile
                     .OrderBy(chore => chore.Task.Title, StringComparer.OrdinalIgnoreCase)
                     .ThenBy(chore => chore.Id, StringComparer.Ordinal),
             ],
-            ChoreRecords.ReadCaps(document));
+            ChoreRecords.ReadCaps(document),
+            ChoreRecords.ReadBeat(document));
     }
 
     /// <summary>Saves a whole chore. Only the fields it holds change; any a newer build added are kept.</summary>
@@ -103,11 +104,39 @@ public sealed class ChoreFile
             cancellationToken);
     }
 
+    /// <summary>Ticks a chore off for a day. This is what the handwriting read-back calls when it sees a tick.</summary>
+    public async Task CompleteAsync(string choreId, DateOnly date, CancellationToken cancellationToken) =>
+        await SaveAsync(SharedChores.Complete(await FindAsync(choreId, cancellationToken), date), cancellationToken);
+
+    /// <summary>Sends a chore to another person: declining and being given one are the same move.</summary>
+    public async Task ReassignAsync(string choreId, string personId, CancellationToken cancellationToken) =>
+        await SaveAsync(SharedChores.Assign(await FindAsync(choreId, cancellationToken), personId), cancellationToken);
+
+    private async Task<SharedChore> FindAsync(string choreId, CancellationToken cancellationToken) =>
+        (await ReadAsync(cancellationToken)).Chores.FirstOrDefault(chore => string.Equals(chore.Id, choreId, StringComparison.OrdinalIgnoreCase))
+        ?? throw new KeyNotFoundException($"There is no chore '{choreId}' on this phone.");
+
     public Task DeleteAsync(string choreId, CancellationToken cancellationToken)
     {
         var key = ChoreRecords.KeyOf(choreId);
         return EditAsync(
             (document, stamp, writer) => document.Live(key) is { } existing ? document.With(existing.Delete(stamp(), writer)) : document,
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// The owner's install says it is alive. The partner's reads it to know whether to plan in the owner's place,
+    /// so only the owner's install writes it.
+    /// </summary>
+    public Task RecordOwnerBeatAsync(DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var key = ChoreRecords.OwnerBeatKey;
+        var fields = ChoreRecords.BeatFields(at);
+        return EditAsync(
+            (document, stamp, writer) => document.With(
+                document.Live(key) is { } existing
+                    ? existing.Edit(fields, ChoreRecords.SchemaVersion, stamp(), writer)
+                    : HouseholdRecord.Write(key, ChoreRecords.SchemaVersion, fields, stamp(), writer)),
             cancellationToken);
     }
 

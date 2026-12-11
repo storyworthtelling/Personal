@@ -16,6 +16,22 @@ internal static class ChoreRecords
 
     public const string ChoreKind = "chore";
     public const string CapsKind = "chore-caps";
+    public const string BeatKind = "chore-beat";
+
+    /// <summary>The one beat record: the owner's install saying it is alive. Last writer wins, which is the point.</summary>
+    public static RecordKey OwnerBeatKey { get; } = new(BeatKind, "owner");
+
+    public static Dictionary<string, string> BeatFields(DateTimeOffset at) => new(StringComparer.Ordinal)
+    {
+        ["at"] = at.ToString("o", CultureInfo.InvariantCulture),
+    };
+
+    public static DateTimeOffset? ReadBeat(HouseholdDocument document) =>
+        document.Live(OwnerBeatKey) is { } record
+        && record.Fields.TryGetValue("at", out var text)
+        && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at)
+            ? at
+            : null;
 
     private const string DateFormat = "yyyy-MM-dd";
 

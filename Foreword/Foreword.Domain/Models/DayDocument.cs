@@ -31,6 +31,12 @@ public sealed record DayDocument
     /// </summary>
     public IReadOnlyList<PrintedTask> Tasks { get; init; } = [];
 
+    /// <summary>
+    /// The household's shared chores that are this person's today: a section of their own under the owner's
+    /// tasks, so the two lists never mix (only this one is shared).
+    /// </summary>
+    public IReadOnlyList<PrintedTask> SharedTasks { get; init; } = [];
+
     /// <summary>What came back from the weather calls, which may be nothing at all.</summary>
     public WeatherReport Weather { get; init; } = WeatherReport.Nothing;
 

@@ -171,6 +171,10 @@ public static class MauiProgram
         builder.Services.AddTransient<IGoogleCalendarClient, GoogleCalendarClient>();
         builder.Services.AddTransient<Foreword.Infrastructure.Chores.ITaskTimeCalendar, Foreword.Infrastructure.Google.GoogleTaskTimeCalendar>();
         builder.Services.AddSingleton<Foreword.Infrastructure.Chores.TaskTimeWriter>();
+        builder.Services.AddSingleton<Foreword.Domain.Interfaces.ISharedChoreLines>(sp =>
+            new Foreword.Infrastructure.Chores.ChoreLinesSource(
+                sp.GetRequiredService<Foreword.Infrastructure.Chores.ChoreFile>(),
+                () => ChoreMorning.MyPersonId(ForewordHousehold.FileFrom(sp).People)));
         builder.Services.AddTransient<IGoogleTasksClient, GoogleTasksClient>();
         builder.Services.AddTransient<CalendarColumnMapper>();
         builder.Services.AddTransient<WorkScheduleAugmenter>();

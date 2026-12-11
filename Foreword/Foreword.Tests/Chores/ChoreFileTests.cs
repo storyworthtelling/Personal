@@ -172,17 +172,57 @@ public sealed class ChoreFileTests : IDisposable
         Assert.Equal(ChoreFileState.LocalOnly, standing.State);
         Assert.Single((await phone.ReadAsync(default)).Chores);
     }
+}
 
-    private sealed class FakeDrive : IDriveTextFile
+public sealed class ChoreFileActsTests : IDisposable
+{
+    private static readonly DateOnly Monday = new(2026, 12, 14);
+    private readonly string root = Path.Combine(Path.GetTempPath(), "chore-acts-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
     {
-        public string? Content { get; private set; }
-
-        public Task<string?> ReadAsync(CancellationToken cancellationToken) => Task.FromResult(Content);
-
-        public Task WriteAsync(string content, CancellationToken cancellationToken)
+        if (Directory.Exists(root))
         {
-            Content = content;
-            return Task.CompletedTask;
+            Directory.Delete(root, recursive: true);
         }
+    }
+
+    private ChoreFile Phone() => new(
+        new Storyworthtelling.Household.LocalHouseholdStore(root, ChoreFile.FileName),
+        new Storyworthtelling.Household.DriveHouseholdStore(new FakeDrive(), ChoreFile.FileName, () => "invented", () => true),
+        new Storyworthtelling.People.PeopleInstallStore(root),
+        new ChoreFileSeams(() => true, () => true, () => DateTimeOffset.UnixEpoch.AddDays(20000)));
+
+    private static SharedChore Chore(string id) => new() { Task = new Foreword.Domain.Tasks.ForewordTask { Id = id, Title = id, Kind = Foreword.Domain.Tasks.TaskKind.Once } };
+
+    [Fact]
+    public async Task CompletingAChoreMarksItDoneOnThatDay()
+    {
+        var phone = Phone();
+        await phone.SaveAsync(Chore("a"), default);
+
+        await phone.CompleteAsync("a", Monday, default);
+
+        Assert.Equal(Monday, Assert.Single((await phone.ReadAsync(default)).Chores).DoneOn);
+    }
+
+    [Fact]
+    public async Task SendingAChoreToTheOtherPersonChangesOnlyWhoItIsFor()
+    {
+        var phone = Phone();
+        await phone.SaveAsync(SharedChores.Assign(Chore("a"), "sam"), default);
+
+        await phone.ReassignAsync("a", "lee", default);
+
+        Assert.Equal("lee", Assert.Single((await phone.ReadAsync(default)).Chores).AssigneeId);
+    }
+
+    [Fact]
+    public async Task AChoreThatIsNotThereCannotBeCompletedOrSent()
+    {
+        var phone = Phone();
+
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => phone.CompleteAsync("nope", Monday, default));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => phone.ReassignAsync("nope", "lee", default));
     }
 }
