@@ -91,13 +91,29 @@ public sealed record HouseholdPerson
 
     public string? CalendarId { get; init; }
 
+    private IReadOnlyList<string> keywords = [];
+
+    /// <summary>
+    /// The words that place a message on this person's calendar: a teacher, a team, a room, a school. Trimmed, never blank, one of each
+    /// (case aside). Whose they are is the household's business, so they live in the encrypted household file and never in the repository.
+    /// </summary>
+    public IReadOnlyList<string> Keywords
+    {
+        get => keywords;
+        init => keywords = (value ?? [])
+            .Select(word => word?.Trim() ?? string.Empty)
+            .Where(word => word.Length > 0)
+            .DistinctBy(word => word, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     /// <summary>App name (<see cref="PeopleApps"/>) → that app's own id for this person.</summary>
     public IReadOnlyDictionary<string, string> Links { get; init; } = new Dictionary<string, string>(StringComparer.Ordinal);
 
     public bool Equals(HouseholdPerson? other) =>
         other is not null
         && Id == other.Id && Name == other.Name && IsChild == other.IsChild && Birthdate == other.Birthdate && OnPickup == other.OnPickup
-        && GoogleAddress == other.GoogleAddress && CalendarId == other.CalendarId
+        && GoogleAddress == other.GoogleAddress && CalendarId == other.CalendarId && Keywords.SequenceEqual(other.Keywords, StringComparer.Ordinal)
         && Links.Count == other.Links.Count && Links.All(pair => other.Links.TryGetValue(pair.Key, out var theirs) && theirs == pair.Value);
 
     public override int GetHashCode() => HashCode.Combine(Id, Name, IsChild, Birthdate, OnPickup, GoogleAddress, CalendarId);

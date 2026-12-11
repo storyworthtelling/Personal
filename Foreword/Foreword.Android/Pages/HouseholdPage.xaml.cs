@@ -176,6 +176,21 @@ public partial class HouseholdPage : BinderPage
             }
         });
 
+        var keywords = new Entry
+        {
+            Text = string.Join(", ", person.Keywords),
+            Placeholder = "Teacher, team, room: words that place a message",
+            IsEnabled = editable,
+        };
+        CommitOnLeave(keywords, typed =>
+        {
+            var next = typed.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (!next.SequenceEqual(person.Keywords, StringComparer.Ordinal))
+            {
+                _ = Put(person with { Keywords = next });
+            }
+        });
+
         var birthday = new Entry
         {
             Text = person.Birthdate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty,
@@ -218,6 +233,11 @@ public partial class HouseholdPage : BinderPage
         }
 
         row.Children.Add(calendar);
+        if (person.IsChild)
+        {
+            row.Children.Add(keywords);
+        }
+
         row.Children.Add(birthday);
         row.Children.Add(new HorizontalStackLayout
         {

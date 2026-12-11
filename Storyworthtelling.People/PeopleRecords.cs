@@ -33,6 +33,7 @@ internal static class PeopleRecords
             ["pickup"] = Flag(person.OnPickup),
             ["google-address"] = person.GoogleAddress ?? string.Empty,
             ["calendar"] = person.CalendarId ?? string.Empty,
+            ["keywords"] = string.Join('\n', person.Keywords),
         };
         foreach (var link in person.Links)
         {
@@ -60,6 +61,7 @@ internal static class PeopleRecords
                 Text(fields, "calendar"))
             {
                 Links = links,
+                Keywords = (Text(fields, "keywords") ?? string.Empty).Split('\n'),
             };
         }
         catch (ArgumentException exception)

@@ -16,6 +16,26 @@ public class HouseholdPeopleTests
     }
 
     [Fact]
+    public void AChildsKeywordsRoundTripAndAnEditClearsThem()
+    {
+        var document = owner.Put(HouseholdDocument.Empty, Household.Robin() with { Keywords = ["Otters", "Room 4"] }, Household.Next(), Household.Writer).Document;
+
+        Assert.Equal(["Otters", "Room 4"], HouseholdPeople.From(document).Find("robin")!.Keywords);
+
+        document = owner.Put(document, Household.Robin(), Household.Next(), Household.Writer).Document;
+
+        Assert.Empty(HouseholdPeople.From(document).Find("robin")!.Keywords);
+    }
+
+    [Fact]
+    public void KeywordsAreTrimmedDeduplicatedAndNeverBlank()
+    {
+        var robin = Household.Robin() with { Keywords = [" Otters ", "otters", "", "  ", "Room 4"] };
+
+        Assert.Equal(["Otters", "Room 4"], robin.Keywords);
+    }
+
+    [Fact]
     public void TheRosterSplitsAdultsChildrenAndPickup()
     {
         var people = HouseholdPeople.From(Household.WithFour());
