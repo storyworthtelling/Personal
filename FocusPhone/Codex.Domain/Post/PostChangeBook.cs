@@ -16,7 +16,7 @@ public sealed record ChangeEntry(
     string Id, DateTimeOffset At, ChangeKind Kind, string CalendarId, string EventId, string SourceId, EventSnapshot? Before, EventSnapshot After, bool Undone);
 
 /// <summary>An occasion waiting for the owner to say it is right (the dog-ear's job), with the event it would change if there is one.</summary>
-public sealed record PendingEvent(string Id, string SourceId, DateTimeOffset At, string CalendarId, string? ExistingEventId, ConfirmReason Reason, ExtractedEvent Event);
+public sealed record PendingEvent(string Id, string SourceId, DateTimeOffset At, string CalendarId, string? ExistingEventId, ConfirmReason Reason, ExtractedEvent Event, EventClash? Clash = null);
 
 public abstract record UndoPlan
 {

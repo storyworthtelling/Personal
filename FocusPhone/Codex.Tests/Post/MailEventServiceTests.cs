@@ -148,6 +148,94 @@ public class MailEventServiceTests
         Assert.Empty(calendar.Inserts);
     }
 
+    private sealed class FakeClashSources : IClashSources
+    {
+        public List<IReadOnlyList<ExistingEvent>> Parents { get; } = [];
+        public Dictionary<(string, string), int> Drives { get; } = [];
+
+        public Task<IReadOnlyList<IReadOnlyList<ExistingEvent>>> ParentDaysAsync(DateOnly day, TimeZoneInfo zone, CancellationToken cancellation) =>
+            Task.FromResult<IReadOnlyList<IReadOnlyList<ExistingEvent>>>(Parents);
+
+        public Task<int?> DriveMinutesAsync(string from, string to, DateTimeOffset arriveBy, CancellationToken cancellation) =>
+            Task.FromResult(Drives.TryGetValue((from, to), out var minutes) ? minutes : (int?)null);
+    }
+
+    [Fact]
+    public async Task AnOccasionOverAnotherEventIsHeldWithWhatItRanInto()
+    {
+        var calendar = new FakeEventCalendar();
+        var service = new MailEventService(calendar, () => Now, null, new FakeClashSources());
+        var other = Event("Piano", new TimeOnly(16, 30));
+        var slot = EventSlot.Resolve(other, Zone);
+        calendar.Add("ada-cal@example.com", new ExistingEvent("p1", "ada-cal@example.com", "Piano", Day, slot.Start, slot.End, false, null, false));
+
+        var run = await service.ApplyAsync(PostChangeBook.Empty, Message(), [Event("Recital", new TimeOnly(16, 45))], Household);
+
+        Assert.Equal(EventResult.NeedsConfirmation, Assert.Single(run.Outcomes).Result);
+        Assert.Empty(calendar.Inserts);
+        var ask = Assert.Single(run.Book.Pending);
+        Assert.Equal(ConfirmReason.Clash, ask.Reason);
+        Assert.Equal("Piano", ask.Clash!.Title);
+    }
+
+    [Fact]
+    public async Task ConfirmingAClashWritesItBecauseTheOwnerDecided()
+    {
+        var calendar = new FakeEventCalendar();
+        var service = new MailEventService(calendar, () => Now, null, new FakeClashSources());
+        var other = Event("Piano", new TimeOnly(16, 30));
+        var slot = EventSlot.Resolve(other, Zone);
+        calendar.Add("ada-cal@example.com", new ExistingEvent("p1", "ada-cal@example.com", "Piano", Day, slot.Start, slot.End, false, null, false));
+        var held = await service.ApplyAsync(PostChangeBook.Empty, Message(), [Event("Recital", new TimeOnly(16, 45))], Household);
+
+        var run = await service.ConfirmAsync(held.Book, held.Book.Pending[0].Id, Household);
+
+        Assert.Equal(EventResult.Created, Assert.Single(run.Outcomes).Result);
+        Assert.Single(calendar.Inserts);
+    }
+
+    [Fact]
+    public async Task BothParentsBusyHoldsTheOccasion()
+    {
+        var calendar = new FakeEventCalendar();
+        var sources = new FakeClashSources();
+        var busy = EventSlot.Resolve(Event("x", new TimeOnly(16, 0)), Zone);
+        var meeting = new ExistingEvent("m", "mum@example.com", "Meeting", Day, busy.Start, busy.End, false, null, false);
+        sources.Parents.Add([meeting]);
+        sources.Parents.Add([meeting with { Id = "n", Title = "Clinic" }]);
+        var service = new MailEventService(calendar, () => Now, null, sources);
+
+        var run = await service.ApplyAsync(PostChangeBook.Empty, Message(), [Event("Practice", new TimeOnly(16, 0))], Household);
+
+        Assert.Equal(ClashKind.NobodyCanTake, Assert.Single(run.Book.Pending).Clash!.Kind);
+    }
+
+    [Fact]
+    public async Task ATooLongDriveHoldsTheOccasion()
+    {
+        var calendar = new FakeEventCalendar();
+        var sources = new FakeClashSources();
+        sources.Drives[("Field A", "Gym B")] = 45;
+        var earlier = EventSlot.Resolve(Event("x", new TimeOnly(15, 0)), Zone);
+        calendar.Add("ada-cal@example.com", new ExistingEvent("s", "ada-cal@example.com", "Soccer", Day, earlier.Start, earlier.End, false, "Field A", false));
+        var service = new MailEventService(calendar, () => Now, null, sources);
+
+        var run = await service.ApplyAsync(PostChangeBook.Empty, Message(), [Event("Practice", new TimeOnly(16, 0)) with { Location = "Gym B" }], Household);
+
+        Assert.Equal(ClashKind.TooFarApart, Assert.Single(run.Book.Pending).Clash!.Kind);
+    }
+
+    [Fact]
+    public async Task AFreeDayIsWrittenEvenWithClashSourcesGiven()
+    {
+        var calendar = new FakeEventCalendar();
+        var service = new MailEventService(calendar, () => Now, null, new FakeClashSources());
+
+        var run = await service.ApplyAsync(PostChangeBook.Empty, Message(), [Event("Practice", new TimeOnly(16, 0))], Household);
+
+        Assert.Equal(EventResult.Created, Assert.Single(run.Outcomes).Result);
+    }
+
     [Fact]
     public async Task AFailedWriteIsReportedAndTheMessageIsReadAgainNextTime()
     {

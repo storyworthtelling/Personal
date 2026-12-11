@@ -13,6 +13,9 @@ public sealed class CalendarRefusedException(string message) : InvalidOperationE
 /// </summary>
 public sealed record EventHousehold(IReadOnlyList<ChildCalendar> Children, string? FamilyCalendarId, TimeZoneInfo Zone)
 {
+    /// <summary>The parents' own calendars, read (never written) to see whether anyone can take a girl somewhere. Never in <see cref="WritableIds"/>.</summary>
+    public IReadOnlyList<string> ParentCalendarIds { get; init; } = [];
+
     public IEnumerable<string> WritableIds =>
         Children.Select(child => child.CalendarId).Append(FamilyCalendarId).Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id!);
 

@@ -74,6 +74,8 @@ internal sealed class PostEvents
             var account = new VoiceGoogleAccount(CalendarScope);
             var calendar = new GoogleEventCalendar(
                 GoogleEventCalendar.ServiceFrom(() => VoiceGoogleAccount.IsSignedIn, _ => account.GetAccessToken(), "Post"));
+            var mapsKey = await ReadMapsKeyAsync();
+            var routes = new RoutesDriveTimes(Codex.Ui.Http.HeadHttp.Shared, () => mapsKey, () => DateTimeOffset.UtcNow);
             var service = new MailEventService(
                 calendar, () => DateTimeOffset.UtcNow,
                 (problem, line) =>
@@ -86,7 +88,8 @@ internal sealed class PostEvents
                     {
                         PostDiagnostics.LogInfo("Events", line);
                     }
-                });
+                },
+                new HouseholdClashSources(calendar, household.ParentCalendarIds, routes.MinutesAsync));
             return new PostEvents(service, file, book, household);
         }
         catch (Exception e)
@@ -153,6 +156,23 @@ internal sealed class PostEvents
         }
     }
 
+    // The household's Maps key, which the vault holds for Foreword. Nothing is asked of Routes without one, and a missing
+    // or unreadable vault is not an error: drive times are then simply not checked.
+    private static async Task<string?> ReadMapsKeyAsync()
+    {
+        try
+        {
+            var vault = new Codex.Ui.Voice.SecretsVaultAccess(new VoiceGoogleAccount().GetAccessToken, "Post");
+            var loaded = await vault.Service.LoadAsync(CancellationToken.None);
+            return loaded.Vault.Maps.ApiKey;
+        }
+        catch (Exception e)
+        {
+            PostDiagnostics.LogWarning("Events", "Could not read the Maps key, so drive times are not checked", e);
+            return null;
+        }
+    }
+
     private static async Task<EventHousehold?> ReadHouseholdAsync(Context context)
     {
         var folder = Path.Combine(context.FilesDir!.AbsolutePath, PeopleFolder);
@@ -193,6 +213,9 @@ internal sealed class PostEvents
 
         return new EventHousehold(
             children.Select(child => new ChildCalendar(new ChildProfile(child.Name, child.Keywords), child.CalendarId)).ToList(),
-            family, zone);
+            family, zone)
+        {
+            ParentCalendarIds = household.Adults.Select(adult => adult.CalendarId).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+        };
     }
 }

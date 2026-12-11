@@ -13,6 +13,9 @@ public enum ConfirmReason
 
     /// <summary>The occasion would change an event that is already there, and the reading was not sure enough to do it unasked.</summary>
     ChangesAnEvent,
+
+    /// <summary>The occasion runs into something else (an event, both parents, a drive too long), so the owner decides which stands.</summary>
+    Clash,
 }
 
 /// <summary>What to do with one incoming occasion on one calendar.</summary>

@@ -22,6 +22,16 @@ public class EventCalendarException(string message, Exception? inner = null) : E
 /// <summary>The event is not on the calendar any more (someone deleted it): an undo of it has nothing left to do.</summary>
 public sealed class EventGoneException() : EventCalendarException("That event is already gone from the calendar.");
 
+/// <summary>What the clash check needs from outside: the parents' days, and how long a drive takes. Either may know nothing.</summary>
+public interface IClashSources
+{
+    /// <returns>One list of events per parent whose calendar could be read. Empty when none could.</returns>
+    Task<IReadOnlyList<IReadOnlyList<ExistingEvent>>> ParentDaysAsync(DateOnly day, TimeZoneInfo zone, CancellationToken cancellation);
+
+    /// <returns>Minutes by car, or null when it can't be said.</returns>
+    Task<int?> DriveMinutesAsync(string from, string to, DateTimeOffset arriveBy, CancellationToken cancellation);
+}
+
 /// <summary>A message to read for occasions: where it came from, and an id that is the same every time it is read.</summary>
 public sealed record IncomingMessage(string SourceId, string From, string? Subject, string? Body);
 
@@ -47,7 +57,7 @@ public sealed record MailEventRun(PostChangeBook Book, IReadOnlyList<EventOutcom
 ///
 /// <para>The log line is counts only. A title, a calendar or a person never reaches it.</para>
 /// </summary>
-public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffset> clock, Action<bool, string>? trail = null)
+public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffset> clock, Action<bool, string>? trail = null, IClashSources? clashes = null)
 {
     public async Task<MailEventRun> ApplyAsync(
         PostChangeBook book, IncomingMessage message, IReadOnlyList<ExtractedEvent> events, EventHousehold household, CancellationToken cancellation = default)
@@ -102,7 +112,7 @@ public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffse
         }
 
         var message = new IncomingMessage(ask.SourceId, string.Empty, null, null);
-        var (next, outcome) = await ApplyOneAsync(book, message, ask.Event with { Confidence = EventConfidence.High }, ask.CalendarId, household, cancellation);
+        var (next, outcome) = await ApplyOneAsync(book, message, ask.Event with { Confidence = EventConfidence.High }, ask.CalendarId, household, cancellation, owned: true);
         if (outcome.Result is EventResult.Failed or EventResult.NeedsConfirmation)
         {
             return new MailEventRun(book, [outcome]);
@@ -148,7 +158,7 @@ public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffse
     }
 
     private async Task<(PostChangeBook Book, EventOutcome Outcome)> ApplyOneAsync(
-        PostChangeBook book, IncomingMessage message, ExtractedEvent item, string calendarId, EventHousehold household, CancellationToken cancellation)
+        PostChangeBook book, IncomingMessage message, ExtractedEvent item, string calendarId, EventHousehold household, CancellationToken cancellation, bool owned = false)
     {
         try
         {
@@ -157,7 +167,15 @@ public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffse
             var onTheDay = await calendar.EventsOnAsync(calendarId, item.StartsOn, household.Zone, cancellation);
             var now = clock();
 
-            switch (EventPlanner.Decide(item, slot, onTheDay))
+            var decision = EventPlanner.Decide(item, slot, onTheDay);
+            if (!owned && decision is EventDecision.Create or EventDecision.Update
+                && await ClashAsync(slot, item.Location, onTheDay, (decision as EventDecision.Update)?.Existing.Id, household.Zone, cancellation) is { } clash)
+            {
+                var held = new PendingEvent(NewId(), message.SourceId, now, calendarId, (decision as EventDecision.Update)?.Existing.Id, ConfirmReason.Clash, item, clash);
+                return (book.AddPending(held), new EventOutcome(EventResult.NeedsConfirmation, item.Title, item.StartsOn, calendarId, null));
+            }
+
+            switch (decision)
             {
                 case EventDecision.Create create:
                     household.RequireWritable(calendarId);
@@ -189,6 +207,36 @@ public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffse
             // Said by the count in the log; the sentence is the calendar adapter's own and is not repeated.
             return (book, new EventOutcome(EventResult.Failed, item.Title, item.StartsOn, calendarId, null));
         }
+    }
+
+    // Nothing is known to clash when nothing could be asked: an unread parent calendar or an unknown drive is not "busy".
+    private async Task<EventClash?> ClashAsync(
+        EventSlot slot, string? location, IReadOnlyList<ExistingEvent> onTheDay, string? ignoring, TimeZoneInfo zone, CancellationToken cancellation)
+    {
+        var others = onTheDay.Where(item => item.Id != ignoring).ToList();
+        IReadOnlyList<IReadOnlyList<ExistingEvent>> parents = [];
+        var drives = new Dictionary<(string, string), int>();
+        if (clashes is not null && !slot.AllDay)
+        {
+            try
+            {
+                parents = await clashes.ParentDaysAsync(DateOnly.FromDateTime(slot.Start.DateTime), zone, cancellation);
+                foreach (var (from, to) in ConflictCheck.DrivesNeeded(slot, location, others))
+                {
+                    var arriveBy = slot.Start;
+                    if (await clashes.DriveMinutesAsync(from, to, arriveBy, cancellation) is { } minutes)
+                    {
+                        drives[(from, to)] = minutes;
+                    }
+                }
+            }
+            catch (EventCalendarException)
+            {
+                // What could not be read is simply not counted.
+            }
+        }
+
+        return ConflictCheck.Find(slot, location, others, parents, drives);
     }
 
     private static int Count(IReadOnlyList<EventOutcome> outcomes, EventResult result) => outcomes.Count(outcome => outcome.Result == result);

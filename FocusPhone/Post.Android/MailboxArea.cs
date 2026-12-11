@@ -1792,11 +1792,29 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         }
 
         var day = ask.Event.StartsOn.ToString("ddd, MMM d", System.Globalization.CultureInfo.InvariantCulture);
-        var detail = ask.Reason == ConfirmReason.ChangesAnEvent
-            ? $"{day}. It would change something already on the calendar."
-            : $"{day}. Post wasn’t sure this one is right.";
+        var detail = ask.Reason switch
+        {
+            ConfirmReason.ChangesAnEvent => $"{day}. It would change something already on the calendar.",
+            ConfirmReason.Clash when ask.Clash is { } clash => $"{TimeOf(ask.Event)}, {day}. {ClashWords(clash)}",
+            _ => $"{day}. Post wasn’t sure this one is right.",
+        };
         DogEar.SetNotice(Host, Overlay, NoticeKeys.EventAsk, new DogEar.Notice(
-            ask.Event.Title, detail, PaperTheme.CautionMark, "Put it in the calendar", () => ConfirmEventAsk(ask.Id)));
+            ask.Event.Title, detail, PaperTheme.CautionMark, ask.Reason == ConfirmReason.Clash ? "Keep both" : "Put it in the calendar", () => ConfirmEventAsk(ask.Id)));
+    }
+
+    private static string TimeOf(ExtractedEvent item) =>
+        item.StartsAt is { } at ? TimeFormats.Clock12(item.StartsOn.ToDateTime(at)) : "All day";
+
+    // Both events are named, and the owner decides: the new one goes on, or it doesn't. Nothing is sent to anyone.
+    private static string ClashWords(EventClash clash)
+    {
+        var other = $"{clash.Title}, {TimeFormats.Clock12(clash.Start.DateTime)} to {TimeFormats.Clock12(clash.End.DateTime)}";
+        return clash.Kind switch
+        {
+            ClashKind.Overlap => $"This overlaps {other}.",
+            ClashKind.NobodyCanTake => $"Both parents are busy then ({other}).",
+            _ => $"The drive from or to {other} is longer than the time between.",
+        };
     }
 
     private void ConfirmEventAsk(string pendingId) =>
