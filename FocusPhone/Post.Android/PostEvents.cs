@@ -18,6 +18,13 @@ namespace Post;
 /// Nothing here throws. The change book is saved after every message, so a crash between two never
 /// loses the record of what was written.
 /// </summary>
+internal enum EventsPlaced
+{
+    No,
+    Asked,
+    Settled,
+}
+
 internal sealed class PostEvents
 {
     public const string CalendarScope = "https://www.googleapis.com/auth/calendar";
@@ -93,7 +100,7 @@ internal sealed class PostEvents
     /// Applies one message's events. True when they were handled (written, unchanged, or already seen); false when Post
     /// could not place them, so the caller may offer the date instead.
     /// </summary>
-    public async Task<bool> ApplyAsync(TimelineItem item, MailReading reading)
+    public async Task<EventsPlaced> ApplyAsync(TimelineItem item, MailReading reading)
     {
         try
         {
@@ -101,11 +108,47 @@ internal sealed class PostEvents
             var run = await service.ApplyAsync(book, message, reading.Events, household);
             book = run.Book;
             file.Save(book);
-            return run.Outcomes.Count > 0 && run.Outcomes.All(outcome => outcome.Result is not (EventResult.NoCalendar or EventResult.Failed or EventResult.NeedsConfirmation));
+            if (run.Outcomes.Count == 0 || run.Outcomes.Any(outcome => outcome.Result is EventResult.NoCalendar or EventResult.Failed))
+            {
+                return EventsPlaced.No;
+            }
+
+            return run.Outcomes.Any(outcome => outcome.Result == EventResult.NeedsConfirmation) ? EventsPlaced.Asked : EventsPlaced.Settled;
         }
         catch (Exception e)
         {
             PostDiagnostics.LogWarning("Events", $"Could not place the events of {item.SourceId}", e);
+            return EventsPlaced.No;
+        }
+    }
+
+    /// <summary>What Post is waiting to be told about, read from the phone with no network.</summary>
+    public static IReadOnlyList<PendingEvent> Asks(Context context)
+    {
+        try
+        {
+            return new PostChangeBookFile(Path.Combine(context.FilesDir!.AbsolutePath, BookFileName)).Load(out _).Pending;
+        }
+        catch (Exception e)
+        {
+            PostDiagnostics.LogWarning("Events", "Could not read what is waiting to be confirmed", e);
+            return [];
+        }
+    }
+
+    /// <summary>The owner said the ask is right. False when the write did not land, so the ask stays.</summary>
+    public async Task<bool> ConfirmAsync(string pendingId)
+    {
+        try
+        {
+            var run = await service.ConfirmAsync(book, pendingId, household);
+            book = run.Book;
+            file.Save(book);
+            return run.Outcomes.Count == 1 && run.Outcomes[0].Result is EventResult.Created or EventResult.Updated or EventResult.Unchanged;
+        }
+        catch (Exception e)
+        {
+            PostDiagnostics.LogWarning("Events", "Could not confirm an event", e);
             return false;
         }
     }

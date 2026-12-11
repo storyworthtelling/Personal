@@ -89,6 +89,32 @@ public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffse
         return new MailEventRun(book.Prune(now), outcomes);
     }
 
+    /// <summary>
+    /// The owner said an asked-about event is right: it is decided again as if the reading had been sure, so a create is a create and a change
+    /// to an existing event is an update, and the ask is closed. When the write fails the ask stays, so it can be tried again.
+    /// </summary>
+    public async Task<MailEventRun> ConfirmAsync(PostChangeBook book, string pendingId, EventHousehold household, CancellationToken cancellation = default)
+    {
+        var ask = book.Pending.FirstOrDefault(item => item.Id == pendingId);
+        if (ask is null)
+        {
+            return new MailEventRun(book, []);
+        }
+
+        var message = new IncomingMessage(ask.SourceId, string.Empty, null, null);
+        var (next, outcome) = await ApplyOneAsync(book, message, ask.Event with { Confidence = EventConfidence.High }, ask.CalendarId, household, cancellation);
+        if (outcome.Result is EventResult.Failed or EventResult.NeedsConfirmation)
+        {
+            return new MailEventRun(book, [outcome]);
+        }
+
+        trail?.Invoke(false, "POST EVENTS confirmed: done");
+        return new MailEventRun(next.Resolve(pendingId), [outcome]);
+    }
+
+    /// <summary>The owner said an asked-about event is not right: the ask is closed and nothing is written.</summary>
+    public PostChangeBook Dismiss(PostChangeBook book, string pendingId) => book.Resolve(pendingId);
+
     /// <summary>Puts back what a change did: deletes what was created, restores what was changed. An event someone already deleted is a finished undo.</summary>
     public async Task<PostChangeBook> UndoAsync(PostChangeBook book, string changeId, EventHousehold household, CancellationToken cancellation = default)
     {

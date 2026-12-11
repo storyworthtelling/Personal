@@ -110,6 +110,45 @@ public class MailEventServiceTests
     }
 
     [Fact]
+    public async Task ConfirmingAnAskWritesItAndClosesIt()
+    {
+        var (service, calendar, _) = Make();
+        var asked = await service.ApplyAsync(PostChangeBook.Empty, Message(), [Event(confidence: EventConfidence.Low)], Household);
+
+        var run = await service.ConfirmAsync(asked.Book, asked.Book.Pending[0].Id, Household);
+
+        Assert.Equal(EventResult.Created, Assert.Single(run.Outcomes).Result);
+        Assert.Single(calendar.Inserts);
+        Assert.Empty(run.Book.Pending);
+        Assert.Single(run.Book.Entries);
+    }
+
+    [Fact]
+    public async Task AConfirmThatFailsLeavesTheAskToTryAgain()
+    {
+        var (service, calendar, _) = Make();
+        var asked = await service.ApplyAsync(PostChangeBook.Empty, Message(), [Event(confidence: EventConfidence.Low)], Household);
+        calendar.FailWrites = true;
+
+        var run = await service.ConfirmAsync(asked.Book, asked.Book.Pending[0].Id, Household);
+
+        Assert.Equal(EventResult.Failed, Assert.Single(run.Outcomes).Result);
+        Assert.Single(run.Book.Pending);
+    }
+
+    [Fact]
+    public async Task DismissingAnAskWritesNothing()
+    {
+        var (service, calendar, _) = Make();
+        var asked = await service.ApplyAsync(PostChangeBook.Empty, Message(), [Event(confidence: EventConfidence.Low)], Household);
+
+        var book = service.Dismiss(asked.Book, asked.Book.Pending[0].Id);
+
+        Assert.Empty(book.Pending);
+        Assert.Empty(calendar.Inserts);
+    }
+
+    [Fact]
     public async Task AFailedWriteIsReportedAndTheMessageIsReadAgainNextTime()
     {
         var (service, calendar, lines) = Make();

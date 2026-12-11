@@ -64,11 +64,25 @@ internal static class MailIntelligence
                     placed += reading.Kind is null ? 0 : 1;
                     stoppedAfterFailure = reading.CallFailed;
                 }
-                var written = byClaude && events is not null && reading.Kind is not MailClass.Marketing
-                    && reading.Events.Count > 0 && await events.ApplyAsync(item, reading);
-                if (!written)
+                var placedEvents = byClaude && events is not null && reading.Kind is not MailClass.Marketing && reading.Events.Count > 0
+                    ? await events.ApplyAsync(item, reading)
+                    : EventsPlaced.No;
+                if (placedEvents == EventsPlaced.No)
                 {
                     OfferAnyDetectedDate(context, item, reading.Event, now);
+                }
+
+                if (placedEvents == EventsPlaced.Settled && item.Kind == TimelineItemKind.Email)
+                {
+                    // Handled: the email is filed (a ghost kept, the source delete owed), not deleted. Its verdict is
+                    // remembered, but it is not put back in the cache.
+                    Filing.File(context, item, now);
+                    if (reading.Kind is not null)
+                    {
+                        database.Judgements.Remember(item.SourceId, reading.Kind.Value, now);
+                    }
+
+                    continue;
                 }
 
                 if (reading.Kind is null)
