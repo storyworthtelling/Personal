@@ -18,7 +18,8 @@ named in the coverage table below, or if a constant the progress file records as
   reason).
 - **A failure reopens its PBI.** Report it by check id and PBI (for example `E7`, W-5.1.9); that PBI goes back to "reopened" in
   `Watch/P14-PROGRESS.md` with the check id, and the fix comes back through a chunk like any other.
-- Log lines are the evidence. On a watch: `adb logcat -d -s Dash Wave Beat Update` (tags as each app writes them). On a phone:
+- Log lines are the evidence. On a watch: `adb logcat -d -s Point Dash Wave Beat` (the logcat tags in code: `Point` is the installer, whose lines begin `UPDATE`; `Dash`,
+  `Wave` and `Beat` are the apps). On Phone O the watch's Beat lines from Constitution's listener are tagged `Beat` too. On a phone:
   the app's Diagnostics export, or the weekly log loop. Both carry outcome words and counts only; quote those, nothing else.
 
 ## Devices and roles
@@ -42,13 +43,13 @@ on hand, mark the other size S with that reason.
 | B | The first `build-watch.yml` run on `main` | B1 to B5 |
 | C | Point, the face | C1 to C6 |
 | D | The installer and updates from Flyleaf | D1 to D9 |
-| E | Dash | E1 to E16 |
+| E | Dash | E1 to E17 |
 | F | Wave | F1 to F17 |
 | G | Beat | G1 to G20 |
 | H | Body: the watch's day through Fitbit | H1 to H3 |
 | I | Her watch | I1 to I6 |
 | J | The weekly log loop reading the watch lines | J1 to J4 |
-| K | Constants nobody has evidence for | K1 to K12 |
+| K | Constants nobody has evidence for | K1 to K15 |
 | L | Battery over a real day | L1 to L2 |
 
 ## Coverage: what each chunk left for a device
@@ -69,7 +70,7 @@ on hand, mark the other size S with that reason.
 | Chunk B6 (the Rolodex) | E8 |
 | Chunk B7 (the call note, mail) | E10, E11 |
 | Chunk B8 (the tile, the buzz, call screening) | A4, E7, E9, E12, E13, E14 |
-| Release B fix round | E5, E10, E12 |
+| Release B fix round | E5, E10, E12, E17 |
 | Chunk C1 (sign-in routes) | F1 |
 | Chunk C2 (Score's side) | F5, F6, F7, F8 |
 | Chunk C3 (Now playing, streaming) | F2, F3, F4, F16 |
@@ -87,6 +88,7 @@ on hand, mark the other size S with that reason.
 | Chunk E3 (her watch) | I1 to I6 |
 | Release E fix round | G19, G20 |
 | Chunk F1 (this plan; the run is W-10.1.2) | A1 |
+| Release F fix round (the review of this plan) | D4, D6, D7, D9, E17, G17, G19, H1, K1, K13 to K15 |
 
 ---
 
@@ -224,7 +226,7 @@ on hand, mark the other size S with that reason.
 - Steps: after a newer `main` build of a watch app, wait for the six-hourly run (or tap Install from GitHub now).
 - Pass: the watch app updates with no card (`USER_ACTION_NOT_REQUIRED`). If a card appears, that is risk R2: record it; the update
   still lands after one tap.
-- Record: tap needed (yes/no) per app; the `UPDATE` lines' outcome words.
+- Record: tap needed (yes/no) per app; the `UPDATE` lines' outcome words (`adb logcat -d -s Point`).
 
 **D5 · Over the cloud relay** (W-3.1.3)
 - Steps: repeat D4 with Watch O on Wi-Fi or LTE and Phone O out of Bluetooth range.
@@ -234,12 +236,14 @@ on hand, mark the other size S with that reason.
 **D6 · A swiped-away card is offered again** (W-3.1.2)
 - Steps: when a first-install card appears, swipe it away without answering. Wait for the next run, or three days for the
   platform to let the session go.
-- Pass: the build is offered again (`the platform let the waiting prompt go, so it’s offered again`), and no decline was recorded.
+- Pass: the build is offered again (tag `Point`: `UPDATE <package> <version>: the platform let the waiting prompt go, so it’s offered
+  again`), and no decline was recorded.
 - Record: offered again (yes/no); days waited.
 
 **D7 · A session the installer abandoned is ignored** (W-3.1.2)
 - Steps: while a card waits, publish a newer build and let it arrive.
-- Pass: one card, for the newer build; the log names the older session as `abandoned, ignored`; no decline.
+- Pass: one card, for the newer build; the installer's log (`adb logcat -d -s Point`) has `UPDATE <package> <version>: a status for a
+  session this installer abandoned, ignored`; no decline.
 - Record: pass/fail.
 
 **D8 · The installed versions come back** (W-3.1.3)
@@ -248,7 +252,7 @@ on hand, mark the other size S with that reason.
 - Record: the line's words.
 
 **D9 · The form read from the APK** (W-3.1.1, W-3.1.2)
-- Steps: in the installer's log after an install, read the `UPDATE` line.
+- Steps: after an install, `adb logcat -d -s Point` and read the `UPDATE` lines.
 - Pass: no refusal for a form disagreement on any watch APK (the manifest's two readings agree on the device).
 - Record: refusals (count).
 
@@ -343,6 +347,14 @@ on hand, mark the other size S with that reason.
 - Steps: E1, E3, E5, E8, E13 on a 41 mm and a 45 mm watch.
 - Pass: nothing clipped; text wraps once at most and never shrinks.
 - Record: per size.
+
+**E17 · A contact kept only on the phone rings first time** (W-5.1.9)
+- Needs: E12's call screening on. An invented contact (Lee) saved on Phone O only, in an account the watch does not read, if one exists;
+  otherwise any contact, and note that.
+- Steps: check the phone's contacts are on the watch (Settings → Accounts, or the watch's Contacts app); then Lee calls the watch once.
+- Pass: Lee's first call rings. If it is silenced as unknown, the contact is not on the watch: the fix is the account's contact sync,
+  and the check is recorded F with that reason (Release B fix round).
+- Record: rang first time (yes/no); where the contact was saved.
 
 ## Group F — Wave
 
@@ -528,7 +540,8 @@ on hand, mark the other size S with that reason.
 **G17 · The beat told to Wave** (W-7.1.6, W-6.1.9)
 - Needs: Beat and Wave from the same build.
 - Steps: a run with music on the watch, Match your steps off.
-- Pass: Wave's tempo follows Beat's beat; Wave's log says it follows (`TempoFollows`).
+- Pass: Wave's tempo follows Beat's beat; `adb logcat -d -s Wave` has `TEMPO follows Beat` (and `TEMPO follows Steps` once Match your
+  steps takes over).
 - Record: pass/fail.
 
 **G18 · "Watch and page" in the digest** (W-8.1.2)
@@ -539,10 +552,11 @@ on hand, mark the other size S with that reason.
 
 **G19 · The eating-out card** (W-9.1.3)
 - Steps: on a day the meal plan says eating out (invented: dinner at Juniper's), wait for the dinner hour on Watch O. On another,
-  a home dinner. Restart the watch before one dinner hour.
-- Pass: one silent card at the hour when away, once a day; a tap dismisses; nothing at home; after the restart the alarm comes back
-  (`BEAT dinner:` and the rearm lines). A watch a release behind with this phone still gets its workout.
-- Record: card seen (yes/no) per day; minutes late; the verdict words.
+  a home dinner. Restart the watch before one dinner hour; before another, update Beat (D4, or `adb install -r`).
+- Pass: one silent card at the hour when away, once a day; a tap dismisses; nothing at home. After the restart the alarm comes back
+  (tag `Beat`: `BEAT the dinner check comes back after a restart`, then `BEAT dinner:` at the hour); after the update likewise
+  (`BEAT the dinner check comes back after an update`). A watch a release behind with this phone still gets its workout.
+- Record: card seen (yes/no) per day; minutes late; the verdict words; re-armed after the restart and after the update (yes/no).
 
 **G20 · An old watch with a new phone** (W-9.1.3, W-7.1.2)
 - Steps: on Watch P (updated by hand, so perhaps a release behind), open Beat against Phone P on the newer build.
@@ -552,7 +566,8 @@ on hand, mark the other size S with that reason.
 ## Group H — Body: the watch's day through Fitbit
 
 **H1 · Steps and resting heart rate arrive** (W-9.1.1)
-- Steps: wear Watch O for a day; next morning, read Constitution's Body trail (Diagnostics export) for yesterday.
+- Steps: wear Watch O for a day **with no Beat session** (on a workout day Beat's own written-back steps read as `constitution`); next
+  morning, read Constitution's Body trail (Diagnostics export) for yesterday.
 - Pass: `body yesterday …` lines say steps and resting heart rate arrived, written by `fitbit`; not "nothing arrived" or "only empty
   records".
 - Record: the writer word per signal; record counts.
@@ -627,9 +642,12 @@ on hand, mark the other size S with that reason.
 Each was chosen, not measured. Bring back what the device showed beside each; a constant that is wrong reopens its PBI.
 
 **K1 · Ease off's rule** (W-7.1.5)
-- Constants: above the maximum for 60 s (`SustainedFor`); a rest judged 60 s in; recovered means down 12 bpm or below zone 4's
-  floor; three minutes' quiet after; `ZoneLimitsFromHistory.HistoryRaiseCap` (5 beats); Tanaka's 208 − 0.7 × age, the 50–90 %
-  floors, the three-session minimum, the 250 clamp.
+- Constants, Ease off (`ExertionWatch`): above the maximum for 60 s (`ExertionWatch.AboveFor`); a rest judged 60 s in
+  (`RecoveryWindow`); recovered means down 12 bpm (`RecoveryDrop`) or below zone 4's floor; `Confirm` 15 s, `LeastReadings` 3,
+  `LongestGap` 15 s; three minutes' quiet after (`Quiet`).
+- Constants, the zone limits (`ZoneLimitsFromHistory`, on the phone): the history's peak is a rate held for 60 s (`SustainedFor`),
+  raised at most 5 beats over Tanaka (`ZoneLimitsFromHistory.HistoryRaiseCap`); Tanaka's 208 − 0.7 × age, the 50–90 % floors, the
+  three-session minimum, the 250 clamp.
 - Bring back: from G8 and G16, whether Ease off came when it should and the limits felt right.
 
 **K2 · Beat's waits** (W-7.1.2, W-8.1.1)
@@ -683,6 +701,28 @@ Each was chosen, not measured. Bring back what the device showed beside each; a 
 **K12 · The installer and updates** (W-3.1.2, W-3.1.3)
 - Constants: the three days less an hour for a let-go session; the Data Layer waits under WorkManager's ten minutes less a minute.
 - Bring back: from D5, D6.
+
+**K13 · Dash's limits and Post's waits** (W-4.1.1, W-5.1.2, W-5.1.5)
+- Constants: `DashLimits` (24 people, 16 messages, 16 mail lines, 12 members, 8 attachments, a message's words to 640 characters, a
+  wrist's text to 4,000, 64 KB a message); Post's waits (a turn 60 s, the gate 30 s, the bridge 10 s, an answer 15 s); the Rolodex's
+  200 a page and at most 20 pages; a photo's 40 KB, 240 px and 30 s wait; the token's life of at most 45 minutes, renewed 5 minutes
+  before; the after-call waits `JustEndedCall.SightingLag` (10 s), `ElsewhereLongest` (4 h), `DashReplies.BridgeCallWait` (15 s)
+  and `FetchWait` (15 s).
+- Bring back: from E1, E4, E6, E8, E10: anything cut short (a list that stopped, a message trimmed), and any answer that timed out.
+
+**K14 · Wave's limits and waits** (W-6.1.2, W-6.1.4, W-6.1.8)
+- Constants: `WaveLimits` (40 tracks a page, 500 queue items, 50 episodes a page, 200 shows, 100 signals a batch); `WaveWaits`
+  (find the phone 5 s, hand it a message 10 s, the keys answer 50 s, the watch's own account 30 s); Score's start when it isn't
+  running, `WaveReplies.ConnectWait` 8 s, held 10 s; one play counted once within 15 minutes either side; the token asked again after
+  a minute, fifteen, or the owner's OK.
+- Bring back: from F1, F6, F7, F10, F11: a library cut short, a start from the wrist that missed, a play counted twice.
+
+**K15 · Beat's limits and the week** (W-7.1.2, W-7.1.3, W-8.1.2)
+- Constants: `BeatLimits` (30 exercises, 20 sets, rests to 10 minutes, sessions to 6 hours, heart 25–250, cadence to 300); a strength
+  rest of 90 s and the zones per kind (mobility 1, walk 2, everything else 3); two Ease off sessions in a week ease the next to two
+  sessions, one holds back the fourth.
+- Bring back: from G1, G2, G8 and the next week's plan after G18: whether the rest and zones suited the session, and whether the
+  eased week was right.
 
 ## Group L — Battery over a real day (risk R6)
 

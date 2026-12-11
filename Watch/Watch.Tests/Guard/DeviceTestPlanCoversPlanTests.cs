@@ -16,8 +16,9 @@ public class DeviceTestPlanCoversPlanTests
 
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(2);
 
-    // A PBI's own heading: "**W-5.1.9 · Overnight ...". A retired one is struck through ("~~**W-5.1.8"), and is no PBI.
-    private static readonly Regex PbiStart = new(@"(?<!~~)\*\*W-(?<id>\d+\.\d+\.\d+) ·", RegexOptions.CultureInvariant, Patience);
+    // A PBI's own heading: "**W-5.1.9 · Overnight ...". A retired one is struck through ("~~**W-5.1.8"): it is no PBI, but it
+    // still ends the one above it, so its flags are never read as that PBI's.
+    private static readonly Regex PbiStart = new(@"(?<struck>~~)?\*\*W-(?<id>\d+\.\d+\.\d+) ·", RegexOptions.CultureInvariant, Patience);
 
     // A PBI's flags: "**S · Tests + Device · L2 · medium**", or "**Device · owner**".
     private static readonly Regex Flags = new(
@@ -32,6 +33,17 @@ public class DeviceTestPlanCoversPlanTests
     // A chunk or fix round in the progress file, at the top heading level.
     private static readonly Regex ChunkHeading = new(
         @"^# (?<name>Chunk [A-Z]\d+|Release [A-Z] fix round)\b", RegexOptions.CultureInvariant | RegexOptions.Multiline, Patience);
+
+    private static readonly Regex Backticked = new("`([^`]+)`", RegexOptions.CultureInvariant, Patience);
+
+    private static readonly Regex Identifier = new(@"^[A-Z][A-Za-z]*(?:\.[A-Z][A-Za-z]*)*$", RegexOptions.CultureInvariant, Patience);
+
+    private static readonly Regex Lead = new(@"^- `([^`]+)`", RegexOptions.CultureInvariant, Patience);
+
+    private static readonly Regex ChosenNotMeasured = new(
+        @"chosen,? (?:and )?not measured|unevidenced", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, Patience);
+
+    private static readonly Regex CoverageName = new(@"Chunk [A-Z]\d+|Release [A-Z] fix round", RegexOptions.CultureInvariant, Patience);
 
     private static readonly Regex DevicePending = new(
         @"device check pending|not verified on a device|met a (?:watch|device|phone)|until a device|on a device",
@@ -53,6 +65,11 @@ public class DeviceTestPlanCoversPlanTests
             }
 
             var block = plan[from..to];
+            if (starts[index].Groups["struck"].Success)
+            {
+                continue;
+            }
+
             if (Flags.Matches(block).Any(flag => flag.Value.Contains("Device", StringComparison.Ordinal)))
             {
                 ids.Add("W-" + starts[index].Groups["id"].Value);
@@ -98,31 +115,109 @@ public class DeviceTestPlanCoversPlanTests
         return names;
     }
 
-    /// <summary>Every name the progress file's "Un-evidenced constants" sections put in backticks.</summary>
+    /// <summary>
+    /// The constants the progress file records as chosen and not measured: every name in backticks under an "Un-evidenced
+    /// constants" heading, and, in any other paragraph that says "chosen, not measured" (or "chosen and not measured", or
+    /// "unevidenced"), every dotted name in backticks (<c>Type.Member</c>) and the name a paragraph opens with. An undotted name in
+    /// the middle of such a paragraph is too often an API or a test to hold; group K names those by hand.
+    /// </summary>
     internal static IReadOnlySet<string> UnevidencedConstants(string progress)
     {
         var names = new SortedSet<string>(StringComparer.Ordinal);
         var inside = false;
-        foreach (var line in progress.Split('\n'))
+        foreach (var paragraph in Paragraphs(progress))
         {
-            if (line.StartsWith('#'))
+            if (paragraph.StartsWith('#'))
             {
-                inside = line.Contains("Un-evidenced", StringComparison.Ordinal);
+                inside = paragraph.Contains("Un-evidenced", StringComparison.Ordinal);
                 continue;
             }
 
-            if (!inside)
+            if (inside)
+            {
+                foreach (Match name in Backticked.Matches(paragraph))
+                {
+                    names.Add(name.Groups[1].Value);
+                }
+
+                continue;
+            }
+
+            if (!ChosenNotMeasured.IsMatch(paragraph))
             {
                 continue;
             }
 
-            foreach (Match name in Regex.Matches(line, "`([^`]+)`", RegexOptions.CultureInvariant, Patience))
+            foreach (Match name in Backticked.Matches(paragraph))
             {
-                names.Add(name.Groups[1].Value);
+                var value = name.Groups[1].Value;
+                if (Identifier.IsMatch(value) && (value.Contains('.', StringComparison.Ordinal) || Lead.Match(paragraph).Groups[1].Value == value))
+                {
+                    names.Add(value);
+                }
             }
         }
 
         return names;
+    }
+
+    // A paragraph is a heading line, or a bullet or plain line with the indented lines that continue it.
+    private static IEnumerable<string> Paragraphs(string text)
+    {
+        var current = new List<string>();
+        foreach (var line in text.Split('\n'))
+        {
+            var continues = line.StartsWith(' ') && !line.TrimStart().StartsWith("- ", StringComparison.Ordinal);
+            if (continues && current.Count > 0)
+            {
+                current.Add(line.Trim());
+                continue;
+            }
+
+            if (current.Count > 0)
+            {
+                yield return string.Join(' ', current);
+                current.Clear();
+            }
+
+            if (line.Trim().Length > 0)
+            {
+                current.Add(line.Trim());
+            }
+        }
+
+        if (current.Count > 0)
+        {
+            yield return string.Join(' ', current);
+        }
+    }
+
+    /// <summary>The chunk and fix-round names the test plan's coverage table lists.</summary>
+    internal static IReadOnlySet<string> CoverageRows(string testPlan)
+    {
+        var rows = new SortedSet<string>(StringComparer.Ordinal);
+        var inside = false;
+        foreach (var line in testPlan.Split('\n'))
+        {
+            if (line.StartsWith('#'))
+            {
+                inside = line.StartsWith("## Coverage", StringComparison.Ordinal);
+                continue;
+            }
+
+            if (!inside || !line.StartsWith("| ", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var section = line.Split('|')[1];
+            foreach (Match name in CoverageName.Matches(section))
+            {
+                rows.Add(name.Value);
+            }
+        }
+
+        return rows;
     }
 
     private static string Read(string name) => File.ReadAllText(Path.Combine(WatchFiles.RepoRoot(), "Watch", name));
@@ -142,6 +237,14 @@ public class DeviceTestPlanCoversPlanTests
     public void AFlagUnderTheNextHeadingIsNotThePbis()
     {
         const string plan = "**W-1.1.1 · Tokens**\n**S · Tests · L2 · medium**\n\n## 6. Risks\n\n**S · Device · x**\n";
+        Assert.Empty(DevicePbis(plan));
+    }
+
+    [Fact]
+    public void AStruckPbiBoundsThePbiAboveIt()
+    {
+        const string plan = "**W-5.1.7 · The tile**, no count.\n~~**W-5.1.8 · First run**~~ — retired. **S · Device · L2 · medium**\n"
+            + "**W-5.1.9 · Overnight**. **S · Owner · L2 · medium**\n";
         Assert.Empty(DevicePbis(plan));
     }
 
@@ -173,9 +276,27 @@ public class DeviceTestPlanCoversPlanTests
     }
 
     [Fact]
+    public void DottedNamesBesideChosenNotMeasuredAreConstants()
+    {
+        const string progress = "## Decisions\n\n- **Waits added, chosen and not measured:** `JustEndedCall.SightingLag` 10 s,\n"
+            + "  `ElsewhereLongest` 4 h.\n- `DashLimits`: 24 people. Chosen, not measured.\n"
+            + "- **Photos** not over `ChannelClient.Send`, which is measured.\n- Tests: `ATest.Name` written first.\n";
+        Assert.Equal(["DashLimits", "JustEndedCall.SightingLag"], UnevidencedConstants(progress).ToArray());
+    }
+
+    [Fact]
+    public void AChunkCountsOnlyInTheCoverageTable()
+    {
+        const string testPlan = "Chunk A2 is mentioned here.\n\n## Coverage: what each chunk left\n\n| Section | Checks |\n|---|---|\n"
+            + "| Chunk A3 (the face) | C1 |\n\n## Group A\n\n| Chunk A4 | not the table |\n";
+        Assert.Equal(["Chunk A3"], CoverageRows(testPlan).ToArray());
+    }
+
+    [Fact]
     public void ThePlanHasDevicePbisToCover()
     {
         var pbis = DevicePbis(Read(PlanFile));
+        Assert.True(pbis.Count >= 22, "Only " + pbis.Count + " Device PBIs read from " + PlanFile + "; the plan had 22.");
         Assert.Contains("W-5.1.9", pbis);
         Assert.Contains("W-10.1.2", pbis);
         Assert.DoesNotContain("W-5.1.8", pbis);
@@ -205,7 +326,8 @@ public class DeviceTestPlanCoversPlanTests
         var testPlan = Read(TestPlanFile);
         var chunks = DevicePendingChunks(Read(ProgressFile));
         Assert.NotEmpty(chunks);
-        var missing = chunks.Where(chunk => !Regex.IsMatch(testPlan, Regex.Escape(chunk) + @"(?!\d)", RegexOptions.CultureInvariant, Patience)).ToList();
+        var rows = CoverageRows(testPlan);
+        var missing = chunks.Where(chunk => !rows.Contains(chunk)).ToList();
         Assert.True(missing.Count == 0, "Not in " + TestPlanFile + ": " + string.Join(", ", missing));
     }
 

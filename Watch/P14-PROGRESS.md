@@ -5712,3 +5712,40 @@ test plan's coverage table names Chunk F1 too, against A1.
   phrased otherwise would slip past the guard.
 
 **Totals:** `Watch.Tests` 3024, `RepoGuards.Tests` 537, all passed.
+
+# Release F fix round
+
+An independent review of chunk F1 found a wrong logcat tag, constants missing from group K, three guard gaps and four wrong or
+thin checks. The guard changes were written test-first; the figures are from real runs on 11 Dec 2026.
+
+## Red runs
+
+- **Red 1, the guard's new tests against stubs:** `DeviceTestPlanCoversPlanTests` **14 tests, 4 failed**:
+  `AStruckPbiBoundsThePbiAboveIt` (a retired PBI's flags were read as the PBI's above), `AChunkCountsOnlyInTheCoverageTable`
+  (`NotImplementedException`), `EveryDevicePendingChunkIsInThePlan` (the same stub) and `DottedNamesBesideChosenNotMeasuredAreConstants`
+  (only the "Un-evidenced" sections were read). The last test's expectation first listed an undotted name from the middle of a
+  paragraph; the rule settled on dotted names and a paragraph's lead name, since a mid-paragraph undotted name is as often an API
+  (`MessageClient`) or a test, and the expectation was corrected before the code was written.
+- **Red 2, the real files after the code:** 14 tests, 1 failed: `EveryUnevidencedConstantIsInThePlan` named `BeatLimits`,
+  `DashLimits`, `DashReplies.BridgeCallWait`, `JustEndedCall.SightingLag`, `WaveLimits` and `WaveWaits`.
+
+## What changed
+
+- **The logcat tags are the code's:** `Point` (the installer, `Point.Installer/Background.cs`; `UPDATE` is only its lines' prefix),
+  `Dash`, `Wave` and `Beat`. D4, D6, D7 and D9 say `adb logcat -d -s Point` and quote the installer's own lines; G17 quotes
+  `TEMPO follows Beat` (`WaveLogLines.TempoFollows`); G19 quotes Beat's two re-arm lines.
+- **The guard:** each PBI ends at the next PBI marker, struck through or not; at least 22 Device PBIs must be read from the plan; a
+  chunk counts only as a row of the coverage table; and the constants now include, beside the "Un-evidenced" sections, every
+  dotted name and every paragraph's lead name in a paragraph saying "chosen, not measured", "chosen and not measured" or
+  "unevidenced".
+- **Group K grows to K15:** K13 (Dash's limits, Post's waits, the Rolodex's pages, the after-call waits), K14 (Wave's limits and
+  waits, `WaveReplies.ConnectWait`, one play in 15 minutes), K15 (Beat's limits, the strength rest and zones per kind, the
+  two-Ease-offs rule). The prose-only constants the sweep found are in them by hand.
+- **K1 names the right constants:** Ease off's 60 s is `ExertionWatch.AboveFor` (with its other constants); `SustainedFor` is the
+  zone limits' history peak, now listed under them.
+- **E17:** a contact kept only on the phone rings the watch first time (Release B fix round). **H1:** a day with no Beat session,
+  since Beat's written-back steps read as `constitution`. **G19:** the re-arm after an app update as well as a restart.
+
+## Totals
+
+`Watch.Tests` 3027, all passed. The test plan has 111 checks.
