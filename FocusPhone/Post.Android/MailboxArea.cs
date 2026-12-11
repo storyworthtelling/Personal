@@ -990,6 +990,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         LoadOpenThread();
         ShowAnyProposedDate();
         ShowAnyEventAsk();
+        ShowAnyFlyerAsk();
 
         if (promptCallNoteForNumber is not null)
         {
@@ -1784,7 +1785,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     private void ShowAnyEventAsk()
     {
         var sources = openItems.Select(item => item.SourceId).ToHashSet(StringComparer.Ordinal);
-        var ask = PostEvents.Asks(Host).FirstOrDefault(pending => sources.Contains(pending.SourceId));
+        // A flyer has no correspondence to open, so its asks show wherever the Mailbox does.
+        var ask = PostEvents.Asks(Host).FirstOrDefault(pending => sources.Contains(pending.SourceId) || pending.SourceId.StartsWith("flyer:", StringComparison.Ordinal));
         if (ask is null)
         {
             DogEar.SetNotice(Host, Overlay, NoticeKeys.EventAsk, null);
@@ -1801,6 +1803,52 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         DogEar.SetNotice(Host, Overlay, NoticeKeys.EventAsk, new DogEar.Notice(
             ask.Event.Title, detail, PaperTheme.CautionMark, ask.Reason == ConfirmReason.Clash ? "Keep both" : "Put it in the calendar", () => ConfirmEventAsk(ask.Id)));
     }
+
+    // A shared flyer whose date could not be read (or that could not be read at all): the owner types the details, or throws it away.
+    private void ShowAnyFlyerAsk()
+    {
+        var flyer = FlyerIntake.Asks(Host).FirstOrDefault();
+        if (flyer is null)
+        {
+            DogEar.SetNotice(Host, Overlay, NoticeKeys.FlyerAsk, null);
+            return;
+        }
+
+        DogEar.SetNotice(Host, Overlay, NoticeKeys.FlyerAsk, new DogEar.Notice(
+            flyer.Note is null ? "A flyer couldn’t be read" : "A flyer is missing a date",
+            flyer.Note ?? "Post couldn’t place it from the photo.",
+            PaperTheme.CautionMark, "Type the details", () => AskFlyerDetails(flyer)));
+    }
+
+    private void AskFlyerDetails(QueuedFlyer flyer) =>
+        ActionCard.AskText(Host, Overlay, "What the flyer says", flyer.Note, "The day, the time and the place", null, "Add it", typed =>
+        {
+            if (string.IsNullOrWhiteSpace(typed))
+            {
+                return "Type the date and place first, or throw the flyer away.";
+            }
+
+            // The card closes at once and the work happens off the screen; a refusal comes back as the flyer's own notice.
+            Task.Run(async () =>
+            {
+                var said = await FlyerIntake.AnswerAsync(Host, flyer.Id, typed);
+                Host.RunOnUiThread(() =>
+                {
+                    ShowAnyFlyerAsk();
+                    ShowAnyEventAsk();
+                    if (said is not null)
+                    {
+                        DogEar.SetNotice(Host, Overlay, NoticeKeys.FlyerAsk, new DogEar.Notice(
+                            "That didn’t go on the calendar", said, PaperTheme.ProblemMark, "Type the details", () => AskFlyerDetails(flyer)));
+                    }
+                });
+            });
+            return null;
+        }, multiLine: true, also: new CardButton("Throw it away", () =>
+        {
+            FlyerIntake.Discard(Host, flyer.Id);
+            ShowAnyFlyerAsk();
+        }));
 
     private static string TimeOf(ExtractedEvent item) =>
         item.StartsAt is { } at ? TimeFormats.Clock12(item.StartsOn.ToDateTime(at)) : "All day";

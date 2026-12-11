@@ -30,6 +30,8 @@ internal sealed class PostEvents
     public const string CalendarScope = "https://www.googleapis.com/auth/calendar";
 
     private const string BookFileName = "post-change-book.json"; // not copy: a file on the phone
+
+    internal static string BookPath(Context context) => Path.Combine(context.FilesDir!.AbsolutePath, BookFileName);
     private const string PeopleFolder = "household-people"; // not copy: a folder on the phone
 
     private readonly MailEventService service;
@@ -63,7 +65,7 @@ internal sealed class PostEvents
                 return null;
             }
 
-            var file = new PostChangeBookFile(Path.Combine(context.FilesDir!.AbsolutePath, BookFileName));
+            var file = new PostChangeBookFile(BookPath(context));
             var book = file.Load(out var readable);
             if (!readable)
             {
@@ -108,7 +110,38 @@ internal sealed class PostEvents
         try
         {
             var message = new IncomingMessage(item.SourceId, item.FromAddress ?? item.ContactKey, item.Subject, item.Body);
-            var run = await service.ApplyAsync(book, message, reading.Events, household);
+            return await ApplyAsync(message, reading.Events);
+        }
+        catch (Exception e)
+        {
+            PostDiagnostics.LogWarning("Events", $"Could not place the events of {item.SourceId}", e);
+            return EventsPlaced.No;
+        }
+    }
+
+    /// <summary>
+    /// Applies the occasions read off a flyer photo, under the id <c>flyer:&lt;id&gt;</c>. The words the girl is matched on are the
+    /// occasions' own titles, places and who, since a photo has no sender or subject.
+    /// </summary>
+    public async Task<EventsPlaced> ApplyFlyerAsync(string sourceId, IReadOnlyList<ExtractedEvent> events)
+    {
+        try
+        {
+            var words = string.Join(" ", events.Select(item => $"{item.Title} {item.Location} {item.Who}"));
+            return await ApplyAsync(new IncomingMessage(sourceId, "flyer", null, words), events);
+        }
+        catch (Exception e)
+        {
+            PostDiagnostics.LogWarning("Events", "Could not place the events of a flyer", e);
+            return EventsPlaced.No;
+        }
+    }
+
+    private async Task<EventsPlaced> ApplyAsync(IncomingMessage message, IReadOnlyList<ExtractedEvent> events)
+    {
+        try
+        {
+            var run = await service.ApplyAsync(book, message, events, household);
             book = run.Book;
             file.Save(book);
             if (run.Outcomes.Count == 0 || run.Outcomes.Any(outcome => outcome.Result is EventResult.NoCalendar or EventResult.Failed))
@@ -120,7 +153,7 @@ internal sealed class PostEvents
         }
         catch (Exception e)
         {
-            PostDiagnostics.LogWarning("Events", $"Could not place the events of {item.SourceId}", e);
+            PostDiagnostics.LogWarning("Events", "Could not place a message's events", e);
             return EventsPlaced.No;
         }
     }
@@ -130,7 +163,7 @@ internal sealed class PostEvents
     {
         try
         {
-            return new PostChangeBookFile(Path.Combine(context.FilesDir!.AbsolutePath, BookFileName)).Load(out _).Pending;
+            return new PostChangeBookFile(BookPath(context)).Load(out _).Pending;
         }
         catch (Exception e)
         {
@@ -154,6 +187,35 @@ internal sealed class PostEvents
             PostDiagnostics.LogWarning("Events", "Could not confirm an event", e);
             return false;
         }
+    }
+
+    /// <summary>
+    /// Takes back changes the owner marked on the morning page: a created event is deleted, a changed one put back as it was. Each
+    /// is its own try, so one the calendar refuses does not hold the rest. Returns how many were taken back.
+    /// </summary>
+    public async Task<int> UndoAsync(IReadOnlyList<string> changeIds)
+    {
+        var undone = 0;
+        foreach (var id in changeIds)
+        {
+            try
+            {
+                var after = await service.UndoAsync(book, id, household);
+                if (after.Entries.Count(entry => entry.Undone) > book.Entries.Count(entry => entry.Undone))
+                {
+                    undone++;
+                }
+
+                book = after;
+                file.Save(book);
+            }
+            catch (Exception e)
+            {
+                PostDiagnostics.LogWarning("Events", "Could not take back a change", e);
+            }
+        }
+
+        return undone;
     }
 
     // The household's Maps key, which the vault holds for Foreword. Nothing is asked of Routes without one, and a missing

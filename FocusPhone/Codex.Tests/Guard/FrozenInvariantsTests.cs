@@ -601,6 +601,17 @@ public class FrozenInvariantsTests
             "No component declares an ACTION_SEND / text/plain filter — Call Notes has no way into Post.");
     }
 
+    // A flyer photo shared from Plate or the share sheet reaches Post only through an image filter; a missing one is invisible.
+    [Fact]
+    public void FlyerShareTargetIsDeclaredForImages()
+    {
+        var filters = EnumerateRepoFiles("*.cs").Select(File.ReadAllText).SelectMany(IntentFilters).ToList();
+
+        Assert.Contains(filters, filter =>
+            filter.Contains("Intent.ActionSend]", StringComparison.Ordinal)
+            && filter.Contains("\"image/*\"", StringComparison.Ordinal));
+    }
+
     // ---- Plate (P8), Release A: the guardrails ----
 
     /// <summary>

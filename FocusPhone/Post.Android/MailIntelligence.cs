@@ -23,7 +23,7 @@ namespace Post;
 internal static class MailIntelligence
 {
     public static async Task RunAsync(
-        Context context, TimelineDatabase database, MailReadingClient? reader, DateTimeOffset now)
+        Context context, TimelineDatabase database, MailReadingClient? reader, DateTimeOffset now, FlyerReadingClient? flyers = null)
     {
         var promotions = SenderPromotionStore.Load(context);
         database.Judgements.ForgetBefore(now - MailJudgementStore.Keep);
@@ -110,6 +110,9 @@ internal static class MailIntelligence
                 + (stoppedAfterFailure ? "; stopped asking after a failed call" : string.Empty));
         }
 
+        await FlyerIntake.RunAsync(context, flyers, events, now);
+        PostAddedCourier.Send(context, now);
+
         AgeOutTrivia(database, now);
         if (FieldNotesStore.FirstTimeToday(context, DateOnly.FromDateTime(now.LocalDateTime)))
         {
@@ -193,7 +196,8 @@ internal static class MailIntelligence
         }
 
         var facts = MoneyMail.Read(item.Subject, item.Body);
-        var senderName = ResolveSenderName(context, item.ContactKey);
+        // The account the owner linked this contact to, if any, is the name Index is given; otherwise the contact's own name.
+        var senderName = StatementLinkStore.Load(context).AccountFor(item.ContactKey) ?? ResolveSenderName(context, item.ContactKey);
         if (IndexHandoff.PayloadFor(facts, senderName) is { } payload)
         {
             IndexCourier.Send(context, payload);

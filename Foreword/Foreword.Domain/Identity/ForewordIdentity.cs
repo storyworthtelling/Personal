@@ -21,8 +21,30 @@ public static class ForewordIdentity
     /// </summary>
     public const string ApplicationId = "com.storyworthtelling.dailyloader";
 
+    /// <summary>Post's list of what it added: Post sends, <c>PostAddedReceiver</c> receives. Pinned equal to Post's own constants by RepoGuards.</summary>
+    public const string PostAddedPermission = ApplicationId + ".RECEIVE_POST_ADDED";
+
+    public const string PostAddedAction = ApplicationId + ".action.POST_ADDED";
+
+    public const string PostAddedReceiver = ApplicationId + ".PostAddedReceiver";
+
     /// <summary>The name the owner sees on the phone.</summary>
     public const string DisplayName = "Foreword";
+}
+
+/// <summary>
+/// Post's receiver for taking back what it added, which Foreword asks when a box on the morning page is marked. Post's own
+/// frozen names, copied here; RepoGuards reads both files to prove they agree.
+/// </summary>
+public static class PostUndoContract
+{
+    public const string Package = "com.storyworthtelling.focusphone.communication";
+    public const string Receiver = Package + ".PostUndoReceiver";
+    public const string Action = Package + ".action.UNDO_CHANGES";
+    public const string Permission = Package + ".RECEIVE_POST_UNDO";
+
+    // not copy: the wire name of the string-array extra
+    public const string IdsExtra = "ids";
 }
 
 /// <summary>

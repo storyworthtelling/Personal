@@ -131,7 +131,8 @@ public static class PostSync
 
         // Sorting rides on the sync: the messages are already in hand and the phone is
         // already awake, so a second worker would only be a second thing to go wrong.
-        await MailIntelligence.RunAsync(context, database, await ReadingClientAsync(), now);
+        var (mailReader, flyerReader) = await ReadingClientsAsync();
+        await MailIntelligence.RunAsync(context, database, mailReader, now, flyerReader);
 
         // The archive is the one thing here that cannot be rebuilt from a source, so it is
         // the one thing worth carrying off the device. Merged both ways every sync, so a
@@ -152,7 +153,7 @@ public static class PostSync
     // This used to skip that call, so the sorter never had a key and the model half never ran
     // (VoiceKeyLoadedTests is the guard). A failed read is logged, not thrown: a sync that dies
     // on sorting stops mail arriving.
-    private static async Task<MailReadingClient?> ReadingClientAsync()
+    internal static async Task<(MailReadingClient? Mail, FlyerReadingClient? Flyers)> ReadingClientsAsync()
     {
         try
         {
@@ -161,23 +162,26 @@ public static class PostSync
             await options.RefreshAsync(CancellationToken.None);
             if (string.IsNullOrWhiteSpace(options.Value.ApiKey))
             {
-                return null; // no key in the vault, or the vault is locked: rules only
+                return (null, null); // no key in the vault, or the vault is locked: rules only
             }
             // One line per sync, not per email: a refused key fails every message the same way (audit 08 §23).
             var said = false;
-            return new MailReadingClient(MailAccess.Shared, options, HeadCredentialHealth.Store(), line =>
+            void Say(string line)
             {
                 if (!said)
                 {
                     said = true;
                     HeadLog.Warn("MailSorting", line);
                 }
-            });
+            }
+
+            return (new MailReadingClient(MailAccess.Shared, options, HeadCredentialHealth.Store(), Say),
+                new FlyerReadingClient(MailAccess.Shared, options, HeadCredentialHealth.Store(), Say));
         }
         catch (Exception e)
         {
             PostDiagnostics.LogWarning("Mail", "Could not read the Claude key for sorting; sorting by rules only", e);
-            return null;
+            return (null, null);
         }
     }
 

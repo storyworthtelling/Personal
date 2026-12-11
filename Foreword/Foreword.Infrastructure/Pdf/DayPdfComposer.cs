@@ -81,7 +81,7 @@ public class DayPdfComposer : IDayPdfComposer
         // Page 3 — the week ahead.
         layout.NewPage();
         DayPageFurniture.Draw(layout, DaySection.Outlook, "The week ahead");
-        DrawOutlookPage(layout, document.Date, document.Outlook, document.Columns);
+        DrawOutlookPage(layout, document.Date, document.Outlook, document.Columns, document.AddedByPost);
 
         // Page 4 — the checklist. Ticking happens here and nowhere else: Foreword has no tick
         // control anywhere in the app.
@@ -321,7 +321,8 @@ public class DayPdfComposer : IDayPdfComposer
         SkiaPageLayout layout,
         DateOnly today,
         IReadOnlyList<CalendarEvent> outlook,
-        IReadOnlyList<PersonColumn> columns)
+        IReadOnlyList<PersonColumn> columns,
+        IReadOnlyList<PrintedPostLine> addedByPost)
     {
         var dayFont = SkiaPageLayout.Sans(PaperTypeScale.Secondary, bold: true);
         var dateFont = SkiaPageLayout.Sans(PaperTypeScale.Label);
@@ -337,7 +338,8 @@ public class DayPdfComposer : IDayPdfComposer
         var left = SkiaPageLayout.Margin;
         var top = layout.Y + 4;
         var width = (DayPageFurniture.ContentWidth(layout) - Gap * (Days - 1)) / Days;
-        var height = layout.BottomY - top;
+        var addedHeight = AddedByPostHeight(layout, addedByPost);
+        var height = layout.BottomY - top - addedHeight;
 
         for (var d = 0; d < Days; d++)
         {
@@ -398,8 +400,81 @@ public class DayPdfComposer : IDayPdfComposer
             }
         }
 
+        if (addedHeight > 0)
+        {
+            DrawAddedByPost(layout, addedByPost, top + height + 8, layout.BottomY);
+        }
+
         layout.MoveTo(layout.BottomY);
     }
+
+    private const int AddedColumns = 2;
+    private const double AddedHeadingHeight = 16;
+
+    // What Post added is a strip at the foot of the week, only on a morning it has something; the week's columns give up the room.
+    private static double AddedByPostHeight(SkiaPageLayout layout, IReadOnlyList<PrintedPostLine> added)
+    {
+        if (added.Count == 0)
+        {
+            return 0;
+        }
+
+        var lineHeight = AddedRowHeight(added);
+        return 8 + AddedHeadingHeight + Math.Ceiling(added.Count / (double)AddedColumns) * lineHeight + 4;
+    }
+
+    private static void DrawAddedByPost(SkiaPageLayout layout, IReadOnlyList<PrintedPostLine> added, double top, double bottom)
+    {
+        var headingFont = SkiaPageLayout.Sans(PaperTypeScale.Label, bold: true);
+        var lineFont = SkiaPageLayout.Sans(PaperTypeScale.Label);
+        var hue = PaperPalette.ResolveRole(ColorRole.Reference, ColorTier.Mark, UiColorProfile.DocumentColor);
+        var width = DayPageFurniture.ContentWidth(layout);
+
+        layout.DrawText("Added by Post", headingFont, SkiaPageLayout.Margin, top, width, 11, TextAlign.TopLeft, hue);
+        if (added.Any(line => line.Box is not null))
+        {
+            layout.DrawText("Mark a box to undo", lineFont, SkiaPageLayout.Margin, top, width, 11, TextAlign.TopRight, SkiaPageLayout.InkMuted);
+        }
+        layout.DrawRect(SkiaPageLayout.Margin, top + 13, width, 1.2, fill: hue);
+
+        var lineHeight = AddedRowHeight(added);
+        var rows = (int)Math.Ceiling(added.Count / (double)AddedColumns);
+        var columnWidth = (width - BandGapBetweenAdded * (AddedColumns - 1)) / AddedColumns;
+        for (var index = 0; index < added.Count; index++)
+        {
+            var column = index / rows;
+            var row = index % rows;
+            var y = top + AddedHeadingHeight + row * lineHeight;
+            if (y + lineHeight > bottom)
+            {
+                break;
+            }
+
+            var x = SkiaPageLayout.Margin + column * (columnWidth + BandGapBetweenAdded);
+            var line = added[index];
+            var textLeft = x;
+            if (line.Box is { } box)
+            {
+                // An empty box the pen can mark, and its number: the next morning's read of this page answers by number.
+                layout.DrawRect(x, y + 1, AddedBox, AddedBox, stroke: SkiaPageLayout.Ink, strokeWidth: 0.7f);
+                var number = box.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                layout.DrawText(number, lineFont, x + AddedBox + 3, y, 14, lineHeight, TextAlign.TopLeft, SkiaPageLayout.InkMuted);
+                textLeft = x + AddedBox + 18;
+            }
+
+            layout.DrawText(layout.Truncate(line.Text, lineFont, columnWidth - (textLeft - x)), lineFont, textLeft, y, columnWidth - (textLeft - x), lineHeight, TextAlign.TopLeft);
+        }
+    }
+
+    // A row with a box is tall enough for a pen to tick or cross it without touching the row above.
+    private static double AddedRowHeight(IReadOnlyList<PrintedPostLine> added)
+    {
+        var text = SkiaPageLayout.LineHeight(SkiaPageLayout.Sans(PaperTypeScale.Label)) + 2;
+        return added.Any(line => line.Box is not null) ? Math.Max(text, 16) : text;
+    }
+
+    private const double BandGapBetweenAdded = 26;
+    private const double AddedBox = 9;
 
     /// <summary>
     /// The drive: a hatched band rather than a filled one, so it reads as time spoken for rather

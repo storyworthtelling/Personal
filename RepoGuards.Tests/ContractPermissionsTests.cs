@@ -25,6 +25,8 @@ public partial class ContractPermissionsTests
     private const string LockedOpen = "com.storyworthtelling.focusphone.launcher.RECEIVE_LOCKED_OPEN";
     private const string Sessions = "com.storyworthtelling.pulp.RECEIVE_SESSIONS";
     private const string Paper = "com.storyworthtelling.focusphone.camera.READ_PAPER";
+    private const string PostUndo = "com.storyworthtelling.focusphone.communication.RECEIVE_POST_UNDO";
+    private const string PostAdded = "com.storyworthtelling.dailyloader.RECEIVE_POST_ADDED";
 
     private const string Post = "FocusPhone/Post.Android";
     private const string Flyleaf = "FocusPhone/Flyleaf.Android";
@@ -32,6 +34,7 @@ public partial class ContractPermissionsTests
     private const string Index = "Ledger/Ledger.Android";
     private const string Pulp = "Pulp/Pulp.Android";
     private const string Constitution = "Constitution/Constitution.Android";
+    private const string Foreword = "Foreword/Foreword.Android";
 
     /// <summary>Every contract, from both ends: (head, the constant it names, what that constant must be).</summary>
     public static readonly (string Head, string Constant, string Value)[] Contracts =
@@ -51,15 +54,23 @@ public partial class ContractPermissionsTests
         (Plate, "ReadRequest.PaperPermission", Paper),
         (Post, "ReadRequest.PaperPermission", Paper),
         (Index, "PlateStatementRead.Permission", Paper),
+        (Post, "PostAddedContract.Permission", PostAdded),
+        (Foreword, "ForewordIdentity.PostAddedPermission", PostAdded),
+        (Index, "ForewordListContract.Permission", PostAdded),
+        (Post, "PostUndoContract.Permission", PostUndo),
+        (Foreword, "PostUndoContract.Permission", PostUndo),
     ];
 
     /// <summary>Heads that ask whether a peer is installed before sending, and the peer they ask about.</summary>
     public static readonly (string Head, string Package)[] Senders =
     [
         (Post, "com.storyworthtelling.ledger"),
+        (Post, "com.storyworthtelling.dailyloader"),
+        (Foreword, "com.storyworthtelling.focusphone.communication"),
         (Pulp, "com.storyworthtelling.ledger"),
         (Pulp, "com.storyworthtelling.focusphone.launcher"),
         (Index, "com.storyworthtelling.constitution"),
+        (Index, "com.storyworthtelling.dailyloader"),
         (Flyleaf, "com.storyworthtelling.pulp"),
     ];
 
@@ -186,10 +197,44 @@ public partial class ContractPermissionsTests
             .SelectMany(Sources).Count(file => GuardedBy().Matches(File.ReadAllText(file))
                 .Any(match => match.Value.StartsWith("[BroadcastReceiver(", StringComparison.Ordinal) && !IsPlatform(match.Groups["constant"].Value.Trim())));
 
-        // Post, Pulp (four, with the timed release), Flyleaf and Index send; Flyleaf (three, with the timed release),
-        // Pulp, Index (two) and Constitution receive.
-        Assert.Equal(7, senders);
-        Assert.Equal(7, receivers);
+        // Post (two, with the list of what it added), Index (two, with its statement list), Pulp (four, with the timed release), Flyleaf send;
+        // Flyleaf (three, with the timed release), Pulp, Index (two), Constitution, Foreword and Post (one) receive; Foreword sends too.
+        Assert.Equal(10, senders);
+        Assert.Equal(9, receivers);
+    }
+
+    /// <summary>Post's list for Foreword is pinned on every name, not only the permission: package, receiver class, action and the permission.</summary>
+    [Fact]
+    public void PostsListForForewordNamesTheSameReceiverOnBothEnds()
+    {
+        foreach (var (post, foreword) in new[]
+        {
+            ("PostAddedContract.Package", "ForewordIdentity.ApplicationId"),
+            ("PostAddedContract.Receiver", "ForewordIdentity.PostAddedReceiver"),
+            ("PostAddedContract.Action", "ForewordIdentity.PostAddedAction"),
+            ("PostAddedContract.Permission", "ForewordIdentity.PostAddedPermission"),
+            ("ForewordListContract.Package", "ForewordIdentity.ApplicationId"),
+            ("ForewordListContract.Receiver", "ForewordIdentity.PostAddedReceiver"),
+            ("ForewordListContract.Action", "ForewordIdentity.PostAddedAction"),
+            ("ForewordListContract.Permission", "ForewordIdentity.PostAddedPermission"),
+        })
+        {
+            Assert.True(Resolve(post) == Resolve(foreword), $"{post} and {foreword} name different things.");
+        }
+    }
+
+    /// <summary>Foreword's request to Post is pinned on every name too. Both ends name the contract alike, so the files are read directly.</summary>
+    [Fact]
+    public void ForewordsUndoRequestNamesTheSameReceiverOnBothEnds()
+    {
+        var post = File.ReadAllText(Path.Combine(GuardScan.RepoRoot(), "FocusPhone", "Codex.Domain", "Post", "PostAdded.cs"));
+        var foreword = File.ReadAllText(Path.Combine(GuardScan.RepoRoot(), "Foreword", "Foreword.Domain", "Identity", "ForewordIdentity.cs"));
+        foreach (var member in new[] { "Package", "Receiver", "Action", "Permission", "IdsExtra" })
+        {
+            var pattern = new Regex(@"class " + "PostUndoContract" + @"\b[\s\S]*?const string " + member + @"\s*=\s*(?<expr>[^;]+);");
+            Assert.True(pattern.Match(post).Groups["expr"].Value == pattern.Match(foreword).Groups["expr"].Value,
+                $"PostUndoContract.{member} differs between Post and Foreword.");
+        }
     }
 
     [Fact]
