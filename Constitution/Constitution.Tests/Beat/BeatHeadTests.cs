@@ -29,7 +29,7 @@ public class BeatHeadTests
 
         var (_, code) = Assert.Single(listener);
         Assert.Contains("[Service(Name = ConstitutionIdentity.BeatListenerName, Exported = true)]", code, StringComparison.Ordinal);
-        foreach (var path in new[] { "WatchIdentity.BeatTodayPath", "WatchIdentity.BeatSessionPath", "WatchIdentity.BeatLogPath" })
+        foreach (var path in new[] { "WatchIdentity.BeatTodayPath", "WatchIdentity.BeatSessionPath", "WatchIdentity.BeatDinnerPath", "WatchIdentity.BeatLogPath" })
         {
             Assert.Contains(
                 "[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = \"wear\", DataHost = \"*\", DataPath = " + path + ")]",
@@ -37,7 +37,7 @@ public class BeatHeadTests
                 StringComparison.Ordinal);
         }
 
-        Assert.Equal(3, Regex.Matches(code, @"\[IntentFilter\(").Count);
+        Assert.Equal(4, Regex.Matches(code, @"\[IntentFilter\(").Count);
     }
 
     [Fact]
@@ -51,6 +51,22 @@ public class BeatHeadTests
         Assert.Contains("LogSources.Beat", code, StringComparison.Ordinal);
         Assert.Matches(@"WatchIdentity\.BeatLogPath[\s\S]*BeatWristLogs\.Write\(", code);
         Assert.DoesNotContain("BeatLogPath, deadline", code, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheDinnerHourIsAnsweredOnItsOwnPathAndItsGatherNeverStopsIt()
+    {
+        // Release E fix round: today's answer carries no dinner (a release-D watch refuses a field it doesn't know); beat/dinner is
+        // its own ask, and whatever fails while gathering it answers "couldn't tell", logged by its shape, never its message.
+        var code = Sources().ToDictionary(source => source.Name, source => source.Code);
+        Assert.Contains("DinnerAsk => AnswerDinnerAsync(", code["BeatCarrier.cs"], StringComparison.Ordinal);
+        var today = Regex.Match(code["BeatCarrier.cs"], @"private static async Task AnswerTodayAsync\([\s\S]*?\n    }").Value;
+        Assert.DoesNotContain("Dinner", today, StringComparison.Ordinal);
+
+        var source = code["BeatDinnerSource.cs"];
+        Assert.Contains("DinnerAway.Failed(", source, StringComparison.Ordinal);
+        Assert.Contains("HeadLog.Quiet(", source, StringComparison.Ordinal);
+        Assert.Equal(2, Regex.Matches(source, @"catch \(Exception failure\) when \(failure is not OperationCanceledException\)").Count);
     }
 
     [Fact]
@@ -74,11 +90,13 @@ public class BeatHeadTests
         Assert.Equal("BeatSend.cs", name);
         Assert.Contains("WaitAsync(", code, StringComparison.Ordinal);
 
-        // The send takes an answer by its type, so the bytes that leave are BeatCodec's of a BeatToday or a SessionKept.
+        // The send takes an answer by its type, so the bytes that leave are BeatCodec's of a BeatToday, a SessionKept or (release E fix
+        // round) a DinnerTonight.
         var parameters = Regex.Matches(code, @"public static \w+(?:<\w+>)? OnceAsync\((?<parameters>[^)]*)\)")
             .Select(match => match.Groups["parameters"].Value)
             .ToList();
-        Assert.Equal(2, parameters.Count);
+        Assert.Equal(3, parameters.Count);
+        Assert.Contains(parameters, list => list.Contains("DinnerTonight answer", StringComparison.Ordinal));
         Assert.Contains(parameters, list => list.Contains("BeatToday answer", StringComparison.Ordinal));
         Assert.Contains(parameters, list => list.Contains("SessionKept answer", StringComparison.Ordinal));
         Assert.DoesNotContain(parameters, list => list.Contains("byte[]", StringComparison.Ordinal));

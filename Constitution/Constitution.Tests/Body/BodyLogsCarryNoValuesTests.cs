@@ -39,6 +39,26 @@ public class BodyLogsCarryNoValuesTests
     }
 
     [Fact]
+    public async Task YesterdaysArrivalLineCarriesNoReadingAndNoPackage()
+    {
+        // E1: the per-day arrival line names the writer as a word and counts records; the sentinels sit in the samples.
+        var log = new CapturingBodyLog();
+        var yesterday = Samples.Today.AddDays(-1);
+        var source = new FakeHealthSource()
+            .Grant(BodySignal.RestingHeartRate, Samples.Of(yesterday, RestingHeart, DataOrigins.FitbitPackage))
+            .Grant(BodySignal.Sleep, Samples.Of(yesterday, SleepHours, DataOrigins.FitbitPackage), Samples.Of(yesterday, SleepHours, "example.bed"))
+            .Grant(BodySignal.Steps, Samples.Of(yesterday, Weight, DataOrigins.FitbitPackage));
+        var store = new MemoryBodyStore();
+        store.SetInstallDay(Samples.Today.AddDays(-3));
+
+        await new SignalReader(store, source, () => Samples.Today, log, null).ReadAsync(default);
+
+        Assert.Contains(log.Lines, line => line.StartsWith("body yesterday", StringComparison.Ordinal));
+        AssertNoSentinel(log.Lines);
+        Assert.DoesNotContain(log.Lines, line => line.Contains(DataOrigins.FitbitPackage, StringComparison.Ordinal) || line.Contains("example.bed", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task ABedNightFilledInLogsNoHours()
     {
         var log = new CapturingBodyLog();

@@ -284,7 +284,7 @@ public sealed class HealthConnectSource : IHealthRecordSource
         return seconds;
     }
 
-    // The writing app's package, kept only to tell two writers apart; never stored, shown or logged.
+    // The writing app's package, kept only to tell two writers apart; never stored or shown, and logged only as a word (DataOrigins.Word).
     private static string OriginOf(Record record) => record.Metadata?.DataOrigin?.PackageName ?? string.Empty;
 
     // ---- time ----

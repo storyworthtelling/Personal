@@ -22,11 +22,11 @@ public partial class DashLogsCarryNoPayloadTests
 
     private const string BeatWristLog = "Watch/Beat.Wear/BeatLog.cs";
 
-    private static readonly string[] BeatHoles = ["contract", "read.Version", "BeatCodec.Version", "reader", "outcome", "count", "typeName", "wristEvent", "healthEvent", "TempoCue.Version"];
+    private static readonly string[] BeatHoles = ["contract", "read.Version", "BeatCodec.Version", "reader", "outcome", "count", "typeName", "wristEvent", "healthEvent", "TempoCue.Version", "verdict", "judgement"];
 
     private static readonly string[] BeatParameters =
         ["string path", "Exception failure", "ContractRead<BeatMessage> read", "BeatEnd reader", "BeatOutcome outcome", "int count = 0", "BeatWristEvent wristEvent",
-         "BeatHealthEvent healthEvent", "TempoSendOutcome outcome"];
+         "BeatHealthEvent healthEvent", "TempoSendOutcome outcome", "DinnerVerdict verdict", "DinnerJudgement judgement"];
 
     [Fact]
     public void TheBeatLinesAreFilledFromNoPayload()

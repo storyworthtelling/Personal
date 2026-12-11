@@ -182,6 +182,13 @@ public sealed class SignalReader
             .Where(reading => reading.Day >= from && reading.Day <= to)
             .ToList();
 
+        // W-9.1.1: the watch's day arrives through Health Connect, so the pass says whether yesterday's did, and from whom.
+        var yesterday = to.AddDays(-1);
+        if (DayArrivals.Watched.Contains(signal) && yesterday >= from)
+        {
+            log.Outcome(DayArrivals.Line(signal, read.Samples, yesterday));
+        }
+
         if (signal == BodySignal.Sleep && sleepFiller is not null)
         {
             readings.AddRange(await BedNightsAsync(readings, from, to, cancellationToken).ConfigureAwait(false));

@@ -33,6 +33,12 @@ public enum BeatOutcome
     /// <summary>The phone's saved week could not be read, so today was not answered (P14 D2): the wrist asks again.</summary>
     NoPlan,
 
+    /// <summary>
+    /// Nobody is marked as the person this phone delivers for (P14 E3: her phone before its setup), so there is no week to read and
+    /// today was not answered: the fix is a setup step, not a damaged file.
+    /// </summary>
+    NoOwner,
+
     /// <summary>A recorded session the phone had already kept, answered <c>kept</c> again and written nowhere twice (P14 D2).</summary>
     AlreadyKept,
 
@@ -50,6 +56,27 @@ public enum BeatOutcome
 
     /// <summary>Health Connect's write failed for another reason; the session stays waiting to be written.</summary>
     HealthFailed,
+}
+
+/// <summary>
+/// How the phone judged tonight's dinner for the eating-out card (P14 E2, W-9.1.3, A28): no hour given by the household, home,
+/// eating out by tonight's plan, something on the person's calendars across the dinner hour, a calendar it couldn't read, or a gather
+/// that failed (both "unknown" on the wire: no card, since a guess would be a card on an evening at home, and the wrist asks again
+/// while the hour lasts).
+/// </summary>
+public enum DinnerJudgement
+{
+    NoHour,
+    Home,
+    EatingOut,
+    OnTheCalendar,
+    CalendarUnread,
+
+    /// <summary>
+    /// Reading the setup, tonight's week or the calendars failed (release E fix round): answered "couldn't tell", with the hour when
+    /// it was read; the failure is logged by its shape beside it.
+    /// </summary>
+    Failed,
 }
 
 /// <summary>What happened on the wrist itself (P14 D3), said by a word and a count.</summary>
@@ -258,6 +285,12 @@ public static class BeatLogLines
         var typeName = failure.GetType().Name;
         return $"CONTRACT {contract}: not sent, {typeName}";
     }
+
+    /// <summary>How the phone judged tonight's dinner for the eating-out card (P14 E2): a word, never the hour or a place.</summary>
+    public static string Dinner(DinnerJudgement judgement) => $"BEAT beat/dinner: {judgement}";
+
+    /// <summary>What the wrist did with the eating-out card at the dinner hour (P14 E2): a word, never the hour.</summary>
+    public static string Dinner(DinnerVerdict verdict) => $"BEAT dinner: {verdict}";
 
     public static string Outcome(string path, BeatOutcome outcome, int count = 0)
     {

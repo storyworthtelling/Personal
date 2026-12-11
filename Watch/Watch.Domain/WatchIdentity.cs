@@ -209,8 +209,16 @@ public static class WatchIdentity
     /// </summary>
     public const string BeatSessionPath = "/beat/session";
 
-    /// <summary>Every Beat path release D uses, in the plan's order (<c>beat/day</c> joins in release E).</summary>
-    public static readonly IReadOnlyList<string> BeatPaths = [BeatTodayPath, BeatSessionPath];
+    /// <summary>
+    /// Beat asks, Constitution answers (release E fix round, W-9.1.3, A28): tonight's dinner hour, its length and whether the person
+    /// is away for it, home, or the phone couldn't tell. Its own path so <see cref="BeatTodayPath"/> keeps release D's shape: a
+    /// release-D watch refuses a today with a field it doesn't know, and would lose the workout with it. A phone on release D has no
+    /// filter for this path, so the ask goes unanswered and the wrist's bounded wait ends with no card. Not a Body path.
+    /// </summary>
+    public const string BeatDinnerPath = "/beat/dinner";
+
+    /// <summary>Every Beat path, in the plan's order (<c>beat/day</c> was dropped in chunk E1: the watch's day reaches Body through Health Connect).</summary>
+    public static readonly IReadOnlyList<string> BeatPaths = [BeatTodayPath, BeatSessionPath, BeatDinnerPath];
 
     /// <summary>
     /// Beat → Constitution, told and not answered (release D fix round, part 2, Wave's pattern): Beat's own log lines, batched, so
@@ -293,6 +301,38 @@ public static class WatchIdentity
     public const string BeatQuietPreferences = "beatQuiet";
 
     public const string BeatQuietHeldKey = "held";
+
+    // ---- the eating-out card (P14 E2, W-9.1.3, A28): one silent card at the dinner hour when away ----
+
+    /// <summary>The receiver the dinner hour's alarm and the card's tap reach. Not a screen, so not among <see cref="BeatComponents"/>.</summary>
+    public const string BeatDinnerReceiverName = "com.storyworthtelling.constitution.beat.DinnerCheckReceiver";
+
+    /// <summary>
+    /// The receiver that runs the dinner check again after a restart or an update (release E fix round): an alarm outlives
+    /// neither. Exported only for the two protected broadcasts, which only the system sends.
+    /// </summary>
+    public const string BeatDinnerRearmReceiverName = "com.storyworthtelling.constitution.beat.DinnerRearmReceiver";
+
+    /// <summary>The alarm at the dinner hour: ask the phone, then decide the card.</summary>
+    public const string BeatDinnerCheckAction = "com.storyworthtelling.constitution.beat.action.DINNER_CHECK";
+
+    /// <summary>The card tapped: it goes, and nothing opens (no route from the watch to the phone's screen without a new package).</summary>
+    public const string BeatDinnerTapAction = "com.storyworthtelling.constitution.beat.action.DINNER_TAP";
+
+    /// <summary>The card's channel: no sound, no buzz.</summary>
+    public const string BeatDinnerChannel = "beat-dinner";
+
+    public const int BeatDinnerNotificationId = 7402;
+
+    /// <summary>Beat's second preferences file: only the day the card was last shown, so it comes once a day at most.</summary>
+    public const string BeatDinnerPreferences = "beatDinner";
+
+    public const string BeatDinnerShownKey = "shown";
+
+    /// <summary>The alarm's extras: the last known dinner hour's start and length, in minutes, so a check with no answer can be retried.</summary>
+    public const string BeatDinnerAtExtra = "at";
+
+    public const string BeatDinnerLengthExtra = "length";
 
     // ---- Post's half of Dash (P14 B2): the phone end of the same contracts ----
 

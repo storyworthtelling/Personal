@@ -184,13 +184,17 @@ build and sign every watch APK and the face, with fatal **APP ID**, **FORM** (ea
 | `wave/settings` | Score → Wave | per-show speed, skip-silence, the equalizer (A18) |
 | `beat/today` | Constitution → Beat | today's session: exercises, sets, reps, rests, tempo bands, duration, zone limits as numbers (A26) |
 | `beat/session` | Beat → Constitution | the finished session (HR series, cadence, distance, sets), deleted from the watch once confirmed (A29) |
-| `beat/day` | Beat → Constitution | all-day steps and resting HR (E9) |
+| `beat/dinner` | Beat asks, Constitution answers | tonight's dinner hour (start and length in minutes, ending by midnight) and a word: away, home or unknown; or no hour; or "unknown" alone (A28, W-9.1.3; release E fix round) |
 | `update/apk`, `update/installed` | Flyleaf ↔ Point installer | APKs over `ChannelClient`; the installed versions back |
 | `keys/google` | Post, Score → watch | the handed-over tokens (§2.4) |
 
 Every message carries an integer `v`; a receiver refuses a newer one it cannot read and logs the
 contract and outcome only, never the payload (the suite's contract rule). Body values cross only on
-`beat/session` and `beat/day`, and both are on `BodyStaysHomeTests`' allowlist as named paths (TF §7).
+`beat/session`, which is on `BodyStaysHomeTests`' allowlist as a named path (TF §7). (`beat/day` was dropped in chunk E1:
+Fitbit already writes the watch's all-day steps, resting HR and sleep to Health Connect, which Body reads; see W-9.1.1.)
+`beat/dinner` is its own path, not a field on `beat/today`, so `beat/today` keeps release D's v1 shape: a watch a release behind
+(her watch is updated by hand) would refuse a today with a field it doesn't know and lose the workout with it. A phone a release
+behind has no ear for `beat/dinner`, so the ask goes unanswered and the wrist shows no card.
 
 ### 2.6 Plan choices (the owner's to overturn)
 
@@ -382,13 +386,17 @@ birthdate on the household roster (Foreword owns it; both phones read it); only 
 
 ### E9 — Beat: the day, and her watch
 
-**W-9.1.1 · All-day steps and resting heart rate** through Health Services passive monitoring, to the
-phone in batches (A27). **M · Device · L3 · high**
+**W-9.1.1 · All-day steps and resting heart rate** (A27). *Corrected in chunk E1:* not through Health Services
+passive monitoring and a `beat/day` path, which is dropped. Fitbit writes the watch's day to Health Connect and Body already
+reads steps, resting HR and sleep there; Body's trail now says, for yesterday, whether each arrived and from which writer
+(words and counts), so the weekly log loop sees a stopped pipe. **S · Tests + Device · L2 · medium**
 **W-9.1.2 · Sleep stays Fitbit's** (A65): Fitbit keeps writing sleep to Health Connect; Body compares it
 with the bed as P13 already does. No new code beyond the device check. **XS · Device · L1 · low**
 **W-9.1.3 · The eating-out card**, silent, at the dinner hour when away (A28). **S · Tests + Device · L2 · medium**
 **W-9.2.1 · Her watch**: Wave and Beat paired to her phone's Score and Constitution, her own TIDAL login
-(A22), her sessions to her phone only (A29); no Dash, no face required (A39). **M · Device · L2 · medium**
+(A22), her sessions to her phone only (A29); no Dash, no face required (A39). *Audited in chunk E3:* installed and updated by hand
+with adb from `watch-latest` (her phone has no sender), a rotated TIDAL token is now backed up to her personal vault, and a phone
+with nobody marked says `NoOwner`; her setup is in §7. **M · Device · L2 · medium**
 
 ### E10 — On the watches
 
@@ -432,6 +440,18 @@ literal in one constants class, held by `WatchInvariantsTests`, never `nameof`.
 - Delete the old `watch-spike` pre-release and tag on GitHub.
 - Confirm the household's TIDAL plan and give the partner her own login (A22).
 - Turn off RCS for the number (A16), already recorded.
+- **Her watch (W-9.2.1, chunk E3).** Nothing on her phone can send watch APKs (the installer is Flyleaf's package, and her phone
+  has no Flyleaf), so her watch is installed and updated by hand:
+  1. On her phone: Score and Constitution signed in to her Google account, her vault passphrase entered in both.
+  2. Constitution → Household: her phone delivers for her.
+  3. Score → Settings: her own TIDAL sign-in (A22) and her music folder.
+  4. Her watch paired to her phone and signed in to her Google account.
+  5. From a PC: on the watch, Developer options → ADB debugging and Wireless debugging; `adb pair`, `adb connect`, then
+     `adb install -r` the `Wave.watch.apk` and `Beat.watch.apk` from the `watch-latest` release. Updates: the same, with newer
+     APKs. No Dash, installer or face.
+  6. Open Wave once on the watch (its Drive consent) and Beat once (sensors and notifications at the first Start); allow
+     Constitution's Health Connect writes on her phone.
+  7. Share the `storyworthtelling-logs` folder with her account as an editor (log loop Phase 4).
 
 ## 8. Not verified until a device
 

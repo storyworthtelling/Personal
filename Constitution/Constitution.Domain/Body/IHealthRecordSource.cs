@@ -20,7 +20,7 @@ public enum HealthReadOutcome
 /// One platform record reduced to what Body needs: the local day it belongs to, the amount in the signal's
 /// canonical unit (see <see cref="BodySignal"/>), and an opaque label for the app that wrote it. The label is
 /// only ever compared for equality, so two apps counting the same walk are not added together; it is never
-/// stored, shown or logged.
+/// stored or shown, and reaches a log only as a word (<see cref="DataOrigins.Word"/>), never as itself.
 /// </summary>
 public sealed record HealthSample(DateOnly Day, double Amount, string Origin);
 

@@ -16,6 +16,12 @@ public sealed class BeatReplies
     /// <summary>The most Health Connect is waited for, per session written.</summary>
     public static readonly TimeSpan HealthWait = TimeSpan.FromSeconds(10);
 
+    /// <summary>
+    /// The most today's calendars are waited for when judging whether the person is away at dinner (P14 E2): one day's read of the
+    /// household's calendars, inside the wrist's dinner check. Past it the evening is unread and no card is shown.
+    /// </summary>
+    public static readonly TimeSpan CalendarWait = TimeSpan.FromSeconds(5);
+
     /// <summary>The most the one send of an answer is waited for.</summary>
     public static readonly TimeSpan ReplyWait = TimeSpan.FromSeconds(10);
 

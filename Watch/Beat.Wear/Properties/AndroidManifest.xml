@@ -31,6 +31,10 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.WAKE_LOCK" />
 
+  <!-- The eating-out card's check comes back after a restart (release E fix round): DinnerRearmReceiver hears the boot, asks the
+       phone and sets the next check. Granted at install, with no prompt. -->
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
   <!-- beat/tempo (PC3): Android 11's package visibility, so Beat can see that Wave is there before it tells it the beat. -->
   <queries>
     <package android:name="com.storyworthtelling.focusphone.audio" />

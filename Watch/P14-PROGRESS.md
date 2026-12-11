@@ -5154,6 +5154,9 @@ Tests first, all failing to compile before any code moved:
   notification-policy-access screen to send the owner to.
 - **The partner's Ease offs don't reach the planner when the owner's phone holds the lease.** Her kept sessions are on her phone,
   and carrying their Ease off count to the lease-holding phone would be a new path for Body-derived data. Deferred to release E.
+  **Settled in release E (owner's ruling, Dec 6):** "Her sessions go to her remarkable to plan, not mine." No path is
+  added: her phone's digest prints her watch sessions and Ease offs to her own reMarkable (D5), and her planner notes there
+  are what reach the plan.
 
 ## Not done, not verified
 
@@ -5286,3 +5289,373 @@ abandonment, the manifest's permissions, the log relay).
   - the wake lock keeping the rest's buzz on time with the screen off, and heart readings arriving with the screen off;
   - a checkpoint recovered after a real process death, and the phone deduping it;
   - the relay reaching Constitution and its lines arriving in the weekly loop.
+
+# Chunk E1 · The watch's day through Health Connect, said in the Body trail (W-9.1.1, W-9.1.2, A27, A65, A66)
+
+W-9.1.1 asks for all-day steps and resting heart rate (A27, which allows "Fitbit or Health Connect in the background if that is
+easier"); W-9.1.2 keeps sleep Fitbit's (A65) with no new code. Owner ruling for this chunk: assume the pipe works as the online
+documentation says, and log around it so the weekly log fixer can act on anything unexpected.
+
+## Decision, with the evidence: `beat/day` is dropped
+
+The plan (§2.5, E9) had Beat send the day to Constitution on a `beat/day` path through Health Services passive monitoring. The
+code shows Body already receives all three through Health Connect, so that path would be a second copy of the same steps:
+
+- `Constitution.Android/Health/HealthConnectSource.RecordClassOf` reads `StepsRecord` (steps), `RestingHeartRateRecord` (resting
+  heart rate) and `SleepSessionRecord` (sleep, with its stages), among its seven record types, in the background
+  (`BodySyncWorker`, `READ_HEALTH_DATA_IN_BACKGROUND`) and at app open; `BodySignals.HealthConnect` lists all three.
+- Fitbit on the phone writes the Pixel Watch's steps, resting heart rate and sleep to Health Connect (its documented behaviour;
+  A65 keeps it as the pipe). Each record carries its writer's package (`Metadata.DataOrigin.PackageName`, read into
+  `HealthSample.Origin`).
+- `DailyReadings.From` already refuses to add two writers' running totals together (the fuller source's day wins), so Beat's own
+  step records written back to Health Connect (D2, A66) cannot double-count against Fitbit's. A `beat/day` path from Health
+  Services would be a third writer of the same walk, at a battery cost (A27's own finding), for nothing Body lacks.
+
+So nothing new is read and nothing new crosses the Data Layer. The smallest correct change is the trail: each Body pass says,
+for yesterday, whether steps, resting heart rate and sleep arrived and from which writer, as words and counts.
+
+## Red run
+
+Tests first: `Constitution.Tests/Body/DayArrivalsTests.cs` (16), one in `Body/BodyLogsCarryNoValuesTests.cs`
+(`YesterdaysArrivalLineCarriesNoReadingAndNoPackage`) and three phrases in `Diagnostics/TrailLevelTests.cs`.
+`dotnet test Constitution/Constitution.Tests/Constitution.Tests.csproj` failed to compile: CS0103 `DataOrigins` (and, behind it,
+`DayArrivals`) does not exist in the current context.
+
+## Green run
+
+- `Constitution.Tests`: 7,982 passed. `Watch.Tests`: 2,934 passed. `RepoGuards.Tests`: 537 passed.
+- `Constitution.Android` builds (0 errors). `leakscan --ci`: no personal-data shapes.
+
+## What was built
+
+- **`Constitution.Domain/Body/DayArrivals.cs`** (pure):
+  - `DataOrigins.Word(origin)`: a writer's package as a word — `fitbit` (`com.fitbit.FitbitMobile`), `fit` (Google Fit),
+    `constitution` (Beat's sessions written back), `unknown` (no origin), else `other`. The trail never carries a package name.
+  - `DayArrivals.Watched` (steps, resting heart rate, sleep) and `DayArrivals.Line(signal, samples, day)`:
+    `body yesterday steps: arrived, from fitbit (2 records), constitution (1 record)`, `body yesterday sleep: nothing arrived`, or
+    `… only empty records, from fitbit (1 record)`. Writers fullest first; record counts, never an amount.
+- **`SignalReader.ReadOneAsync`** logs the line for each watched signal after an ok read, when yesterday is inside the pass's
+  range (so not on install day, and not after a refused or failed read, which already has its own line).
+- **`TrailLevel`**: "nothing arrived" and "only empty records" are problem phrases, so the line is a WARN in the weekly upload.
+- Comments on `HealthSample` and `HealthConnectSource.OriginOf` now say the origin reaches a log only as that word.
+- **`Watch/P14-PLAN.md`**: `beat/day` struck from §2.5 and W-9.1.1 rewritten (see there).
+
+## Decisions made (each the owner's to overturn)
+
+- **No `beat/day`, no passive monitoring.** Fitbit through Health Connect is the pipe for all three (A27 allows it); Beat's only
+  Body path stays `/beat/session`.
+- **Yesterday, for all three.** It is a whole day for steps and resting heart rate, and the night that ended yesterday morning is
+  complete; today's would read "nothing arrived" every morning before Fitbit syncs.
+- **A missing day is a WARN**, even when the cause is a watch left off: the log fixer sees the run of days, and one missing day
+  among six arrived ones is read as that.
+- **Only Fitbit, Google Fit and Constitution are named**; every other writer is `other`, counted. A new writer showing up as
+  `other` is itself something for the fixer to notice.
+
+## Not done, not verified
+
+- Nothing here has met a device: whether Fitbit really writes the Pixel Watch's resting heart rate and sleep to Health Connect on
+  the owner's phones, under which package, and how late in the day it syncs; and whether Body's background read sees them with
+  the app closed. The new line is what the weekly loop will read to answer exactly that.
+- W-9.1.2 (sleep stays Fitbit's) is the device check alone: sleep compared with the bed as P13 does, now with the writer named.
+
+# Chunk E2 · The eating-out card (W-9.1.3, A28, A39)
+
+W-9.1.3: outside workouts, one silent card, a reminder to log food when away at the dinner hour (A28). Owner ruling for this
+chunk: assume the platform works as its documentation says, and log around it so the weekly log fixer can act on anything
+unexpected.
+
+## Decisions, with the evidence
+
+- **The dinner hour is the household rhythm's, and it already reaches the phone.** Foreword owns `HouseholdRhythm.DinnerStart`
+  and its length (`Storyworthtelling.People`); Constitution's `HouseholdMirror` follows it into the planning setup
+  (`DinnerStart = rhythm.DinnerStart`), which `SetupRules.From` turns into `HouseholdRules.Dinner` (`FamilyDinner`: start and
+  length). A setup that gave none marks `AssumedSetting.DinnerTime`; that stand-in is nobody's choice, so it times no card
+  (`DinnerAway.HourOf` returns null). Least new surface: no new path. The hour rides `/beat/today` as one optional field,
+  `dinner: {at, length, away}` (minutes of the day, minutes, a word), so `BeatPaths` and the Body paths are unchanged.
+- **The version moves only where the field is.** `BeatCodec.Version` is now 2, but each message is written at the lowest version
+  that reads it (`BeatCodec.VersionOf`): a today with a dinner is v2, everything else stays v1. A watch on release D's code
+  therefore refuses only a dinner-carrying today (as Newer, already logged) and keeps everything else; a v1 today carrying a
+  dinner is Unreadable. `BeatLimits.LongestDinner` (6 hours) bounds the length; an hour running past midnight is refused.
+- **"Away" needs no location and no new permission.** It is judged on the phone, from what Constitution already reads for the
+  meal planner: tonight's planned dinner is eating out (`DinnerKind.EatOut` in the saved meal week), or something on the person's
+  calendars overlaps the dinner window (`BusyTime.ForDay` over the same calendar read the meal run does, and the meal planner's
+  own who-is-home rule, `MealFacts.IsHome`). A calendar that won't read in `BeatReplies.CalendarWait` (5 s), or refuses, is
+  `CalendarUnread` and shows no card: a card on an evening at home is worse than none. The judgement is logged as a word on the
+  phone (`BEAT beat/today dinner: EatingOut`, a WARN when the calendar was unread), never the hour.
+- **Silent, once a day, never in a session.** The watch sets an inexact alarm (`SetAndAllowWhileIdle`, so no exact-alarm
+  permission) for the hour's start, carrying the last known hour; `DinnerCheckReceiver` asks the phone for today then, inside
+  `BeatWaits.DinnerCheck` (9 s, under the receiver's `GoAsync` limit), and `DinnerCard.Decide` shows the card only when the phone
+  answered, the hour is on, the phone judged away, no session runs, Beat may post, and it wasn't shown today. A session or a
+  silent phone is tried again every `DinnerCard.Retry` (15 min) while the hour lasts; everything else waits for tomorrow's hour.
+  The card's channel has no sound and no vibration, and the card is `SetSilent`; the person sees it on raising the wrist. Its
+  words follow the fixed copy: "Eating out" / "Log dinner on your phone with “I ate something else.”"
+- **The tap dismisses.** There is no route from the watch to the phone's "I ate something else" without a new package (the
+  Wear remote-interactions library), so the card cancels itself on a tap and the tap is logged as a word.
+- **The partner's watch (A39)** runs the same code against her own phone: `BeatDinnerSource` reads the owner marked on the phone
+  that answers (`WorkoutsTabServices.OwnerOf`, as Today's clipping does), her meal week and her calendars.
+- **The day the card was shown** is the one thing written down on the watch (`beatDinner`/`shown`, a date);
+  `NothingElseOfTheBodyIsWrittenDown` now names `DinnerAlarm.cs` with its one write.
+
+## Red run
+
+Tests first: `Watch.Tests/Beat/DinnerCardTests.cs`, the dinner cases in `BeatCodecTests`, `BeatLogLinesTests`, `BeatWordsTests`,
+`BeatWaitsTests` and `Guard/BeatWearInvariantsTests`; `Constitution.Tests/Beat/DinnerAwayTests.cs` and the dinner case in
+`Body/BodyStaysHomeTests.WhatTheWristIsToldCarriesNoBody`.
+
+- `dotnet test Watch/Watch.Tests/Watch.Tests.csproj` failed to compile: CS0246 `BeatDinner`, `DinnerVerdict`; CS0103
+  `DinnerVerdict`.
+- `dotnet test Constitution/Constitution.Tests/Constitution.Tests.csproj` failed to compile: CS0103 `DinnerAway`,
+  `DinnerJudgement`; CS0117 `BeatLimits.LongestDinner`; CS0246 `BeatDinner`.
+
+## Green run
+
+- `Watch.Tests`: 2,994 passed. `Constitution.Tests`: 7,994 passed. `RepoGuards.Tests`: 537 passed.
+- `Beat.Wear` and `Constitution.Android` build (0 errors). `leakscan --ci`: no personal-data shapes.
+
+## What was built
+
+- **`Watch.Domain/Beat`**: `BeatDinner` on `BeatToday`; the codec's `dinner` field and `VersionOf`; `DinnerCard` (the rule, the
+  next check and the retry) and `DinnerVerdict`; `DinnerJudgement`; the log lines `BeatLogLines.Dinner` (both halves, words only)
+  and `Sent` with its version; `BeatWords.Dinner*`; `BeatWaits.DinnerCheck`; `BeatLimits.LongestDinner`; frozen names in
+  `WatchIdentity` (`BeatDinnerReceiverName`, the check and tap actions, the channel, the notification id, the preferences, the
+  extras).
+- **`Beat.Wear`**: `DinnerAlarm` (the alarm, the card, the shown day), `DinnerCheckReceiver`, `ConstitutionLink.AskTodayAsync`
+  with a wait, and each answer on Today setting the next check.
+- **Constitution**: `Constitution.Infrastructure/Beat/DinnerAway` (pure: the hour, tonight, the judgement),
+  `BeatReplies.CalendarWait`, `Constitution.Android/Beat/BeatDinnerSource` (gathers them; kept out of `BeatTodaySource`, the one
+  file allowed the birthdate, which logs nothing), and `BeatCarrier` adding the dinner to today and logging the judgement.
+- **Guards extended**: `BodyStaysHomeTests` (the dinner's fields are an hour, a length and a word), the Beat log-hole and
+  parameter lists in `DashLogsCarryNoPayloadTests.Beat`, the wire names and no-age/no-place words in `BeatCodecTests`.
+
+## Un-evidenced constants
+
+`DinnerCard.Retry` 15 minutes, `BeatWaits.DinnerCheck` 9 seconds, `BeatReplies.CalendarWait` 5 seconds,
+`BeatLimits.LongestDinner` 6 hours: chosen, not measured.
+
+## Owner setup
+
+Beat's notifications are asked for with the sensors at the first Start; until they are allowed the check logs `NotAllowed`
+(a WARN) and shows nothing.
+
+## Known limits
+
+- No boot receiver: after the watch restarts, the alarm comes back the next time Beat's Today screen gets an answer.
+- Tomorrow's check is today's hour a day on at today's offset, so across a clock change it is an hour off until the next answer.
+- The tap only dismisses (see above).
+- The card follows the watch's clock, so a person in another zone is reminded at their dinner time there, while the phone judges
+  away on the household's clock.
+
+## Not done, not verified
+
+Nothing here has met a device: the inexact alarm's timing in Doze, the receiver's whole check inside `GoAsync`, whether a
+silent Default-importance card shows on wrist raise and stays quiet, the calendar read finishing in 5 seconds from a Data Layer
+service, and the meal week read on the partner's phone. The phone's judgement line and the watch's verdict line are what the
+weekly loop reads to answer each.
+
+# Chunk E3 · Her watch (W-9.2.1, A22, A29, A39, A61, A62, A83)
+
+W-9.2.1: her watch runs Wave and Beat paired to her own phone's Score and Constitution, with her own TIDAL login (A22), her
+sessions to her phone only (A29), no Dash and no face required (A39). Owner ruling for this chunk: her Beat sessions and Ease offs
+go to her own reMarkable through her phone's digest, never to the owner's phone. And, as before: assume the platform works as its
+documentation says, and log around it so the weekly log fixer can act on anything unexpected; her phone's logs reach the loop
+through her shared log folder.
+
+## Audit: what holds for a second household (her phone and her watch)
+
+| # | Item | Verdict | Evidence |
+|---|---|---|---|
+| 1 | Wave and Beat installed on her watch | **Owner setup step** (decision below) | The Point installer is Flyleaf's package and hears only Flyleaf (PC1, PC8); her phone runs no Flyleaf (A39), so nothing on her phone can send to it. |
+| 2 | Wave and Beat updated on her watch | **Owner setup step**, the same way | As 1. A watch build older than her phone's apps is already said in the weekly log: every codec refuses a newer `v` and both ends log `CONTRACT …: refused vN, newer than … reads` (`WaveLogLines`, `BeatLogLines`). |
+| 3 | Her Score never installs Wave | Holds | `ScoreUpdateService` resolves `SelfOnly` on a phone with no device owner (`InstallDuty`), reads `apps-latest` only (`ReleaseChannels.Phone`), skips a `.watch.apk` asset by name and asks `UpdateScope` for `ApkForm.Phone`; `ReleaseChannelGuardTests` holds it. |
+| 4 | Her TIDAL login in her personal vault (A22) | Holds, **one gap fixed** | The refresh token is `PersonalVault.TidalAccount` (`TidalAccountSync`: backed up after sign-in, restored at launch when the phone has none); only the app's client id and secret are in the shared vault, which her install reads. **Gap:** a refresh that rotated the token saved it on the phone only, so her vault kept a token TIDAL had stopped taking and a reset would restore it. Fixed below. |
+| 5 | TIDAL through her phone from her watch (A62) | Holds by construction | Wave only remotes a `phone` item; Score's `PlaybackService` plays it with the token in this phone's `TidalAccountStore`, which is hers. |
+| 6 | Her watch's Drive token (A61, A83) | Holds | Wave asks the watch's own Google account first (hers). Score's `/keys/google` answer (`WristTokenSource`) is for `MusicSettingsStore.GoogleAccountEmail`, the account Score on that phone signed in with; nothing names the owner's account. The sources are the Drive ids in her Score's library, from the music folder she chose. |
+| 7 | Beat talks only to her phone's Constitution (A29) | Holds by construction | The Data Layer reaches only nodes paired to that watch; Beat finds the phone by the `constitution-beat` capability. Kept sessions live in her phone's `beat-sessions.json`, her Health Connect and her own Body backup, and nothing writes them to the household file. |
+| 8 | Her zone limits and her week | Holds, **one log gap fixed** | `BeatTodaySource` reads `WorkoutsTabServices.OwnerOf`, the first of the phone's `DeliverFor` (on her phone, her), for the week, the skip, the doses and the roster birthdate (`OwnerBirthdate.Of(household, owner.Person)`); the intake judges sessions against the same person. **Gap:** with nobody marked, the carrier logged `NoPlan` (a week that would not read) and its "no owner" line could never be reached. Fixed below. |
+| 9 | Her sessions and Ease offs to her own reMarkable, never the owner's phone | Holds | The digest on her phone goes to `MealWeekServices.TabletOwnerOf` (her) and sets her phone's kept sessions beside her ink (`LiveDigestSources` → `WatchAgainstInk.Compare(person, …)`); her Ease offs ease her next week where her phone plans it (`WorkoutWeekRun` → `WatchAgainstInk.RecoveryOf` over this phone's `BeatStore`). Nothing sends a session or an Ease off off her phone except her Health Connect and her own encrypted Body backup (`BodyStaysHomeTests`). |
+| 10 | No Dash on her watch | Holds | Dash is Post's package and her phone has no Post; with the install by hand (1) no Dash APK reaches her watch, and Wave and Beat name nothing of Dash's. |
+| 11 | No Point face needed | Holds | Wave, Beat and the kit name neither the face's package nor the installer's; the face is a separate APK she may install or not. |
+
+## Decision, with the evidence: her watch is installed and updated by hand
+
+The channel's rules (form first, band 11, `watch-latest` only) say what may be installed, not who sends it, and on her side there is
+no sender: the Data Layer joins apps by package and signature (PC1), the installer is Flyleaf's package (PC8), and A39 keeps
+Flyleaf off her phone. The alternative, her Score and Constitution each sending their own watch half, needs a new Data Layer
+sender in two phone apps (Constitution has no updater on her phone at all), a receiver and a self-installer inside Wave and Beat,
+and a confirmed install on the wrist each time: four new device-only paths for one watch. So, the smallest sound answer: she
+installs `Wave.watch.apk` and `Beat.watch.apk` from the `watch-latest` release with adb over the watch's wireless debugging
+(Google's "Debug a Wear OS app" page: Developer options → ADB debugging and Wireless debugging, `adb pair`, `adb connect`,
+`adb install -r`), and updates the same way. The APKs are the ones the owner's watch gets, signed with the suite's keystore, so
+they join her phone's Score and Constitution, and each update is a higher band-11 code over the last. The owner may overturn this
+for a sender later; nothing here stands in its way.
+
+## Red run
+
+Tests first: `Constitution.Tests/Beat/BeatTodayVerdictTests.cs` (6), `Codex.Tests/Music/TidalRotationTests.cs` (11), and the
+`NoOwner` line in `Watch.Tests/Beat/BeatLogLinesTests.ConstitutionsOutcomesAreWords`.
+
+- `dotnet test Constitution/Constitution.Tests/Constitution.Tests.csproj` failed to compile: CS0117 `BeatOutcome` does not contain
+  a definition for `NoOwner` (and, behind it, `BeatTodayVerdict`).
+- `dotnet test FocusPhone/Codex.Tests/Codex.Tests.csproj` failed to compile: CS0103/CS0246 `TidalBackUp` (and `TidalRotation`).
+- `dotnet test Watch/Watch.Tests/Watch.Tests.csproj` failed to compile: CS0117 `BeatOutcome` does not contain `NoOwner`.
+
+## Green run
+
+- `Watch.Tests`: 2,994 passed. `Codex.Tests`: 3,931 passed. `Constitution.Tests`: 8,000 passed. `RepoGuards.Tests`: 537 passed.
+- `Score.Android` and `Constitution.Android` build (0 errors; dl.google.com reachable). `leakscan --ci`: no personal-data shapes.
+
+## What was built
+
+- **`Codex.Infrastructure/Music/TidalRotation`** (pure): `Of(held, result)` is `Rotated` only for a successful refresh that
+  returned a different, non-empty refresh token; `Line(TidalBackUp)` and `IsProblem` say how the backup went, in words.
+  `TidalAccessTokenProvider` now backs a rotated token up to the person's own vault (`TidalAccountSync.BackUpAsync`, which returns
+  whether the vault took it), not awaited by playback, and logs `TIDAL refresh token rotated; backed up to this person’s vault`
+  (INFO) or `… not backed up, so a reset would need a new sign-in` (WARN); a throw is logged by its shape only (`HeadLog.Quiet`).
+- **`BeatOutcome.NoOwner`** and **`Constitution.Infrastructure/Beat/BeatTodayVerdict`** (pure): nobody marked comes before the
+  missing week. `BeatCarrier` logs `BEAT beat/today: NoOwner` as a WARN and leaves the ask unanswered, as for `NoPlan`.
+
+## Decisions made (each the owner's to overturn)
+
+- **By hand, not a second sender** (above).
+- **Her Ease offs ease only the week her own phone plans.** Every phone plans workouts for all adults and delivers for its own;
+  the owner's phone never hears her sessions (the ruling), so it plans her week as if her watch said nothing. Her tablet's pages
+  come from her phone's run, which counts them.
+- **A rotation is backed up on every rotation**, not batched: one personal-vault write per refresh that rotates.
+- **No owner stays unanswered**, rather than a rest day: a rest day would be a claim about a week nobody's phone read for her.
+
+## Owner setup steps (also in `P14-PLAN.md` §7)
+
+1. On her phone: Score and Constitution installed and signed in to her Google account; her vault passphrase entered in both.
+2. Constitution → Household: her phone delivers for her (until then the weekly log says `BEAT beat/today: NoOwner`).
+3. Score → Settings: her own TIDAL sign-in (A22), and her music folder; the sign-in also asks the wrist token's consent.
+4. Her watch paired to her phone in the Pixel Watch app, signed in to her Google account.
+5. Install by hand from a PC: on the watch, Developer options → ADB debugging and Wireless debugging; `adb pair` and
+   `adb connect` to it; download `Wave.watch.apk` and `Beat.watch.apk` from the `watch-latest` release and `adb install -r` each.
+   Updates are the same command with the newer APKs. Dash, the installer and the face are not needed.
+6. On the watch: open Wave once (the watch's own Drive consent, A83) and Beat once (the sensors and notifications at the first
+   Start); on her phone, Constitution's Health Connect writes when it asks.
+7. The `storyworthtelling-logs` folder shared with her account as an editor (already outstanding, log loop Phase 4).
+
+## Known limits
+
+- Her watch is only as current as the last time someone ran adb; a stale build shows as contract refusals in the weekly log.
+- Constitution on her phone has no self-updater (Score has, `ScoreUpdateService`); it predates P14 and is outside this PBI, but
+  Beat's phone half on her phone is only as current as that install.
+
+## Not done, not verified
+
+Nothing here has met a device: the wireless-debugging install on her watch, Wave's own consent and the handover on her account,
+TIDAL rotation actually happening (the backup only runs if it does), her Constitution answering Beat with her week and limits,
+and her digest carrying her watch lines to her tablet. The `TIDAL refresh token rotated` and `BEAT beat/today` lines, and the
+contract refusals, are what the weekly loop reads to answer each.
+
+# Release E fix round
+
+An independent review of `git diff ee337f7..HEAD` (chunks E1 to E3). Each finding, fixed how or recorded as a limit; tests first.
+Owner rulings that still stand: her watch is updated by hand with adb; her sessions and Ease offs never leave her phone; for device
+behaviour nobody can check here, assume it works as its documentation says and log around it for the weekly log fixer.
+
+## Red run
+
+Tests first: `Watch.Tests` (`BeatCodecTests`' dinner cases rewritten for the new path, `BeatFixtures`' dinner messages,
+`DinnerCardTests`' unknown, re-ask, timing and window cases, `BeatLogLinesTests`, `Guard/BeatInvariantsTests`' paths,
+`Guard/BeatWearInvariantsTests`' rearm receiver, boot permission, `SetWindow` and own-path ask), `Constitution.Tests`
+(`DinnerAwayTests`' midnight cut and failed gather, `BeatHeadTests`' fourth filter, third send and never-stopping gather,
+`BodyStaysHomeTests` walking `DinnerTonight`), `Codex.Tests` (`TidalRotationTests.TheBackupTakesWhatThePhoneHoldsWhenItPublishes`)
+and `RepoGuards.Tests` (the Beat log-line parameter list without the version).
+
+- `dotnet test Watch/Watch.Tests/Watch.Tests.csproj` failed to compile: CS0246 `DinnerTonight`, `DinnerAsk`; CS0103
+  `DinnerPresence`; CS0117 `WatchIdentity.BeatDinnerPath`, `BeatDinnerRearmReceiverName`, `DinnerCard.Timing`, `Cancels`,
+  `ReAskAfter`, `MaxReAsks`, `AlarmWindow`, `DinnerVerdict.Unknown`, `DinnerJudgement.Failed`. With `Watch.Domain` done and the
+  heads not, four guards failed (`BeatAsksForItsPermissionsAndNoLocation`, `TheDinnerCheckComesBackAfterARestartOrAnUpdate`,
+  `TheDinnerHourIsAskedOnItsOwnPath`, `TheEatingOutCardIsSilentAndNeverDuringASession`).
+- `Constitution.Tests`, with `Watch.Domain` done and the phone's half not, failed to compile: CS1503 (`DinnerAway` still handing
+  the wire a bool for away).
+- `Codex.Tests`: `TheBackupTakesWhatThePhoneHoldsWhenItPublishes` failed (sub-string not found).
+
+## Green run
+
+- `Watch.Tests`: 3,013 passed. `Constitution.Tests`: 8,008 passed. `Codex.Tests`: 3,932 passed. `RepoGuards.Tests`: 537 passed.
+  `Storyworthtelling.Updates.Tests`: 201 passed.
+- `Beat.Wear`, `Constitution.Android` and `Score.Android` build (0 errors). `leakscan --ci`: no personal-data shapes.
+
+## The findings
+
+1. **Must fix: a watch a release behind lost today's whole workout. Fixed.** E2 wrote a today carrying the dinner hour at v2, and
+   release D's Beat refuses any v2 message as newer, so with a dinner hour set (nearly always) a watch on release D got no workout;
+   her watch is updated by hand, so a phone ahead of its watch is likely. The dinner hour now has its own ask and answer,
+   **`/beat/dinner`** (`WatchIdentity.BeatDinnerPath`, a frozen literal, the third of `BeatPaths`): `DinnerAsk` (kind `ask`) and
+   `DinnerTonight` (kind `dinner`), as strict as the rest of `BeatCodec`: the hour (`at`, `length` in minutes, ending by midnight)
+   with a word for `away` (`away`, `home` or `unknown`); no fields when the household gave no hour; or `away: unknown` alone when the
+   phone couldn't tell even the hour. Away and home never come without the hour. `BeatCodec.Version` is 1 again, `VersionOf` and
+   `FirstVersion` are gone, `BeatToday` has no dinner, and a today carrying a `dinner` field is unreadable, exactly as release D
+   read it. The wrist asks after Today's answer, at the alarm and from the rearm receiver (5), always through `DinnerCheck`.
+   **An old phone:** release D's `BeatListener` declares intent filters for `/beat/today`, `/beat/session` and `/beat/log` only, so
+   Play services never binds it for `/beat/dinner`; and were it handed one, its `OnMessageReceived` returns at once for a path
+   outside its `BeatPaths`. Nothing throws and nothing is answered: the wrist's bounded wait (`BeatWaits.DinnerCheck`) ends, the
+   check is `NoAnswer` (a WARN), and no card is shown. An old watch never asks. Guards: `BeatInvariantsTests.BeatPathsAreFrozen`,
+   `BeatHeadTests` (four filters, a third typed send, today's answer naming no dinner), `BodyStaysHomeTests` (the walk takes
+   `DinnerTonight`; still no Body type, still no place), `BeatCodecTests` (every message v1; the dinner's shapes; a today with a
+   dinner refused; each ask read only as its own path's). The capability is unchanged (`constitution-beat`).
+2. **The dinner gather could stop the answer. Fixed.** `BeatDinnerSource.ReadAsync` now reads in two guarded parts and never
+   throws: the hour (the owner, the setup, `HourOf`), whose failure answers `unknown` alone (`DinnerAway.Failed(null)`); then
+   tonight (the saved week, the calendars, `BusyTime.ForDay`, which throws `ArgumentException` for an owner the setup doesn't name),
+   whose failure answers `unknown` with the hour (`DinnerAway.Failed(hour)`). Each failure is logged by its shape only
+   (`HeadLog.Quiet`) and the judgement as the word `Failed` (a WARN, `BEAT beat/dinner: Failed`). Cancellation is not caught as a
+   failure. On its own path it no longer touches today's answer at all.
+3. **An unread calendar gave up for the night. Fixed.** Away is three words on the wire (`DinnerPresence`: home, away, unknown); an
+   unread calendar is `unknown`, and so is a failed gather. The wrist's `DinnerCard.Decide` says `Unknown` (no card, a WARN) and
+   `DinnerCard.After` asks again after `ReAskAfter` (the hour shared among `MaxReAsks` = 3, never closer than `Retry`, 15 minutes)
+   while the hour lasts: at most three re-asks, spaced through it. A silent phone is re-asked the same way. Never in a session:
+   `DinnerCheck` doesn't ask the phone while one runs, only waits `Retry` and looks again. The misleading comment in
+   `BeatDinnerSource` is rewritten.
+4. **A dinner past midnight. Fixed (defensively).** `DinnerAway` cuts the length to the wire's longest and to the minutes left
+   before midnight, at least one, so `at + length <= 1440` always holds and the answer always reads. The household's rhythm can't
+   run past midnight in the first place (`FamilyDinner` refuses it); what could, before, was the cut to whole minutes and the
+   one-minute floor. `DinnerAwayTests.TheHourSentAlwaysEndsByMidnight` encodes and decodes each.
+5. **No re-arm after a restart or an update. Fixed.** `DinnerRearmReceiver` (`WatchIdentity.BeatDinnerRearmReceiverName`,
+   `com.storyworthtelling.constitution.beat.DinnerRearmReceiver`, exported only for the two protected broadcasts) hears
+   `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED` and runs the check with nothing carried, inside `GoAsync`: an answer sets the next
+   check, no answer sets nothing (Today's next answer does). Beat asks for `RECEIVE_BOOT_COMPLETED`. Nothing about the hour is
+   written down: it rides only in the pending alarm's extras, which the system holds and drops at a restart.
+6. **The TIDAL rotation backup could publish an older token last. Fixed.** `BackUpRotationAsync` takes nothing and reads
+   `TidalAccountStore.Load()` as it publishes, so whichever backup finishes last publishes what the phone holds then, the newest; a
+   phone that no longer holds an account logs that and publishes nothing.
+7. **The alarm could slip past a short hour. Fixed.** `SetAndAllowWhileIdle` is replaced by `SetWindow(AlarmType, long, long,
+   PendingIntent)` (read from `Mono.Android`'s own metadata, API 36), its window `DinnerCard.AlarmWindow`: ten minutes, the
+   shortest Android 12 and later keeps to, cut to what is left of the hour, never under a minute.
+8. **Recorded as a limit.** On a workout day Beat's own written-back steps can make yesterday's steps line read "arrived, from
+   constitution", which hides a stopped Fitbit pipe for steps that day. The writer word is in the line (`DayArrivals`), so the
+   weekly reader can tell; resting heart rate and sleep are not written by Beat, so they still say "nothing arrived".
+9. **Recorded as a limit.** A phone with no watch WARNs "nothing arrived" on every Body pass. Gating it on "Fitbit seen in this
+   read" would silence a stopped pipe after `SignalReader.TrailingDays` (3) days; "ever seen Fitbit" needs a new persisted field
+   on the Body store, and "has a paired watch" is an Android question with no pure seam. Neither is small, so the WARN stays and
+   the weekly reader reads it against whether that phone has a watch (only the owner's and her phones do, both with watches).
+
+## Decisions made (each the owner's to overturn)
+
+- **The dinner is a new path, not a new version.** A new kind on a new path costs an old reader nothing; a new version on an old
+  path costs it the whole message.
+- **"Couldn't tell" with no hour keeps the alarm the wrist has**, unlike "no hour given", which lets it go (`DinnerCard.Cancels`,
+  `Timing`).
+- **A windowed alarm over an idle-allowed one.** Android's documentation defers a windowed alarm in Doze to the next maintenance
+  window, which an idle-allowed alarm is not; but an inexact alarm set hours ahead may be delivered well after a one-hour dinner
+  has ended. The bounded window is the coordinator's decision; a check that lands late logs `OutsideTheHour` and sets tomorrow's,
+  which the weekly loop will see if Doze is the problem.
+
+## Un-evidenced constants
+
+`DinnerCard.MaxReAsks` 3 and the ten-minute alarm window (Android's own floor): chosen, not measured.
+
+## Known limits
+
+- The two above (8, 9).
+- A restart's check may find the Data Layer not yet up; with no answer it sets nothing, and the card comes back with Today's next
+  answer.
+- The E2 limit "no boot receiver" is gone; the others stand.
+
+## Not done, not verified
+
+Nothing here has met a device: the boot and package-replaced broadcasts reaching an exported receiver on Wear OS 6, the windowed
+alarm's timing in Doze, a release-D phone ignoring `/beat/dinner`, and a release-D watch reading this phone's today. The
+`BEAT beat/dinner:` and `BEAT dinner:` lines, `CONTRACT beat/dinner:` and the rearm lines are what the weekly loop reads.

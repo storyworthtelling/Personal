@@ -59,6 +59,7 @@ internal static class BeatCarrier
     private static Task CarryAsync(Context context, string? node, BeatMessage message, RunDeadline deadline) => message switch
     {
         TodayAsk => AnswerTodayAsync(context, node, deadline),
+        DinnerAsk => AnswerDinnerAsync(context, node, deadline),
         BeatSession session => KeepAsync(context, node, session, deadline),
 
         // The phone's own answers arriving back, or anything else: nothing to answer.
@@ -73,22 +74,40 @@ internal static class BeatCarrier
             HeadLog.Warn(Tag, "BEAT the household roster couldn’t be read, so the zone limits come from the history alone");
         }
 
-        if (read.Today is not { } today)
+        // Nobody marked as the person this phone delivers for (her phone before its setup, P14 E3) is said as that, ahead of the
+        // week that then can't be read. Either way it is not answered, so the wrist keeps what it has and asks again.
+        var verdict = BeatTodayVerdict.Of(read.NoOwner, read.Today is not null);
+        if (BeatTodayVerdict.LeavesUnanswered(verdict) || read.Today is not { } today)
         {
-            // An unreadable week: not answered, so the wrist keeps what it has and asks again.
-            HeadLog.Warn(Tag, BeatLogLines.Outcome(WatchIdentity.BeatTodayPath, BeatOutcome.NoPlan));
+            HeadLog.Warn(Tag, BeatLogLines.Outcome(WatchIdentity.BeatTodayPath, verdict));
             return;
-        }
-
-        if (read.NoOwner)
-        {
-            HeadLog.Info(Tag, "BEAT no owner is marked on this phone, so today is a rest day");
         }
 
         HeadLog.Info(Tag, BeatLogLines.Outcome(WatchIdentity.BeatTodayPath, BeatOutcome.Answered));
         if (await LandsAsync(node, WatchIdentity.BeatTodayPath, deadline, wait => SendToday(context, node!, today, wait)))
         {
             HeadLog.Info(Tag, BeatLogLines.Sent(WatchIdentity.BeatTodayPath));
+        }
+    }
+
+    // The eating-out card's half (P14 E2; its own path since the release E fix round, so today's answer keeps release D's shape):
+    // tonight's dinner hour and whether the owner is away for it, home, or couldn't be told, said in the log as a word. The gather
+    // never throws, so the ask is always answered; unread and failed are worth the weekly record.
+    private static async Task AnswerDinnerAsync(Context context, string? node, RunDeadline deadline)
+    {
+        var dinner = await BeatDinnerSource.ReadAsync(context, CancellationToken.None);
+        if (dinner.Judged is DinnerJudgement.CalendarUnread or DinnerJudgement.Failed)
+        {
+            HeadLog.Warn(Tag, BeatLogLines.Dinner(dinner.Judged));
+        }
+        else
+        {
+            HeadLog.Info(Tag, BeatLogLines.Dinner(dinner.Judged));
+        }
+
+        if (await LandsAsync(node, WatchIdentity.BeatDinnerPath, deadline, wait => BeatSend.OnceAsync(context, node!, dinner.Message, wait)))
+        {
+            HeadLog.Info(Tag, BeatLogLines.Sent(WatchIdentity.BeatDinnerPath));
         }
     }
 

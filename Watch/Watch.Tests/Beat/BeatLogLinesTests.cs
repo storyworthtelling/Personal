@@ -27,6 +27,7 @@ public class BeatLogLinesTests
     public void TheOtherLines()
     {
         Assert.Equal("CONTRACT beat/today: sent v1", BeatLogLines.Sent(WatchIdentity.BeatTodayPath));
+        Assert.Equal("CONTRACT beat/dinner: sent v1", BeatLogLines.Sent(WatchIdentity.BeatDinnerPath));
         Assert.Equal("CONTRACT beat/session: not sent, TimeoutException",
             BeatLogLines.NotSent(WatchIdentity.BeatSessionPath, new TimeoutException("Goblet squat 183 bpm 3600 m")));
         Assert.Equal("BEAT beat/session: Kept", BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.Kept));
@@ -34,10 +35,28 @@ public class BeatLogLinesTests
     }
 
     [Fact]
+    public void TheDinnerLinesAreWords()
+    {
+        // Chunk E2: the phone says how it judged the evening, the wrist what it did with the card; never the hour, never why
+        // beyond the word, never a place.
+        Assert.Equal("BEAT beat/dinner: OnTheCalendar", BeatLogLines.Dinner(DinnerJudgement.OnTheCalendar));
+        Assert.Equal("BEAT beat/dinner: CalendarUnread", BeatLogLines.Dinner(DinnerJudgement.CalendarUnread));
+        Assert.Equal("BEAT beat/dinner: Failed", BeatLogLines.Dinner(DinnerJudgement.Failed));
+        Assert.Equal("BEAT dinner: Unknown", BeatLogLines.Dinner(DinnerVerdict.Unknown));
+        Assert.Equal("BEAT dinner: Show", BeatLogLines.Dinner(DinnerVerdict.Show));
+        Assert.Equal("BEAT dinner: InSession", BeatLogLines.Dinner(DinnerVerdict.InSession));
+        Assert.All(Enum.GetValues<DinnerVerdict>().Select(BeatLogLines.Dinner).Concat(Enum.GetValues<DinnerJudgement>().Select(BeatLogLines.Dinner)),
+            line => Assert.DoesNotMatch(@"\d", line));
+    }
+
+    [Fact]
     public void ConstitutionsOutcomesAreWords()
     {
         // P14 D2: what Constitution's listener did, for the weekly log fixer; the outcome and a count, never a value.
         Assert.Equal("BEAT beat/today: NoPlan", BeatLogLines.Outcome(WatchIdentity.BeatTodayPath, BeatOutcome.NoPlan));
+
+        // P14 E3: a phone with nobody marked as the person it delivers for (her phone before its setup) says so.
+        Assert.Equal("BEAT beat/today: NoOwner", BeatLogLines.Outcome(WatchIdentity.BeatTodayPath, BeatOutcome.NoOwner));
         Assert.Equal("BEAT beat/session: AlreadyKept", BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.AlreadyKept));
         Assert.Equal("BEAT beat/session: NotKept", BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.NotKept));
         Assert.Equal("BEAT beat/session: HealthWritten 2", BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.HealthWritten, 2));

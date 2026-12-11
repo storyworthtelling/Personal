@@ -35,6 +35,14 @@ public static class BeatFixtures
         [new SetDone(0, 1, 10, TimeSpan.FromSeconds(60)), new SetDone(0, 2, 10, TimeSpan.FromSeconds(150))],
         [new EaseOffMark(TimeSpan.FromSeconds(140), EaseOffReason.NotRecovering)]);
 
+    /// <summary>An invented household's dinner hour, six to seven, and whether the phone judged the person away for it (A28).</summary>
+    public static readonly BeatDinner AwayAtDinner = new(new TimeOnly(18, 0), TimeSpan.FromMinutes(60), DinnerPresence.Away);
+
+    public static readonly BeatDinner HomeAtDinner = AwayAtDinner with { Away = DinnerPresence.Home };
+
+    /// <summary>The hour known, the evening not: the phone couldn't read the calendars (release E fix round).</summary>
+    public static readonly BeatDinner UnknownAtDinner = AwayAtDinner with { Away = DinnerPresence.Unknown };
+
     public static readonly IReadOnlyDictionary<string, BeatMessage> Messages = new Dictionary<string, BeatMessage>
     {
         ["today ask"] = new TodayAsk(),
@@ -50,6 +58,12 @@ public static class BeatFixtures
             3600, [], []),
         ["empty session"] = new BeatSession("beat-3", StrengthId, T0, T0, SessionEnd.Stopped, [], [], 0, [], []),
         ["kept"] = new SessionKept("beat-1"),
+        ["dinner ask"] = new DinnerAsk(),
+        ["away at dinner"] = new DinnerTonight(AwayAtDinner),
+        ["home at dinner"] = new DinnerTonight(HomeAtDinner),
+        ["unknown at dinner"] = new DinnerTonight(UnknownAtDinner),
+        ["no dinner hour"] = new DinnerTonight(null),
+        ["dinner unread"] = new DinnerTonight(null, Unread: true),
     };
 
     public static IEnumerable<object[]> Names() => Messages.Keys.Select(name => new object[] { name });

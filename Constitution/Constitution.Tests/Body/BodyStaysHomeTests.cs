@@ -584,12 +584,17 @@ public class BodyStaysHomeTests
     [Fact]
     public void WhatTheWristIsToldCarriesNoBody()
     {
-        // Constitution's answers to the wrist: today's workout (with the zone limits, the one named exception) and the word kept.
-        var walk = TypeGraph.Walk([typeof(BeatToday), typeof(SessionKept)], BodyVocabulary.Current.ForbiddenTypes);
+        // Constitution's answers to the wrist: today's workout (with the zone limits, the one named exception), the word kept, and
+        // (release E fix round, on its own path) tonight's dinner hour.
+        var walk = TypeGraph.Walk([typeof(BeatToday), typeof(SessionKept), typeof(DinnerTonight)], BodyVocabulary.Current.ForbiddenTypes);
 
         Assert.True(walk.Leaks.Count == 0, "An answer to the wrist can hold Body data:\n" + string.Join("\n", walk.Leaks));
         Assert.Contains(typeof(ZoneLimits), walk.Reached);
         Assert.Contains(typeof(BeatExercise), walk.Reached);
+
+        // Chunk E2: the dinner hour and a word for away, home or unknown (A28); neither is Body, and no location goes with them.
+        Assert.Contains(typeof(BeatDinner), walk.Reached);
+        Assert.Equal(["At", "Away", "Length"], typeof(BeatDinner).GetProperties().Select(property => property.Name).Where(name => name != "EqualityContract").Order(StringComparer.Ordinal));
     }
 
     [Fact]

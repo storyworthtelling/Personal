@@ -16,6 +16,12 @@ public static class BeatWaits
     public static readonly TimeSpan Kept = TimeSpan.FromSeconds(30);
 
     /// <summary>
+    /// The whole of the dinner hour's check (P14 E2): finding the phone, asking and its answer, inside a receiver's short life. A
+    /// check past it is a silent phone, asked again after <see cref="DinnerCard.Retry"/> while the hour lasts.
+    /// </summary>
+    public static readonly TimeSpan DinnerCheck = TimeSpan.FromSeconds(9);
+
+    /// <summary>
     /// One Health Services call (P14 D4): what the watch can measure, the exercise in progress, a start, an end, the callback's
     /// clearing. Local to the watch, so short; a call past it is given up and the session runs on without readings.
     /// </summary>

@@ -35,6 +35,8 @@ public class TrailLevelTests
     [InlineData("workout week not planned, no one to plan")]
     [InlineData("meal week not planned, recipe box too small")]
     [InlineData("workout week family calendar unreadable, not set")]
+    [InlineData("body yesterday steps: nothing arrived")]
+    [InlineData("body yesterday sleep: only empty records, from fitbit (1 record)")]
     public void AFailureIsAProblem(string phrase) => Assert.True(TrailLevel.IsProblem(phrase), phrase);
 
     [Theory]
@@ -47,6 +49,7 @@ public class TrailLevelTests
     [InlineData("sync skipped, not signed in")]
     [InlineData("meal photo: deleted")]
     [InlineData("body read sleep: bed only, 1 reading")]
+    [InlineData("body yesterday resting-heart-rate: arrived, from fitbit (1 record)")]
     [InlineData("meal week not planned, not the planner this week")]
     [InlineData("meal week not planned, planning not ready yet")]
     public void AnOrdinaryOutcomeIsNot(string phrase) => Assert.False(TrailLevel.IsProblem(phrase), phrase);
