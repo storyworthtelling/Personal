@@ -23,7 +23,7 @@ namespace Post;
 internal static class MailIntelligence
 {
     public static async Task RunAsync(
-        Context context, TimelineDatabase database, MailReadingClient? reader, DateTimeOffset now)
+        Context context, TimelineDatabase database, MailReadingClient? reader, DateTimeOffset now, FlyerReadingClient? flyers = null)
     {
         var promotions = SenderPromotionStore.Load(context);
         database.Judgements.ForgetBefore(now - MailJudgementStore.Keep);
@@ -109,6 +109,8 @@ internal static class MailIntelligence
             PostDiagnostics.LogInfo("Mail", $"MAIL SORTING asked Claude about {asked}, it placed {placed}; {remembered} re-fetched judged from memory"
                 + (stoppedAfterFailure ? "; stopped asking after a failed call" : string.Empty));
         }
+
+        await FlyerIntake.RunAsync(context, flyers, events, now);
 
         AgeOutTrivia(database, now);
         if (FieldNotesStore.FirstTimeToday(context, DateOnly.FromDateTime(now.LocalDateTime)))

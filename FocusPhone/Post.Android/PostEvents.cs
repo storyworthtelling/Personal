@@ -108,7 +108,38 @@ internal sealed class PostEvents
         try
         {
             var message = new IncomingMessage(item.SourceId, item.FromAddress ?? item.ContactKey, item.Subject, item.Body);
-            var run = await service.ApplyAsync(book, message, reading.Events, household);
+            return await ApplyAsync(message, reading.Events);
+        }
+        catch (Exception e)
+        {
+            PostDiagnostics.LogWarning("Events", $"Could not place the events of {item.SourceId}", e);
+            return EventsPlaced.No;
+        }
+    }
+
+    /// <summary>
+    /// Applies the occasions read off a flyer photo, under the id <c>flyer:&lt;id&gt;</c>. The words the girl is matched on are the
+    /// occasions' own titles, places and who, since a photo has no sender or subject.
+    /// </summary>
+    public async Task<EventsPlaced> ApplyFlyerAsync(string sourceId, IReadOnlyList<ExtractedEvent> events)
+    {
+        try
+        {
+            var words = string.Join(" ", events.Select(item => $"{item.Title} {item.Location} {item.Who}"));
+            return await ApplyAsync(new IncomingMessage(sourceId, "flyer", null, words), events);
+        }
+        catch (Exception e)
+        {
+            PostDiagnostics.LogWarning("Events", "Could not place the events of a flyer", e);
+            return EventsPlaced.No;
+        }
+    }
+
+    private async Task<EventsPlaced> ApplyAsync(IncomingMessage message, IReadOnlyList<ExtractedEvent> events)
+    {
+        try
+        {
+            var run = await service.ApplyAsync(book, message, events, household);
             book = run.Book;
             file.Save(book);
             if (run.Outcomes.Count == 0 || run.Outcomes.Any(outcome => outcome.Result is EventResult.NoCalendar or EventResult.Failed))
@@ -120,7 +151,7 @@ internal sealed class PostEvents
         }
         catch (Exception e)
         {
-            PostDiagnostics.LogWarning("Events", $"Could not place the events of {item.SourceId}", e);
+            PostDiagnostics.LogWarning("Events", "Could not place a message's events", e);
             return EventsPlaced.No;
         }
     }
