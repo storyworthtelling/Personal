@@ -17,12 +17,14 @@ namespace Foreword.Android.Pages;
 public partial class TaskReadBackPage : BinderPage
 {
     private readonly ForewordTask read;
+    private readonly bool shared;
 
-    public TaskReadBackPage(string written, ForewordTask read)
+    public TaskReadBackPage(string written, ForewordTask read, bool shared = false)
     {
         InitializeComponent();
-        Wrap(ForewordArea.Tasks, "New task");
+        Wrap(ForewordArea.Tasks, shared ? "New chore" : "New task");
         this.read = read;
+        this.shared = shared;
 
         WrittenLabel.Text = $"“{written}”";
         RenderFields();
@@ -88,6 +90,12 @@ public partial class TaskReadBackPage : BinderPage
 
     private async void OnAcceptClicked(object sender, EventArgs e)
     {
+        if (shared)
+        {
+            await AcceptSharedAsync();
+            return;
+        }
+
         var editor = IPlatformApplication.Current!.Services.GetRequiredService<TaskEditor>();
         var result = editor.Save(read);
 
@@ -100,6 +108,24 @@ public partial class TaskReadBackPage : BinderPage
         }
 
         // Back past the add screen, so Accept lands on the list rather than on an empty form.
+        Navigation.RemovePage(Navigation.NavigationStack[^2]);
+        await Navigation.PopAsync();
+    }
+
+    /// <summary>A shared chore is kept in the household’s file, never in Google Tasks or on this phone alone.</summary>
+    private async Task AcceptSharedAsync()
+    {
+        try
+        {
+            await ChoreAccess.File.SaveAsync(Foreword.Domain.Chores.ChoreMaking.From(read), CancellationToken.None);
+            await ChoreAccess.SyncAfterEditAsync();
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            Storyworthtelling.Maui.Diagnostics.MauiLog.Current?.Write("Chores", Microsoft.Extensions.Logging.LogLevel.Warning, "The chore couldn’t be kept", failure);
+            TasksPage.CarriedProblem = "Couldn’t keep the chore: " + Storyworthtelling.Diagnostics.PlainError.Describe(failure, "Foreword") + ".";
+        }
+
         Navigation.RemovePage(Navigation.NavigationStack[^2]);
         await Navigation.PopAsync();
     }

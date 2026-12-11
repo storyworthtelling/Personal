@@ -20,10 +20,13 @@ public partial class NewTaskPage : BinderPage
 {
     private readonly ITaskStore store = new TaskStore();
 
-    public NewTaskPage()
+    private readonly bool shared;
+
+    public NewTaskPage(bool shared = false)
     {
         InitializeComponent();
-        Wrap(ForewordArea.Tasks, "New task");
+        this.shared = shared;
+        Wrap(ForewordArea.Tasks, shared ? "New chore" : "New task");
     }
 
     private async void OnReadClicked(object sender, EventArgs e)
@@ -47,11 +50,11 @@ public partial class NewTaskPage : BinderPage
 
             if (await reader.Read(sentence, shape) is { } read)
             {
-                await Navigation.PushAsync(new TaskReadBackPage(sentence, read));
+                await Navigation.PushAsync(new TaskReadBackPage(sentence, read, shared));
                 return;
             }
 
-            KeepUnread(sentence);
+            await KeepUnreadAsync(sentence);
         }
         finally
         {
@@ -64,16 +67,26 @@ public partial class NewTaskPage : BinderPage
     /// happen to it — an app that silently stored something different from what it showed them would
     /// be worse than one that failed.
     /// </summary>
-    private void KeepUnread(string sentence)
+    private async Task KeepUnreadAsync(string sentence)
     {
-        store.Save(new ForewordTask
+        var kept = new ForewordTask
         {
             Id = Guid.NewGuid().ToString("n"),
             Title = sentence,
             Kind = TaskKind.Once,
             Unparsed = true,
             Written = sentence,
-        });
+        };
+
+        if (shared)
+        {
+            // A chore the reader couldn’t read is still the household’s: kept as written, ten minutes by the plain guess.
+            await ChoreAccess.File.SaveAsync(Foreword.Domain.Chores.ChoreMaking.From(kept), CancellationToken.None);
+        }
+        else
+        {
+            store.Save(kept);
+        }
 
         StatusLabel.Text =
             "Couldn’t read it just now — kept as you wrote it, and it will print. "

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Foreword.Domain.Chores;
 using Foreword.Domain.Interfaces;
 using Foreword.Domain.Tasks;
 using Foreword.Infrastructure.Tasks;
@@ -28,6 +29,9 @@ public partial class TasksPage : BinderPage
     /// </summary>
     public static string? CarriedProblem { get; set; }
 
+    /// <summary>A shared chore taken off the list as this page was returned to, offered back from the dog-ear.</summary>
+    public static (string Hint, Foreword.Domain.Chores.SharedChore Chore)? CarriedUndo { get; set; }
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();
@@ -35,6 +39,13 @@ public partial class TasksPage : BinderPage
         ProblemLabel.IsVisible = CarriedProblem is not null;
         CarriedProblem = null;
         Render();
+        await RenderSharedAsync();
+
+        if (CarriedUndo is { } undo)
+        {
+            CarriedUndo = null;
+            OfferUndo(undo.Hint, () => _ = RestoreAsync(undo.Chore));
+        }
 
         // Google Tasks is read once, here or in the morning, whichever comes first. Best effort: the
         // phone's own tasks are already drawn, and the next open looks again if this one could not.
@@ -50,6 +61,92 @@ public partial class TasksPage : BinderPage
         catch (Exception ex)
         {
             Storyworthtelling.Maui.Diagnostics.MauiLog.Current?.Write("Tasks", Microsoft.Extensions.Logging.LogLevel.Warning, "Google tasks couldn’t be absorbed yet", ex);
+        }
+    }
+
+    /// <summary>
+    /// The shared section, read from this phone's copy of the chore file. A file that will not read says so under the heading
+    /// rather than showing an empty list that looks like there are no chores.
+    /// </summary>
+    private async Task RenderSharedAsync()
+    {
+        SharedRows.Clear();
+        SharedStatusLabel.IsVisible = false;
+
+        try
+        {
+            var household = ChoreAccess.Household();
+            var book = await ChoreAccess.File.ReadAsync(CancellationToken.None);
+            var rows = ChoreListing.Rows(book.Chores, household.Names, DateOnly.FromDateTime(DateTime.Today));
+            SharedEmptyLabel.IsVisible = rows.Count == 0;
+
+            foreach (var row in rows)
+            {
+                AddSharedRow(row);
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Storyworthtelling.Maui.Diagnostics.MauiLog.Current?.Write("Chores", Microsoft.Extensions.Logging.LogLevel.Warning, "The shared chores couldn’t be read", exception);
+            SharedStatusLabel.IsVisible = true;
+            SharedStatusLabel.Text = "Couldn’t read the shared chores: " + Storyworthtelling.Diagnostics.PlainError.Describe(exception, "Foreword") + ".";
+        }
+    }
+
+    private void AddSharedRow(ChoreRow row)
+    {
+        if (SharedRows.Count > 0)
+        {
+            SharedRows.Add(new BoxView
+            {
+                HeightRequest = DesignTokens.Shape.HairlineDp,
+                Color = PaperResources.Colour("Hairline"),
+            });
+        }
+
+        var title = new Label { Text = row.Title, Style = PaperResources.Token<Style>("CardRowTitle") };
+        if (row.Done)
+        {
+            title.TextDecorations = TextDecorations.Strikethrough;
+            title.TextColor = PaperResources.Colour("InkMuted");
+        }
+
+        var grid = new Grid
+        {
+            Padding = new Thickness(row.IsPiece ? 32 : 16, 12, 16, 12),
+            MinimumHeightRequest = DesignTokens.Shape.TouchTargetDp,
+            Children =
+            {
+                new VerticalStackLayout
+                {
+                    Children =
+                    {
+                        title,
+                        new Label { Text = row.Minutes + " · " + row.For, Style = PaperResources.Token<Style>("CardRowDescription") },
+                    },
+                },
+            },
+        };
+
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += async (_, _) => await Navigation.PushAsync(new SharedChoreEditPage(row.Id));
+        grid.GestureRecognizers.Add(tap);
+        SharedRows.Add(grid);
+    }
+
+    private async Task RestoreAsync(Foreword.Domain.Chores.SharedChore chore)
+    {
+        try
+        {
+            await ChoreAccess.File.SaveAsync(chore, CancellationToken.None);
+            await ChoreAccess.SyncAfterEditAsync();
+            await RenderSharedAsync();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Storyworthtelling.Maui.Diagnostics.MauiLog.Current?.Write("Chores", Microsoft.Extensions.Logging.LogLevel.Warning, "The chore couldn’t be put back", exception);
+            SharedStatusLabel.IsVisible = true;
+            SharedStatusLabel.Text = "Couldn’t put the chore back: " + Storyworthtelling.Diagnostics.PlainError.Describe(exception, "Foreword") + ".";
         }
     }
 
@@ -165,6 +262,9 @@ public partial class TasksPage : BinderPage
 
     private async void OnAddClicked(object sender, EventArgs e) =>
         await Navigation.PushAsync(new NewTaskPage());
+
+    private async void OnAddChoreClicked(object sender, EventArgs e) =>
+        await Navigation.PushAsync(new NewTaskPage(shared: true));
 
     private async void OnAwayClicked(object sender, EventArgs e) =>
         await Navigation.PushAsync(new AwayPage());

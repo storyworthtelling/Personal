@@ -637,6 +637,9 @@ public partial class SetupPage : BinderPage
         }
     }
 
+    private async void OnChoreTimeClicked(object sender, EventArgs e) =>
+        await Navigation.PushAsync(new ChoreCapsPage());
+
     private async void OnCalendarsClicked(object sender, EventArgs e) =>
         await Navigation.PushAsync(new CalendarsPage());
 

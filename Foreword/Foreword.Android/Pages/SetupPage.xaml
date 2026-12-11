@@ -124,6 +124,20 @@
                 </Grid>
             </kit:SettingsGroup>
 
+            <!-- ==== Chores ========================================================= -->
+            <kit:SettingsGroup Title="Chores">
+                <Grid Padding="16,12" ColumnDefinitions="*,Auto">
+                    <Grid.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnChoreTimeClicked" />
+                    </Grid.GestureRecognizers>
+                    <VerticalStackLayout Grid.Column="0">
+                        <Label Text="Chore time each day" Style="{StaticResource CardRowTitle}" />
+                        <Label Text="The most each person gives a weekday" Style="{StaticResource CardRowDescription}" />
+                    </VerticalStackLayout>
+                    <Label Grid.Column="1" Text="›" Style="{StaticResource CardRowChevron}" />
+                </Grid>
+            </kit:SettingsGroup>
+
             <!-- ==== Sources ========================================================== -->
             <kit:SettingsGroup Title="The brief">
                 <Grid Padding="16,12" ColumnDefinitions="*,Auto">
