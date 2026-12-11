@@ -1,0 +1,77 @@
+using System.Globalization;
+using Foreword.Domain.Chores;
+using Foreword.Domain.Tasks;
+using Foreword.Infrastructure.Calendar;
+using Storyworthtelling.Household;
+
+namespace Foreword.Infrastructure.Chores;
+
+/// <summary>
+/// How a chore and a cap are kept as record fields. The names are <b>frozen</b>: the file outlives
+/// every build, and a field this build does not know is carried through untouched by an edit.
+/// </summary>
+internal static class ChoreRecords
+{
+    public const int SchemaVersion = 1;
+
+    public const string ChoreKind = "chore";
+    public const string CapsKind = "chore-caps";
+
+    private const string DateFormat = "yyyy-MM-dd";
+
+    public static RecordKey KeyOf(string choreId) => new(ChoreKind, choreId);
+
+    public static RecordKey CapsKeyOf(string personId) => new(CapsKind, personId);
+
+    public static Dictionary<string, string> FieldsOf(SharedChore chore) => new(StringComparer.Ordinal)
+    {
+        ["task"] = CalendarMappingCodec.Write(chore.Task),
+        ["parent"] = chore.ParentId ?? string.Empty,
+        ["assignee"] = chore.AssigneeId ?? string.Empty,
+        ["done-on"] = chore.DoneOn?.ToString(DateFormat, CultureInfo.InvariantCulture) ?? string.Empty,
+    };
+
+    /// <summary>The chore a live record holds, or null when its task will not read (left alone, never replaced).</summary>
+    public static SharedChore? ReadChore(HouseholdRecord record)
+    {
+        var fields = record.Fields;
+        if (!fields.TryGetValue("task", out var json) || CalendarMappingCodec.Read<ForewordTask>(json) is not { } task)
+        {
+            return null;
+        }
+
+        return new SharedChore
+        {
+            Task = task,
+            ParentId = Text(fields, "parent"),
+            AssigneeId = Text(fields, "assignee"),
+            DoneOn = Text(fields, "done-on") is { } day
+                && DateOnly.TryParseExact(day, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var done)
+                    ? done
+                    : null,
+        };
+    }
+
+    public static string CapField(DayOfWeek day) => "d" + (int)day;
+
+    public static ChoreCaps ReadCaps(HouseholdDocument document)
+    {
+        var caps = ChoreCaps.None;
+        foreach (var record in document.LiveRecords.Where(record => record.Key.Kind == CapsKind))
+        {
+            foreach (var day in Enum.GetValues<DayOfWeek>())
+            {
+                if (record.Fields.TryGetValue(CapField(day), out var text)
+                    && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var minutes))
+                {
+                    caps = caps.With(record.Key.Id, day, minutes);
+                }
+            }
+        }
+
+        return caps;
+    }
+
+    private static string? Text(IReadOnlyDictionary<string, string> fields, string name) =>
+        fields.TryGetValue(name, out var value) && !string.IsNullOrWhiteSpace(value) ? value.Trim() : null;
+}

@@ -293,6 +293,26 @@ public static class MauiProgram
                 Storyworthtelling.People.PeopleFileAccess.Owner);
         });
 
+        // The household's shared chores: one encrypted merge-safe Drive file that both phones read and write. Its own folder,
+        // so its install id and clock are not the household's.
+        builder.Services.AddSingleton(sp =>
+        {
+            var role = () => ForewordHousehold.Role;
+            var folder = Path.Combine(ForewordHousehold.Folder, "chores");
+            return new Foreword.Infrastructure.Chores.ChoreFile(
+                new Storyworthtelling.Household.LocalHouseholdStore(folder, Foreword.Infrastructure.Chores.ChoreFile.FileName),
+                new Storyworthtelling.Household.DriveHouseholdStore(
+                    new DriveTextFile(VoiceDriveFactory(sp), Foreword.Infrastructure.Chores.ChoreFile.FileName, sp.GetRequiredService<InMemoryDriveFileIdStore>(), readCache: DriveReadCache.Shared),
+                    Foreword.Infrastructure.Chores.ChoreFile.FileName,
+                    () => CredentialStore.VaultPassphrase,
+                    () => Storyworthtelling.Household.HouseholdSync.MayCreateFile(role())),
+                new Storyworthtelling.People.PeopleInstallStore(folder),
+                new Foreword.Infrastructure.Chores.ChoreFileSeams(
+                    () => CredentialStore.VaultPassphrase.Length > 0,
+                    () => CredentialStore.GoogleAccountEmail.Length > 0,
+                    () => DateTimeOffset.UtcNow));
+        });
+
         // The private prayer archive: its own Drive file, encrypted with the same passphrase the
         // vault uses. A separate file rather than a section of the vault, because the vault is read
         // by every app in the suite and this is read by one.

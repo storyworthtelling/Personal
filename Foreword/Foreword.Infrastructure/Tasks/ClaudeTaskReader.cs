@@ -43,6 +43,7 @@ public class ClaudeTaskReader(
         "\"ifNoDay\": \"printAnyway\" | \"skipTheWeek\" — what to do when no day in the window " +
         "qualifies; prefer printAnyway unless the sentence says the task genuinely cannot be done, " +
         "\"due\": an ISO date or null (once only), " +
+        "\"minutes\": a whole number, how long it usually takes, or null when you cannot tell, " +
         "\"when\": \"morning\" (before the owner's work starts) | \"day\" | \"evening\" (after the " +
         "children's bedtime), or null when the sentence gives no hint. Use the times in the context " +
         "line when there is one. Never guess from the kind of chore alone. " +
@@ -140,6 +141,7 @@ public class ClaudeTaskReader(
                 : NoDayFallback.PrintAnyway,
             Due = Date(String(rule, "due")),
             When = When(String(rule, "when")),
+            Minutes = Minutes(Int(rule, "minutes")),
 
             // Kept whatever happens, so the rule can be read again later and so the edit screen can
             // offer "retype it in your own words" against what they actually wrote.
@@ -171,6 +173,8 @@ public class ClaudeTaskReader(
             return null;
         }
     }
+
+    private static int? Minutes(int? said) => said is > 0 ? TaskMinutes.Clamp(said.Value) : null;
 
     private static TaskBand? When(string word) => word.ToLowerInvariant() switch
     {

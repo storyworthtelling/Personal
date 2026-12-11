@@ -77,6 +77,12 @@ public sealed record ForewordTask
     /// </summary>
     public TaskBand? When { get; init; }
 
+    /// <summary>
+    /// How many minutes it takes, when someone has said — the owner, or Claude's suggestion that
+    /// they accepted. Read through <see cref="TaskMinutes.For"/>, which guesses when this is empty.
+    /// </summary>
+    public int? Minutes { get; init; }
+
     // ---- a rule ----
     public Repeat Repeat { get; init; } = Repeat.Daily;
 
