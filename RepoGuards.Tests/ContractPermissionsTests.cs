@@ -55,6 +55,7 @@ public partial class ContractPermissionsTests
         (Index, "PlateStatementRead.Permission", Paper),
         (Post, "PostAddedContract.Permission", PostAdded),
         (Foreword, "ForewordIdentity.PostAddedPermission", PostAdded),
+        (Index, "ForewordListContract.Permission", PostAdded),
     ];
 
     /// <summary>Heads that ask whether a peer is installed before sending, and the peer they ask about.</summary>
@@ -65,6 +66,7 @@ public partial class ContractPermissionsTests
         (Pulp, "com.storyworthtelling.ledger"),
         (Pulp, "com.storyworthtelling.focusphone.launcher"),
         (Index, "com.storyworthtelling.constitution"),
+        (Index, "com.storyworthtelling.dailyloader"),
         (Flyleaf, "com.storyworthtelling.pulp"),
     ];
 
@@ -191,9 +193,9 @@ public partial class ContractPermissionsTests
             .SelectMany(Sources).Count(file => GuardedBy().Matches(File.ReadAllText(file))
                 .Any(match => match.Value.StartsWith("[BroadcastReceiver(", StringComparison.Ordinal) && !IsPlatform(match.Groups["constant"].Value.Trim())));
 
-        // Post (two, with the list of what it added), Pulp (four, with the timed release), Flyleaf and Index send;
+        // Post (two, with the list of what it added), Index (two, with its statement list), Pulp (four, with the timed release), Flyleaf send;
         // Flyleaf (three, with the timed release), Pulp, Index (two), Constitution and Foreword receive.
-        Assert.Equal(8, senders);
+        Assert.Equal(9, senders);
         Assert.Equal(8, receivers);
     }
 
@@ -207,6 +209,10 @@ public partial class ContractPermissionsTests
             ("PostAddedContract.Receiver", "ForewordIdentity.PostAddedReceiver"),
             ("PostAddedContract.Action", "ForewordIdentity.PostAddedAction"),
             ("PostAddedContract.Permission", "ForewordIdentity.PostAddedPermission"),
+            ("ForewordListContract.Package", "ForewordIdentity.ApplicationId"),
+            ("ForewordListContract.Receiver", "ForewordIdentity.PostAddedReceiver"),
+            ("ForewordListContract.Action", "ForewordIdentity.PostAddedAction"),
+            ("ForewordListContract.Permission", "ForewordIdentity.PostAddedPermission"),
         })
         {
             Assert.True(Resolve(post) == Resolve(foreword), $"{post} and {foreword} name different things.");

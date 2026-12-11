@@ -24,3 +24,7 @@ using Index.Domain.Identity;
 // Plate's statement read: a hand-entered account starts Plate's PaperReadActivity, which only a holder may start.
 [assembly: Permission(Name = PlateStatementRead.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = PlateStatementRead.Permission)]
+
+// The balances a statement set: Index sends, Foreword's PostAddedReceiver receives for the next morning's page.
+[assembly: Permission(Name = ForewordListContract.Permission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = ForewordListContract.Permission)]

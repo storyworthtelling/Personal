@@ -2,8 +2,20 @@ using System.Text.Json;
 
 namespace Foreword.Domain.Post;
 
-/// <summary>One thing Post put on a calendar, as a plain line, with the id of the change it comes from.</summary>
-public sealed record PostAddedLine(string Id, string Text);
+/// <summary>
+/// One thing Post put on a calendar or Index changed from a statement, as a plain line, with the id of the change it comes from and
+/// which app's list it belongs to (each app's list replaces only its own).
+/// </summary>
+public sealed record PostAddedLine(string Id, string Text, string Source = PostAddedSources.Post);
+
+public static class PostAddedSources
+{
+    // not copy: wire names of the two senders
+    public const string Post = "post";
+    public const string Index = "index";
+
+    public static bool Known(string? source) => source is Post or Index;
+}
 
 /// <summary>
 /// What Post has told this phone it added or changed, waiting for the next morning's page. Post sends its whole recent list each
@@ -17,14 +29,17 @@ public sealed record PostAddedBook(IReadOnlyList<PostAddedLine> Pending, IReadOn
 
     public static PostAddedBook Empty { get; } = new([], new Dictionary<string, DateTimeOffset>());
 
-    public PostAddedBook Accept(IReadOnlyList<PostAddedLine> lines, DateTimeOffset now) => this with
+    public PostAddedBook Accept(IReadOnlyList<PostAddedLine> lines, DateTimeOffset now) => Accept(PostAddedSources.Post, lines, now);
+
+    /// <summary>A sender's new list replaces what that sender had waiting and leaves the other's alone.</summary>
+    public PostAddedBook Accept(string source, IReadOnlyList<PostAddedLine> lines, DateTimeOffset now) => this with
     {
-        Pending = lines
+        Pending = [.. Pending.Where(line => line.Source != source), .. lines
+            .Select(line => line with { Source = source })
             .Where(line => !string.IsNullOrWhiteSpace(line.Id) && !string.IsNullOrWhiteSpace(line.Text) && !PrintedIds.ContainsKey(line.Id))
             .DistinctBy(line => line.Id)
             .Take(MostPending)
-            .Select(line => line with { Text = line.Text.Length <= MostText ? line.Text : line.Text[..(MostText - 1)] + "…" })
-            .ToList(),
+            .Select(line => line with { Text = line.Text.Length <= MostText ? line.Text : line.Text[..(MostText - 1)] + "…" })],
     };
 
     public PostAddedBook Printed(IEnumerable<string> ids, DateTimeOffset now)

@@ -196,7 +196,8 @@ internal static class MailIntelligence
         }
 
         var facts = MoneyMail.Read(item.Subject, item.Body);
-        var senderName = ResolveSenderName(context, item.ContactKey);
+        // The account the owner linked this contact to, if any, is the name Index is given; otherwise the contact's own name.
+        var senderName = StatementLinkStore.Load(context).AccountFor(item.ContactKey) ?? ResolveSenderName(context, item.ContactKey);
         if (IndexHandoff.PayloadFor(facts, senderName) is { } payload)
         {
             IndexCourier.Send(context, payload);

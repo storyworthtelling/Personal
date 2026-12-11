@@ -374,6 +374,11 @@ public sealed class AccountService
     // Failed) Plaid institution of the same name only as a fallback (D91). Returns whether anything
     // matched, so the caller (BalanceReceiver) can log a miss rather than assume success.
     public async Task<bool> ApplyBalanceReceiptAsync(
+        string merchantName, decimal balance, DateOnly? asOf, CancellationToken cancellationToken) =>
+        await ReceiveBalanceAsync(merchantName, balance, asOf, cancellationToken) is not null;
+
+    /// <summary>As <see cref="ApplyBalanceReceiptAsync"/>, saying which account changed and from what to what; null when none matched.</summary>
+    public async Task<BalanceReceipt?> ReceiveBalanceAsync(
         string merchantName, decimal balance, DateOnly? asOf, CancellationToken cancellationToken)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
@@ -402,10 +407,11 @@ public sealed class AccountService
         var matchedAccountId = BalanceReceiverMatch.Resolve(merchantName, candidates);
         if (matchedAccountId is null)
         {
-            return false;
+            return null;
         }
 
         var matched = institutions.SelectMany(i => i.Accounts).First(a => a.Id == matchedAccountId);
+        var was = matched.CurrentBalance;
         matched.CurrentBalance = balance;
         // A Post balance's as-of is a DATE (mockup 15's "From Post, Sep 12"), stored at UTC midnight like a due
         // date and read back through CalendarDate. A receipt with no statement date is dated the phone's day
@@ -413,7 +419,7 @@ public sealed class AccountService
         matched.BalanceAsOfUtc = CalendarDate.ToStored(asOf ?? CalendarDate.PhoneDay(clock.UtcNow));
         matched.BalanceSource = BalanceSource.Post;
         await db.SaveChangesAsync(cancellationToken);
-        return true;
+        return new BalanceReceipt(matched.Name, was, balance);
     }
 
     // Audit W2: a statement the owner read with Plate from this account's post-it. Index asked on the account's

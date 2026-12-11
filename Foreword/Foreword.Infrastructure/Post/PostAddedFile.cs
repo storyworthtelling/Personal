@@ -11,7 +11,9 @@ public sealed class PostAddedFile(string path, Func<DateTimeOffset> clock) : IPo
 {
     private readonly object gate = new();
 
-    public void Accept(IReadOnlyList<PostAddedLine> lines) => Change(book => book.Accept(lines, clock()));
+    public void Accept(IReadOnlyList<PostAddedLine> lines) => Accept(PostAddedSources.Post, lines);
+
+    public void Accept(string source, IReadOnlyList<PostAddedLine> lines) => Change(book => book.Accept(source, lines, clock()));
 
     public IReadOnlyList<PostAddedLine> Waiting()
     {

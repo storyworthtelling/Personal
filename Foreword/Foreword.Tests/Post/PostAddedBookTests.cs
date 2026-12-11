@@ -42,6 +42,27 @@ public class PostAddedBookTests
     }
 
     [Fact]
+    public void EachSendersListReplacesOnlyItsOwn()
+    {
+        var book = PostAddedBook.Empty
+            .Accept(PostAddedSources.Post, Lines("a"), Now)
+            .Accept(PostAddedSources.Index, [new PostAddedLine("x", "Balance updated: Car loan, was 5, now 4")], Now)
+            .Accept(PostAddedSources.Post, Lines("b"), Now);
+
+        Assert.Equal(["x", "b"], book.Pending.Select(line => line.Id).Order(StringComparer.Ordinal).Reverse());
+        Assert.Equal(2, book.Pending.Count);
+    }
+
+    [Fact]
+    public void OnlyTheTwoKnownSendersAreKnown()
+    {
+        Assert.True(PostAddedSources.Known("post"));
+        Assert.True(PostAddedSources.Known("index"));
+        Assert.False(PostAddedSources.Known("other"));
+        Assert.False(PostAddedSources.Known(null));
+    }
+
+    [Fact]
     public void ABookSurvivesItsOwnCodecAndAnUnreadableOneIsEmpty()
     {
         var book = PostAddedBook.Empty.Accept(Lines("a"), Now).Printed(["z"], Now);

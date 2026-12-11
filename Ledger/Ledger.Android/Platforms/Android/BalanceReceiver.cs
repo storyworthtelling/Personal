@@ -122,10 +122,15 @@ public class BalanceReceiver : BroadcastReceiver
                 return;
             }
 
-            var applied = await service.ApplyBalanceReceiptAsync(sender, balance, asOf, default);
-            if (!applied)
+            var receipt = await service.ReceiveBalanceAsync(sender, balance, asOf, default);
+            if (receipt is null)
             {
                 LogUnroutable(context, "received a balance but no manual or stale-Plaid account matched its sender");
+            }
+            else
+            {
+                // The morning page lists what a statement changed, from what to what.
+                ForewordListSender.Record(receipt, IPlatformApplication.Current?.Services.GetService<ILogger<BalanceReceiver>>());
             }
         }
         catch (Exception e)

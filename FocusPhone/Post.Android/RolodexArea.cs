@@ -296,12 +296,33 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
                 Detail: "Sets what Plate takes as this contact’s photo."));
         }
 
+        // Statements by email can only be linked for someone with an address; the link names the Index account they update.
+        if (person.Emails.Count > 0)
+        {
+            var linked = StatementLinkStore.Load(Host).AnyFor(person.Emails);
+            actions.Add(new CardAction(
+                linked is null ? "Update an Index account from their statements" : "Change the Index account their statements update",
+                () => LinkStatements(person),
+                Detail: linked is null ? null : $"Now: {linked}."));
+        }
+
         if (actions.Count == 0)
         {
             return;
         }
 
         ActionCard.Show(Host, Overlay, person.Name, subtitle: null, [.. actions]);
+    }
+
+    private void LinkStatements(ContactPicker.Person person)
+    {
+        var current = StatementLinkStore.Load(Host).AnyFor(person.Emails);
+        ActionCard.AskText(Host, Overlay, "Which Index account?", person.Name, "The account’s name in Index", current, "Link",
+            typed =>
+            {
+                StatementLinkStore.Save(Host, StatementLinkStore.Load(Host).Link(person.Emails, typed));
+                return null;
+            });
     }
 
     private const int RequestContactPhotoCode = 4802;

@@ -25,6 +25,7 @@ public class PostAddedReceiver : BroadcastReceiver
     // not copy: the wire names of Post's two parallel string-array extras
     private const string IdsExtra = "ids";
     private const string TextsExtra = "texts";
+    private const string SourceExtra = "source"; // absent from Post, which sent first
     private const string Contract = "post-added";
 
     public override void OnReceive(Context? context, Intent? intent)
@@ -41,6 +42,13 @@ public class PostAddedReceiver : BroadcastReceiver
             return; // a newer Post may mean something else by its lists; reading it as v1 would be a guess
         }
 
+        var source = intent.GetStringExtra(SourceExtra) ?? PostAddedSources.Post;
+        if (!PostAddedSources.Known(source))
+        {
+            Say("post-added: a list from an unknown sender was dropped");
+            return;
+        }
+
         var ids = intent.GetStringArrayExtra(IdsExtra) ?? [];
         var texts = intent.GetStringArrayExtra(TextsExtra) ?? [];
         if (ids.Length != texts.Length)
@@ -52,7 +60,7 @@ public class PostAddedReceiver : BroadcastReceiver
         try
         {
             var path = System.IO.Path.Combine(context.FilesDir!.AbsolutePath, FileName);
-            new PostAddedFile(path, () => DateTimeOffset.UtcNow).Accept([.. ids.Zip(texts, (id, text) => new PostAddedLine(id, text))]);
+            new PostAddedFile(path, () => DateTimeOffset.UtcNow).Accept(source, [.. ids.Zip(texts, (id, text) => new PostAddedLine(id, text))]);
         }
         catch (Exception e)
         {

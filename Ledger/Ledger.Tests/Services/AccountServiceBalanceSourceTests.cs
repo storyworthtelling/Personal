@@ -63,6 +63,22 @@ public class AccountServiceBalanceSourceTests
     }
 
     [Fact]
+    public async Task AReceiptSaysWhichAccountItChangedAndWhatItWasAndIs()
+    {
+        using var db = new TestDatabase();
+        var service = new AccountService(db, new FakeClock(Now));
+        await service.AddManualAccountAsync(
+            "Car loan", "Evergreen Home Lending", AccountKind.Loan, 12_345.67m,
+            apr: null, payment: null, cadence: null, nextDueUtc: null, default);
+
+        var receipt = await service.ReceiveBalanceAsync("Evergreen Home Lending", 11_000.00m, new DateOnly(2026, 9, 12), default);
+        var none = await service.ReceiveBalanceAsync("Nobody Bank", 1m, null, default);
+
+        Assert.Equal(new BalanceReceipt("Car loan", 12_345.67m, 11_000.00m), receipt);
+        Assert.Null(none);
+    }
+
+    [Fact]
     public async Task AReceiptWithNoStatementDateIsDatedTodayAsADate_NotAsTheUtcInstantOfNow()
     {
         // 02:00 UTC on Sep 27 is still the evening of Sep 26 in the US. A receipt that arrives then must read

@@ -17,6 +17,8 @@
     <package android:name="com.android.chrome" />
     <!-- Constitution (budget contract): the sender asks whether it is installed before it broadcasts. -->
     <package android:name="com.storyworthtelling.constitution" />
+    <!-- Foreword (the morning list): the sender asks whether it is installed before it broadcasts. -->
+    <package android:name="com.storyworthtelling.dailyloader" />
     <!-- Plate (statement read): an account's post-it starts Plate's reading screen by name. -->
     <package android:name="com.storyworthtelling.focusphone.camera" />
     <intent>
