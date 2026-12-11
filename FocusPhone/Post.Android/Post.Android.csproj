@@ -17,6 +17,9 @@
     <ProjectReference Include="..\Codex.Infrastructure\Codex.Infrastructure.csproj" />
     <ProjectReference Include="..\Codex.Ui.Android\Codex.Ui.Android.csproj" />
     <ProjectReference Include="..\..\Storyworthtelling.Updates\Storyworthtelling.Updates.csproj" />
+    <!-- The household Foreword owns, read here for the girls' calendars and keywords. -->
+    <ProjectReference Include="..\..\Storyworthtelling.People\Storyworthtelling.People.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Household\Storyworthtelling.Household.csproj" />
     <!-- Dash on the watch (P14 W-4.1.1, B2): the Dash contracts' codec and paths, the same ones the watch reads. BCL only. -->
     <ProjectReference Include="..\..\Watch\Watch.Domain\Watch.Domain.csproj" />
   </ItemGroup>
