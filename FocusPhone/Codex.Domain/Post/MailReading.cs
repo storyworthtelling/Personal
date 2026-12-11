@@ -8,8 +8,12 @@ public sealed record ProposedEvent(string Title, DateOnly StartsOn, TimeOnly? St
 /// <summary>What one reading of a message concluded. Either half may be absent.</summary>
 /// <param name="CallFailed">The call itself failed (a refused key, a rate limit, an outage), as opposed to a reply
 /// that placed nothing. The sorter stops asking at the first one rather than asking for every message (audit 11 §10).</param>
-public sealed record MailReading(MailClass? Kind, ProposedEvent? Event, bool CallFailed = false)
+/// <param name="Events">Every dated occasion the message proposes (mail-to-calendar, phase 2); <paramref name="Event"/> is the first of them,
+/// kept for what already offers a single date.</param>
+public sealed record MailReading(MailClass? Kind, ProposedEvent? Event, bool CallFailed = false, IReadOnlyList<ExtractedEvent>? Events = null)
 {
+    public IReadOnlyList<ExtractedEvent> Events { get; init; } = Events ?? [];
+
     public static MailReading Nothing { get; } = new(null, null);
 
     public static MailReading Failed { get; } = new(null, null, CallFailed: true);
@@ -24,7 +28,7 @@ public sealed record MailReading(MailClass? Kind, ProposedEvent? Event, bool Cal
     /// its title is dropped for the same reason — half a date would raise a dog-ear on a
     /// thread and then have nothing to propose.
     /// </summary>
-    public static MailReading Parse(string? reply)
+    public static MailReading Parse(string? reply, DateOnly? sent = null)
     {
         var json = ExtractJson(reply);
         if (json is null)
@@ -40,7 +44,9 @@ public sealed record MailReading(MailClass? Kind, ProposedEvent? Event, bool Cal
                 return Nothing;
             }
 
-            return new MailReading(ReadKind(document.RootElement), ReadEvent(document.RootElement));
+            var events = EventExtraction.ReadAll(document.RootElement, sent ?? DateOnly.FromDateTime(DateTime.UtcNow));
+            var first = ReadEvent(document.RootElement) ?? events.FirstOrDefault()?.AsProposal();
+            return new MailReading(ReadKind(document.RootElement), first, Events: events);
         }
         catch (JsonException)
         {

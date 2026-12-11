@@ -24,23 +24,30 @@ namespace Codex.Infrastructure.Email;
 /// </summary>
 public sealed class MailReadingClient
 {
-    private const int MaxTokens = 400;
+    private const int MaxTokens = 900;
 
     // Bodies are truncated hard. The kind of a message and any date in it are decided in
     // the first screenful; the rest is signature, quoted history and legal boilerplate,
     // which costs tokens and adds nothing.
-    private const int MaxBodyChars = 2_000;
+    private const int MaxBodyChars = 4_000;
 
-    private const string Instruction =
-        "You sort one email for a personal inbox and spot any date it proposes. Reply with ONLY a JSON " +
-        "object: {\"kind\":string,\"event\":{\"title\":string,\"startsOn\":\"YYYY-MM-DD\",\"startsAt\":\"HH:MM\"}}. " +
+    internal const string Instruction =
+        "You sort one email or text message for a personal inbox and list every dated occasion it proposes. " +
+        "Reply with ONLY a JSON object: {\"kind\":string,\"events\":[{\"title\":string,\"startsOn\":\"YYYY-MM-DD\"," +
+        "\"startsAt\":\"HH:MM\",\"endsAt\":\"HH:MM\",\"endsOn\":\"YYYY-MM-DD\",\"location\":string,\"who\":string," +
+        "\"repeat\":{\"every\":\"week\"|\"day\",\"days\":[\"MO\",\"TU\",\"WE\",\"TH\",\"FR\",\"SA\",\"SU\"],\"until\":\"YYYY-MM-DD\",\"count\":number}," +
+        "\"confidence\":\"high\"|\"medium\"|\"low\"}]}. " +
         "kind is exactly one of: human, marketing, newsletter, bill, transactional. " +
         "human = written by a person to this person, including a person writing on behalf of a business. " +
         "marketing = promotional. newsletter = a subscribed periodical. bill = a statement, invoice or " +
         "payment request. transactional = a receipt, confirmation, code or notification. " +
-        "Include \"event\" ONLY if the message proposes a specific dated occasion the recipient would attend; " +
-        "omit it entirely otherwise, and never invent a date. Omit \"startsAt\" for an all-day occasion. " +
-        "No prose outside the JSON.";
+        "List an event ONLY if the message proposes a specific dated occasion the recipient would attend or must act on " +
+        "(a class, game, practice, service, performance, meeting, deadline); use an empty list otherwise, and never invent a date. " +
+        "Give every date as an absolute date, working out words like 'next Tuesday' from the message's own date, which is given. " +
+        "Omit startsAt for an all-day occasion, and omit endsAt, endsOn, location and who when the message does not say. " +
+        "Use repeat only when the message states a series (weekly practice), with the weekdays it names, and give until or count only if it does. " +
+        "who is the person or team the message says it concerns, in the message's own words. " +
+        "confidence is high only when the date and the time are both stated outright. No prose outside the JSON.";
 
     private readonly ClaudeMessagesClient claude;
     private readonly IOptions<VoiceOptions> optionsAccessor;
@@ -55,8 +62,11 @@ public sealed class MailReadingClient
         this.log = log;
     }
 
+    /// <param name="sentOn">The day the message arrived, which relative dates are worked out from (the day it is read, if not given).</param>
+    /// <param name="zoneName">The household's time zone, said so a time without one is read as local.</param>
     public async Task<MailReading> ReadAsync(
-        string from, string? subject, string? body, CancellationToken cancellation = default)
+        string from, string? subject, string? body, CancellationToken cancellation = default,
+        DateOnly? sentOn = null, string? zoneName = null)
     {
         var options = optionsAccessor.Value;
         if (string.IsNullOrWhiteSpace(options.ApiKey))
@@ -67,6 +77,8 @@ public sealed class MailReadingClient
         try
         {
             var prompt = new StringBuilder()
+                .AppendLine($"Message date: {(sentOn ?? DateOnly.FromDateTime(DateTime.Now)):yyyy-MM-dd (dddd)}")
+                .AppendLine(string.IsNullOrWhiteSpace(zoneName) ? "Time zone: local" : $"Time zone: {zoneName}")
                 .AppendLine($"From: {from}")
                 .AppendLine($"Subject: {subject}")
                 .AppendLine()
@@ -77,7 +89,7 @@ public sealed class MailReadingClient
                 ClaudeRequest.Plain(options.FastModel, MaxTokens, Instruction, prompt), cancellation);
             var text = reply.Text;
 
-            return MailReading.Parse(text);
+            return MailReading.Parse(text, sentOn);
         }
         catch (Exception e)
         {
