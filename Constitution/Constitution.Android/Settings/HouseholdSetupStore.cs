@@ -56,7 +56,7 @@ public sealed class HouseholdSetupStore(Context context, Func<RosterView?> roste
             return $"{trimmed} is already here.";
         }
 
-        var adults = existing.Adults.Append(new HouseholdAdult(trimmed, null, null, null, null, DeliversHere: existing.Adults.Count == 0)).ToList();
+        var adults = existing.Adults.Append(new HouseholdAdult(trimmed, null, null, null, DeliversHere: existing.Adults.Count == 0)).ToList();
         return Write(PlanningSetupFromRoster.Apply(existing with { Adults = adults }, HouseholdChoices.From(existing with { Adults = adults })));
     }
 
