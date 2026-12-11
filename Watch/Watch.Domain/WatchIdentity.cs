@@ -209,8 +209,16 @@ public static class WatchIdentity
     /// </summary>
     public const string BeatSessionPath = "/beat/session";
 
+    /// <summary>
+    /// Beat asks, Constitution answers (release E fix round, W-9.1.3, A28): tonight's dinner hour, its length and whether the person
+    /// is away for it, home, or the phone couldn't tell. Its own path so <see cref="BeatTodayPath"/> keeps release D's shape: a
+    /// release-D watch refuses a today with a field it doesn't know, and would lose the workout with it. A phone on release D has no
+    /// filter for this path, so the ask goes unanswered and the wrist's bounded wait ends with no card. Not a Body path.
+    /// </summary>
+    public const string BeatDinnerPath = "/beat/dinner";
+
     /// <summary>Every Beat path, in the plan's order (<c>beat/day</c> was dropped in chunk E1: the watch's day reaches Body through Health Connect).</summary>
-    public static readonly IReadOnlyList<string> BeatPaths = [BeatTodayPath, BeatSessionPath];
+    public static readonly IReadOnlyList<string> BeatPaths = [BeatTodayPath, BeatSessionPath, BeatDinnerPath];
 
     /// <summary>
     /// Beat → Constitution, told and not answered (release D fix round, part 2, Wave's pattern): Beat's own log lines, batched, so
@@ -298,6 +306,12 @@ public static class WatchIdentity
 
     /// <summary>The receiver the dinner hour's alarm and the card's tap reach. Not a screen, so not among <see cref="BeatComponents"/>.</summary>
     public const string BeatDinnerReceiverName = "com.storyworthtelling.constitution.beat.DinnerCheckReceiver";
+
+    /// <summary>
+    /// The receiver that runs the dinner check again after a restart or an update (release E fix round): an alarm outlives
+    /// neither. Exported only for the two protected broadcasts, which only the system sends.
+    /// </summary>
+    public const string BeatDinnerRearmReceiverName = "com.storyworthtelling.constitution.beat.DinnerRearmReceiver";
 
     /// <summary>The alarm at the dinner hour: ask the phone, then decide the card.</summary>
     public const string BeatDinnerCheckAction = "com.storyworthtelling.constitution.beat.action.DINNER_CHECK";

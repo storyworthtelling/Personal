@@ -12,7 +12,8 @@ using Watch.Domain.Wave.Logs;
 namespace Constitution.Beat;
 
 /// <summary>
-/// Constitution's ear for Beat on the watch (P14 D2): Play services binds it for a message on <c>beat/today</c> or <c>beat/session</c>,
+/// Constitution's ear for Beat on the watch (P14 D2): Play services binds it for a message on <c>beat/today</c>, <c>beat/session</c>
+/// or (release E fix round) <c>beat/dinner</c>,
 /// sent by Beat, which carries Constitution's package and signature. Each message is taken off Play services' thread and waited for
 /// here, so the service and its process stay while it is answered, and never past its turn (<see cref="BeatReplies.TurnWait"/>).
 /// Everything it does is <see cref="BeatCarrier"/>'s. Since the release D fix round, part 2, it also hears Beat's own log on
@@ -22,6 +23,7 @@ namespace Constitution.Beat;
 [Service(Name = ConstitutionIdentity.BeatListenerName, Exported = true)]
 [IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.BeatTodayPath)]
 [IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.BeatSessionPath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.BeatDinnerPath)]
 [IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.BeatLogPath)]
 public sealed class BeatListener : WearableListenerService
 {

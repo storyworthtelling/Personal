@@ -113,8 +113,9 @@ public sealed class TodayActivity : Activity
         {
             TodayHold.Shared.Keep(today, DateTimeOffset.Now);
 
-            // The eating-out card's next check comes from each answer (P14 E2): the dinner hour, or no alarm when there is none.
-            DinnerAlarm.Schedule(context, today.Dinner);
+            // The eating-out card (P14 E2): with the phone answering, its own ask on beat/dinner (release E fix round) sets the next
+            // check, or lets the alarm go when the household has no dinner hour.
+            Screens.Unwatched(Task.Run(() => DinnerCheck.RunAsync(context, carried: null)));
         }
         Render();
     }

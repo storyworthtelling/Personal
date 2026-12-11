@@ -4,6 +4,7 @@ using Constitution.Domain.Meals;
 using Constitution.Domain.Meals.Screens;
 using Constitution.Domain.Recipes;
 using Constitution.Infrastructure.Beat;
+using Watch.Domain;
 using Watch.Domain.Beat;
 using static Constitution.Tests.Calendar.InventedFamily;
 
@@ -58,7 +59,7 @@ public class DinnerAwayTests
         Assert.Equal(DinnerKind.EatOut, tonight);
         Assert.False(DinnerAway.AsksTheCalendar(hour, tonight));
         var answer = DinnerAway.Judge(hour, Zone, Monday, tonight, null);
-        Assert.Equal(new BeatDinner(new TimeOnly(18, 0), TimeSpan.FromMinutes(60), true), answer.Dinner);
+        Assert.Equal(new BeatDinner(new TimeOnly(18, 0), TimeSpan.FromMinutes(60), DinnerPresence.Away), answer.Dinner);
         Assert.Equal(DinnerJudgement.EatingOut, answer.Judged);
     }
 
@@ -70,7 +71,7 @@ public class DinnerAwayTests
 
         Assert.True(DinnerAway.AsksTheCalendar(hour, DinnerKind.Leftovers));
         var answer = DinnerAway.Judge(hour, Zone, Monday, DinnerKind.Leftovers, busy);
-        Assert.True(answer.Dinner!.Away);
+        Assert.Equal(DinnerPresence.Away, answer.Dinner!.Away);
         Assert.Equal(DinnerJudgement.OnTheCalendar, answer.Judged);
     }
 
@@ -90,7 +91,7 @@ public class DinnerAwayTests
         var busy = SamsMonday(Calendars(sam: [OnMonday("Errand", from, to)]));
         var answer = DinnerAway.Judge(DinnerAway.HourOf(Said()), Zone, Monday, DinnerKind.Cooked, busy);
 
-        Assert.False(answer.Dinner!.Away);
+        Assert.Equal(DinnerPresence.Home, answer.Dinner!.Away);
         Assert.Equal(DinnerJudgement.Home, answer.Judged);
     }
 
@@ -110,8 +111,9 @@ public class DinnerAwayTests
         var unread = BusyTime.ForDay(Sam, Monday, Rules(), CalendarsWith(sam: CalendarRead.Unreadable("not shared")));
         var hour = DinnerAway.HourOf(Said());
 
+        // Release E fix round: unread is its own word on the wire, so the wrist asks again while the hour lasts.
         var answer = DinnerAway.Judge(hour, Zone, Monday, null, unread);
-        Assert.False(answer.Dinner!.Away);
+        Assert.Equal(DinnerPresence.Unknown, answer.Dinner!.Away);
         Assert.Equal(DinnerJudgement.CalendarUnread, answer.Judged);
         Assert.Equal(DinnerJudgement.CalendarUnread, DinnerAway.Judge(hour, Zone, Monday, null, null).Judged);
     }
@@ -138,5 +140,44 @@ public class DinnerAwayTests
         var hour = new FamilyDinner(new TimeOnly(18, 15, 40), TimeSpan.FromMinutes(45));
 
         Assert.Equal(new TimeOnly(18, 15), DinnerAway.Judge(hour, Zone, Monday, DinnerKind.EatOut, null).Dinner!.At);
+    }
+
+    [Theory]
+    [InlineData(23, 30, 0, 1800, 30)]
+    [InlineData(23, 59, 0, 60, 1)]
+    [InlineData(23, 59, 30, 30, 1)]
+    [InlineData(23, 58, 30, 90, 1)]
+    [InlineData(22, 0, 0, 7200, 120)]
+    [InlineData(17, 0, 0, 25200, 360)]
+    public void TheHourSentAlwaysEndsByMidnight(int hour, int minute, int second, int seconds, int sent)
+    {
+        // Release E fix round: the wire refuses an hour that ends after midnight. The household's rhythm can't run past it
+        // (FamilyDinner refuses that), but cutting to whole minutes, the wire's longest and the one-minute floor could; the phone
+        // cuts the length to the minutes left, so the answer always reads.
+        var dinner = new FamilyDinner(new TimeOnly(hour, minute, second), TimeSpan.FromSeconds(seconds));
+
+        var answer = DinnerAway.Judge(dinner, Zone, Monday, DinnerKind.EatOut, null).Dinner!;
+        Assert.Equal(TimeSpan.FromMinutes(sent), answer.Length);
+        Assert.True(answer.At.ToTimeSpan() + answer.Length <= TimeSpan.FromDays(1));
+        Assert.True(BeatCodec.Decode(WatchIdentity.BeatDinnerPath, BeatCodec.Encode(new DinnerTonight(answer))).Accepted);
+    }
+
+    [Fact]
+    public void AGatherThatFailedIsUnknownAndStillWellFormed()
+    {
+        // Release E fix round: any failure reading the setup, the week or the calendars answers "couldn't tell", never nothing,
+        // with the hour when it was read and without it when it wasn't.
+        var withHour = DinnerAway.Failed(DinnerAway.HourOf(Said()));
+        Assert.Equal(new BeatDinner(new TimeOnly(18, 0), TimeSpan.FromMinutes(60), DinnerPresence.Unknown), withHour.Dinner);
+        Assert.Equal(DinnerJudgement.Failed, withHour.Judged);
+        Assert.Equal(new DinnerTonight(withHour.Dinner), withHour.Message);
+
+        var withoutHour = DinnerAway.Failed(null);
+        Assert.Null(withoutHour.Dinner);
+        Assert.Equal(new DinnerTonight(null, Unread: true), withoutHour.Message);
+        Assert.True(BeatCodec.Decode(WatchIdentity.BeatDinnerPath, BeatCodec.Encode(withoutHour.Message)).Accepted);
+
+        // No hour given is not a failure: it says so, and the wrist lets its alarm go.
+        Assert.Equal(new DinnerTonight(null), DinnerAway.Judge(null, Zone, Monday, null, null).Message);
     }
 }

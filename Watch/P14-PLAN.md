@@ -184,6 +184,7 @@ build and sign every watch APK and the face, with fatal **APP ID**, **FORM** (ea
 | `wave/settings` | Score → Wave | per-show speed, skip-silence, the equalizer (A18) |
 | `beat/today` | Constitution → Beat | today's session: exercises, sets, reps, rests, tempo bands, duration, zone limits as numbers (A26) |
 | `beat/session` | Beat → Constitution | the finished session (HR series, cadence, distance, sets), deleted from the watch once confirmed (A29) |
+| `beat/dinner` | Beat asks, Constitution answers | tonight's dinner hour (start and length in minutes, ending by midnight) and a word: away, home or unknown; or no hour; or "unknown" alone (A28, W-9.1.3; release E fix round) |
 | `update/apk`, `update/installed` | Flyleaf ↔ Point installer | APKs over `ChannelClient`; the installed versions back |
 | `keys/google` | Post, Score → watch | the handed-over tokens (§2.4) |
 
@@ -191,6 +192,9 @@ Every message carries an integer `v`; a receiver refuses a newer one it cannot r
 contract and outcome only, never the payload (the suite's contract rule). Body values cross only on
 `beat/session`, which is on `BodyStaysHomeTests`' allowlist as a named path (TF §7). (`beat/day` was dropped in chunk E1:
 Fitbit already writes the watch's all-day steps, resting HR and sleep to Health Connect, which Body reads; see W-9.1.1.)
+`beat/dinner` is its own path, not a field on `beat/today`, so `beat/today` keeps release D's v1 shape: a watch a release behind
+(her watch is updated by hand) would refuse a today with a field it doesn't know and lose the workout with it. A phone a release
+behind has no ear for `beat/dinner`, so the ask goes unanswered and the wrist shows no card.
 
 ### 2.6 Plan choices (the owner's to overturn)
 

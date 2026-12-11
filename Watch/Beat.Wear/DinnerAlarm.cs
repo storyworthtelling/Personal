@@ -17,13 +17,6 @@ namespace Beat.Wear;
 /// </summary>
 internal static class DinnerAlarm
 {
-    /// <summary>Sets the next check from the phone's answer, or lets go of any alarm when the household has no dinner hour.</summary>
-    public static void Schedule(Context context, BeatDinner? dinner)
-    {
-        var at = DinnerCard.NextCheck(dinner, DateTimeOffset.Now, ShownOn(context));
-        At(context, at, dinner);
-    }
-
     /// <summary>Sets the alarm for <paramref name="at"/> carrying <paramref name="dinner"/>, or cancels it when there is no time.</summary>
     public static void At(Context context, DateTimeOffset? at, BeatDinner? dinner)
     {
@@ -47,7 +40,7 @@ internal static class DinnerAlarm
         check.PutExtra(WatchIdentity.BeatDinnerAtExtra, (int)dinner.At.ToTimeSpan().TotalMinutes);
         check.PutExtra(WatchIdentity.BeatDinnerLengthExtra, (int)dinner.Length.TotalMinutes);
         var alarm = PendingIntent.GetBroadcast(context, 0, check, PendingIntentFlags.Immutable | PendingIntentFlags.UpdateCurrent)!;
-        alarms.SetAndAllowWhileIdle(AlarmType.RtcWakeup, when.ToUnixTimeMilliseconds(), alarm);
+        alarms.SetWindow(AlarmType.RtcWakeup, when.ToUnixTimeMilliseconds(), (long)DinnerCard.AlarmWindow(when, dinner).TotalMilliseconds, alarm);
     }
 
     /// <summary>The dinner hour the alarm carried, so a check with no answer can be tried again; null when it carried none.</summary>
@@ -61,7 +54,7 @@ internal static class DinnerAlarm
         }
 
         // Away is unknown until the phone answers; the carried hour only times the next try.
-        return new BeatDinner(TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(at)), TimeSpan.FromMinutes(length), false);
+        return new BeatDinner(TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(at)), TimeSpan.FromMinutes(length), DinnerPresence.Unknown);
     }
 
     /// <summary>Whether the watch lets Beat post the card.</summary>

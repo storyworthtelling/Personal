@@ -7,7 +7,14 @@ using Watch.Domain.Beat;
 namespace Constitution.Infrastructure.Beat;
 
 /// <summary>The dinner hour as the wrist is told it, or none, and how tonight was judged (for the log, as a word).</summary>
-public sealed record DinnerAnswer(BeatDinner? Dinner, DinnerJudgement Judged);
+public sealed record DinnerAnswer(BeatDinner? Dinner, DinnerJudgement Judged)
+{
+    /// <summary>
+    /// What goes on <c>beat/dinner</c>: the hour and the judgement; no hour because the household gave none; or, for a gather that
+    /// failed before the hour was read, "couldn't tell" alone, so the wrist keeps the hour it has.
+    /// </summary>
+    public DinnerTonight Message => new(Dinner, Unread: Dinner is null && Judged == DinnerJudgement.Failed);
+}
 
 /// <summary>
 /// The phone's half of the eating-out card (P14 E2, W-9.1.3, A28): the household's dinner hour, and whether the person is away for it
@@ -20,7 +27,11 @@ public sealed record DinnerAnswer(BeatDinner? Dinner, DinnerJudgement Judged);
 /// <para><b>Away</b> needs no location and no new permission: tonight's planned dinner is eating out, or something on the person's
 /// calendars (their own, the family's, a child's event they are on the hook for) overlaps the dinner window, which is the meal
 /// planner's own rule for who is home at dinner (<c>MealFacts.IsHome</c>), over the same busy time. A calendar that could not be read
-/// is not a guess of away: the card would come on an evening at home, so it doesn't, and the log says why.</para>
+/// is not a guess of away: it is <see cref="DinnerPresence.Unknown"/> (release E fix round), so no card, the wrist asks again while
+/// the hour lasts, and the log says why.</para>
+///
+/// <para><b>The length</b> is cut to the longest the wire carries and to the minutes left before midnight, so the hour the wrist is told
+/// always ends by midnight.</para>
 /// </summary>
 public static class DinnerAway
 {
@@ -63,9 +74,28 @@ public static class DinnerAway
             judged = busy.Busy.Any(interval => interval.Overlaps(start, end)) ? DinnerJudgement.OnTheCalendar : DinnerJudgement.Home;
         }
 
+        var away = judged switch
+        {
+            DinnerJudgement.EatingOut or DinnerJudgement.OnTheCalendar => DinnerPresence.Away,
+            DinnerJudgement.Home => DinnerPresence.Home,
+            _ => DinnerPresence.Unknown,
+        };
+        return new DinnerAnswer(Wired(hour, away), judged);
+    }
+
+    /// <summary>
+    /// A gather that failed (release E fix round): "couldn't tell", with the hour when it was read before the failure, and without it
+    /// when it wasn't. Never nothing: the wrist's ask is always answered, and well-formed.
+    /// </summary>
+    public static DinnerAnswer Failed(FamilyDinner? hour) =>
+        new(hour is null ? null : Wired(hour, DinnerPresence.Unknown), DinnerJudgement.Failed);
+
+    // The hour in whole minutes, its length cut to what the wire carries and to the minutes left before midnight (at least one).
+    private static BeatDinner Wired(FamilyDinner hour, DinnerPresence away)
+    {
         var at = new TimeOnly(hour.Start.Hour, hour.Start.Minute);
-        var length = TimeSpan.FromMinutes(Math.Max(1, (int)Math.Min(hour.Length.TotalMinutes, BeatLimits.LongestDinner.TotalMinutes)));
-        var away = judged is DinnerJudgement.EatingOut or DinnerJudgement.OnTheCalendar;
-        return new DinnerAnswer(new BeatDinner(at, length, away), judged);
+        var beforeMidnight = (int)(TimeSpan.FromDays(1) - at.ToTimeSpan()).TotalMinutes;
+        var minutes = Math.Min(Math.Min(hour.Length.TotalMinutes, BeatLimits.LongestDinner.TotalMinutes), beforeMidnight);
+        return new BeatDinner(at, TimeSpan.FromMinutes(Math.Max(1, (int)minutes)), away);
     }
 }

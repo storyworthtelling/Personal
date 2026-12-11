@@ -27,7 +27,7 @@ public class BeatLogLinesTests
     public void TheOtherLines()
     {
         Assert.Equal("CONTRACT beat/today: sent v1", BeatLogLines.Sent(WatchIdentity.BeatTodayPath));
-        Assert.Equal("CONTRACT beat/today: sent v2", BeatLogLines.Sent(WatchIdentity.BeatTodayPath, 2));
+        Assert.Equal("CONTRACT beat/dinner: sent v1", BeatLogLines.Sent(WatchIdentity.BeatDinnerPath));
         Assert.Equal("CONTRACT beat/session: not sent, TimeoutException",
             BeatLogLines.NotSent(WatchIdentity.BeatSessionPath, new TimeoutException("Goblet squat 183 bpm 3600 m")));
         Assert.Equal("BEAT beat/session: Kept", BeatLogLines.Outcome(WatchIdentity.BeatSessionPath, BeatOutcome.Kept));
@@ -39,8 +39,10 @@ public class BeatLogLinesTests
     {
         // Chunk E2: the phone says how it judged the evening, the wrist what it did with the card; never the hour, never why
         // beyond the word, never a place.
-        Assert.Equal("BEAT beat/today dinner: OnTheCalendar", BeatLogLines.Dinner(DinnerJudgement.OnTheCalendar));
-        Assert.Equal("BEAT beat/today dinner: CalendarUnread", BeatLogLines.Dinner(DinnerJudgement.CalendarUnread));
+        Assert.Equal("BEAT beat/dinner: OnTheCalendar", BeatLogLines.Dinner(DinnerJudgement.OnTheCalendar));
+        Assert.Equal("BEAT beat/dinner: CalendarUnread", BeatLogLines.Dinner(DinnerJudgement.CalendarUnread));
+        Assert.Equal("BEAT beat/dinner: Failed", BeatLogLines.Dinner(DinnerJudgement.Failed));
+        Assert.Equal("BEAT dinner: Unknown", BeatLogLines.Dinner(DinnerVerdict.Unknown));
         Assert.Equal("BEAT dinner: Show", BeatLogLines.Dinner(DinnerVerdict.Show));
         Assert.Equal("BEAT dinner: InSession", BeatLogLines.Dinner(DinnerVerdict.InSession));
         Assert.All(Enum.GetValues<DinnerVerdict>().Select(BeatLogLines.Dinner).Concat(Enum.GetValues<DinnerJudgement>().Select(BeatLogLines.Dinner)),

@@ -63,22 +63,30 @@ public sealed class TidalAccessTokenProvider(Context context)
         }
 
         // ...and backed up to this person's own vault (P14 E3, A22), or a reset would restore the dead one. Not awaited: playback
-        // waits for the access token, not for Drive.
+        // waits for the access token, not for Drive. The backup reads the store as it publishes (release E fix round), so of two
+        // rotations close together the newest always wins, whichever backup finishes last.
         if (TidalRotation.Of(account.RefreshToken, result) == TidalRotationKind.Rotated)
         {
-            _ = BackUpRotationAsync(new TidalAccount(account.UserId, result.RefreshToken!));
+            _ = BackUpRotationAsync();
         }
 
         Kept.Keep(result, DateTimeOffset.UtcNow);
         return result;
     }
 
-    private async Task BackUpRotationAsync(TidalAccount rotated)
+    private async Task BackUpRotationAsync()
     {
         TidalBackUp backUp;
         try
         {
-            backUp = await new TidalAccountSync(context).BackUpAsync(rotated, CancellationToken.None)
+            // What the phone holds now, not the token this refresh brought: a later rotation may already have replaced it.
+            if (new TidalAccountStore(context).Load() is not { } held)
+            {
+                HeadLog.Info(LogTag, "TIDAL the rotated sign-in wasn’t backed up: the phone no longer holds one");
+                return;
+            }
+
+            backUp = await new TidalAccountSync(context).BackUpAsync(held, CancellationToken.None)
                 ? TidalBackUp.Published
                 : TidalBackUp.NotPublished;
         }

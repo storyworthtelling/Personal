@@ -84,23 +84,46 @@ public sealed record BeatWorkout(string Id, BeatKind Kind, TimeSpan Length, int 
 }
 
 /// <summary>
-/// The household's dinner hour, as the wrist needs it for the eating-out card (P14 E2, W-9.1.3, A28): when it starts on the clock
-/// (whole minutes), how long it lasts, and whether the phone judged the person away for it tonight. Nothing says where, or why:
-/// the judgement is the phone's (<c>DinnerAway</c>), from tonight's planned dinner and the person's calendars, never a location.
-/// </summary>
-public sealed record BeatDinner(TimeOnly At, TimeSpan Length, bool Away);
-
-/// <summary>
 /// Constitution's answer, and its word at the morning's turn: the day, today's session (null on a rest day or a skipped one)
-/// and what the morning changed (A25: "Swapped from a run"). Since chunk E2 it may carry the dinner hour (<see cref="Dinner"/>,
-/// null when the household has not given one), which makes it a v2 message (<see cref="BeatCodec.VersionOf"/>).
+/// and what the morning changed (A25: "Swapped from a run"). Release D's shape exactly: the dinner hour has its own path
+/// (<see cref="DinnerTonight"/>), since a release-D watch refuses a today carrying a field it doesn't know.
 /// </summary>
 public sealed record BeatToday(DateOnly Day, BeatWorkout? Workout, MorningChange Change) : BeatMessage
 {
     public override string Path => WatchIdentity.BeatTodayPath;
+}
 
-    /// <summary>The household's dinner hour and whether the person is away for it tonight (A28); null when there is no hour.</summary>
-    public BeatDinner? Dinner { get; init; }
+// ---- beat/dinner (release E fix round) ----
+
+/// <summary>How the phone judged the person for tonight's dinner hour: home, away, or it couldn't tell (a calendar it couldn't read).</summary>
+public enum DinnerPresence
+{
+    Home,
+    Away,
+    Unknown,
+}
+
+/// <summary>
+/// The household's dinner hour, as the wrist needs it for the eating-out card (P14 E2, W-9.1.3, A28): when it starts on the clock
+/// (whole minutes), how long it lasts (ending by midnight), and how the phone judged the person for it tonight. Nothing says where,
+/// or why: the judgement is the phone's (<c>DinnerAway</c>), from tonight's planned dinner and the person's calendars, never a location.
+/// </summary>
+public sealed record BeatDinner(TimeOnly At, TimeSpan Length, DinnerPresence Away);
+
+/// <summary>Beat asking for tonight's dinner hour: after today's answer, at the hour's alarm, and after a restart or an update.</summary>
+public sealed record DinnerAsk : BeatMessage
+{
+    public override string Path => WatchIdentity.BeatDinnerPath;
+}
+
+/// <summary>
+/// Constitution's answer on <c>beat/dinner</c>: tonight's dinner hour and the judgement (<see cref="Dinner"/>), or none. With no
+/// hour, <see cref="Unread"/> says which none: false, the household gave no hour (the wrist lets its alarm go); true, the phone
+/// couldn't tell even the hour (a gather that failed), so the wrist keeps the hour it had and asks again while it lasts.
+/// </summary>
+public sealed record DinnerTonight(BeatDinner? Dinner, bool Unread = false) : BeatMessage
+{
+    public override string Path => WatchIdentity.BeatDinnerPath;
 }
 
 // ---- beat/session ----

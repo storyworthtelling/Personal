@@ -17,7 +17,8 @@ namespace Constitution.Beat;
 /// from the planning setup (the rhythm Foreword owns, followed here), tonight's planned dinner from the saved week, and, unless tonight
 /// is already out, the owner's calendars for today read once, bounded by <see cref="BeatReplies.CalendarWait"/>, as the meal run reads
 /// them. No location is read; nothing here is kept, and the log takes only the judgement's word (in <see cref="BeatCarrier"/>). A
-/// calendar that won't answer in time, or fails, is unread, and unread is no card. Built, device check pending.
+/// calendar that won't answer in time is unread, and any failure while gathering is "couldn't tell" (release E fix round): either is
+/// no card, and the wrist asks again while the hour lasts. It never throws. Built, device check pending.
 /// </summary>
 internal static class BeatDinnerSource
 {
@@ -25,45 +26,65 @@ internal static class BeatDinnerSource
 
     public static async Task<DinnerAnswer> ReadAsync(Context context, CancellationToken cancellationToken)
     {
-        if (WorkoutsTabServices.OwnerOf(context) is not { } owner)
+        // The hour first, on its own: a failure here (the setup unreadable, an owner the setup doesn't name) is "couldn't tell", with
+        // no hour, so the wrist keeps the one it has. Logged by its shape only; the answer stays well-formed (release E fix round).
+        WeekOwner? owner;
+        SetupRules? setup;
+        FamilyDinner? hour;
+        try
         {
-            return new DinnerAnswer(null, DinnerJudgement.NoHour);
+            owner = WorkoutsTabServices.OwnerOf(context);
+            if (owner is null)
+            {
+                return new DinnerAnswer(null, DinnerJudgement.NoHour);
+            }
+
+            var workScheduleJson = new ConstitutionConnections(context).WorkScheduleJson;
+            setup = PlanningSetupFile.Read(Path.Combine(owner.Folder, WorkoutWeekCalendarSeams.SetupFile)) is HouseholdSetupRead.Configured configured
+                ? SetupRules.From(configured.Setup, string.IsNullOrWhiteSpace(workScheduleJson) ? null : workScheduleJson, TimeZoneInfo.Local)
+                : null;
+            hour = DinnerAway.HourOf(setup);
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            HeadLog.Quiet(Tag, "BEAT the dinner hour couldn’t be read", failure);
+            return DinnerAway.Failed(null);
         }
 
-        var now = DateTimeOffset.Now;
-        var day = ZoneClock.DayOf(now, owner.Zone);
-        var workScheduleJson = new ConstitutionConnections(context).WorkScheduleJson;
-        var setup = PlanningSetupFile.Read(Path.Combine(owner.Folder, WorkoutWeekCalendarSeams.SetupFile)) is HouseholdSetupRead.Configured configured
-            ? SetupRules.From(configured.Setup, string.IsNullOrWhiteSpace(workScheduleJson) ? null : workScheduleJson, TimeZoneInfo.Local)
-            : null;
-        var hour = DinnerAway.HourOf(setup);
-        var tonight = DinnerAway.Tonight(MealWeekServices.Source(context).Read(now), day);
-
-        BusyTime? busy = null;
-        if (setup is not null && DinnerAway.AsksTheCalendar(hour, tonight))
+        // Then tonight: the saved week and, unless tonight is already out, the calendars. Anything that fails here (the week's read,
+        // the calendar read, BusyTime refusing an owner who isn't one of the setup's adults) is "couldn't tell" with the hour.
+        try
         {
-            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            bounded.CancelAfter(BeatReplies.CalendarWait);
-            try
-            {
-                var rules = setup.Rules;
-                var calendars = WorkoutWeekCalendarSeams.Create(context, KeyFamily.HouseholdMeal).Calendars;
-                var snapshot = await calendars.ReadAsync(ZoneClock.StartOfDay(day, rules.Zone), ZoneClock.StartOfDay(day.AddDays(1), rules.Zone), bounded.Token);
-                busy = BusyTime.ForDay(owner.Person, day, rules, snapshot);
-            }
-            catch (OperationCanceledException)
-            {
-                // The calendars didn't answer in time: unread, so no card on this ask; the wrist asks again while the hour lasts.
-                busy = null;
-            }
-            catch (Exception failure) when (failure is Java.Lang.Exception or InvalidOperationException or HttpRequestException or IOException)
-            {
-                // The calendars refused (a sign-in, the network): unread, said by its shape only.
-                HeadLog.Quiet(Tag, "BEAT the calendars couldn’t be read for the dinner hour", failure);
-                busy = null;
-            }
-        }
+            var now = DateTimeOffset.Now;
+            var day = ZoneClock.DayOf(now, owner.Zone);
+            var tonight = DinnerAway.Tonight(MealWeekServices.Source(context).Read(now), day);
 
-        return DinnerAway.Judge(hour, owner.Zone, day, tonight, busy);
+            BusyTime? busy = null;
+            if (setup is not null && DinnerAway.AsksTheCalendar(hour, tonight))
+            {
+                using var bounded = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                bounded.CancelAfter(BeatReplies.CalendarWait);
+                try
+                {
+                    var rules = setup.Rules;
+                    var calendars = WorkoutWeekCalendarSeams.Create(context, KeyFamily.HouseholdMeal).Calendars;
+                    var snapshot = await calendars.ReadAsync(ZoneClock.StartOfDay(day, rules.Zone), ZoneClock.StartOfDay(day.AddDays(1), rules.Zone), bounded.Token);
+                    busy = BusyTime.ForDay(owner.Person, day, rules, snapshot);
+                }
+                catch (OperationCanceledException)
+                {
+                    // The calendars didn't answer in time: unread, so the evening is "unknown" and the wrist asks again a few times
+                    // while the hour lasts (DinnerCard.ReAskAfter); no card on a guess.
+                    busy = null;
+                }
+            }
+
+            return DinnerAway.Judge(hour, owner.Zone, day, tonight, busy);
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            HeadLog.Quiet(Tag, "BEAT tonight couldn’t be judged for the dinner hour", failure);
+            return DinnerAway.Failed(hour);
+        }
     }
 }

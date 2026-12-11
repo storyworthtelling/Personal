@@ -5548,3 +5548,114 @@ Nothing here has met a device: the wireless-debugging install on her watch, Wave
 TIDAL rotation actually happening (the backup only runs if it does), her Constitution answering Beat with her week and limits,
 and her digest carrying her watch lines to her tablet. The `TIDAL refresh token rotated` and `BEAT beat/today` lines, and the
 contract refusals, are what the weekly loop reads to answer each.
+
+# Release E fix round
+
+An independent review of `git diff ee337f7..HEAD` (chunks E1 to E3). Each finding, fixed how or recorded as a limit; tests first.
+Owner rulings that still stand: her watch is updated by hand with adb; her sessions and Ease offs never leave her phone; for device
+behaviour nobody can check here, assume it works as its documentation says and log around it for the weekly log fixer.
+
+## Red run
+
+Tests first: `Watch.Tests` (`BeatCodecTests`' dinner cases rewritten for the new path, `BeatFixtures`' dinner messages,
+`DinnerCardTests`' unknown, re-ask, timing and window cases, `BeatLogLinesTests`, `Guard/BeatInvariantsTests`' paths,
+`Guard/BeatWearInvariantsTests`' rearm receiver, boot permission, `SetWindow` and own-path ask), `Constitution.Tests`
+(`DinnerAwayTests`' midnight cut and failed gather, `BeatHeadTests`' fourth filter, third send and never-stopping gather,
+`BodyStaysHomeTests` walking `DinnerTonight`), `Codex.Tests` (`TidalRotationTests.TheBackupTakesWhatThePhoneHoldsWhenItPublishes`)
+and `RepoGuards.Tests` (the Beat log-line parameter list without the version).
+
+- `dotnet test Watch/Watch.Tests/Watch.Tests.csproj` failed to compile: CS0246 `DinnerTonight`, `DinnerAsk`; CS0103
+  `DinnerPresence`; CS0117 `WatchIdentity.BeatDinnerPath`, `BeatDinnerRearmReceiverName`, `DinnerCard.Timing`, `Cancels`,
+  `ReAskAfter`, `MaxReAsks`, `AlarmWindow`, `DinnerVerdict.Unknown`, `DinnerJudgement.Failed`. With `Watch.Domain` done and the
+  heads not, four guards failed (`BeatAsksForItsPermissionsAndNoLocation`, `TheDinnerCheckComesBackAfterARestartOrAnUpdate`,
+  `TheDinnerHourIsAskedOnItsOwnPath`, `TheEatingOutCardIsSilentAndNeverDuringASession`).
+- `Constitution.Tests`, with `Watch.Domain` done and the phone's half not, failed to compile: CS1503 (`DinnerAway` still handing
+  the wire a bool for away).
+- `Codex.Tests`: `TheBackupTakesWhatThePhoneHoldsWhenItPublishes` failed (sub-string not found).
+
+## Green run
+
+- `Watch.Tests`: 3,013 passed. `Constitution.Tests`: 8,008 passed. `Codex.Tests`: 3,932 passed. `RepoGuards.Tests`: 537 passed.
+  `Storyworthtelling.Updates.Tests`: 201 passed.
+- `Beat.Wear`, `Constitution.Android` and `Score.Android` build (0 errors). `leakscan --ci`: no personal-data shapes.
+
+## The findings
+
+1. **Must fix: a watch a release behind lost today's whole workout. Fixed.** E2 wrote a today carrying the dinner hour at v2, and
+   release D's Beat refuses any v2 message as newer, so with a dinner hour set (nearly always) a watch on release D got no workout;
+   her watch is updated by hand, so a phone ahead of its watch is likely. The dinner hour now has its own ask and answer,
+   **`/beat/dinner`** (`WatchIdentity.BeatDinnerPath`, a frozen literal, the third of `BeatPaths`): `DinnerAsk` (kind `ask`) and
+   `DinnerTonight` (kind `dinner`), as strict as the rest of `BeatCodec`: the hour (`at`, `length` in minutes, ending by midnight)
+   with a word for `away` (`away`, `home` or `unknown`); no fields when the household gave no hour; or `away: unknown` alone when the
+   phone couldn't tell even the hour. Away and home never come without the hour. `BeatCodec.Version` is 1 again, `VersionOf` and
+   `FirstVersion` are gone, `BeatToday` has no dinner, and a today carrying a `dinner` field is unreadable, exactly as release D
+   read it. The wrist asks after Today's answer, at the alarm and from the rearm receiver (5), always through `DinnerCheck`.
+   **An old phone:** release D's `BeatListener` declares intent filters for `/beat/today`, `/beat/session` and `/beat/log` only, so
+   Play services never binds it for `/beat/dinner`; and were it handed one, its `OnMessageReceived` returns at once for a path
+   outside its `BeatPaths`. Nothing throws and nothing is answered: the wrist's bounded wait (`BeatWaits.DinnerCheck`) ends, the
+   check is `NoAnswer` (a WARN), and no card is shown. An old watch never asks. Guards: `BeatInvariantsTests.BeatPathsAreFrozen`,
+   `BeatHeadTests` (four filters, a third typed send, today's answer naming no dinner), `BodyStaysHomeTests` (the walk takes
+   `DinnerTonight`; still no Body type, still no place), `BeatCodecTests` (every message v1; the dinner's shapes; a today with a
+   dinner refused; each ask read only as its own path's). The capability is unchanged (`constitution-beat`).
+2. **The dinner gather could stop the answer. Fixed.** `BeatDinnerSource.ReadAsync` now reads in two guarded parts and never
+   throws: the hour (the owner, the setup, `HourOf`), whose failure answers `unknown` alone (`DinnerAway.Failed(null)`); then
+   tonight (the saved week, the calendars, `BusyTime.ForDay`, which throws `ArgumentException` for an owner the setup doesn't name),
+   whose failure answers `unknown` with the hour (`DinnerAway.Failed(hour)`). Each failure is logged by its shape only
+   (`HeadLog.Quiet`) and the judgement as the word `Failed` (a WARN, `BEAT beat/dinner: Failed`). Cancellation is not caught as a
+   failure. On its own path it no longer touches today's answer at all.
+3. **An unread calendar gave up for the night. Fixed.** Away is three words on the wire (`DinnerPresence`: home, away, unknown); an
+   unread calendar is `unknown`, and so is a failed gather. The wrist's `DinnerCard.Decide` says `Unknown` (no card, a WARN) and
+   `DinnerCard.After` asks again after `ReAskAfter` (the hour shared among `MaxReAsks` = 3, never closer than `Retry`, 15 minutes)
+   while the hour lasts: at most three re-asks, spaced through it. A silent phone is re-asked the same way. Never in a session:
+   `DinnerCheck` doesn't ask the phone while one runs, only waits `Retry` and looks again. The misleading comment in
+   `BeatDinnerSource` is rewritten.
+4. **A dinner past midnight. Fixed (defensively).** `DinnerAway` cuts the length to the wire's longest and to the minutes left
+   before midnight, at least one, so `at + length <= 1440` always holds and the answer always reads. The household's rhythm can't
+   run past midnight in the first place (`FamilyDinner` refuses it); what could, before, was the cut to whole minutes and the
+   one-minute floor. `DinnerAwayTests.TheHourSentAlwaysEndsByMidnight` encodes and decodes each.
+5. **No re-arm after a restart or an update. Fixed.** `DinnerRearmReceiver` (`WatchIdentity.BeatDinnerRearmReceiverName`,
+   `com.storyworthtelling.constitution.beat.DinnerRearmReceiver`, exported only for the two protected broadcasts) hears
+   `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED` and runs the check with nothing carried, inside `GoAsync`: an answer sets the next
+   check, no answer sets nothing (Today's next answer does). Beat asks for `RECEIVE_BOOT_COMPLETED`. Nothing about the hour is
+   written down: it rides only in the pending alarm's extras, which the system holds and drops at a restart.
+6. **The TIDAL rotation backup could publish an older token last. Fixed.** `BackUpRotationAsync` takes nothing and reads
+   `TidalAccountStore.Load()` as it publishes, so whichever backup finishes last publishes what the phone holds then, the newest; a
+   phone that no longer holds an account logs that and publishes nothing.
+7. **The alarm could slip past a short hour. Fixed.** `SetAndAllowWhileIdle` is replaced by `SetWindow(AlarmType, long, long,
+   PendingIntent)` (read from `Mono.Android`'s own metadata, API 36), its window `DinnerCard.AlarmWindow`: ten minutes, the
+   shortest Android 12 and later keeps to, cut to what is left of the hour, never under a minute.
+8. **Recorded as a limit.** On a workout day Beat's own written-back steps can make yesterday's steps line read "arrived, from
+   constitution", which hides a stopped Fitbit pipe for steps that day. The writer word is in the line (`DayArrivals`), so the
+   weekly reader can tell; resting heart rate and sleep are not written by Beat, so they still say "nothing arrived".
+9. **Recorded as a limit.** A phone with no watch WARNs "nothing arrived" on every Body pass. Gating it on "Fitbit seen in this
+   read" would silence a stopped pipe after `SignalReader.TrailingDays` (3) days; "ever seen Fitbit" needs a new persisted field
+   on the Body store, and "has a paired watch" is an Android question with no pure seam. Neither is small, so the WARN stays and
+   the weekly reader reads it against whether that phone has a watch (only the owner's and her phones do, both with watches).
+
+## Decisions made (each the owner's to overturn)
+
+- **The dinner is a new path, not a new version.** A new kind on a new path costs an old reader nothing; a new version on an old
+  path costs it the whole message.
+- **"Couldn't tell" with no hour keeps the alarm the wrist has**, unlike "no hour given", which lets it go (`DinnerCard.Cancels`,
+  `Timing`).
+- **A windowed alarm over an idle-allowed one.** Android's documentation defers a windowed alarm in Doze to the next maintenance
+  window, which an idle-allowed alarm is not; but an inexact alarm set hours ahead may be delivered well after a one-hour dinner
+  has ended. The bounded window is the coordinator's decision; a check that lands late logs `OutsideTheHour` and sets tomorrow's,
+  which the weekly loop will see if Doze is the problem.
+
+## Un-evidenced constants
+
+`DinnerCard.MaxReAsks` 3 and the ten-minute alarm window (Android's own floor): chosen, not measured.
+
+## Known limits
+
+- The two above (8, 9).
+- A restart's check may find the Data Layer not yet up; with no answer it sets nothing, and the card comes back with Today's next
+  answer.
+- The E2 limit "no boot receiver" is gone; the others stand.
+
+## Not done, not verified
+
+Nothing here has met a device: the boot and package-replaced broadcasts reaching an exported receiver on Wear OS 6, the windowed
+alarm's timing in Doze, a release-D phone ignoring `/beat/dinner`, and a release-D watch reading this phone's today. The
+`BEAT beat/dinner:` and `BEAT dinner:` lines, `CONTRACT beat/dinner:` and the rearm lines are what the weekly loop reads.

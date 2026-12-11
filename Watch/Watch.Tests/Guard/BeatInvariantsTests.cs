@@ -23,7 +23,10 @@ public class BeatInvariantsTests
         // Constitution's listener and Beat will each hear only the paths they name (P14 D1).
         Assert.Equal("/beat/today", WatchIdentity.BeatTodayPath);
         Assert.Equal("/beat/session", WatchIdentity.BeatSessionPath);
-        Assert.Equal(["/beat/today", "/beat/session"], WatchIdentity.BeatPaths);
+
+        // Release E fix round: the dinner hour has its own ask and answer, so today stays release D's shape.
+        Assert.Equal("/beat/dinner", WatchIdentity.BeatDinnerPath);
+        Assert.Equal(["/beat/today", "/beat/session", "/beat/dinner"], WatchIdentity.BeatPaths);
     }
 
     [Fact]

@@ -47,6 +47,36 @@ public class BeatWearInvariantsTests
         Assert.Equal("shown", WatchIdentity.BeatDinnerShownKey);
         Assert.Equal("at", WatchIdentity.BeatDinnerAtExtra);
         Assert.Equal("length", WatchIdentity.BeatDinnerLengthExtra);
+
+        // Release E fix round: the check comes back after a restart or an update, from a receiver registered by its name.
+        Assert.Equal("com.storyworthtelling.constitution.beat.DinnerRearmReceiver", WatchIdentity.BeatDinnerRearmReceiverName);
+    }
+
+    [Fact]
+    public void TheDinnerCheckComesBackAfterARestartOrAnUpdate()
+    {
+        // Release E fix round: an alarm doesn't outlive a restart or an update, so a receiver for both runs the same check with
+        // nothing carried; with no answer it sets nothing, and nothing about the hour is written down.
+        var rearm = Code(Beat("DinnerRearmReceiver.cs"));
+        Assert.Contains("[BroadcastReceiver(Name = WatchIdentity.BeatDinnerRearmReceiverName, Exported = true)]", rearm, StringComparison.Ordinal);
+        Assert.Contains("[IntentFilter([Intent.ActionBootCompleted, Intent.ActionMyPackageReplaced])]", rearm, StringComparison.Ordinal);
+        Assert.Contains("DinnerCheck.RunAsync(", rearm, StringComparison.Ordinal);
+        Assert.Contains("carried: null", rearm, StringComparison.Ordinal);
+        Assert.Contains("GoAsync()", rearm, StringComparison.Ordinal);
+        Assert.DoesNotContain("Put", rearm, StringComparison.Ordinal);
+        Assert.Contains("<uses-permission android:name=\"android.permission.RECEIVE_BOOT_COMPLETED\" />", Text(Beat("Properties", "AndroidManifest.xml")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheDinnerHourIsAskedOnItsOwnPath()
+    {
+        // Release E fix round: today's answer carries no dinner; the wrist asks beat/dinner after it, from the alarm and after a
+        // restart, every ask bounded.
+        var link = Code(Beat("ConstitutionLink.cs"));
+        Assert.Contains("new DinnerAsk()", link, StringComparison.Ordinal);
+        Assert.Contains("DinnerCheck.RunAsync(", Code(Beat("TodayActivity.cs")), StringComparison.Ordinal);
+        Assert.Contains("AskDinnerAsync(", Code(Beat("DinnerCheck.cs")), StringComparison.Ordinal);
+        Assert.DoesNotContain(".Dinner", Code(Beat("TodayActivity.cs")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -59,17 +89,20 @@ public class BeatWearInvariantsTests
         Assert.Contains("SetSound(null, null)", alarm, StringComparison.Ordinal);
         Assert.Contains("EnableVibration(false)", alarm, StringComparison.Ordinal);
         Assert.Contains("SetSilent(true)", alarm, StringComparison.Ordinal);
-        Assert.Contains("SetAndAllowWhileIdle(", alarm, StringComparison.Ordinal);
+        Assert.Contains("SetWindow(", alarm, StringComparison.Ordinal);
+        Assert.Contains("DinnerCard.AlarmWindow(", alarm, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetAndAllowWhileIdle", alarm, StringComparison.Ordinal);
         Assert.DoesNotContain("SetExact", alarm, StringComparison.Ordinal);
         Assert.DoesNotContain("Vibrat", alarm.Replace("EnableVibration(false)", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
 
         var receiver = Code(Beat("DinnerCheckReceiver.cs"));
         Assert.Contains("[BroadcastReceiver(Name = WatchIdentity.BeatDinnerReceiverName, Exported = false)]", receiver, StringComparison.Ordinal);
-        Assert.Contains("DinnerCard.Decide(", receiver, StringComparison.Ordinal);
-        Assert.Contains("LiveSession.Current is not null", receiver, StringComparison.Ordinal);
-        Assert.Contains("DinnerCard.After(", receiver, StringComparison.Ordinal);
         Assert.Contains("GoAsync()", receiver, StringComparison.Ordinal);
-        Assert.Contains("DinnerAlarm.Schedule(", Code(Beat("TodayActivity.cs")), StringComparison.Ordinal);
+        Assert.Contains("DinnerCheck.RunAsync(", receiver, StringComparison.Ordinal);
+        var check = Code(Beat("DinnerCheck.cs"));
+        Assert.Contains("DinnerCard.Decide(", check, StringComparison.Ordinal);
+        Assert.Contains("LiveSession.Current is not null", check, StringComparison.Ordinal);
+        Assert.Contains("DinnerCard.After(", check, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -125,7 +158,7 @@ public class BeatWearInvariantsTests
             [
                 "android.permission.ACCESS_NOTIFICATION_POLICY", "android.permission.ACTIVITY_RECOGNITION", "android.permission.BODY_SENSORS",
                 "android.permission.FOREGROUND_SERVICE", "android.permission.FOREGROUND_SERVICE_HEALTH", "android.permission.POST_NOTIFICATIONS",
-                "android.permission.VIBRATE", "android.permission.WAKE_LOCK", "android.permission.health.READ_HEART_RATE",
+                "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.VIBRATE", "android.permission.WAKE_LOCK", "android.permission.health.READ_HEART_RATE",
             ],
             asked);
         Assert.Contains("<uses-permission android:name=\"android.permission.BODY_SENSORS\" android:maxSdkVersion=\"35\" />", manifest, StringComparison.Ordinal);

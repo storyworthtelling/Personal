@@ -1,4 +1,5 @@
 using Codex.Infrastructure.Music;
+using System.Text.RegularExpressions;
 using Xunit;
 
 namespace Codex.Tests.Music;
@@ -64,5 +65,23 @@ public class TidalRotationTests
     public void OnlyALandedBackupIsQuiet(TidalBackUp backUp, bool problem)
     {
         Assert.Equal(problem, TidalRotation.IsProblem(backUp));
+    }
+
+    [Fact]
+    public void TheBackupTakesWhatThePhoneHoldsWhenItPublishes()
+    {
+        // Release E fix round: two refreshes close together each started a backup carrying its own token, unawaited, so the older
+        // could publish last and leave the vault a dead token. The backup reads the account store as it publishes, so the newest wins.
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, ".github")))
+        {
+            root = root.Parent;
+        }
+        Assert.NotNull(root);
+        var code = Regex.Replace(File.ReadAllText(Path.Combine(root.FullName, "FocusPhone", "Score.Android", "TidalAccessTokenProvider.cs")), @"///.*|//.*", string.Empty);
+
+        Assert.Contains("_ = BackUpRotationAsync();", code, StringComparison.Ordinal);
+        var backUp = Regex.Match(code, @"private async Task BackUpRotationAsync\(\)[\s\S]*?\n    }").Value;
+        Assert.Contains("new TidalAccountStore(context).Load()", backUp, StringComparison.Ordinal);
     }
 }

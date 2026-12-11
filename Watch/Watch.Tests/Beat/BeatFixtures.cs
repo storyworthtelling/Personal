@@ -36,9 +36,12 @@ public static class BeatFixtures
         [new EaseOffMark(TimeSpan.FromSeconds(140), EaseOffReason.NotRecovering)]);
 
     /// <summary>An invented household's dinner hour, six to seven, and whether the phone judged the person away for it (A28).</summary>
-    public static readonly BeatDinner AwayAtDinner = new(new TimeOnly(18, 0), TimeSpan.FromMinutes(60), true);
+    public static readonly BeatDinner AwayAtDinner = new(new TimeOnly(18, 0), TimeSpan.FromMinutes(60), DinnerPresence.Away);
 
-    public static readonly BeatDinner HomeAtDinner = AwayAtDinner with { Away = false };
+    public static readonly BeatDinner HomeAtDinner = AwayAtDinner with { Away = DinnerPresence.Home };
+
+    /// <summary>The hour known, the evening not: the phone couldn't read the calendars (release E fix round).</summary>
+    public static readonly BeatDinner UnknownAtDinner = AwayAtDinner with { Away = DinnerPresence.Unknown };
 
     public static readonly IReadOnlyDictionary<string, BeatMessage> Messages = new Dictionary<string, BeatMessage>
     {
@@ -48,8 +51,6 @@ public static class BeatFixtures
         ["run today"] = new BeatToday(Day, Run, MorningChange.None),
         ["rest day"] = new BeatToday(Day, null, MorningChange.None),
         ["skipped"] = new BeatToday(Day, null, new MorningChange(ChangeKind.Skipped, BeatKind.Walk)),
-        ["away at dinner"] = new BeatToday(Day, Strength, MorningChange.None) { Dinner = AwayAtDinner },
-        ["home at dinner"] = new BeatToday(Day, null, MorningChange.None) { Dinner = HomeAtDinner },
         ["session"] = Recorded,
         ["run session"] = new BeatSession("beat-2", RunId, T0, T0.AddMinutes(31), SessionEnd.Stopped,
             [new HeartPoint(TimeSpan.Zero, 101), new HeartPoint(TimeSpan.FromSeconds(30), 142)],
@@ -57,6 +58,12 @@ public static class BeatFixtures
             3600, [], []),
         ["empty session"] = new BeatSession("beat-3", StrengthId, T0, T0, SessionEnd.Stopped, [], [], 0, [], []),
         ["kept"] = new SessionKept("beat-1"),
+        ["dinner ask"] = new DinnerAsk(),
+        ["away at dinner"] = new DinnerTonight(AwayAtDinner),
+        ["home at dinner"] = new DinnerTonight(HomeAtDinner),
+        ["unknown at dinner"] = new DinnerTonight(UnknownAtDinner),
+        ["no dinner hour"] = new DinnerTonight(null),
+        ["dinner unread"] = new DinnerTonight(null, Unread: true),
     };
 
     public static IEnumerable<object[]> Names() => Messages.Keys.Select(name => new object[] { name });

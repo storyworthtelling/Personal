@@ -42,6 +42,17 @@ internal sealed class ConstitutionLink : Java.Lang.Object, MessageClient.IOnMess
         return answer.Trouble is { } trouble ? new TodayReply(null, trouble) : new TodayReply((BeatToday)answer.Message!, null);
     }
 
+    /// <summary>
+    /// Asks Constitution for tonight's dinner hour on its own path (release E fix round), waiting at most <paramref name="wait"/> for
+    /// the answer once the ask is sent: the answer, or null when the phone didn't answer, wasn't found, or answered unreadably (a
+    /// phone on release D has no ear for this path, so its ask simply goes unanswered). Never on the main thread.
+    /// </summary>
+    public async Task<DinnerTonight?> AskDinnerAsync(Context context, TimeSpan wait)
+    {
+        var answer = await ExchangeAsync(context, new DinnerAsk(), message => message is DinnerTonight, wait);
+        return answer.Message as DinnerTonight;
+    }
+
     /// <summary>Hands a finished session to Constitution: its answer that it kept that session (A29), or null.</summary>
     public async Task<SessionKept?> HandBackAsync(Context context, BeatSession session)
     {
@@ -89,9 +100,9 @@ internal sealed class ConstitutionLink : Java.Lang.Object, MessageClient.IOnMess
         if (read.Message is not { } message)
         {
             BeatLog.Warn(BeatLogLines.Receipt(path, read, BeatEnd.Beat));
-            // Today's ask is told the answer would not read; a session's answer that would not read names no session, so the
-            // session waits out its ask and stays held.
-            if (path == WatchIdentity.BeatTodayPath)
+            // Today's ask and the dinner's are told the answer would not read; a session's answer that would not read names no
+            // session, so the session waits out its ask and stays held.
+            if (path is WatchIdentity.BeatTodayPath or WatchIdentity.BeatDinnerPath)
             {
                 Settle(waiter => waiter.Path == path, null);
             }

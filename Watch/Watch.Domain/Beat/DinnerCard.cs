@@ -26,38 +26,63 @@ public enum DinnerVerdict
 
     /// <summary>The watch doesn't allow Beat's notifications, so the card can't be shown.</summary>
     NotAllowed,
+
+    /// <summary>
+    /// The phone couldn't tell whether the person is away (a calendar it couldn't read, or a gather that failed; release E fix round):
+    /// no card, and asked again a few times while the hour lasts.
+    /// </summary>
+    Unknown,
 }
 
 /// <summary>
 /// The eating-out card's rule (P14 E2, W-9.1.3, A28: "Outside workouts, one silent card: a reminder to log food when away at the
 /// dinner hour"). The watch checks at the dinner hour's start, asks the phone then, and shows the card only when the phone judged the
-/// person away, the hour is on, no session runs and it hasn't been shown today. A session or a silent phone is asked again every
-/// <see cref="Retry"/> while the hour lasts; everything else waits for tomorrow's hour. Times are the watch's own clock: the dinner
+/// person away, the hour is on, no session runs and it hasn't been shown today. A session is checked again every <see cref="Retry"/>
+/// while the hour lasts, and a silent phone or an evening it couldn't judge is asked again a few times spaced through the hour
+/// (release E fix round); everything else waits for tomorrow's hour. Times are the watch's own clock: the dinner
 /// hour is a time of day, so a person away in another zone is reminded at their dinner time there. Pure.
 ///
 /// <para>Tomorrow's check is today's hour a day on, at today's offset; across a clock change it is an hour off until the next
-/// answer from the phone sets it again, which is the first thing the check does.</para>
+/// answer from the phone sets it again, which is the first thing the check does. The hour's alarm at 23:59 and its "tomorrow"
+/// across midnight are the watch's clock; the phone never sends an hour that runs past midnight.</para>
 /// </summary>
 public static class DinnerCard
 {
-    /// <summary>How soon a check that met a session or a silent phone tries again. Chosen, not measured.</summary>
+    /// <summary>How soon a check that met a session tries again, and the closest two re-asks come. Chosen, not measured.</summary>
     public static readonly TimeSpan Retry = TimeSpan.FromMinutes(15);
 
-    /// <param name="dinner">The dinner hour from the phone's fresh answer; null when the household has none.</param>
-    /// <param name="answered">Whether the phone answered this check at all.</param>
+    /// <summary>
+    /// The most re-asks of a silent phone or an unknown evening in one dinner hour (release E fix round), spaced through it by
+    /// <see cref="ReAskAfter"/>. Chosen, not measured.
+    /// </summary>
+    public const int MaxReAsks = 3;
+
+    // The shortest window Android 12 and later keeps to for a windowed alarm; a shorter one may be stretched to it.
+    private static readonly TimeSpan PlatformWindow = TimeSpan.FromMinutes(10);
+
+    private static readonly TimeSpan ShortestWindow = TimeSpan.FromMinutes(1);
+
+    /// <param name="answer">The phone's answer on <c>beat/dinner</c>, or null when it didn't answer.</param>
+    /// <param name="carried">The hour the alarm carried (or null), which times an answer that couldn't tell even the hour.</param>
     /// <param name="now">The watch's clock.</param>
     /// <param name="shownOn">The day the card was last shown, or null.</param>
     /// <param name="sessionLive">Whether a session is running on the watch.</param>
     /// <param name="allowed">Whether the watch lets Beat post a card.</param>
-    public static DinnerVerdict Decide(BeatDinner? dinner, bool answered, DateTimeOffset now, DateOnly? shownOn, bool sessionLive, bool allowed)
+    public static DinnerVerdict Decide(DinnerTonight? answer, BeatDinner? carried, DateTimeOffset now, DateOnly? shownOn, bool sessionLive, bool allowed)
     {
-        if (!answered)
+        if (answer is null)
         {
             return DinnerVerdict.NoAnswer;
         }
-        if (dinner is null)
+        if (Cancels(answer))
         {
             return DinnerVerdict.NoDinnerHour;
+        }
+        var dinner = answer.Dinner ?? carried;
+        var presence = answer.Dinner?.Away ?? DinnerPresence.Unknown;
+        if (dinner is null)
+        {
+            return DinnerVerdict.Unknown;
         }
         if (shownOn == DayOf(now))
         {
@@ -68,9 +93,13 @@ public static class DinnerCard
         {
             return DinnerVerdict.OutsideTheHour;
         }
-        if (!dinner.Away)
+        if (presence == DinnerPresence.Home)
         {
             return DinnerVerdict.NotAway;
+        }
+        if (presence == DinnerPresence.Unknown)
+        {
+            return DinnerVerdict.Unknown;
         }
         if (sessionLive)
         {
@@ -79,28 +108,25 @@ public static class DinnerCard
         return allowed ? DinnerVerdict.Show : DinnerVerdict.NotAllowed;
     }
 
-    /// <summary>
-    /// When to check next, given an answer from the phone: today's hour (now, inside it) unless it has passed or the card was shown
-    /// today, else tomorrow's. Null with no dinner hour: nothing to wait for until the phone gives one.
-    /// </summary>
-    public static DateTimeOffset? NextCheck(BeatDinner? dinner, DateTimeOffset now, DateOnly? shownOn)
-    {
-        if (dinner is null)
-        {
-            return null;
-        }
-        var (start, end) = Window(dinner, now);
-        if (shownOn != DayOf(now) && now < end)
-        {
-            return now < start ? start : now;
-        }
-        return start.AddDays(1);
-    }
+    /// <summary>Whether the answer says the household gave no dinner hour, so the alarm goes.</summary>
+    public static bool Cancels(DinnerTonight? answer) => answer is { Dinner: null, Unread: false };
 
     /// <summary>
-    /// When to check after a check that came to <paramref name="verdict"/>: a session or a silent phone again after
-    /// <see cref="Retry"/> while the hour lasts; an early check at the hour; everything else at tomorrow's hour. Null with no dinner
-    /// hour known, from the answer or the alarm that carried the last one.
+    /// The hour that times the next check: the answer's when it gave one, else (no answer, or one that couldn't tell even the hour)
+    /// the one the alarm carried; null when the household gave none, or nothing is known (a restart's check with no answer).
+    /// </summary>
+    public static BeatDinner? Timing(DinnerTonight? answer, BeatDinner? carried) => answer switch
+    {
+        null => carried,
+        { Dinner: { } dinner } => dinner,
+        { Unread: true } => carried,
+        _ => null,
+    };
+
+    /// <summary>
+    /// When to check after a check that came to <paramref name="verdict"/>: a session again after <see cref="Retry"/> while the hour
+    /// lasts; a silent phone or an unknown evening again after <see cref="ReAskAfter"/> while the hour lasts (so at most
+    /// <see cref="MaxReAsks"/> times); an early check at the hour; everything else at tomorrow's hour. Null with no dinner hour known.
     /// </summary>
     public static DateTimeOffset? After(DinnerVerdict verdict, BeatDinner? dinner, DateTimeOffset now)
     {
@@ -110,11 +136,34 @@ public static class DinnerCard
         }
         var (start, end) = Window(dinner, now);
         var settled = now < start ? start : start.AddDays(1);
-        return verdict switch
+        var again = verdict switch
         {
-            DinnerVerdict.InSession or DinnerVerdict.NoAnswer => now + Retry < end && now >= start ? now + Retry : settled,
-            _ => settled,
+            DinnerVerdict.InSession => Retry,
+            DinnerVerdict.NoAnswer or DinnerVerdict.Unknown => ReAskAfter(dinner),
+            _ => (TimeSpan?)null,
         };
+        return again is { } wait && now >= start && now + wait < end ? now + wait : settled;
+    }
+
+    /// <summary>The spacing of re-asks: the hour shared out among <see cref="MaxReAsks"/> of them, never closer than <see cref="Retry"/>.</summary>
+    public static TimeSpan ReAskAfter(BeatDinner dinner)
+    {
+        ArgumentNullException.ThrowIfNull(dinner);
+        var shared = dinner.Length / (MaxReAsks + 1);
+        return shared > Retry ? shared : Retry;
+    }
+
+    /// <summary>
+    /// The alarm's window from <paramref name="at"/> (release E fix round): ten minutes, the shortest Android keeps to, cut to what is
+    /// left of the dinner hour so a short hour isn't slept through, and never under a minute.
+    /// </summary>
+    public static TimeSpan AlarmWindow(DateTimeOffset at, BeatDinner dinner)
+    {
+        ArgumentNullException.ThrowIfNull(dinner);
+        var (_, end) = Window(dinner, at);
+        var left = end - at;
+        var window = left < PlatformWindow ? left : PlatformWindow;
+        return window < ShortestWindow ? ShortestWindow : window;
     }
 
     // Today's dinner hour on the watch's clock, at now's offset.
