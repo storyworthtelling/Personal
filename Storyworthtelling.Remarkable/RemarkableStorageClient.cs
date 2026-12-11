@@ -1,6 +1,8 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Net;
+using Storyworthtelling.Diagnostics;
 using Storyworthtelling.Pipeline;
 
 namespace Storyworthtelling.Remarkable;
@@ -12,10 +14,21 @@ public class RemarkableStorageClient : IRemarkableClient
     private readonly HttpClient httpClient;
     private readonly IRemarkableAuthProvider authProvider;
 
-    public RemarkableStorageClient(HttpClient httpClient, IRemarkableAuthProvider authProvider)
+    private readonly RemarkableSyncClient? sync;
+    private readonly RouteMemory routes;
+    private readonly Action<bool, string>? trail;
+
+    // The sync client is the fallback for list, read and delete when the document route refuses them (404, 405, 501), which is
+    // what the cloud has been seen to do. Without one the document route is the only route, as before.
+    public RemarkableStorageClient(
+        HttpClient httpClient, IRemarkableAuthProvider authProvider,
+        RemarkableSyncClient? sync = null, RouteMemory? routes = null, Action<bool, string>? trail = null)
     {
         this.httpClient = httpClient;
         this.authProvider = authProvider;
+        this.sync = sync;
+        this.routes = routes ?? RouteMemory.Shared;
+        this.trail = trail;
     }
 
     public Task Upload(string title, byte[] pdfBytes, string? parentFolderId, CancellationToken cancellationToken) =>
@@ -75,7 +88,10 @@ public class RemarkableStorageClient : IRemarkableClient
             ?? throw new HttpRequestException($"reMarkable folder create for '{name}' returned no id.");
     }
 
-    public async Task<IReadOnlyList<RemarkableDoc>> ListRecent()
+    public Task<IReadOnlyList<RemarkableDoc>> ListRecent() =>
+        ReadWithFallback("list", ListViaDocumentRoute, client => client.ListAsync(), remember: true);
+
+    private async Task<IReadOnlyList<RemarkableDoc>> ListViaDocumentRoute()
     {
         // NOTE: the v2 read path is not exercised by the upload flow and needs verification against the
         // live reMarkable cloud. The metadata listing is parsed tolerantly so a schema difference surfaces
@@ -90,11 +106,24 @@ public class RemarkableStorageClient : IRemarkableClient
 
     public async Task<RemarkableDoc?> DownloadByTitle(string title)
     {
+        if (sync is not null && routes.Refusal is not null)
+            return await ReadWithFallback<RemarkableDoc?>("read", NeverAsked<RemarkableDoc?>, client => client.DownloadByTitleAsync(title), remember: false);
+
         var match = (await ListRecent()).FirstOrDefault(d =>
             string.Equals(d.Title, title, StringComparison.OrdinalIgnoreCase));
         if (match is null)
             return null;
 
+        // The listing itself fell back to the sync route, so the ids are its ids: the read goes there too.
+        if (sync is not null && routes.Refusal is not null)
+            return await ReadWithFallback<RemarkableDoc?>("read", NeverAsked<RemarkableDoc?>, client => client.DownloadByTitleAsync(title), remember: false);
+
+        return await ReadWithFallback<RemarkableDoc?>("read", () => DownloadViaDocumentRoute(match), client => client.DownloadByTitleAsync(title), remember: false);
+    }
+
+    private async Task<RemarkableDoc?> DownloadViaDocumentRoute(RemarkableDoc match)
+    {
+        var title = match.Title;
         using var request = await CreateRequest(HttpMethod.Get, $"{FilesUrl}/{match.Id}");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/pdf"));
         var response = await httpClient.SendAsync(request);
@@ -105,6 +134,17 @@ public class RemarkableStorageClient : IRemarkableClient
     }
 
     public async Task MoveToTrash(string docId)
+    {
+        if (sync is not null && routes.Refusal is not null)
+        {
+            await ReadWithFallback<bool>("trash", NeverAsked<bool>, async client => { await client.TrashAsync(docId); return true; }, remember: false);
+            return;
+        }
+
+        await ReadWithFallback("trash", async () => { await TrashViaDocumentRoute(docId); return true; }, async client => { await client.TrashAsync(docId); return true; }, remember: false);
+    }
+
+    private async Task TrashViaDocumentRoute(string docId)
     {
         using var request = await CreateRequest(HttpMethod.Delete, $"{FilesUrl}/{docId}");
         var response = await httpClient.SendAsync(request);
@@ -119,10 +159,7 @@ public class RemarkableStorageClient : IRemarkableClient
         if (request?.RequestUri is null)
             return string.Empty;
 
-        var path = request.RequestUri.AbsolutePath;
-        const string files = "/doc/v2/files";
-        if (path.StartsWith(files + "/", StringComparison.Ordinal))
-            path = files + "/{id}";
+        var path = RemarkableTrail.Route(request.RequestUri.AbsolutePath);
 
         var allowed = response.Content.Headers.Allow.Count > 0
             ? $"; allows {string.Join(", ", response.Content.Headers.Allow)}"
@@ -134,7 +171,7 @@ public class RemarkableStorageClient : IRemarkableClient
     // short explanation in the body (e.g. why a 405/400 was refused); dropping it left every failure a bare
     // status code with no way to tell a stale endpoint from a rejected payload from a bad token — which is
     // exactly what made the Canonizer delivery gap (D-04) impossible to diagnose from the device.
-    private static async Task EnsureSuccess(HttpResponseMessage response, string action, string? subject = null)
+    internal static async Task EnsureSuccess(HttpResponseMessage response, string action, string? subject = null)
     {
         if (response.IsSuccessStatusCode)
             return;
@@ -157,6 +194,59 @@ public class RemarkableStorageClient : IRemarkableClient
             $"reMarkable {action} failed: {(int)response.StatusCode} ({response.StatusCode}){forClause}{CallShape(response)}{detail}",
             inner: null,
             response.StatusCode);
+    }
+
+    // Passed where the document route is already known to refuse: the fallback goes straight to the sync route.
+    private static Task<T> NeverAsked<T>() => throw new InvalidOperationException("The document route was asked after it was known to refuse.");
+
+    private static bool RouteIsMissing(HttpRequestException failure) =>
+        failure.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed or HttpStatusCode.NotImplemented;
+
+    // The document route first; when it says it has no such route, the sync route. A refusal of the whole listing is remembered
+    // (remember: true), so later calls go straight to the sync route; one for a single document is not, since a 404 there can
+    // simply mean the document is gone. When the sync route fails too, the caller gets the document route's refusal (its status
+    // is what callers act on: Constitution goes on without a listing the cloud does not offer) with the sync failure inside it.
+    private async Task<T> ReadWithFallback<T>(string operation, Func<Task<T>> viaDocumentRoute, Func<RemarkableSyncClient, Task<T>> viaSync, bool remember)
+    {
+        if (sync is null)
+            return await viaDocumentRoute();
+
+        HttpRequestException refusal;
+        if (routes.Refusal is { } remembered)
+        {
+            refusal = remembered;
+        }
+        else
+        {
+            try
+            {
+                return await viaDocumentRoute();
+            }
+            catch (HttpRequestException failure) when (RouteIsMissing(failure))
+            {
+                refusal = failure;
+                var firstTime = remember && routes.Refuse(failure);
+                if (firstTime || !remember)
+                {
+                    trail?.Invoke(true, RemarkableTrail.Failure("document-route", operation, (int)failure.StatusCode!, operation == "trash" ? "DELETE" : "GET", "/doc/v2/files", allow: null, body: null)
+                        + "; trying the sync route");
+                }
+            }
+        }
+
+        try
+        {
+            return await viaSync(sync);
+        }
+        catch (HttpRequestException syncFailure) when (syncFailure.StatusCode == HttpStatusCode.NotImplemented)
+        {
+            throw;
+        }
+        catch (Exception syncFailure) when (syncFailure is HttpRequestException or JsonException or InvalidOperationException or TaskCanceledException)
+        {
+            trail?.Invoke(true, $"REMARKABLE {operation}: neither route worked (document route {(int)refusal.StatusCode!}, sync route {ExceptionShape.TypeChain(syncFailure)})");
+            throw new HttpRequestException(refusal.Message, syncFailure, refusal.StatusCode);
+        }
     }
 
     private static string Base64Meta(object metadata) =>

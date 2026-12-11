@@ -14,6 +14,9 @@ public static class LogSources
     public const string Crash = "Crash";
     public const string Exit = "Exit";
 
+    /// <summary>The reMarkable cloud: the document route, the sync route it falls back to, and what each answered.</summary>
+    public const string Remarkable = "Remarkable";
+
     /// <summary>Wave on the watch: its lines, relayed to Score and written into Score's log (P14 C4).</summary>
     public const string Wave = "Wave";
 

@@ -33,3 +33,10 @@ The `RoR-Browser` source is the upload-only "Read on reMarkable" route. Nothing 
 1. This weekend: do A, test-first, in the shared library and the two Constitution deliveries. Add a test per symptom with a faked tablet.
 2. You: paste the failing `reMarkable list/trash failed ... [GET /doc/v2/files; allows ...]` line from a diagnostics export (counts only, no content), so B can be scoped.
 3. If the log confirms the route is upload-only, B becomes its own phase and Phase 6 (pen-mark undo) waits on it.
+
+## Status after the build
+- **A (corrects the section above):** Constitution's deliveries already went ahead on a 405 or 501 listing (commit fb97139), which also confirms the 405 reading. Added: a 404 counts the same. Replacements still leave the old page when the tablet can't be listed, so a second document is never made.
+- **B (best attempt, never run against the live cloud):** `RemarkableSyncClient` lists, trashes and reads through the sync protocol. `RemarkableStorageClient` tries the document route first and falls back on 404/405/501, remembering a refused listing for six hours. If the sync route fails too, callers still see the document route's original status, so A's behavior holds.
+- **Read-back does not flatten pen strokes.** A page with strokes is refused with 501 rather than returned as a blank PDF, since Constitution would record that as a skip. Rendering strokes is not done.
+- **Logging** goes through `LogSources.Remarkable` in all five heads. Lines carry the step, status, method, route with ids left out, allowed methods and the reply's shape (JSON key names, text size), never a title, id or value. The native heads' trail drops non-problem lines, so only failures reach Android logs.
+- **Unverified:** the host and paths, the index schema (3 and 4 handled), the upload headers (`rm-filename`, `x-goog-hash`), the root PUT body, and the Android heads, which could not be compiled here (no SDK).
