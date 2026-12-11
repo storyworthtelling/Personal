@@ -107,12 +107,17 @@ public static class CredentialStore
         set => Preferences.Set(PreferenceKeys.HomeLongitude, value);
     }
 
-    // Foreword's own rules and smart tasks. Google's once tasks are NOT here — they are mirrored
-    // from Google so the two can never disagree about a title or a date.
+    // Every task Foreword has: rules, smart tasks and once tasks. Google Tasks was absorbed once.
     public static string TasksJson
     {
         get => Preferences.Get(PreferenceKeys.TasksJson, string.Empty);
         set => Preferences.Set(PreferenceKeys.TasksJson, value);
+    }
+
+    public static bool GoogleAbsorbed
+    {
+        get => Preferences.Get(PreferenceKeys.GoogleAbsorbed, false);
+        set => Preferences.Set(PreferenceKeys.GoogleAbsorbed, value);
     }
 
     public static string AwayJson

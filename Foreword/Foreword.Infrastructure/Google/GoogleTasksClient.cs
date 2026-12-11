@@ -4,7 +4,7 @@ using GoogleTask = global::Google.Apis.Tasks.v1.Data.Task;
 
 namespace Foreword.Infrastructure.Google;
 
-// Reads and creates the user's Google Tasks across their task lists.
+// Reads the user's Google Tasks across their task lists. Read only: Foreword owns its tasks.
 public class GoogleTasksClient : IGoogleTasksClient
 {
     private readonly IGoogleClientFactory factory;
@@ -37,45 +37,6 @@ public class GoogleTasksClient : IGoogleTasksClient
         }
 
         return items;
-    }
-
-    public async Task AddTask(string title, DateOnly? due)
-    {
-        var service = factory.CreateTasksService();
-        var task = new GoogleTask
-        {
-            Title = title,
-            // Google Tasks stores due as an RFC3339 string with date-only semantics (time ignored).
-            Due = due is { } d ? d.ToString("yyyy-MM-dd'T'00:00:00.000'Z'") : null
-        };
-
-        // Adds to the default task list.
-        await service.Tasks.Insert(task, "@default").ExecuteAsync();
-    }
-
-    /// <summary>
-    /// Writes a once task's title and due date back (D37). Both ids, because the API addresses a
-    /// task as lists/{tasklist}/tasks/{task} — read from the published reference, not remembered.
-    /// </summary>
-    public async Task UpdateTask(string listId, string taskId, string title, DateOnly? due)
-    {
-        var service = factory.CreateTasksService();
-
-        // Patch rather than update: the API supports patch semantics here, and sending a whole task
-        // built from what Foreword happens to know would blank every field it does not carry.
-        var patch = new GoogleTask
-        {
-            Title = title,
-            Due = due is { } d ? d.ToString("yyyy-MM-dd'T'00:00:00.000'Z'") : null,
-        };
-
-        await service.Tasks.Patch(patch, listId, taskId).ExecuteAsync();
-    }
-
-    public async Task DeleteTask(string listId, string taskId)
-    {
-        var service = factory.CreateTasksService();
-        await service.Tasks.Delete(listId, taskId).ExecuteAsync();
     }
 
     /// <summary>

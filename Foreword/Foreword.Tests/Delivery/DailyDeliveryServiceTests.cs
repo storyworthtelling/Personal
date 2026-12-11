@@ -130,6 +130,8 @@ public class DailyDeliveryServiceTests
         public void Delete(string id) => tasks.Remove(id);
 
         public AwayPause Away { get; set; } = AwayPause.None;
+
+        public bool GoogleAbsorbed { get; set; } = true;
     }
 
     private void SetupYesterdayDoc(string title, string id, IReadOnlyList<SharedParsedNote> notes)
@@ -170,7 +172,7 @@ public class DailyDeliveryServiceTests
         await CreateService().DeliverDailyDocuments(Date);
 
         calendar.Verify(c => c.AddEvent(It.Is<CalendarEvent>(e => e.Title == "Jo recital")), Times.Once);
-        tasks.Verify(t => t.AddTask("renew passport", It.IsAny<DateOnly?>()), Times.Once);
+        Assert.Contains(taskStore.All(), t => t.Title == "renew passport" && t.Kind == TaskKind.Once);
         remarkable.Verify(r => r.MoveToTrash("cal-y"), Times.Once);
         remarkable.Verify(r => r.MoveToTrash("chk-y"), Times.Once);
     }
@@ -186,7 +188,7 @@ public class DailyDeliveryServiceTests
 
         await CreateService().DeliverDailyDocuments(Date);
 
-        tasks.Verify(t => t.AddTask("renew passport", It.IsAny<DateOnly?>()), Times.Once);
+        Assert.Contains(taskStore.All(), t => t.Title == "renew passport" && t.Kind == TaskKind.Once);
         remarkable.Verify(r => r.MoveToTrash("day-y"), Times.Once);
     }
 
@@ -305,7 +307,7 @@ public class DailyDeliveryServiceTests
 
         await CreateService().DeliverDailyDocuments(Date);
 
-        tasks.Verify(t => t.AddTask("renew passport", It.IsAny<DateOnly?>()), Times.Once);
+        Assert.Contains(taskStore.All(), t => t.Title == "renew passport" && t.Kind == TaskKind.Once);
     }
 
     [Fact]

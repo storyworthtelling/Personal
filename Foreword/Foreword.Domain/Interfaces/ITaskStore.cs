@@ -6,8 +6,8 @@ namespace Foreword.Domain.Interfaces;
 /// Foreword's own tasks — the rules and smart tasks Google Tasks cannot express — and the away
 /// pause.
 ///
-/// <para>Once tasks are deliberately <b>not</b> here: they live in Google and are mirrored, so that
-/// the two can never disagree about a title or a due date.</para>
+/// <para>Every kind of task is here, once tasks included. Google Tasks was absorbed once and is not
+/// written; Foreword owns the list.</para>
 /// </summary>
 public interface ITaskStore
 {
@@ -18,4 +18,10 @@ public interface ITaskStore
     void Delete(string id);
 
     AwayPause Away { get; set; }
+
+    /// <summary>
+    /// Whether Google Tasks has been read and brought across. It happens once: from then on Foreword
+    /// owns every task and Google is neither read nor written.
+    /// </summary>
+    bool GoogleAbsorbed { get; set; }
 }

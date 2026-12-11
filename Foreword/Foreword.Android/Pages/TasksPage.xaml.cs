@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Foreword.Domain.Interfaces;
 using Foreword.Domain.Tasks;
+using Foreword.Infrastructure.Tasks;
 using Storyworthtelling.Maui;
 
 namespace Foreword.Android.Pages;
@@ -8,12 +9,8 @@ namespace Foreword.Android.Pages;
 /// <summary>
 /// T3. Everything that could print, in one list, with the kind marked.
 ///
-/// <para>Foreword's own rules and Google's tasks are merged before they get here, so "one list, not
-/// three" is a fact about the data rather than an arrangement on a screen.</para>
-///
-/// <para>There is no tick. Only the reMarkable closes a task, which is why one closed in Google's
-/// own app is shown struck through rather than removed — the owner can see <i>why</i> it will not
-/// print instead of wondering where it went.</para>
+/// <para>Every task is Foreword's own, so "one list, not three" is a fact about the data rather than
+/// an arrangement on a screen.</para>
 /// </summary>
 public partial class TasksPage : BinderPage
 {
@@ -37,10 +34,26 @@ public partial class TasksPage : BinderPage
         ProblemLabel.Text = CarriedProblem ?? string.Empty;
         ProblemLabel.IsVisible = CarriedProblem is not null;
         CarriedProblem = null;
-        await Render();
+        Render();
+
+        // Google Tasks is read once, here or in the morning, whichever comes first. Best effort: the
+        // phone's own tasks are already drawn, and the next open looks again if this one could not.
+        try
+        {
+            var before = store.All().Count;
+            await IPlatformApplication.Current!.Services.GetRequiredService<GoogleTaskAbsorber>().AbsorbOnce();
+            if (store.All().Count != before)
+            {
+                Render();
+            }
+        }
+        catch (Exception ex)
+        {
+            Storyworthtelling.Maui.Diagnostics.MauiLog.Current?.Write("Tasks", Microsoft.Extensions.Logging.LogLevel.Warning, "Google tasks couldn’t be absorbed yet", ex);
+        }
     }
 
-    private async Task Render()
+    private void Render()
     {
         Rows.Clear();
 
@@ -51,31 +64,13 @@ public partial class TasksPage : BinderPage
               + $"{away.From:d MMMM}–{away.Until:d MMMM}, while away."
             : string.Empty;
 
-        var tasks = GoogleTaskMirror.Merge(store.All(), await ReadGoogle());
+        var tasks = store.All();
 
         EmptyLabel.IsVisible = tasks.Count == 0;
 
         foreach (var task in tasks)
         {
             AddRow(task, Rows.Count > 0);
-        }
-    }
-
-    /// <summary>
-    /// Google's half, best-effort. Foreword's own rules are on the phone and must still be listed
-    /// when the network is not — a screen that showed nothing because a sync failed would look like
-    /// a screen that had lost everything.
-    /// </summary>
-    private async Task<IReadOnlyList<Domain.Models.TodoItem>> ReadGoogle()
-    {
-        try
-        {
-            return await IPlatformApplication.Current!.Services
-                .GetRequiredService<IGoogleTasksClient>().GetMyTasks();
-        }
-        catch
-        {
-            return [];
         }
     }
 

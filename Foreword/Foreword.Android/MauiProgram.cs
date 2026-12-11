@@ -176,6 +176,7 @@ public static class MauiProgram
         builder.Services.AddTransient<IDayPdfComposer, DayPdfComposer>();
         builder.Services.AddSingleton<ITaskStore, TaskStore>();
         builder.Services.AddTransient<TaskEditor>();
+        builder.Services.AddTransient<GoogleTaskAbsorber>();
         builder.Services.AddHttpClient<ITaskReadingClient, ClaudeTaskReader>()
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
         // Storyworthtelling.Handwriting (Index-P11 Release F): Foreword supplies its own exact

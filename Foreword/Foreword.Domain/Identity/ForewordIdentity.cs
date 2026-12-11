@@ -71,6 +71,9 @@ public static class PreferenceKeys
     public const string TasksJson = "TasksJson";
     public const string AwayJson = "AwayJson";
 
+    // Whether Google Tasks has been read and brought across. It happens once, and then Foreword owns every task.
+    public const string GoogleAbsorbed = "GoogleAbsorbed";
+
     // Where the brief comes from: the feed list, and how much of the paper it carries.
     public const string FeedsJson = "FeedsJson";
     public const string NewsCount = "NewsCount";
@@ -125,6 +128,6 @@ public static class PreferenceKeys
             .. Frozen, WorkScheduleJson, SeenCalendarIds, ScheduledDeliveryTime,
             MapsApiKey, HomeAddress, HomeLatitude, HomeLongitude, TasksJson, AwayJson,
             FeedsJson, NewsCount, OpinionCount, SeenComic, TasteJson, LastPrayerOutcome,
-            HouseholdAccount, UnreadableCalendars, DeliveredToday,
+            HouseholdAccount, UnreadableCalendars, DeliveredToday, GoogleAbsorbed,
         ];
 }

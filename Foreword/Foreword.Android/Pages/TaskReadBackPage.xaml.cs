@@ -89,7 +89,7 @@ public partial class TaskReadBackPage : BinderPage
     private async void OnAcceptClicked(object sender, EventArgs e)
     {
         var editor = IPlatformApplication.Current!.Services.GetRequiredService<TaskEditor>();
-        var result = await editor.Save(read);
+        var result = editor.Save(read);
 
         if (!result.Saved)
         {
