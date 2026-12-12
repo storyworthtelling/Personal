@@ -172,6 +172,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         CheckStuckFilings();
         CheckJunkReachesTheTrash();
         CheckNewslettersReachForeword();
+        CheckStatementsReachIndex();
         CheckTextAlertsReach();
     }
 
@@ -180,6 +181,15 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     {
         var notice = NewsletterHandoff.Notice(NewsletterHandStore.FailingSince(Host), DateTimeOffset.UtcNow);
         DogEar.SetNotice(Host, Overlay, NoticeKeys.Newsletters, notice is { } said
+            ? new DogEar.Notice(said.Title, said.Detail, PaperTheme.ProblemMark)
+            : null);
+    }
+
+    // Bills Index keeps not placing wait in the Mailbox; once that has gone on a day it is said here, with how to fix it.
+    private void CheckStatementsReachIndex()
+    {
+        var notice = IndexHandoff.Notice(IndexHandStore.FailingSince(Host), DateTimeOffset.UtcNow);
+        DogEar.SetNotice(Host, Overlay, NoticeKeys.Statements, notice is { } said
             ? new DogEar.Notice(said.Title, said.Detail, PaperTheme.ProblemMark)
             : null);
     }

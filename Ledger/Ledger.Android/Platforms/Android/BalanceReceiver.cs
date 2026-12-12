@@ -51,6 +51,12 @@ public class BalanceReceiver : BroadcastReceiver
     public const string BalanceExtra = "balance";
     public const string AsOfExtra = "asOf";
     public const string SenderExtra = "sender";
+    public const string AmountDueExtra = "amountDue";
+    public const string DueOnExtra = "dueOn";
+
+    // Phase 2, release 1: the answer Post files the mail on. Post sends an ordered broadcast and reads this code back;
+    // anything else (a refusal, no match, an older Index that never answers) leaves the mail in the Mailbox.
+    public const int Kept = -1;
 
     public override void OnReceive(Context? context, Intent? intent)
     {
@@ -66,29 +72,20 @@ public class BalanceReceiver : BroadcastReceiver
             return; // a newer Post may mean something else by the balance; reading it as v1 would be a guess
         }
 
-        var balanceText = intent.GetStringExtra(BalanceExtra);
-        // The balance crosses as exact TEXT (IndexHandoff's own remark: 0.1 + 0.2 is not 0.3 in binary
-        // floating point), so it is read as decimal, never double.
-        if (string.IsNullOrEmpty(balanceText) ||
-            !decimal.TryParse(
-                balanceText, System.Globalization.NumberStyles.Number,
-                System.Globalization.CultureInfo.InvariantCulture, out var balance))
+        // Amounts cross as exact TEXT (IndexHandoff's own remark: 0.1 + 0.2 is not 0.3 in binary floating point), so
+        // they are read as decimal, never double. A bill carries an amount due and no balance; a statement may carry both.
+        var balance = Amount(intent.GetStringExtra(BalanceExtra));
+        var amountDue = Amount(intent.GetStringExtra(AmountDueExtra));
+        if (balance is null && amountDue is null)
         {
-            LogUnroutable(context, "balance extra missing or unparsable");
+            LogUnroutable(context, "no balance or amount due, or neither could be read");
             return;
         }
 
-        var asOfText = intent.GetStringExtra(AsOfExtra);
-        DateOnly? asOf = null;
-        if (!string.IsNullOrEmpty(asOfText) &&
-            DateOnly.TryParseExact(
-                asOfText, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.None, out var parsed))
-        {
-            asOf = parsed;
-        }
         // An absent/unparsable asOf means Index stamps arrival time itself (IndexHandoff's own note);
-        // AccountService.ApplyBalanceReceiptAsync already treats a null asOf that way.
+        // AccountService already treats a null asOf that way. An absent due date keeps the one the account had.
+        var asOf = Day(intent.GetStringExtra(AsOfExtra));
+        var dueOn = Day(intent.GetStringExtra(DueOnExtra));
 
         var sender = intent.GetStringExtra(SenderExtra);
         if (string.IsNullOrWhiteSpace(sender))
@@ -98,20 +95,33 @@ public class BalanceReceiver : BroadcastReceiver
             // balance to a GUESSED account would be exactly the "fabricated balance...believed"
             // failure MoneyMail's own remarks warn against, so this still does not guess.
             // Never the balance or a lender's name: this log is uploaded (privacy report §4, 09 M5).
-            LogUnroutable(context, $"received a balance (asOf={asOf?.ToString("yyyy-MM-dd") ?? "none"}) with no sender name to match it against");
+            LogUnroutable(context, $"received a statement (asOf={asOf?.ToString("yyyy-MM-dd") ?? "none"}) with no sender name to match it against");
             return;
         }
 
-        // GoAsync keeps the process alive until the balance is written. A bare async continuation does not
-        // outlive the broadcast on a cold start, and Post remembers its verdict and never sends the balance
-        // again, so a balance lost here was lost for good (error-handling §14).
-        RouteAsync(context, sender, balance, asOf, GoAsync());
+        // GoAsync keeps the process alive until the statement is written. A bare async continuation does not
+        // outlive the broadcast on a cold start (error-handling §14).
+        RouteAsync(context, sender, balance, asOf, amountDue, dueOn, GoAsync());
     }
+
+    private static decimal? Amount(string? text) =>
+        !string.IsNullOrEmpty(text) && decimal.TryParse(
+            text, System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
+
+    private static DateOnly? Day(string? text) =>
+        !string.IsNullOrEmpty(text) && DateOnly.TryParseExact(
+            text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.None, out var parsed)
+            ? parsed
+            : null;
 
     // Runs under the broadcast's PendingResult, finished whatever happens. Any failure here is caught and
     // logged, never thrown — per this class's standing rule, nothing may crash the process that owns other
     // receivers.
-    private static async void RouteAsync(Context context, string sender, decimal balance, DateOnly? asOf, PendingResult? pending)
+    private static async void RouteAsync(
+        Context context, string sender, decimal? balance, DateOnly? asOf, decimal? amountDue, DateOnly? dueOn, PendingResult? pending)
     {
         try
         {
@@ -122,12 +132,19 @@ public class BalanceReceiver : BroadcastReceiver
                 return;
             }
 
-            var receipt = await service.ReceiveBalanceAsync(sender, balance, asOf, default);
-            if (receipt is null)
+            var placed = await service.ReceiveStatementAsync(sender, balance, asOf, amountDue, dueOn, default);
+            if (placed is null)
             {
-                LogUnroutable(context, "received a balance but no manual or stale-Plaid account matched its sender");
+                LogUnroutable(context, "received a statement but no manual or stale-Plaid account matched its sender");
+                return;
             }
-            else
+
+            // Placed: Post files the mail on this answer.
+            if (pending is not null)
+            {
+                pending.ResultCode = (Result)Kept;
+            }
+            if (placed.Balance is { } receipt)
             {
                 // The morning page lists what a statement changed, from what to what.
                 ForewordListSender.Record(receipt, IPlatformApplication.Current?.Services.GetService<ILogger<BalanceReceiver>>());
@@ -136,7 +153,7 @@ public class BalanceReceiver : BroadcastReceiver
         catch (Exception e)
         {
             var logger = IPlatformApplication.Current?.Services.GetService<ILogger<BalanceReceiver>>();
-            logger?.LogWarning(e, "BalanceReceiver: failed to route a received balance");
+            logger?.LogWarning(e, "BalanceReceiver: failed to route a received statement");
         }
         finally
         {

@@ -194,6 +194,13 @@ public static partial class MoneyMail
 public sealed record IndexBalance(decimal Balance, DateOnly? AsOf, string? SenderName = null);
 
 /// <summary>
+/// A bill or statement for Index (Phase 2, release 1): whatever the mail said about money (a balance, an amount due,
+/// either date) and the account name Index matches on. Index answers <see cref="IndexHandoff.Kept"/> once it has
+/// placed it on an account, and only then does Post file the mail.
+/// </summary>
+public sealed record IndexStatement(string SenderName, decimal? Balance, DateOnly? AsOf, decimal? AmountDue, DateOnly? DueOn);
+
+/// <summary>
 /// The cross-app handoff, decided. A signature-permission-guarded explicit intent carries
 /// a balance to Index.
 ///
@@ -232,6 +239,58 @@ public static class IndexHandoff
     public const string BalanceExtra = "balance";
     public const string AsOfExtra = "asOf";
     public const string SenderExtra = "sender";
+    public const string AmountDueExtra = "amountDue";
+    public const string DueOnExtra = "dueOn";
+
+    /// <summary>Index's answer when it placed a statement on an account. A receiver that does not answer leaves the
+    /// ordered broadcast's own code, so silence is never read as kept.</summary>
+    public const int Kept = -1;
+
+    /// <summary>
+    /// What a bill or statement sends Index, or null when it stays in the Mailbox: anything but a bill or a
+    /// statement, mail with no money in it, and mail with no name Index could match an account on.
+    /// </summary>
+    public static IndexStatement? StatementFor(MailClass kind, MoneyFacts facts, string? senderName)
+    {
+        if (kind is not (MailClass.Bill or MailClass.Transactional)
+            || string.IsNullOrWhiteSpace(senderName)
+            || (facts.Balance is null && facts.AmountDue is null))
+        {
+            return null;
+        }
+
+        return new IndexStatement(senderName, facts.Balance, facts.Balance is null ? null : facts.AsOf, facts.AmountDue, facts.AmountDue is null ? null : facts.DueOn);
+    }
+
+    /// <summary>A statement as extras: only what the mail said, each amount as exact text, each date as a date.</summary>
+    public static IReadOnlyDictionary<string, string> Extras(IndexStatement statement)
+    {
+        var extras = new Dictionary<string, string>(StringComparer.Ordinal) { [SenderExtra] = statement.SenderName };
+        if (statement.Balance is { } balance)
+        {
+            extras[BalanceExtra] = balance.ToString("0.00", CultureInfo.InvariantCulture);
+        }
+        if (statement.AsOf is { } asOf)
+        {
+            extras[AsOfExtra] = asOf.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+        if (statement.AmountDue is { } due)
+        {
+            extras[AmountDueExtra] = due.ToString("0.00", CultureInfo.InvariantCulture);
+        }
+        if (statement.DueOn is { } dueOn)
+        {
+            extras[DueOnExtra] = dueOn.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+        return extras;
+    }
+
+    /// <summary>The dog-ear for bills Index has not placed, once that has lasted <see cref="JunkMail.QuietFor"/>.</summary>
+    public static (string Title, string Detail)? Notice(DateTimeOffset? failingSince, DateTimeOffset now) =>
+        failingSince is { } since && now - since >= JunkMail.QuietFor
+            ? ("Bills aren’t reaching Index.",
+               "They wait in the Mailbox. Link the sender to an Index account from the Rolodex, and Post offers them again on every sync.")
+            : null;
 
     public static IndexBalance? PayloadFor(MoneyFacts facts, string? senderName) =>
         facts.Balance is { } balance ? new IndexBalance(balance, facts.AsOf, senderName) : null;
