@@ -8,8 +8,11 @@ public enum AttachmentAction
     /// <summary>Show it here. Only for things Post can honestly render.</summary>
     ShowInline,
 
-    /// <summary>Open it in Plate, the suite's photo app.</summary>
-    OpenInPlate,
+    /// <summary>
+    /// See it full size inside Post: a picture or a clip, with Plate, Drive, forward and share offered from there
+    /// (Phase 2, release 1).
+    /// </summary>
+    ViewInPost,
 
     /// <summary>Hand it to whatever on the phone can open it.</summary>
     HandOff,
@@ -41,9 +44,9 @@ public sealed record InlineMedia(AttachmentRef Attachment, bool IsVideo);
 /// What to do with an attachment, decided here rather than on the device.
 ///
 /// Post is <b>not a file manager</b> — the owner's rule — so an attachment is viewed, or
-/// handed to the app whose job it is, and never accumulated. A picture goes to Plate
-/// because the suite has its own photo app and handing a picture to a generic viewer is
-/// exactly the seam this phone exists to remove.
+/// handed to the app whose job it is, and never accumulated. A picture or clip is seen in
+/// Post itself, because leaving Post to look at what someone sent is exactly the seam this
+/// phone exists to remove; Plate is one of the places it can be sent from there.
 ///
 /// The refusals matter more than the openings. A stranger chose the file's name, its
 /// extension and its declared type, so a disagreement between them is resolved toward the
@@ -54,6 +57,9 @@ public static class AttachmentPlan
 {
     /// <summary>Past this, an attachment is handed off rather than opened in Post.</summary>
     public const long InlineLimitBytes = 10L * 1024 * 1024;
+
+    /// <summary>A clip's own limit: the size a thread already draws one up to.</summary>
+    public const long ClipLimitBytes = 25L * 1024 * 1024;
 
     private static readonly string[] RefusedTypes =
     [
@@ -80,6 +86,11 @@ public static class AttachmentPlan
             return AttachmentAction.Refuse;
         }
 
+        if (mime.StartsWith("video/", StringComparison.OrdinalIgnoreCase))
+        {
+            return attachment.SizeBytes > ClipLimitBytes ? AttachmentAction.HandOff : AttachmentAction.ViewInPost;
+        }
+
         if (attachment.SizeBytes > InlineLimitBytes)
         {
             return AttachmentAction.HandOff;
@@ -87,7 +98,7 @@ public static class AttachmentPlan
 
         if (mime.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
         {
-            return AttachmentAction.OpenInPlate;
+            return AttachmentAction.ViewInPost;
         }
 
         if (mime.StartsWith("text/", StringComparison.OrdinalIgnoreCase))

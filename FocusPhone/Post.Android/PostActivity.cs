@@ -54,6 +54,10 @@ public class PostActivity : Activity
     // front (which owns the undo window and the delete routing). Cleared when taken.
     internal static (string SourceId, ReaderAction Action)? PendingReaderAction;
 
+    // A picture or clip the viewer is forwarding, waiting for the Rolodex to say who it goes to (Phase 2, release 1).
+    // Cleared when it is sent or let go.
+    internal static Codex.Domain.Post.PendingForward? PendingForward;
+
     // One Google sign-in for the whole head, scoped for BOTH jobs it has to do: Drive, for
     // the encrypted secrets vault, and the two Gmail scopes the API path needs. Asking
     // twice would mean two consent screens and two tokens for one account.

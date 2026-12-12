@@ -25,6 +25,7 @@ public partial class ContractPermissionsTests
     private const string LockedOpen = "com.storyworthtelling.focusphone.launcher.RECEIVE_LOCKED_OPEN";
     private const string Sessions = "com.storyworthtelling.pulp.RECEIVE_SESSIONS";
     private const string Paper = "com.storyworthtelling.focusphone.camera.READ_PAPER";
+    private const string Darkroom = "com.storyworthtelling.focusphone.camera.SEND_TO_DARKROOM";
     private const string PostUndo = "com.storyworthtelling.focusphone.communication.RECEIVE_POST_UNDO";
     private const string PostAdded = "com.storyworthtelling.dailyloader.RECEIVE_POST_ADDED";
 
@@ -54,6 +55,8 @@ public partial class ContractPermissionsTests
         (Plate, "ReadRequest.PaperPermission", Paper),
         (Post, "ReadRequest.PaperPermission", Paper),
         (Index, "PlateStatementRead.Permission", Paper),
+        (Plate, "DarkroomIntake.Permission", Darkroom),
+        (Post, "DarkroomIntake.Permission", Darkroom),
         (Post, "PostAddedContract.Permission", PostAdded),
         (Foreword, "ForewordIdentity.PostAddedPermission", PostAdded),
         (Index, "ForewordListContract.Permission", PostAdded),
