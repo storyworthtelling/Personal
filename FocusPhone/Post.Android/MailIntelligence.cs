@@ -111,6 +111,7 @@ internal static class MailIntelligence
         }
 
         TrashJunk(context, database, now);
+        OfferNewsletters(context, database, now);
         await FlyerIntake.RunAsync(context, flyers, events, now);
         PostAddedCourier.Send(context, now);
 
@@ -303,6 +304,36 @@ internal static class MailIntelligence
             {
                 PostDiagnostics.LogInfo("Mail", line);
             }
+        }
+    }
+
+    // Newsletters go to the next morning's brief and file themselves (Phase 2, release 1): each newsletter still in the
+    // cache is offered to Foreword, and filed when Foreword answers that it kept it (NewsletterCourier). One still here
+    // was not kept yet, so it is offered again; Foreword keeps each once by its id. One line a pass, counts only.
+    private static void OfferNewsletters(Context context, TimelineDatabase database, DateTimeOffset now)
+    {
+        var offered = 0;
+        var held = 0;
+        foreach (var item in database.Cache.LoadRecent(limit: 300))
+        {
+            if (item.Kind != TimelineItemKind.Email || item.MailClass != MailClass.Newsletter)
+            {
+                continue;
+            }
+
+            if (NewsletterCourier.Offer(context, item, ResolveSenderName(context, item.ContactKey), now))
+            {
+                offered++;
+            }
+            else
+            {
+                held++;
+            }
+        }
+
+        if (offered + held > 0)
+        {
+            PostDiagnostics.LogInfo("Mail", $"MAIL NEWSLETTERS {offered} offered to Foreword, {held} not sent"); // not copy: a log line
         }
     }
 

@@ -37,14 +37,18 @@ public class PdfComposer : IPdfComposer
     {
         comics ??= [];
 
-        // News first, then opinion, so each tab's section is one run of pages; within each, the order the paper gave.
-        articles = [.. articles.Where(a => !Opinion(a)), .. articles.Where(Opinion)];
-        var storyPages = PdfMerger.PageCount(ComposeNews(articles));
+        // News first, then opinion, then the newsletters Post handed over, so each tab's section is one run of pages; within
+        // each, the order it came in.
+        var letters = articles.Where(Letter).ToList();
+        articles = [.. articles.Where(a => !Opinion(a) && !Letter(a)), .. articles.Where(Opinion), .. letters];
+        var storyPages = PdfMerger.PageCount(ComposeNews([.. articles.Where(a => !Letter(a))]));
+        var letterPages = letters.Count == 0 ? 0 : PdfMerger.PageCount(ComposeNews(letters));
 
         var sections = new List<Domain.Brief.BriefSection>
         {
-            new("The news", articles.Count(a => !Opinion(a)), storyPages),
+            new("The news", articles.Count(a => !Opinion(a) && !Letter(a)), storyPages),
             new("Opinion", articles.Count(Opinion), 0),
+            new(Domain.Brief.NewsletterShelf.Section, letters.Count, letterPages),
             new("xkcd", comics.Count, comics.Count),
             new("The crossword", null, PdfMerger.PageCount(crosswordPdfBytes)),
         };
@@ -52,8 +56,9 @@ public class PdfComposer : IPdfComposer
         var tabs = Domain.Brief.BriefTabs.Present(new HashSet<Domain.Brief.BriefTab>(
             new[]
             {
-                articles.Any(a => !Opinion(a)) ? Domain.Brief.BriefTabs.News : null,
+                articles.Any(a => !Opinion(a) && !Letter(a)) ? Domain.Brief.BriefTabs.News : null,
                 articles.Any(Opinion) ? Domain.Brief.BriefTabs.Opinion : null,
+                letters.Count > 0 ? Domain.Brief.BriefTabs.Newsletters : null,
                 comics.Count > 0 ? Domain.Brief.BriefTabs.Comics : null,
                 crosswordPdfBytes.Length > 0 ? Domain.Brief.BriefTabs.Games : null,
             }.OfType<Domain.Brief.BriefTab>()));
@@ -88,6 +93,15 @@ public class PdfComposer : IPdfComposer
 
     private static bool Opinion(ArticleContent article) =>
         article.Section.Contains("Opinion", StringComparison.OrdinalIgnoreCase);
+
+    // A newsletter Post handed over (Phase 2, release 1), drawn as a story in a section of its own.
+    private static bool Letter(ArticleContent article) =>
+        string.Equals(article.Section, Domain.Brief.NewsletterShelf.Section, StringComparison.Ordinal);
+
+    private static Domain.Brief.BriefTab TabOf(ArticleContent article) =>
+        Letter(article) ? Domain.Brief.BriefTabs.Newsletters
+        : Opinion(article) ? Domain.Brief.BriefTabs.Opinion
+        : Domain.Brief.BriefTabs.News;
 
     /// <summary>
     /// The news pages (B2). <b>One story per page</b>, full measure, no columns — at reMarkable size
@@ -167,7 +181,7 @@ public class PdfComposer : IPdfComposer
             // to — the folio names the STORY's position, and a page two of a story is not a second
             // story. Skia closes a page and it is gone, so there is no stamping one on afterwards.
             var folio = $"{section} · {seen[section]} of {sections[section]}";
-            layout.Footer = Furniture(Opinion(article) ? Domain.Brief.BriefTabs.Opinion : Domain.Brief.BriefTabs.News, PageFurniture.Folio(folio, null));
+            layout.Footer = Furniture(TabOf(article), PageFurniture.Folio(folio, null));
 
             DrawArticle(layout, article);
         }
@@ -246,7 +260,8 @@ public class PdfComposer : IPdfComposer
     /// tells the reader nothing about how much is left.
     /// </summary>
     private static string Folio(ArticleContent article) =>
-        article.Section.Contains("Opinion", StringComparison.OrdinalIgnoreCase) ? "Opinion" : "The news";
+        Letter(article) ? Domain.Brief.NewsletterShelf.Section
+        : article.Section.Contains("Opinion", StringComparison.OrdinalIgnoreCase) ? "Opinion" : "The news";
 
     private void TryDrawImage(SkiaPageLayout layout, ImageBlock image, SKFont captionFont)
     {

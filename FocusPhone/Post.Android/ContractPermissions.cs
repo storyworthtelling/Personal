@@ -28,3 +28,7 @@ using Codex.Domain.Post;
 // A picture sent to Plate's darkroom: the viewer starts Plate's DarkroomIntakeActivity, which only a holder may start.
 [assembly: Permission(Name = DarkroomIntake.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = DarkroomIntake.Permission)]
+
+// Newsletters for the morning brief: Post sends, Foreword's NewsletterReceiver keeps them and answers.
+[assembly: Permission(Name = NewsletterContract.Permission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = NewsletterContract.Permission)]

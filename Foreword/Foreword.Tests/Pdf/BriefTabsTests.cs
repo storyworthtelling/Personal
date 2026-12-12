@@ -111,4 +111,29 @@ public class BriefTabsTests
             Assert.Equal(2, page.GetAnnotations().Count(a => a.Type == AnnotationType.Link));
         }
     }
+
+    // Newsletters from Post (Phase 2, release 1) are their own section, after Opinion, with their own tab.
+    [Fact]
+    public void NewslettersHaveTheirTabAfterOpinion()
+    {
+        var letter = Foreword.Domain.Brief.NewsletterShelf.AsArticle(
+            new Newsletter("a1", "An invented almanac", "The Almanac", new DateTimeOffset(2026, 9, 5, 7, 0, 0, TimeSpan.Zero), "Invented words."));
+        var pdfBytes = new PdfComposer(NullLogger<PdfComposer>.Instance).Compose(
+            [letter, Story("Opinion", "An invented argument"), Story("World", "An invented flood")],
+            [],
+            new DateOnly(2026, 9, 6),
+            "An invented morning.");
+        using var pdf = PdfDocument.Open(pdfBytes);
+
+        // Cover, the news, the opinion, then the newsletter.
+        Assert.Equal(4, pdf.NumberOfPages);
+        Assert.Contains("An invented almanac", pdf.GetPage(4).Text, StringComparison.Ordinal);
+        var targets = pdf.GetPage(1).GetAnnotations()
+            .Where(a => a.Type == AnnotationType.Link)
+            .OrderByDescending(a => a.Rectangle.Top)
+            .Select(a => Assert.IsAssignableFrom<AbstractGoToAction>(a.Action).Destination.PageNumber)
+            .ToList();
+        Assert.Equal([2, 3, 4], targets);
+        Assert.Contains("Newsletters", pdf.GetPage(1).Text, StringComparison.Ordinal);
+    }
 }
