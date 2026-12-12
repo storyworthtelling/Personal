@@ -95,6 +95,9 @@ public sealed class MusicScanner
         onProgress(0, total);
         if (total == 0)
         {
+            // The duplicate rule can widen with a release while no file changes, so the
+            // pass runs on a scan with nothing to read too.
+            SetAsideDuplicates(cache);
             cache.ReaderVersion = MusicTagReader.Version;
             // nothing new or changed — the cached catalog already matches Drive
             return new MusicScanRunResult(true, new RescanOutcome(0, 0, removed));
@@ -206,12 +209,23 @@ public sealed class MusicScanner
         // Set aside, not deleted: the losing copy's file is still in Drive, and a cache that
         // forgot it found it "new" on the next scan, read it, and dropped it again — every
         // scan, for every duplicate, so the scan never came back with nothing to do.
-        cache.SetAside(DuplicateTracks.FindLosers(cache.LoadAll()));
+        SetAsideDuplicates(cache);
 
         // Only once the pass finished. A partial scan has read part of the library, and
         // marking it done would leave the rest missing the new field for good.
         cache.ReaderVersion = MusicTagReader.Version;
         return new MusicScanRunResult(true, new RescanOutcome(added, changed, removed));
+    }
+
+    // Counts only, never a title: how many copies this pass took out of the catalog.
+    private static void SetAsideDuplicates(MusicCatalogCache cache)
+    {
+        var losers = DuplicateTracks.FindLosers(cache.LoadAll());
+        cache.SetAside(losers);
+        if (losers.Count > 0)
+        {
+            AudioDiagnostics.LogInfo("MusicScanner", $"MUSIC DUPLICATES {losers.Count} set aside");
+        }
     }
 
     // How many times a file's read is attempted before it is given up on for this run.
