@@ -99,7 +99,31 @@ public class IndexHandoffContractTests
     {
         var receiver = ReceiverSource();
         Assert.Contains("GetStringExtra(SenderExtra)", receiver, StringComparison.Ordinal);
-        Assert.Contains("ReceiveBalanceAsync(", receiver, StringComparison.Ordinal);
+        Assert.Contains("ReceiveStatementAsync(", receiver, StringComparison.Ordinal);
+    }
+
+    // Phase 2, release 1: a bill's amount due and due date cross beside a balance.
+    [Theory]
+    [InlineData("AmountDueExtra")]
+    [InlineData("DueOnExtra")]
+    public void TheBillExtraKeys_MatchIndexHandoffsByteForByte(string name)
+    {
+        var expected = HandoffConstant(name);
+        Assert.Contains($"public const string {name} = \"{expected}\";", ReceiverSource(), StringComparison.Ordinal);
+    }
+
+    // Post files the mail only on Index's answer, so the receiver must give it once the statement is placed, and
+    // the value must be the one Post waits for.
+    [Fact]
+    public void TheReceiverAnswersKeptOnceTheStatementIsPlaced()
+    {
+        var post = File.ReadAllText(Path.Combine(RepoRoot(), "FocusPhone", "Codex.Domain", "Post", "MoneyMail.cs"));
+        Assert.Contains("public const int Kept = -1;", post, StringComparison.Ordinal);
+
+        var receiver = ReceiverSource();
+        Assert.Contains("public const int Kept = -1;", receiver, StringComparison.Ordinal);
+        Assert.Contains("ReceiveStatementAsync(", receiver, StringComparison.Ordinal);
+        Assert.Contains("pending?.SetResultCode(Kept)", receiver, StringComparison.Ordinal);
     }
 
     // ---- helpers ----

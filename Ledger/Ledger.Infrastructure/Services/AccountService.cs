@@ -379,8 +379,21 @@ public sealed class AccountService
 
     /// <summary>As <see cref="ApplyBalanceReceiptAsync"/>, saying which account changed and from what to what; null when none matched.</summary>
     public async Task<BalanceReceipt?> ReceiveBalanceAsync(
-        string merchantName, decimal balance, DateOnly? asOf, CancellationToken cancellationToken)
+        string merchantName, decimal balance, DateOnly? asOf, CancellationToken cancellationToken) =>
+        (await ReceiveStatementAsync(merchantName, balance, asOf, amountDue: null, dueOn: null, cancellationToken))?.Balance;
+
+    // Phase 2, release 1: a bill or statement from Post. A balance goes where a balance receipt always went; a bill's
+    // amount due becomes the account's next payment, and its due date too when the mail gave one. Null means nothing
+    // was placed (no account matched, or there was nothing to place), so Post keeps the mail.
+    public async Task<StatementPlacement?> ReceiveStatementAsync(
+        string merchantName, decimal? balance, DateOnly? asOf, decimal? amountDue, DateOnly? dueOn,
+        CancellationToken cancellationToken)
     {
+        if (balance is null && amountDue is null)
+        {
+            return null;
+        }
+
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var institutions = await db.Institutions.Include(i => i.Accounts).ToListAsync(cancellationToken);
 
@@ -411,15 +424,30 @@ public sealed class AccountService
         }
 
         var matched = institutions.SelectMany(i => i.Accounts).First(a => a.Id == matchedAccountId);
-        var was = matched.CurrentBalance;
-        matched.CurrentBalance = balance;
-        // A Post balance's as-of is a DATE (mockup 15's "From Post, Sep 12"), stored at UTC midnight like a due
-        // date and read back through CalendarDate. A receipt with no statement date is dated the phone's day
-        // today — not UTC's, which is already tomorrow on a US evening.
-        matched.BalanceAsOfUtc = CalendarDate.ToStored(asOf ?? CalendarDate.PhoneDay(clock.UtcNow));
-        matched.BalanceSource = BalanceSource.Post;
+        BalanceReceipt? receipt = null;
+        if (balance is { } now)
+        {
+            var was = matched.CurrentBalance;
+            matched.CurrentBalance = now;
+            // A Post balance's as-of is a DATE (mockup 15's "From Post, Sep 12"), stored at UTC midnight like a due
+            // date and read back through CalendarDate. A receipt with no statement date is dated the phone's day
+            // today — not UTC's, which is already tomorrow on a US evening.
+            matched.BalanceAsOfUtc = CalendarDate.ToStored(asOf ?? CalendarDate.PhoneDay(clock.UtcNow));
+            matched.BalanceSource = BalanceSource.Post;
+            receipt = new BalanceReceipt(matched.Name, was, now);
+        }
+
+        if (amountDue is { } due)
+        {
+            matched.NextPaymentAmount = due;
+            if (dueOn is { } day)
+            {
+                matched.NextPaymentDueDate = CalendarDate.ToStored(day);
+            }
+        }
+
         await db.SaveChangesAsync(cancellationToken);
-        return new BalanceReceipt(matched.Name, was, balance);
+        return new StatementPlacement(matched.Name, receipt);
     }
 
     // Audit W2: a statement the owner read with Plate from this account's post-it. Index asked on the account's

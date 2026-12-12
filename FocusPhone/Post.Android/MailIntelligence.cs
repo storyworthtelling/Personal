@@ -92,7 +92,6 @@ internal static class MailIntelligence
 
                 database.Judgements.Remember(item.SourceId, reading.Kind.Value, now);
                 database.Cache.Upsert([item with { MailClass = reading.Kind }]);
-                HandOverAnyBalance(context, item, reading.Kind.Value);
             }
             catch (Exception e)
             {
@@ -112,6 +111,7 @@ internal static class MailIntelligence
 
         TrashJunk(context, database, now);
         OfferNewsletters(context, database, now);
+        OfferStatements(context, database, now);
         await FlyerIntake.RunAsync(context, flyers, events, now);
         PostAddedCourier.Send(context, now);
 
@@ -196,20 +196,41 @@ internal static class MailIntelligence
         }
     }
 
-    // A balance is Index's business; a bill's amount and due date stay here on the row.
-    private static void HandOverAnyBalance(Context context, TimelineItem item, MailClass kind)
+    // Bills and statements are Index's business (Phase 2, release 1): each one with money in it is offered on every
+    // sync until Index places it on an account, and then it files itself. The account the owner linked this contact
+    // to, if any, is the name Index is given; otherwise the contact's own name.
+    private static void OfferStatements(Context context, TimelineDatabase database, DateTimeOffset now)
     {
-        if (kind is not (MailClass.Bill or MailClass.Transactional))
+        var offered = 0;
+        var held = 0;
+        StatementLinks? links = null;
+        foreach (var item in database.Cache.LoadRecent(limit: 300))
         {
-            return;
+            if (item.Kind != TimelineItemKind.Email || item.MailClass is not { } kind)
+            {
+                continue;
+            }
+
+            links ??= StatementLinkStore.Load(context);
+            var senderName = links.AccountFor(item.ContactKey) ?? ResolveSenderName(context, item.ContactKey);
+            if (IndexHandoff.StatementFor(kind, MoneyMail.Read(item.Subject, item.Body), senderName) is not { } statement)
+            {
+                continue;
+            }
+
+            if (IndexCourier.Offer(context, item, statement, now))
+            {
+                offered++;
+            }
+            else
+            {
+                held++;
+            }
         }
 
-        var facts = MoneyMail.Read(item.Subject, item.Body);
-        // The account the owner linked this contact to, if any, is the name Index is given; otherwise the contact's own name.
-        var senderName = StatementLinkStore.Load(context).AccountFor(item.ContactKey) ?? ResolveSenderName(context, item.ContactKey);
-        if (IndexHandoff.PayloadFor(facts, senderName) is { } payload)
+        if (offered + held > 0)
         {
-            IndexCourier.Send(context, payload);
+            PostDiagnostics.LogInfo("Mail", $"MAIL STATEMENTS {offered} offered to Index, {held} not sent"); // not copy: a log line
         }
     }
 
