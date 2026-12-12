@@ -38,9 +38,9 @@ public sealed record ReadBackReport
 
         Add(lines, "Added to the calendar: ", EventsAdded);
         Add(lines, "Added to your tasks: ", TasksAdded);
-        Add(lines, "Ticked off: ", Ticked);
+        Add(lines, "Checked off: ", Ticked);
         Add(lines, "Couldn’t add to the calendar — write it again: ", EventsNotAdded);
-        Add(lines, "Couldn’t tick off: ", TicksNotLanded);
+        Add(lines, "Couldn’t check off: ", TicksNotLanded);
         return lines;
     }
 

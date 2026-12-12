@@ -34,7 +34,7 @@ public static class ChecklistTicks
             question.Append(i + 1).Append(". ").Append(shown.Lines[i].Title).Append('\n');
         }
 
-        return question.Append("Which boxes are ticked?").ToString();
+        return question.Append("Which boxes are checked?").ToString();
     }
 
     /// <summary>
@@ -53,7 +53,7 @@ public static class ChecklistTicks
         try
         {
             using var document = JsonDocument.Parse(reply[start..(end + 1)]);
-            if (!document.RootElement.TryGetProperty("ticked", out var ticked) || ticked.ValueKind != JsonValueKind.Array)
+            if (!document.RootElement.TryGetProperty("checked", out var ticked) || ticked.ValueKind != JsonValueKind.Array)
             {
                 return [];
             }

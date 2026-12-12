@@ -36,13 +36,13 @@ public class ChecklistTicksTests
     [Fact]
     public void ATickedNumberIsTheLinePrintedThere()
     {
-        var ticked = ChecklistTicks.Parse("""{"ticked":[1,3]}""", Page);
+        var ticked = ChecklistTicks.Parse("""{"checked":[1,3]}""", Page);
 
         Assert.Equal(["t1", "c1"], ticked.Select(line => line.Id));
     }
 
     [Theory]
-    [InlineData("""{"ticked":[0,4,2,2,"1"]}""")]
+    [InlineData("""{"checked":[0,4,2,2,"1"]}""")]
     [InlineData("not json at all")]
     [InlineData("""{"marked":[1]}""")]
     public void ANumberNeverPrintedARepeatOrAnotherShapeTicksNothingMore(string reply)

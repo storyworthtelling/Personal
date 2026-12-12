@@ -243,7 +243,7 @@ public partial class TasksPage : BinderPage
 
         if (task.DoneOn is not null)
         {
-            return "Ticked off on the page — won’t print";
+            return "Checked off on the page — won’t print";
         }
 
         if (task.Unparsed)

@@ -22,7 +22,7 @@ public class ReadBackReportTests
             [
                 "Added to the calendar: Dentist, Recital",
                 "Added to your tasks: Call the plumber",
-                "Ticked off: Vitamins",
+                "Checked off: Vitamins",
             ],
             report.Lines());
     }
@@ -35,7 +35,7 @@ public class ReadBackReportTests
         Assert.Equal(
             [
                 "Couldn’t add to the calendar — write it again: Dentist",
-                "Couldn’t tick off: Empty the dishwasher",
+                "Couldn’t check off: Empty the dishwasher",
             ],
             report.Lines());
     }

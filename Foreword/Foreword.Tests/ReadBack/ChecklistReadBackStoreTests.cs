@@ -51,7 +51,7 @@ public class ChecklistReadBackStoreTests : IDisposable
                 body = request.Content!.ReadAsStringAsync().Result;
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent($$"""{"content":[{"type":"text","text":{{JsonSerializer.Serialize("""{"ticked":[2]}""")}}}]}"""),
+                    Content = new StringContent($$"""{"content":[{"type":"text","text":{{JsonSerializer.Serialize("""{"checked":[2]}""")}}}]}"""),
                 };
             })),
             Options.Create(new AnthropicOptions { ApiKey = "key", Model = "m" }));

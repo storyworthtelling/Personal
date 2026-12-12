@@ -14,10 +14,10 @@ public sealed class ClaudeChecklistTickReader : IChecklistTickReader
 {
     private const string Instruction =
         "You are reading a printed planner that has been hand-written on. One page is headed \"Checklist\" and lists short lines, "
-        + "each beside an empty square box, under the headings Morning, During the day, Evening and Shared. The owner ticks a box "
-        + "with the pen (a tick, a cross, a scribble, a fill or a line struck through the words) to say the line is done. "
-        + "Reply with only JSON of the form {\"ticked\":[numbers]}, using the numbers given with the page, listing every line whose "
-        + "box is clearly marked. A box that is empty, or writing anywhere else on the page, is not a tick. When you are not sure, "
+        + "each beside an empty square box, under the headings Morning, During the day, Evening and Shared. The owner marks a box "
+        + "with the pen (a check mark, a cross, a scribble, a fill or a line struck through the words) to say the line is done. "
+        + "Reply with only JSON of the form {\"checked\":[numbers]}, using the numbers given with the page, listing every line whose "
+        + "box is clearly marked. A box that is empty, or writing anywhere else on the page, is not marked. When you are not sure, "
         + "leave the number out. Ignore every other handwriting on every page.";
 
     private readonly PageReader reader;

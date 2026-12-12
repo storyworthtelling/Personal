@@ -617,7 +617,7 @@ public class DailyDeliveryServiceTests
     {
         taskStore.Save(new ForewordTask { Id = "t1", Title = "Call the plumber", Kind = TaskKind.Once });
         YesterdaysChecklist(new ChecklistLine("t1", "Call the plumber", Chore: false));
-        var reader = new FakeTickReader("""{"ticked":[1]}""");
+        var reader = new FakeTickReader("""{"checked":[1]}""");
         tickReader = reader;
         SetupYesterdayDoc("The Day 2026-06-01", "day-y", []);
 
@@ -626,7 +626,7 @@ public class DailyDeliveryServiceTests
         Assert.Equal(Date.AddDays(-1), taskStore.All().Single().DoneOn);
         Assert.Contains("1. Call the plumber", reader.Question);
         Assert.DoesNotContain(Composed().Tasks, t => t.Task.Id == "t1");
-        Assert.Contains("Ticked off: Call the plumber", Composed().YesterdaysPage.Lines());
+        Assert.Contains("Checked off: Call the plumber", Composed().YesterdaysPage.Lines());
     }
 
     [Fact]
@@ -635,13 +635,13 @@ public class DailyDeliveryServiceTests
         var chores = new FakeChoreLines(() => []);
         sharedChores = chores;
         YesterdaysChecklist(new ChecklistLine("c1", "Empty the dishwasher", Chore: true));
-        tickReader = new FakeTickReader("""{"ticked":[1]}""");
+        tickReader = new FakeTickReader("""{"checked":[1]}""");
         SetupYesterdayDoc("The Day 2026-06-01", "day-y", []);
 
         await CreateService().DeliverDailyDocuments(Date);
 
         Assert.Equal([("c1", Date.AddDays(-1))], chores.Completed);
-        Assert.Contains("Ticked off: Empty the dishwasher", Composed().YesterdaysPage.Lines());
+        Assert.Contains("Checked off: Empty the dishwasher", Composed().YesterdaysPage.Lines());
     }
 
     [Fact]
@@ -649,13 +649,13 @@ public class DailyDeliveryServiceTests
     {
         sharedChores = new FakeChoreLines(() => []) { RefuseCompletion = true };
         YesterdaysChecklist(new ChecklistLine("c1", "Empty the dishwasher", Chore: true));
-        tickReader = new FakeTickReader("""{"ticked":[1]}""");
+        tickReader = new FakeTickReader("""{"checked":[1]}""");
         SetupYesterdayDoc("The Day 2026-06-01", "day-y", []);
 
         var result = await CreateService().DeliverDailyDocuments(Date);
 
         Assert.True(result.Uploaded);
-        Assert.Contains("Couldn’t tick off: Empty the dishwasher", Composed().YesterdaysPage.Lines());
+        Assert.Contains("Couldn’t check off: Empty the dishwasher", Composed().YesterdaysPage.Lines());
     }
 
     [Fact]
