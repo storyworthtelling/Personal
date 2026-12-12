@@ -89,7 +89,9 @@ public class MessagesNotificationListener : NotificationListenerService
                 .ToList());
         PostDiagnostics.LogText("Notifications", TextTrail.Notice(notice, DateTimeOffset.UtcNow));
 
-        var items = MessagingNoticeMapper.Map(notice, ContactKey);
+        // A group the bridge has listed is that group, so this copy threads with the bridge's (Phase 2, release 1).
+        var bridgeGroup = notice.IsGroup ? BridgeGroup(notice) : null;
+        var items = MessagingNoticeMapper.Map(notice, ContactKey, bridgeGroup);
         Cache(items.ToList());
         Alert(notice, items);
 
@@ -106,6 +108,19 @@ public class MessagesNotificationListener : NotificationListenerService
             }
         }
         return true;
+    }
+
+    private BridgeConversation? BridgeGroup(MessagingNotice notice)
+    {
+        try
+        {
+            return KnownConversationStore.Load(this).GroupFor(notice.ConversationId, notice.Title);
+        }
+        catch (Exception e)
+        {
+            PostDiagnostics.LogWarning("Notifications", "Could not read the conversations the bridge listed", e);
+            return null;
+        }
     }
 
     // Messages' own notification cannot be seen or felt on the locked phone (the status bar

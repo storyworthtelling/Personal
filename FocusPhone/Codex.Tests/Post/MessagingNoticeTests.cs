@@ -163,4 +163,44 @@ public class MessagingNoticeTests
         Assert.Null(MessagingNoticeMapper.GroupTitle(
             new MessagingNotice("conv-7", "Avery Example", IsGroup: false, [])));
     }
+
+    private static BridgeConversation BridgeGroup() => new("g9", "Book club", true,
+    [
+        new BridgeParticipant("1", "+15550100", "Me", true),
+        new BridgeParticipant("p2", "+1 555 010 0001", "Avery Example", false),
+        new BridgeParticipant("p3", "+15550100002", "Blake Example", false),
+        new BridgeParticipant("p4", "+15550100003", "Cass Example", false),
+    ]);
+
+    // A group the bridge knows is that group, whichever route a message came by: a notification's copy threads with
+    // the bridge's (so it yields to it, and one filing takes the whole group), knows every member, and replies into
+    // the same Messages conversation (Phase 2, release 1).
+    [Fact]
+    public void AGroupTheBridgeKnowsThreadsAsThatGroup()
+    {
+        var items = MessagingNoticeMapper.Map(
+            Group(new NoticeMessage("Avery Example", T0, "Thursday?"), new NoticeMessage(null, T0 + 1000, "Yes")),
+            KeyFor,
+            BridgeGroup());
+
+        Assert.All(items, item => Assert.Equal("gm:g9", item.GroupId));
+        Assert.All(items, item => Assert.Equal("g9", item.ExternalConversationId));
+        Assert.All(items, item => Assert.Equal(["5550100001", "5550100002", "5550100003"], item.Participants));
+        Assert.All(items, item => Assert.Equal(["+1 555 010 0001", "+15550100002", "+15550100003"], item.ParticipantAddresses));
+        Assert.True(GroupMembership.IsKnown(items[0].GroupId));
+        // The sender's copy keeps its id, so a copy already cached is moved into the group rather than doubled.
+        Assert.Equal($"5550100001:{T0}", items[0].SourceId);
+        Assert.Equal("gm:g9", items[1].ContactKey);
+    }
+
+    [Fact]
+    public void AOneToOneIgnoresAKnownGroup()
+    {
+        var notice = new MessagingNotice("conv-7", "Avery Example", IsGroup: false, [new NoticeMessage("Avery Example", T0, "hi")]);
+
+        var item = Assert.Single(MessagingNoticeMapper.Map(notice, KeyFor, BridgeGroup()));
+
+        Assert.Null(item.GroupId);
+        Assert.Null(item.ExternalConversationId);
+    }
 }

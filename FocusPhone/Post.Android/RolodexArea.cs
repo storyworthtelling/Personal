@@ -5,6 +5,7 @@ using Android.Widget;
 using Codex.Domain.Design;
 using Codex.Domain.Plate;
 using Codex.Domain.Policy;
+using Codex.Domain.Post;
 using Codex.Domain.Timeline;
 using Codex.Ui;
 using Storyworthtelling.Materials;
@@ -19,6 +20,7 @@ namespace Post;
 public sealed class RolodexArea(Activity host) : PostArea(host)
 {
     private IReadOnlyList<ContactPicker.Person> people = [];
+    private IReadOnlyList<RolodexGroup> groups = [];
     private string query = string.Empty;
     private FilterField? filter;
     private (int Total, int WithoutPhoto) photos;
@@ -37,6 +39,24 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
         {
             people = []; // READ_CONTACTS not granted yet; manual entry still works.
             photos = (0, 0);
+        }
+        groups = Groups();
+    }
+
+    // Every group Google Messages has, named as the Mailbox names it (Phase 2, release 1).
+    private IReadOnlyList<RolodexGroup> Groups()
+    {
+        try
+        {
+            return RolodexGroups.Rows(
+                KnownConversationStore.Load(Host),
+                GroupNameStore.Load(Host),
+                key => ContactNameResolver.DisplayName(Host, key));
+        }
+        catch (Exception e)
+        {
+            PostDiagnostics.LogWarning("Rolodex", "Could not list the groups", e); // not copy: a log line
+            return [];
         }
     }
 
@@ -63,7 +83,7 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
             query = text;
             Invalidate();
         };
-        filter.Visibility = FilterMatch.IsWarranted(people.Count) ? ViewStates.Visible : ViewStates.Gone;
+        filter.Visibility = FilterMatch.IsWarranted(people.Count + groups.Count) ? ViewStates.Visible : ViewStates.Gone;
         column.AddView(filter, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
@@ -86,23 +106,31 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
                 ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         }
 
+        // Groups first, since there are few of them; a tap opens the group's correspondence to text it.
+        var shownGroups = RolodexGroups.Matching(groups, query);
+
         var frame = new FrameLayout(Host);
         var list = new ListView(Host);
         PaperUi.StylePaperList(Host, list);
-        list.Adapter = new PaperListAdapter(Host, shown
-            .Select(person => new PaperListRow(person.Name, Reachable(person)))
+        list.Adapter = new PaperListAdapter(Host, shownGroups
+            .Select(group => new PaperListRow(group.Title, "Group · " + group.Members))
+            .Concat(shown.Select(person => new PaperListRow(person.Name, Reachable(person))))
             .ToList());
         list.ItemClick += (_, e) =>
         {
-            if (e.Position >= 0 && e.Position < shown.Count)
+            if (e.Position >= 0 && e.Position < shownGroups.Count)
             {
-                ShowChannelChooser(shown[e.Position]);
+                (Host as PostActivity)?.OpenCorrespondence(shownGroups[e.Position].ThreadKey);
+            }
+            else if (e.Position - shownGroups.Count is var at && at >= 0 && at < shown.Count)
+            {
+                ShowChannelChooser(shown[at]);
             }
         };
         frame.AddView(list, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
-        var empty = PaperUi.EmptyState(Host, people.Count == 0
+        var empty = PaperUi.EmptyState(Host, people.Count + groups.Count == 0
             ? "No contacts yet.\n\nGrant contacts access, or reach someone by typing their number below."
             : "No one by that name.");
         frame.AddView(empty, new FrameLayout.LayoutParams(
