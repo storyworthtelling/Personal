@@ -722,6 +722,21 @@ public class DashRelayTests
     }
 
     [Fact]
+    public void ReadOnTheWatchIsReadInGoogleMessagesThroughWhatTheWristShowed()
+    {
+        TimelineItem[] items =
+        [
+            Text(Lee, -10) with { SourceId = "gm:m1", ExternalConversationId = "c1" },
+            Text(Lee, -5) with { SourceId = "gm:m2", ExternalConversationId = "c1" },
+            Text(Lee, -1, "One more thing.") with { SourceId = "gm:m3", ExternalConversationId = "c1" },
+        ];
+
+        var plan = Relay(items).Read(new DashRead(KeyOf(Lee), items[1].TimestampUtc));
+
+        Assert.Equal([new MessagesRead("c1", "m2", items[1].TimestampUtc)], plan.Reads);
+    }
+
+    [Fact]
     public void ALaterTextStaysUnread()
     {
         TimelineItem[] items = [Text(Lee, -10), Text(Lee, -5), Text(Lee, -1, "One more thing.")];

@@ -36,7 +36,11 @@ public sealed record DashSendPlan(
 public sealed record DashActPlan(DashOutcome Outcome, IReadOnlyList<TimelineItem> Items, TimeSpan Window, TimeSpan SyncAfter);
 
 /// <summary>A read from the wrist: the thread to stamp read, and the stamp.</summary>
-public sealed record DashReadPlan(DashOutcome Outcome, string? ThreadKey, DateTimeOffset Stamp);
+public sealed record DashReadPlan(DashOutcome Outcome, string? ThreadKey, DateTimeOffset Stamp)
+{
+    /// <summary>The Google Messages conversations to mark read through what the wrist showed (Phase 2, release 1).</summary>
+    public IReadOnlyList<MessagesRead> Reads { get; init; } = [];
+}
 
 /// <summary>A photo the wrist asked for (B5): the message that carries it, and which of its attachments it is.</summary>
 public sealed record DashPhotoPlan(TimelineItem Item, AttachmentRef Attachment);
@@ -239,7 +243,10 @@ public sealed partial class DashRelay
         var seen = Shown(thread).Where(item => item.TimestampUtc.ToUnixTimeMilliseconds() <= through).ToList();
         return seen.Count == 0
             ? new DashReadPlan(DashOutcome.Unknown, null, default)
-            : new DashReadPlan(DashOutcome.Marked, thread.ContactKey, snapshot.ReadState.Through(thread.ContactKey, seen.Max(item => item.TimestampUtc)));
+            : new DashReadPlan(DashOutcome.Marked, thread.ContactKey, snapshot.ReadState.Through(thread.ContactKey, seen.Max(item => item.TimestampUtc)))
+            {
+                Reads = MessagesReads.For(seen),
+            };
     }
 
     /// <summary>
