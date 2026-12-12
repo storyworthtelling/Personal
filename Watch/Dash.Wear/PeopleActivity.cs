@@ -41,6 +41,8 @@ public sealed class PeopleActivity : Activity
     private bool askingCall;
     private bool resumed;
 
+    public static Intent For(Context context) => new(context, typeof(PeopleActivity));
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
@@ -97,11 +99,16 @@ public sealed class PeopleActivity : Activity
     // The one permission Dash asks for (B7): without it the platform never says the watch's call state went idle, and no
     // note is offered. The system's own prompt; refused, Dash works as before, and Android stops asking after twice. Then
     // the call screening role (B8), which the platform asks for in its own prompt in turn.
+    // Phase 2, release 1: Dash's own notice for a text needs POST_NOTIFICATIONS, asked in the same prompt; refused, the
+    // wrist still buzzes and the text is on People waiting.
     private void HearCalls()
     {
-        if (CheckSelfPermission(Manifest.Permission.ReadPhoneState) != Permission.Granted)
+        var missing = new[] { Manifest.Permission.ReadPhoneState, Manifest.Permission.PostNotifications }
+            .Where(permission => CheckSelfPermission(permission) != Permission.Granted)
+            .ToArray();
+        if (missing.Length > 0)
         {
-            RequestPermissions([Manifest.Permission.ReadPhoneState], PhoneStateRequest);
+            RequestPermissions(missing, PhoneStateRequest);
             return;
         }
         ScreenCalls();

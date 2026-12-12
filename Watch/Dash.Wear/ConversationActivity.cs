@@ -63,6 +63,7 @@ public sealed class ConversationActivity : Activity
             return;
         }
 
+        ArrivalNotices.Clear(this, key);
         round = new Round(this);
         var pill = (int)Math.Ceiling(WatchPaints.TouchTarget(this));
         var replyCentre = group ? DashLayout.ReplyToAllCentre : DashLayout.ReplyCentre;

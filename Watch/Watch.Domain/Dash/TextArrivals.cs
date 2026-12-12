@@ -9,8 +9,9 @@ public sealed record TextBuzz(HapticDecision Decision, BuzzUsage Usage);
 /// The wrist's two short taps for a text (P14 B8; WD §7, A12, A35): each arrival Post tells it of buzzes once, by
 /// <see cref="HapticPlan.ForText"/>. The same arrival told again stays still, and so does one that crossed too late to
 /// mean anything now. Overnight a favourite's text is played as someone asking for the owner, the kind of buzz the watch's
-/// own Do Not Disturb lets through when it lets starred and repeat callers ring; everyone else's is still. Kept in memory
-/// only, a few dozen at most.
+/// own Do Not Disturb lets through when it lets starred and repeat callers ring; everyone else's is still. A watch off the
+/// wrist stays still (Phase 2, release 1), and the arrival is remembered, so putting it back on doesn't catch up. Kept in
+/// memory only, a few dozen at most.
 /// </summary>
 public sealed class TextArrivals
 {
@@ -25,7 +26,7 @@ public sealed class TextArrivals
 
     public static TextArrivals Shared { get; } = new();
 
-    public TextBuzz Heard(DashArrived arrived, DateTimeOffset now, bool overnight, SessionState state = SessionState.None)
+    public TextBuzz Heard(DashArrived arrived, DateTimeOffset now, bool overnight, SessionState state = SessionState.None, Wrist wrist = Wrist.Unknown)
     {
         var quiet = new TextBuzz(HapticDecision.Silent, BuzzUsage.Notification);
         lock (gate)
@@ -41,7 +42,7 @@ public sealed class TextArrivals
             }
         }
 
-        if (now - arrived.At > Fresh)
+        if (now - arrived.At > Fresh || WristReading.Stills(wrist))
         {
             return quiet;
         }

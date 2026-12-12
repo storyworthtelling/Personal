@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Dash's manifest (P14 B4). Its screens are declared by attributes under their frozen names (WatchIdentity); what no
-  attribute expresses is here. WatchInvariantsTests reads this file: the package, the watch feature, its two permissions
-  (READ_PHONE_STATE, B7; VIBRATE, B8), and the system input it may see.
+  attribute expresses is here. WatchInvariantsTests reads this file: the package, the watch feature, its three permissions
+  (READ_PHONE_STATE, B7; VIBRATE, B8; POST_NOTIFICATIONS, Phase 2), and the system input it may see.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.storyworthtelling.focusphone.communication">
   <!-- A watch app, by Wear OS's own marker. It also keeps this APK off the phone, where it would replace Post. -->
@@ -15,6 +15,9 @@
 
   <!-- The wrist's two short taps for a text (P14 B8; WD §7, A12): a permission granted at install, with no prompt. -->
   <uses-permission android:name="android.permission.VIBRATE" />
+
+  <!-- Phase 2, release 1: Dash's own notice for a text, in place of Post's mirrored one; asked as People waiting opens. -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
   <!-- Android 11+ resolves another app's activity only for an intent the app names: the system's dictation, and the
        system's input screen with its keyboard (W-5.1.2). -->
