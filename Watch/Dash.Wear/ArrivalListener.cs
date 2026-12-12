@@ -12,8 +12,9 @@ namespace Dash.Wear;
 /// Dash's ear for a text arriving (P14 B8; WD §7, A12, A35): Play services wakes it, with no process running, for
 /// <c>dash/arrived</c> alone, which Post tells the wrist where the phone itself alerts for a text. The wrist gives its two
 /// short taps once for each (<see cref="TextArrivals"/>): by day for everyone; overnight, whenever the watch's own Do Not
-/// Disturb or Bedtime mode holds, only for a favourite, starred in the phone's contacts. Nothing is posted and nothing is
-/// marked (WD §1); the tile is asked to be drawn again. Post's answers to Dash's asks never come here: they go to the
+/// Disturb or Bedtime mode holds, only for a favourite, starred in the phone's contacts; and only while the watch is worn
+/// (Phase 2, release 1, <see cref="WristSense"/>). Then Dash posts its own notice for the text (<see cref="ArrivalNotices"/>),
+/// in place of Post's, which stays on the phone; nothing is marked (WD §1), and the tile is asked to be drawn again. Post's answers to Dash's asks never come here: they go to the
 /// live ear while an ask waits (<see cref="PostLink"/>).
 /// </summary>
 [Service(Name = WatchIdentity.DashArrivalListenerName, Exported = true)]
@@ -37,7 +38,7 @@ public sealed class ArrivalListener : WearableListenerService
         DashLog.Info(DashLogLines.Receipt(path, read, DashEnd.Dash));
 
         var context = ApplicationContext ?? this;
-        var buzz = TextArrivals.Shared.Heard(arrived, DateTimeOffset.UtcNow, Overnight.During(InterruptionsOf(context)));
+        var buzz = TextArrivals.Shared.Heard(arrived, DateTimeOffset.UtcNow, Overnight.During(InterruptionsOf(context)), wrist: WristSense.Read(context));
         var buzzed = false;
         try
         {
@@ -49,6 +50,7 @@ public sealed class ArrivalListener : WearableListenerService
             DashLog.Quiet("DASH a text arrived but the wrist couldn’t buzz", failure);
         }
         DashLog.Info(DashLogLines.Outcome(path, buzzed ? DashOutcome.Buzzed : DashOutcome.Quiet));
+        ArrivalNotices.Show(context, arrived);
         PeopleTileService.Refresh(context);
     }
 

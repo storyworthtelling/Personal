@@ -425,18 +425,18 @@ public class WatchInvariantsTests
     }
 
     [Fact]
-    public void DashAsksOnlyToHearACallEndAndToBuzz()
+    public void DashAsksOnlyToHearACallEndToBuzzAndToNotify()
     {
         // The Data Layer needs none, and the system's own dictation and keyboard ask for what they need themselves. B7's:
         // the platform tells an app the watch's call state went idle only if it holds READ_PHONE_STATE. B8's: the wrist's
-        // two short taps for a text need VIBRATE, a permission granted at install. The call screening role is a role, not a
-        // permission. Nothing that reads a number (the call log, the phone's own number, the contacts) and nothing that
-        // posts a notification.
+        // two short taps for a text need VIBRATE, a permission granted at install. Phase 2's: Dash's own notice for a text
+        // needs POST_NOTIFICATIONS, asked as People waiting opens. The call screening role is a role, not a permission.
+        // Nothing that reads a number (the call log, the phone's own number, the contacts).
         var manifest = Text(Dash("Properties", "AndroidManifest.xml"));
         var attributes = DashSources().Count(path => Regex.IsMatch(File.ReadAllText(path), @"\[assembly:\s*UsesPermission"));
         var asked = Regex.Matches(manifest, @"<uses-permission\s+android:name=""(?<name>[^""]+)""").Select(match => match.Groups["name"].Value);
 
-        Assert.Equal(["android.permission.READ_PHONE_STATE", "android.permission.VIBRATE"], asked);
+        Assert.Equal(["android.permission.READ_PHONE_STATE", "android.permission.VIBRATE", "android.permission.POST_NOTIFICATIONS"], asked);
         Assert.Equal(0, attributes);
     }
 
@@ -530,13 +530,22 @@ public class WatchInvariantsTests
     [Fact]
     public void MailIsSilentAndUnmarked()
     {
-        // A11: never a buzz; WD §1 and the owner's ruling: no unread mark. Nothing in Dash posts a notification, the one
-        // buzz is a text's (B8), and a mail line draws no mark in Dash's colour and is only read, never opened.
+        // A11: never a buzz; WD §1 and the owner's ruling: no unread mark. The one buzz is a text's (B8), and the one
+        // notification is a text's own notice (Phase 2, release 1: ArrivalNotices, posted only from the text's ear); a mail
+        // line draws no mark in Dash's colour and is only read, never opened.
         var code = DashCode();
-        foreach (var buzz in new[] { "Vibrat", "HapticFeedback", "Notification.Builder", "NotificationCompat", "NotificationChannel", ".Notify(" })
+        // A channel that turns vibration off is no buzz; only the vibrator itself is.
+        foreach (var buzz in new[] { "Vibrator", "VibrationEffect", "Vibrate(", "HapticFeedback" })
         {
             Assert.DoesNotContain(buzz, code, StringComparison.Ordinal);
         }
+        var notifying = DashSources()
+            .Where(path => Regex.IsMatch(Code(path), @"Notification\.Builder|NotificationCompat|new NotificationChannel|\.Notify\("))
+            .Select(Path.GetFileName)
+            .ToList();
+        Assert.Equal(["ArrivalNotices.cs"], notifying);
+        var showing = DashSources().Where(path => Code(path).Contains("ArrivalNotices.Show(", StringComparison.Ordinal)).Select(Path.GetFileName).ToList();
+        Assert.Equal(["ArrivalListener.cs"], showing);
         foreach (var mail in new[] { "MailActivity.cs", "MailRowView.cs" })
         {
             Assert.DoesNotContain("WatchBuzz", Code(Dash(mail)), StringComparison.Ordinal);
@@ -1238,7 +1247,7 @@ public class WatchInvariantsTests
         foreach (var call in new[]
         {
             "TextArrivals.Shared.Heard(", "Overnight.During(", "CurrentInterruptionFilter", "HapticAction.Buzz", "buzz.Decision.Pattern", "buzz.Usage",
-            "DashOutcome.Buzzed", "DashOutcome.Quiet", "PeopleTileService.Refresh(",
+            "DashOutcome.Buzzed", "DashOutcome.Quiet", "PeopleTileService.Refresh(", "WristSense.Read(", "ArrivalNotices.Show(",
         })
         {
             Assert.Contains(call, ear, StringComparison.Ordinal);
@@ -1250,7 +1259,8 @@ public class WatchInvariantsTests
     public void TheArrivalEarHearsOneThingAndAsksNothing()
     {
         // Play services wakes it for dash/arrived alone (Post's answers go to the live ear, PostLink), and it does no Data
-        // Layer work of its own: it buzzes, and asks the tile to be drawn again.
+        // Layer work of its own: it buzzes, hands the notice to ArrivalNotices (which asks People waiting for the name), and
+        // asks the tile to be drawn again.
         var ear = Code(Dash("ArrivalListener.cs"));
 
         Assert.Contains("[Service(Name = WatchIdentity.DashArrivalListenerName, Exported = true)]", ear, StringComparison.Ordinal);
@@ -1261,6 +1271,41 @@ public class WatchInvariantsTests
         {
             Assert.DoesNotContain(work, ear, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void TheWristIsReadByItsOffBodySensorBoundedAndUnregistered()
+    {
+        // Phase 2, release 1: the watch buzzes only while it's worn. The platform's off-body sensor is read once, waited for
+        // briefly, and let go of whatever it said; no answer is an unknown wrist, which still buzzes.
+        var sense = Code(Dash("WristSense.cs"));
+        foreach (var call in new[] { "SensorType.LowLatencyOffbodyDetect", "RegisterListener(", "UnregisterListener(", "WristReading.From(", "Wait" })
+        {
+            Assert.Contains(call, sense, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void DashPostsItsOwnNoticeForAText()
+    {
+        // Phase 2, release 1: Dash owns an actionable notification, not Post's mirrored one. It asks People waiting for the
+        // name (bounded, off the main thread), posts on its own silent channel (the buzz is the wrist's own, by the plan),
+        // under the correspondence as its tag so the next text replaces it, opens the conversation, and offers Reply.
+        var notices = Code(Dash("ArrivalNotices.cs"));
+        foreach (var call in new[]
+        {
+            "PostLink.Shared.AskAsync(", "new DashPeopleAsk()", "ArrivalNotice.For(", "WatchIdentity.DashTextsChannel", "SetSound(null, null)",
+            "EnableVibration(false)", "SetOnlyAlertOnce(true)", "ConversationActivity.For(", "ReplyActivity.For(", "notice.ReplyLabel",
+            "PendingIntentFlags.Immutable", "WatchIdentity.DashTextNotificationId", "Notify(notice.Key,", "AreNotificationsEnabled",
+        })
+        {
+            Assert.Contains(call, notices, StringComparison.Ordinal);
+        }
+
+        // Opening the conversation clears its notice.
+        Assert.Contains("ArrivalNotices.Clear(this, key)", Code(Dash("ConversationActivity.cs")), StringComparison.Ordinal);
+        // People waiting asks for the notices' permission once, as it opens.
+        Assert.Contains("Manifest.Permission.PostNotifications", Code(Dash("PeopleActivity.cs")), StringComparison.Ordinal);
     }
 
     [Fact]

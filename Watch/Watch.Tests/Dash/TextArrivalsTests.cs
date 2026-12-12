@@ -102,5 +102,26 @@ public class TextArrivalsTests
     }
 
     [Fact]
+    public void OffTheWristATextStaysStill() =>
+        Assert.Equal(HapticDecision.Silent, new TextArrivals().Heard(Lee(), T0, overnight: false, wrist: Wrist.Off).Decision);
+
+    [Fact]
+    public void OnTheWristOrUnknownATextBuzzes()
+    {
+        Assert.Equal(HapticAction.Buzz, new TextArrivals().Heard(Lee(), T0, overnight: false, wrist: Wrist.Worn).Decision.Action);
+        Assert.Equal(HapticAction.Buzz, new TextArrivals().Heard(Lee(), T0, overnight: false, wrist: Wrist.Unknown).Decision.Action);
+    }
+
+    [Fact]
+    public void ATextHeardOffTheWristDoesntBuzzWhenToldAgain()
+    {
+        // Put back on, the watch doesn't catch up on a text that arrived while it lay on the desk: the notice waits instead.
+        var arrivals = new TextArrivals();
+        arrivals.Heard(Lee(), T0, overnight: false, wrist: Wrist.Off);
+
+        Assert.Equal(HapticAction.Silent, arrivals.Heard(Lee(), T0.AddSeconds(5), overnight: false, wrist: Wrist.Worn).Decision.Action);
+    }
+
+    [Fact]
     public void TheSharedOneIsOne() => Assert.Same(TextArrivals.Shared, TextArrivals.Shared);
 }

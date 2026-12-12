@@ -363,6 +363,16 @@ public class DashRelayGuardTests
     }
 
     [Fact]
+    public void PostsTextNoticeStaysOnThePhone()
+    {
+        // Phase 2, release 1: Dash owns the wrist's notice for a text, so Post's own is kept off the watch rather than
+        // mirrored there beside it.
+        var notifications = Code($"{Post}/SmsNotifications.cs");
+
+        Assert.Contains(".SetLocalOnly(true)", notifications, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheWristIsToldOnceWhileItIsInReach()
     {
         // The watch-unreachable rule (B2) still holds: the wrist is found by its capability among the nodes in reach, told

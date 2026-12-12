@@ -97,6 +97,9 @@ internal static class SmsNotifications
                 .SetAutoCancel(true)!
                 .SetContentIntent(pending)!
                 .SetGroup(GroupKey)!
+                // Kept off the watch (Phase 2, release 1): Dash posts the wrist's own notice for a text, one that can
+                // be answered there, so a mirrored copy would only sit beside it.
+                .SetLocalOnly(true)!
                 .Build();
             // Tagged by thread, under one id, so a thread's notification is replaced rather than
             // stacked, and the Mailbox can find and cancel it when the thread leaves the desk.

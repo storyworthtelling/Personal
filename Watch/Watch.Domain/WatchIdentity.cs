@@ -389,6 +389,12 @@ public static class WatchIdentity
     /// <summary>Dash's ear for a text arriving (P14 B8): Play services wakes it for <see cref="DashArrivedPath"/> alone.</summary>
     public const string DashArrivalListenerName = "com.storyworthtelling.focusphone.communication.dash.ArrivalListener";
 
+    /// <summary>Dash's own notices for a text (Phase 2, release 1): no sound, no buzz, since the wrist buzzes by the plan.</summary>
+    public const string DashTextsChannel = "dash-texts";
+
+    /// <summary>One id for every text notice, tagged by its correspondence, so the next text replaces the last.</summary>
+    public const int DashTextNotificationId = 7501;
+
     /// <summary>The People waiting tile (P14 B8, W-5.1.7; mock: Tile: People waiting), bound by the system by this name.</summary>
     public const string DashTileName = "com.storyworthtelling.focusphone.communication.dash.PeopleTileService";
 

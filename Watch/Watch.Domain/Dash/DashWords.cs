@@ -44,6 +44,12 @@ public static class DashWords
 
     public const string Reply = "Reply";
 
+    /// <summary>The notice's title for a text whose correspondence the phone didn't name in time.</summary>
+    public const string TextArrived = "A text arrived";
+
+    /// <summary>The channel Dash's text notices go on, as the watch's notification settings list it.</summary>
+    public const string TextsChannel = "Texts";
+
     /// <summary>A group's reply: one text to everyone (A10).</summary>
     public const string ReplyToAll = "Reply to all";
 
