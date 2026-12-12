@@ -127,7 +127,12 @@ public class MessagesNotificationListener : NotificationListenerService
                 TextAlertMemory.Remember(this, conversation, alert.HeardThrough);
             }
             var latest = items.LastOrDefault(item => item.Incoming && item.TimestampUtc == alert.HeardThrough);
-            if (latest is not null)
+            if (latest is not null && !TextArrivalMemory.Claim(this, latest))
+            {
+                // The bridge brought this text first and has already buzzed for it.
+                PostDiagnostics.LogText("Notifications", "An arriving text was already alerted by the bridge");
+            }
+            else if (latest is not null)
             {
                 SmsNotifications.NotifyIncoming(this, alert, latest);
                 PostDiagnostics.LogText("Notifications", $"Alerted for an arriving text; new messages {alert.Count}");

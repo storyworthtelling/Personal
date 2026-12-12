@@ -149,6 +149,37 @@ public sealed class GmBridgeClient
         {
             PostDiagnostics.LogWarning(Source, "Could not keep bridge messages", e);
         }
+        Alert(messages);
+    }
+
+    // A text the bridge brings buzzes the phone and the wrist, unless Messages' notification
+    // got there first (ArrivalAlerts). Until this, only the notification route alerted, so a
+    // text the bridge delivered on time arrived silently whenever the listener was not bound.
+    private void Alert(IReadOnlyList<BridgeMessage> messages)
+    {
+        foreach (var message in messages.Where(m => !m.IsOld && !m.FromMe && !m.Failed))
+        {
+            try
+            {
+                var conversation = Known(message.ConversationId);
+                if (BridgeMessageMapper.Map(message, conversation) is not { } item
+                    || !TextArrivalMemory.Claim(context, item))
+                {
+                    continue;
+                }
+                var sender = ContactNameResolver.DisplayName(context, item.ContactKey);
+                var groupTitle = item.GroupId is null
+                    ? null
+                    : GroupNameStore.Load(context).TitleFor(GroupNames.KeyFor(item.GroupId))
+                      ?? (conversation?.Name is { } name && !string.IsNullOrWhiteSpace(name) ? name.Trim() : null);
+                SmsNotifications.NotifyIncoming(context, ArrivalAlerts.AlertFor(item, sender, groupTitle), item);
+                PostDiagnostics.LogText(Source, "Alerted for a text the bridge brought");
+            }
+            catch (Exception e)
+            {
+                PostDiagnostics.LogWarning(Source, "Could not alert for a text the bridge brought", e);
+            }
+        }
     }
 
     private void SaveSession(string session)

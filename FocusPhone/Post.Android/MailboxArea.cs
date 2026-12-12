@@ -254,6 +254,41 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         SyncInBackground();
         CheckPendingMmsSendFailure();
         CheckStuckFilings();
+        CheckTextAlertsReach();
+    }
+
+    // Post buzzes for a text from Messages' notification as well as the bridge, and the listener that
+    // reads it is granted by hand (a factory reset takes it away). Without it nothing says a text
+    // came while the bridge was down, so the gap is said here, where texts are read.
+    private static bool saidNoListener;
+
+    private void CheckTextAlertsReach()
+    {
+        bool granted;
+        try
+        {
+            granted = AndroidX.Core.App.NotificationManagerCompat.GetEnabledListenerPackages(Host)
+                .Contains(Host.PackageName ?? string.Empty);
+        }
+        catch (Exception e)
+        {
+            PostDiagnostics.LogWarning("Notifications", "Could not read whether Post may read notifications", e);
+            return;
+        }
+        if (!granted && !saidNoListener)
+        {
+            saidNoListener = true;
+            PostDiagnostics.LogWarning("Notifications", "Post may not read notifications, so texts can arrive without a buzz");
+        }
+        DogEar.SetNotice(Host, Overlay, NoticeKeys.TextAlerts, granted
+            ? null
+            : new DogEar.Notice(
+                "Some texts won’t buzz.",
+                "Post can’t read Google Messages’ notifications, so a text that comes while the bridge is down "
+                + "arrives without a buzz on the phone or the watch. Turn on Post’s notification access.",
+                PaperTheme.ProblemMark,
+                "Turn it on →",
+                () => Host.StartActivity(new Intent(Android.Provider.Settings.ActionNotificationListenerSettings))));
     }
 
     // A filing whose delete Gmail keeps refusing (Tombstones.Fold, orphan audit §21). The sync retries it

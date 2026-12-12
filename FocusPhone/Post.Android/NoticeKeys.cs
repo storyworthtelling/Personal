@@ -19,4 +19,5 @@ internal static class NoticeKeys
     public const string MmsSend = "mms-send";
     public const string Rolodex = "rolodex";
     public const string Filing = "filing";
+    public const string TextAlerts = "text-alerts";
 }
