@@ -1,3 +1,4 @@
+using Storyworthtelling.Time;
 using Watch.Domain.Beat;
 using Watch.Domain.Updates;
 using Watch.Domain.Wave.Logs;
@@ -129,6 +130,9 @@ public static class WaveLogLines
 
     /// <summary>Where cadence tempo hears the beat from, said as it changes (P14 D4).</summary>
     public static string TempoFollows(TempoFrom from) => $"TEMPO follows {from}";
+
+    /// <summary>A run with the phone away went on past items it couldn't play (Phase 2, release 1): their count, never which.</summary>
+    public static string SteppedOver(int count = 0) => $"WAVE phone away: stepped over {Quantities.Count(count, "item")} it couldn’t play";
 
     public static string Outcome(string path, WaveOutcome outcome, int count = 0)
     {

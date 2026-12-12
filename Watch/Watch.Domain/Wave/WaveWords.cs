@@ -44,6 +44,9 @@ public static class WaveWords
 
     public const string Playlists = "Playlists";
 
+    /// <summary>Now playing's way into Browse (Phase 2, release 1).</summary>
+    public const string Library = "Library";
+
     public const string Artists = "Artists";
 
     public const string Albums = "Albums";

@@ -228,5 +228,12 @@ public class WaveLogLinesTests
         Assert.False(WavePoll.Answers(Messages["art"]));
         Assert.False(WavePoll.Answers(new RemoteDone("ctl-1", RemoteOutcome.Done)));
     }
-}
 
+    [Fact]
+    public void AStepOverIsACountAlone()
+    {
+        // Phase 2, release 1: a run with the phone away went past what it couldn't play, and the weekly loop hears how many.
+        Assert.Equal("WAVE phone away: stepped over 1 item it couldn’t play", WaveLogLines.SteppedOver(1));
+        Assert.Equal("WAVE phone away: stepped over 3 items it couldn’t play", WaveLogLines.SteppedOver(3));
+    }
+}

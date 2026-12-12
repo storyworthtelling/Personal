@@ -22,6 +22,18 @@ public static class WaveLayout
     /// <summary>The quiet line (mock: R × 1.74).</summary>
     public const double LineCentre = 1.74;
 
+    /// <summary>
+    /// Library, between the time and the wave's highest crest (Phase 2, release 1): the landing page's way into Browse, where it
+    /// can be seen. No mock draws it; nothing else on Now playing moved for it.
+    /// </summary>
+    public const double LibraryCentre = 0.36;
+
+    /// <summary>How wide Library's pill may run, centred.</summary>
+    public const double LibraryWidth = 0.8;
+
+    /// <summary>How tall Library's pill is drawn (its touch target is the kit's whole one).</summary>
+    public const double LibraryHeight = 0.16;
+
     /// <summary>While the crown turns the wave sits a little lower (mock: Turning the crown, R × 0.92) …</summary>
     public const double CrownWaveCentre = 0.92;
 

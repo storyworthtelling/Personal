@@ -87,6 +87,17 @@ public sealed class NowPlayingActivity : Activity
         // No mockup draws a sentence on Now playing: it takes the artist's and the line's places, two lines at most.
         root.AddView(sentence, At(Px(WaveLayout.TextWidth), ViewGroup.LayoutParams.WrapContent, Px(WaveLayout.ArtistCentre) - sentence.LineHeight / 2));
 
+        // Library (Phase 2, release 1): the landing page's way into Browse, where it can be seen. The title and artist still lead
+        // there too; the controls on the wave are unchanged.
+        var library = new WatchPillView(this) { App = WatchApp.Wave, Label = WaveWords.Library, DrawnHeight = Px(WaveLayout.LibraryHeight) };
+        library.SetMinWidth(Px(WaveLayout.LibraryWidth / 2));
+        library.Click += (_, _) => StartActivity(BrowseActivity.For(this));
+        var touch = (int)Math.Ceiling(WatchPaints.TouchTarget(this));
+        root.AddView(library, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, touch, GravityFlags.Top | GravityFlags.CenterHorizontal)
+        {
+            TopMargin = Px(WaveLayout.LibraryCentre) - touch / 2,
+        });
+
         SetContentView(root);
         // The crown reaches the wave: the rotary input goes to the focused view.
         wave.Focusable = true;
