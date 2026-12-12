@@ -46,6 +46,8 @@ public class GmailMessageMapper
             MessageId = string.IsNullOrEmpty(message.MessageId) ? null : message.MessageId,
             InReplyTo = string.IsNullOrEmpty(message.InReplyTo) ? null : message.InReplyTo,
             Attachments = MapAttachments(message),
+            Unsubscribe = Codex.Domain.Post.UnsubscribeRoute.Read(
+                message.Headers["List-Unsubscribe"], message.Headers["List-Unsubscribe-Post"])?.Stored,
         };
     }
 
