@@ -52,11 +52,15 @@ internal sealed class SkiaPageLayout : IDisposable
     public double PageWidth { get; }
     public double PageHeight { get; }
     public double ContentWidth => PageWidth - 2 * Margin;
-    public double BottomY => PageHeight - Margin;
+    public double BottomY => PageHeight - Frame.Bottom;
+
+    /// <summary>The top and bottom margins this document's pages are drawn in: the shared frame's, or a document's own.</summary>
+    public PageFrame Frame { get; }
     public double Y { get; private set; }
 
-    public SkiaPageLayout(bool landscape = false)
+    public SkiaPageLayout(bool landscape = false, PageFrame? frame = null)
     {
+        Frame = frame ?? PageFrame.Standard;
         // Letter's points, on the tablet's own page: the board is at least Letter and the PDF is 445 × 594 (ForewordSheet).
         sheet = landscape ? ForewordSheet.Landscape : ForewordSheet.Portrait;
         PageWidth = sheet.DesignWidth;
@@ -298,7 +302,7 @@ internal sealed class SkiaPageLayout : IDisposable
         // One scale, set by the sheet: the composers keep writing Letter points and the page is the tablet's glass.
         canvas = sink.BeginPage(sheet);
         canvas.Clear(Ground);
-        Y = Margin;
+        Y = Frame.Top;
     }
 
     private static SKRect Rect(double x, double y, double w, double h) =>
@@ -306,4 +310,13 @@ internal sealed class SkiaPageLayout : IDisposable
 
     // The page count produced so far, including the one in progress. For tests.
     public int PageCountInProgress => sink.PageCount;
+}
+
+/// <summary>
+/// The top and bottom margins of a document's pages. The suite's frame is three quarters of an inch at both; a document
+/// that needs the room (The Day's calendar) draws its header and folio nearer the edges.
+/// </summary>
+internal readonly record struct PageFrame(double Top, double Bottom)
+{
+    public static PageFrame Standard { get; } = new(SkiaPageLayout.Margin, SkiaPageLayout.Margin);
 }

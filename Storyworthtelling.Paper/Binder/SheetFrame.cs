@@ -148,12 +148,18 @@ public static class SheetFrame
         Folio(canvas, sheet, name, number.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     /// <summary>The foot of the page, with words of the caller's own (or none) on the right instead of a number.</summary>
-    public static void Folio(SKCanvas canvas, TabletSheet sheet, string name, string? right)
+    public static void Folio(SKCanvas canvas, TabletSheet sheet, string name, string? right) =>
+        Folio(canvas, sheet, name, right, FolioTop(sheet));
+
+    /// <summary>
+    /// The foot of the page with its hairline at <paramref name="ruleY"/>: for a document whose content runs lower than the
+    /// shared bottom margin (The Day gives its calendar the room), the folio follows it down.
+    /// </summary>
+    public static void Folio(SKCanvas canvas, TabletSheet sheet, string name, string? right, float ruleY)
     {
         var font = Sans(PaperTypeScale.Label);
         var width = BinderStrip.ContentRight(sheet.DesignWidth) - Margin;
         var height = LineHeight(font);
-        var ruleY = FolioTop(sheet);
         var textTop = ruleY + FolioRuleGap;
 
         using (var rule = Stroke(Hairline, 0.5f))
@@ -169,7 +175,10 @@ public static class SheetFrame
     }
 
     /// <summary>The y of the folio's hairline, a little under the bottom margin's edge: a page's content ends above it.</summary>
-    public static float FolioTop(TabletSheet sheet) => ContentBottom(sheet) + 12f;
+    public static float FolioTop(TabletSheet sheet) => ContentBottom(sheet) + FolioGap;
+
+    /// <summary>The gap between the bottom of a page's content and the folio's hairline.</summary>
+    public const float FolioGap = 12f;
 
     /// <summary>The bottom of the content area: the bottom margin's edge.</summary>
     public static float ContentBottom(TabletSheet sheet) => sheet.DesignHeight - Margin;

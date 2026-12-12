@@ -65,7 +65,7 @@ public class DayPdfComposer : IDayPdfComposer
 
     public byte[] Compose(DayDocument document)
     {
-        using var layout = new SkiaPageLayout(landscape: true);
+        using var layout = new SkiaPageLayout(landscape: true, DayPageFurniture.Frame);
 
         // Page 1 — the day itself.
         DayPageFurniture.Draw(layout, DaySection.Day, DayTitles.PageHeading(document.Date));
