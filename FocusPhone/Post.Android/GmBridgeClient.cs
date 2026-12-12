@@ -140,16 +140,29 @@ public sealed class GmBridgeClient
         {
             return;
         }
+        var claimed = new HashSet<string>();
         try
         {
             using var database = TimelineDatabase.Open(context);
+            // A text caught from Messages' notification that the owner already filed or deleted comes
+            // back here as the bridge's copy: it stays gone, and is deleted in Messages too.
+            foreach (var twin in MessagesDeleteBook.Claim(context, items))
+            {
+                database.Hidden.Hide(twin.Kind, twin.SourceId);
+                claimed.Add(twin.SourceId);
+            }
             database.Cache.Upsert(items);
         }
         catch (Exception e)
         {
             PostDiagnostics.LogWarning(Source, "Could not keep bridge messages", e);
         }
-        Alert(messages);
+        if (claimed.Count > 0)
+        {
+            PostDiagnostics.LogText(Source, $"{claimed.Count} bridge copies of texts already filed or deleted are owed to Messages"); // not copy: a log line
+            Task.Run(() => MessagesDeleteBook.Drain(context, this));
+        }
+        Alert(messages.Where(message => !claimed.Contains(BridgeMessageMapper.SourcePrefix + message.MessageId)).ToList());
     }
 
     // A text the bridge brings buzzes the phone and the wrist, unless Messages' notification
@@ -236,6 +249,8 @@ public sealed class GmBridgeClient
         {
             PostDiagnostics.LogWarning(Source, "Bridge sync failed", e);
         }
+        // Every connect carries out what Post owes Messages: deletes made while the bridge was down.
+        MessagesDeleteBook.Drain(context, this);
     });
 
 #if GMBRIDGE

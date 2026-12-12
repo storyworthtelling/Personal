@@ -46,7 +46,12 @@ public enum TextSendPath
 /// </summary>
 public static class TextDelete
 {
-    public static TextDeletePath Choose(string sourceId, bool holdsSmsRole, bool bridgeConnected)
+    /// <remarks>
+    /// A bridge message always goes to the bridge, connected or not: the delete is owed
+    /// (<see cref="MessagesDeletes"/>) and carried out when it connects. Hiding it alone, as this
+    /// once did with the bridge down, left it in Google Messages for good.
+    /// </remarks>
+    public static TextDeletePath Choose(string sourceId, bool holdsSmsRole)
     {
         if (sourceId.StartsWith("sms:", StringComparison.Ordinal))
         {
@@ -58,7 +63,7 @@ public static class TextDelete
         }
         if (sourceId.StartsWith("gm:", StringComparison.Ordinal))
         {
-            return bridgeConnected ? TextDeletePath.Bridge : TextDeletePath.HideLocally;
+            return TextDeletePath.Bridge;
         }
         return TextDeletePath.HideLocally;
     }

@@ -1,6 +1,7 @@
 using Android.Content;
 using Codex.Domain.Post;
 using Codex.Domain.Timeline;
+using Codex.Ui;
 
 namespace Post;
 
@@ -20,7 +21,9 @@ internal static class Filing
     /// Files an item: ghost kept, tombstone raised, item out of the live cache. Returns
     /// immediately; the source delete is owed and retried by the sync.
     /// </summary>
-    public static void File(Context context, TimelineItem item, DateTimeOffset now)
+    /// <param name="holdFor">How long the act can still be undone (the phone's undo window unless
+    /// given); Google Messages is not asked to delete before it closes.</param>
+    public static void File(Context context, TimelineItem item, DateTimeOffset now, TimeSpan? holdFor = null)
     {
         using var database = TimelineDatabase.Open(context);
 
@@ -44,16 +47,24 @@ internal static class Filing
         {
             database.Hidden.Hide(item.Kind, item.SourceId);
         }
+
+        // Filing a text deletes it in Google Messages too (Phase 2, release 1): a bridge message is
+        // owed there at once, and a text caught from Messages' notification waits for the bridge's copy.
+        if (!MessagesDeleteBook.Owe(context, item.SourceId, holdFor ?? DogEar.UndoWindow(context)))
+        {
+            MessagesDeleteBook.Await(context, item);
+        }
     }
 
     /// <summary>
     /// Hides the duplicate copies of a message that was just filed (see
     /// <see cref="NearDuplicateCollapser.Twins"/>). They are not filed themselves — the ghost
     /// already holds the message — only kept from standing in for it. Nothing is owed at the
-    /// source for them.
+    /// source for them, except a bridge copy, which is Messages' own record of the message.
     /// </summary>
     public static void HideTwins(Context context, IEnumerable<TimelineItem> twins)
     {
+        var holdFor = DogEar.UndoWindow(context);
         using var database = TimelineDatabase.Open(context);
         foreach (var twin in twins)
         {
@@ -62,6 +73,8 @@ internal static class Filing
             {
                 database.Hidden.Hide(twin.Kind, twin.SourceId);
             }
+            // The bridge's copy of a filed text is Messages' own record of it, so it is deleted there.
+            MessagesDeleteBook.Owe(context, twin.SourceId, holdFor);
         }
     }
 
@@ -89,6 +102,7 @@ internal static class Filing
 
         database.Cache.Upsert([item]);
         database.Hidden.Unhide(item.Kind, sourceId);
+        MessagesDeleteBook.Withdraw(context, sourceId);
         return item;
     }
 }
