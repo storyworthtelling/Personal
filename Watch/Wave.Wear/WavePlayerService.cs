@@ -450,7 +450,12 @@ public sealed class WavePlayerService : MediaSessionService
         Task.Run(async () =>
         {
             var reach = await WaveSession.Link.ReachAsync(context);
-            var after = WristPlan.AtEnd(queue, id, WaveSession.Library, reach.Near);
+            var after = WristPlan.AtEnd(queue, id, WaveSession.Library, reach.Near, Held);
+            if (after.Skipped > 0)
+            {
+                // A run with the phone away goes on past what needs it (Phase 2, release 1); the count is all that is said.
+                WaveLog.Info(WaveLogLines.SteppedOver(after.Skipped));
+            }
             switch (after.Kind)
             {
                 case AfterKind.PlayHere:

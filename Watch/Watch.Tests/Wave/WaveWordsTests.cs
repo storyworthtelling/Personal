@@ -199,4 +199,7 @@ public class WaveWordsTests
         Assert.Equal("38 min left", WaveWords.Left(TimeSpan.FromMinutes(38)));
         Assert.Equal("1 hr 4 min left", WaveWords.Left(TimeSpan.FromMinutes(64)));
     }
+
+    [Fact]
+    public void TheLandingPageLeadsToTheLibrary() => Assert.Equal("Library", WaveWords.Library);
 }

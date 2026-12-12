@@ -65,6 +65,52 @@ public class WristPlanTests
         Assert.Equal(new AfterEnd(AfterKind.NeedsPhone, HarborLights), WristPlan.AtEnd(MusicQueue, LowTide, Library(), phoneNear: false));
     }
 
+    // ---- a run with the phone left at home (Phase 2, release 1) ----
+
+    private static readonly WaveQueue MixedQueue =
+        QueueMerge.Edit(QueueMerge.Empty(WaveMedium.Music), [FieldNotes, HarborLights, LowTide], WaveSide.Phone, T0);
+
+    [Fact]
+    public void WithThePhoneAwayAStreamedTrackIsSteppedOver()
+    {
+        var after = WristPlan.AtEnd(MixedQueue, FieldNotes, Library(), phoneNear: false, held: _ => true);
+
+        Assert.Equal(new AfterEnd(AfterKind.PlayHere, LowTide, Skipped: 1), after);
+    }
+
+    [Fact]
+    public void WithThePhoneAwayATrackNotHeldIsSteppedOver()
+    {
+        // The watch can't ask where it lives without the phone.
+        const string Third = "t3333333333333333";
+        var queue = QueueMerge.Edit(QueueMerge.Empty(WaveMedium.Music), [FieldNotes, LowTide, Third], WaveSide.Phone, T0);
+
+        var after = WristPlan.AtEnd(queue, FieldNotes, new HeldLibrary(), phoneNear: false, held: id => id != LowTide);
+
+        Assert.Equal(new AfterEnd(AfterKind.PlayHere, Third, Skipped: 1), after);
+    }
+
+    [Fact]
+    public void WithThePhoneAwayAndNothingPlayableLeftItSaysItNeedsThePhone()
+    {
+        var queue = QueueMerge.Edit(QueueMerge.Empty(WaveMedium.Music), [FieldNotes, HarborLights], WaveSide.Phone, T0);
+
+        Assert.Equal(new AfterEnd(AfterKind.NeedsPhone, HarborLights), WristPlan.AtEnd(queue, FieldNotes, Library(), phoneNear: false, held: _ => true));
+    }
+
+    [Fact]
+    public void WithThePhoneNearNothingIsSteppedOver()
+    {
+        Assert.Equal(new AfterEnd(AfterKind.PlayOnPhone, HarborLights), WristPlan.AtEnd(MixedQueue, FieldNotes, Library(), phoneNear: true, held: _ => true));
+    }
+
+    [Fact]
+    public void ALongRunsWorthIsAskedAhead()
+    {
+        // About two and a half hours of songs, so a run with the phone at home doesn't run out of places to fetch from.
+        Assert.True(WristPlan.Ahead * 4 >= 150);
+    }
+
     [Fact]
     public void TheQueuesEndIsTheEnd()
     {
@@ -109,13 +155,13 @@ public class WristPlanTests
     [Fact]
     public void AtMostAheadAreAskedFor()
     {
-        var ids = Enumerable.Range(0, 30).Select(index => $"t{index:x16}").ToList();
+        var ids = Enumerable.Range(0, 60).Select(index => $"t{index:x16}").ToList();
         var queue = QueueMerge.Edit(QueueMerge.Empty(WaveMedium.Music), ids, WaveSide.Phone, T0);
 
         var wanted = WristPlan.Wanted(queue, ids[3], None.Contains, new HeldLibrary());
 
         Assert.Equal(ids.Skip(3).Take(WristPlan.Ahead), wanted);
-        Assert.Equal(10, WristPlan.Ahead);
+        Assert.Equal(40, WristPlan.Ahead);
     }
 
     [Fact]

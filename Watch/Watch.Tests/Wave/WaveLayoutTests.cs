@@ -23,6 +23,16 @@ public class WaveLayoutTests
     }
 
     [Fact]
+    public void LibrarySitsBetweenTheTimeAndTheWave()
+    {
+        // The landing page leads somewhere you can see (Phase 2, release 1): a Library entry over the wave, nothing else moved.
+        Assert.Equal(0.36, WaveLayout.LibraryCentre, 9);
+        var highest = WaveLayout.WaveCentre - WaveGeometry.Loudest - WaveGeometry.Stroke / 2;
+        Assert.True(WaveLayout.LibraryCentre + WaveLayout.LibraryHeight / 2 < highest, $"The wave reaches {highest}, over Library.");
+        Assert.True(WaveLayout.LibraryCentre - WaveLayout.LibraryHeight / 2 > WaveLayout.TimeCentre);
+    }
+
+    [Fact]
     public void TheCrownsLookIsTheMockups()
     {
         Assert.Equal(0.92, WaveLayout.CrownWaveCentre, 9);
@@ -45,6 +55,7 @@ public class WaveLayoutTests
     [InlineData(WaveLayout.TitleCentre, WaveLayout.TextWidth)]
     [InlineData(WaveLayout.ArtistCentre, WaveLayout.TextWidth)]
     [InlineData(WaveLayout.LineCentre, WaveLayout.LineWidth)]
+    [InlineData(WaveLayout.LibraryCentre, WaveLayout.LibraryWidth)]
     public void TheWordsFitTheRoundFace(double centre, double width)
     {
         // The width a line may run is inside the face at its height.
