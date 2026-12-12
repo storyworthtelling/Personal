@@ -140,7 +140,10 @@ public class BalanceReceiver : BroadcastReceiver
             }
 
             // Placed: Post files the mail on this answer.
-            pending?.SetResultCode(Kept);
+            if (pending is not null)
+            {
+                pending.ResultCode = (Result)Kept;
+            }
             if (placed.Balance is { } receipt)
             {
                 // The morning page lists what a statement changed, from what to what.

@@ -123,7 +123,7 @@ public class IndexHandoffContractTests
         var receiver = ReceiverSource();
         Assert.Contains("public const int Kept = -1;", receiver, StringComparison.Ordinal);
         Assert.Contains("ReceiveStatementAsync(", receiver, StringComparison.Ordinal);
-        Assert.Contains("pending?.SetResultCode(Kept)", receiver, StringComparison.Ordinal);
+        Assert.Contains("pending.ResultCode = (Result)Kept", receiver, StringComparison.Ordinal);
     }
 
     // ---- helpers ----
