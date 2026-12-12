@@ -9,9 +9,19 @@ public class TapWatchWrapTests
     private long now;
     private readonly List<TapVerdict> reported = [];
 
+    // The core reports outside its lock (a slow log must not hold the judge), so a key action reporting from many threads
+    // reaches this sink at once: it takes its own lock, as a head's log does, or a plain list loses an entry.
+    private void Report(TapVerdict verdict)
+    {
+        lock (reported)
+        {
+            reported.Add(verdict);
+        }
+    }
+
     private TapWatchCore Core()
     {
-        var core = new TapWatchCore(() => now, reported.Add);
+        var core = new TapWatchCore(() => now, Report);
         core.ScreenShown("Settings");
         return core;
     }
