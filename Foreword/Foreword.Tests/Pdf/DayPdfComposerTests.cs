@@ -167,6 +167,33 @@ public class DayPdfComposerTests
         Assert.Contains("scouts@group", document.GetPage(1).Text, StringComparison.Ordinal);
     }
 
+    /// <summary>What the pen did yesterday is said on today's first page, where the owner looks for it.</summary>
+    [Fact]
+    public void WhatYesterdaysPageDidIsSaidOnTheDay()
+    {
+        var agenda = new DayAgenda { Date = Today, Events = [] };
+        var report = Foreword.Domain.Document.ReadBackReport.Nothing.WithTick("Vitamins").WithEventNotAdded("Dentist");
+
+        var pdf = composer.Compose(new DayDocument { Columns = Household.Layout.Printed, Date = agenda.Date, Agenda = agenda, YesterdaysPage = report });
+
+        using var document = UglyToad.PdfPig.PdfDocument.Open(new MemoryStream(pdf));
+        var text = document.GetPage(1).Text.Replace(" ", string.Empty, StringComparison.Ordinal);
+        Assert.Contains("Fromyesterday’spage", text, StringComparison.Ordinal);
+        Assert.Contains("Vitamins", text, StringComparison.Ordinal);
+        Assert.Contains("Dentist", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APenThatDidNothingLeavesNoNote()
+    {
+        var agenda = new DayAgenda { Date = Today, Events = [] };
+
+        var pdf = composer.Compose(new DayDocument { Columns = Household.Layout.Printed, Date = agenda.Date, Agenda = agenda });
+
+        using var document = UglyToad.PdfPig.PdfDocument.Open(new MemoryStream(pdf));
+        Assert.DoesNotContain("yesterday", document.GetPage(1).Text, StringComparison.Ordinal);
+    }
+
     /// <summary>Nothing held, nothing said: the page carries no note about calendars.</summary>
     [Fact]
     public void NothingIsSaidWhenNothingIsHeld()

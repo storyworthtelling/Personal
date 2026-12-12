@@ -64,7 +64,7 @@ public static class TaskPlacement
     {
         // Closed in Google's own app. The list screen still shows it struck through so the owner can
         // see why it will not print; the sheet is the day's work, and this is not work any more.
-        if (task.CompletedInGoogle)
+        if (task.CompletedInGoogle || task.DoneOn is not null)
         {
             return null;
         }

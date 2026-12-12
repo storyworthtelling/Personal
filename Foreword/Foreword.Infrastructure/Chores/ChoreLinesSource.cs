@@ -11,4 +11,6 @@ public sealed class ChoreLinesSource(ChoreFile file, Func<string?> myPersonId) :
         myPersonId() is { Length: > 0 } me
             ? ChoreLines.For((await file.ReadAsync(CancellationToken.None)).Chores, date, me, away)
             : [];
+
+    public Task CompleteAsync(string choreId, DateOnly date) => file.CompleteAsync(choreId, date, CancellationToken.None);
 }

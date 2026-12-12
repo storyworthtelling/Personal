@@ -189,7 +189,7 @@ public partial class TasksPage : BinderPage
         };
 
         // Struck through rather than removed: the owner can see why it will not print.
-        if (task.CompletedInGoogle)
+        if (task.CompletedInGoogle || task.DoneOn is not null)
         {
             title.TextDecorations = TextDecorations.Strikethrough;
             title.TextColor = PaperResources.Colour("InkMuted");
@@ -239,6 +239,11 @@ public partial class TasksPage : BinderPage
         if (task.CompletedInGoogle)
         {
             return "Done in Google Tasks — won’t print";
+        }
+
+        if (task.DoneOn is not null)
+        {
+            return "Ticked off on the page — won’t print";
         }
 
         if (task.Unparsed)
