@@ -77,6 +77,12 @@ public sealed class ScorePlayback(Activity host)
     public event Action<bool>? TidalReachable;
 
     /// <summary>
+    /// Raised (on the main thread) when a TIDAL start failed or never played (Phase 2, release 1), with what went
+    /// wrong, so the screen can say so in a dog-ear where it happened.
+    /// </summary>
+    public event Action<Codex.Domain.Music.TidalFailure>? TidalFailed;
+
+    /// <summary>
     /// Whichever session last had something started on it — what every read
     /// (position, now-playing metadata, queue) and transport control (play/pause,
     /// skip, seek) actually talks to. Null only before <see cref="Start"/> has ever
@@ -167,6 +173,7 @@ public sealed class ScorePlayback(Activity host)
             try
             {
                 tidalController = (MediaController)future.Get()!;
+                tidalController.AddListener(new TidalErrorListener(failure => TidalFailed?.Invoke(failure)));
                 tidalAttempts = 0;
                 if (pendingOnTidal.Count > 0)
                 {
@@ -483,5 +490,17 @@ public sealed class ScorePlayback(Activity host)
         intent.SetAction(AudioPlaybackCommands.ActionSetSkipSilence);
         intent.PutExtra(AudioPlaybackCommands.ExtraEnabled, enabled);
         host.StartService(intent);
+    }
+}
+
+/// <summary>Hears the TIDAL session's player error and reads back which failure it carries.</summary>
+internal sealed class TidalErrorListener(Action<Codex.Domain.Music.TidalFailure> failed) : Java.Lang.Object, IPlayerListener
+{
+    public void OnPlayerError(PlaybackException? error)
+    {
+        if (Codex.Domain.Music.TidalFailures.FromWord(error?.Message) is { } failure)
+        {
+            failed(failure);
+        }
     }
 }

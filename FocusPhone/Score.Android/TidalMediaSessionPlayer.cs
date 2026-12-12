@@ -1,4 +1,6 @@
 using Android.OS;
+using Codex.Domain.Music;
+using Codex.Ui;
 using AndroidX.Media3.Common;
 using Google.Common.Util.Concurrent;
 
@@ -38,9 +40,17 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     // (a fresh item, or the same one again after it ended).
     private string? loadedProductId;
 
+    // The start being watched (Phase 2, release 1: TIDAL played nothing and said nothing), polled once a second on
+    // the player's looper until it plays, fails or runs out of patience. A failure becomes the session's player error,
+    // which Score's screen turns into a dog-ear.
+    private readonly Handler watchHandler;
+    private TidalStartWatch? watch;
+    private PlaybackException? playerError;
+
     public TidalMediaSessionPlayer(Looper applicationLooper, TidalPlaybackBridge bridge) : base(applicationLooper)
     {
         this.bridge = bridge;
+        watchHandler = new Handler(applicationLooper);
         bridge.TrackEnded += OnTrackEnded;
         bridge.StateChanged += _ => InvalidateState();
         bridge.PlaybackError += OnPlaybackError;
@@ -63,7 +73,19 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
             return builder.SetPlaybackState(BasePlayer.InterfaceConsts.StateIdle)!.Build()!;
         }
 
-        builder.SetPlaybackState(ended ? BasePlayer.InterfaceConsts.StateEnded : BasePlayer.InterfaceConsts.StateReady);
+        if (playerError is not null)
+        {
+            // Media3 holds a player with an error to the idle state.
+            builder.SetPlayerError(playerError)!.SetPlaybackState(BasePlayer.InterfaceConsts.StateIdle);
+        }
+        else
+        {
+            // Buffering while TIDAL is still fetching, so the screen does not draw a ready bar that never moves.
+            builder.SetPlaybackState(
+                ended ? BasePlayer.InterfaceConsts.StateEnded
+                : TidalEngine.IsLoading(bridge.StateName) ? BasePlayer.InterfaceConsts.StateBuffering
+                : BasePlayer.InterfaceConsts.StateReady);
+        }
 
         var durationUs = bridge.DurationSeconds is { } seconds
             ? (long)(seconds * 1_000_000)
@@ -95,6 +117,10 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         if (playWhenReady)
         {
             bridge.Play();
+            if (item is not null && !ended && watch is null)
+            {
+                Watch();
+            }
         }
         else
         {
@@ -118,6 +144,8 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     {
         item = mediaItems.Count > 0 ? mediaItems[Math.Clamp(startIndex, 0, mediaItems.Count - 1)] : null;
         ended = false;
+        playerError = null;
+        StopWatching();
         Android.Util.Log.Debug(LogTag, $"HandleSetMediaItems: active={item?.MediaId}");
         if (item is { } activeItem)
         {
@@ -140,12 +168,14 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     protected override IListenableFuture HandleRelease()
     {
         Android.Util.Log.Debug(LogTag, "HandleRelease");
+        StopWatching();
         bridge.Release();
         return ImmediateFuture.Instance;
     }
 
     private void Load(MediaItem activeItem)
     {
+        playerError = null;
         loadedProductId = ProductId(activeItem);
         bridge.Load(loadedProductId);
     }
@@ -153,17 +183,65 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     private void OnTrackEnded()
     {
         Android.Util.Log.Debug(LogTag, "TrackEnded");
+        StopWatching();
         loadedProductId = null;
         ended = true;
         playWhenReady = false;
         InvalidateState();
     }
 
-    private void OnPlaybackError(string message)
+    private void OnPlaybackError(TidalFailure failure, string? errorCode)
     {
-        AudioDiagnostics.LogWarning(LogTag, $"PlaybackError: {message}");
+        HeadLog.Warn(LogTag, TidalStartLine.Failed(failure, errorCode));
+        StopWatching();
+        Fail(failure);
+    }
+
+    private void Watch()
+    {
+        watch = new TidalStartWatch(DateTimeOffset.UtcNow);
+        watchHandler.PostDelayed(Look, WatchEveryMs);
+    }
+
+    private void Look()
+    {
+        if (watch is not { } current)
+        {
+            return;
+        }
+
+        var state = bridge.StateName;
+        switch (current.Observe(state, bridge.PositionSeconds, DateTimeOffset.UtcNow))
+        {
+            case TidalStartVerdict.Playing:
+                HeadLog.Info(LogTag, TidalStartLine.Played(DateTimeOffset.UtcNow - current.StartedAt));
+                watch = null;
+                break;
+            case TidalStartVerdict.NeverStarted:
+                HeadLog.Warn(LogTag, TidalStartLine.NeverStarted(state));
+                watch = null;
+                Fail(TidalFailure.NeverStarted);
+                break;
+            default:
+                InvalidateState(); // buffering ends without an event when the position starts to move
+                watchHandler.PostDelayed(Look, WatchEveryMs);
+                break;
+        }
+    }
+
+    private const long WatchEveryMs = 1_000;
+
+    private void StopWatching()
+    {
+        watch = null;
+        watchHandler.RemoveCallbacksAndMessages(null);
+    }
+
+    private void Fail(TidalFailure failure)
+    {
         loadedProductId = null;
-        ended = true;
+        playWhenReady = false;
+        playerError = new PlaybackException(TidalFailures.Word(failure), null, PlaybackException.ErrorCodeRemoteError);
         InvalidateState();
     }
 

@@ -130,6 +130,11 @@ public class ScoreActivity : Activity
                 "TIDAL didn’t start.",
                 "Score couldn’t reach TIDAL to play that. Check you’re online and signed in to TIDAL in Settings, then try again.",
                 DogEar.Hues.Problem));
+        playback.TidalFailed += failure =>
+        {
+            var (title, body) = TidalFailures.Notice(failure);
+            DogEar.SetNotice(this, pageOverlay, TidalNoticeKey, new DogEar.Notice(title, body, DogEar.Hues.Problem));
+        };
         playback.Connect();
         ShowGreetingAsync();
         musicLibrary.RestoreFolderFromVault();
