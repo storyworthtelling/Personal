@@ -32,6 +32,7 @@ public class TimelineCache
         ("mailClass", "INTEGER"),
         ("htmlBody", "TEXT"),
         ("participantAddresses", "TEXT"),
+        ("unsubscribe", "TEXT"),
     };
 
     private readonly SqliteConnection connection;
@@ -96,12 +97,12 @@ public class TimelineCache
                 kind, sourceId, contactKey, timestampUtc, snippet, incoming,
                 subject, body, fromAddress, recipients, carbonCopy, messageId, inReplyTo,
                 groupId, participants, externalConversationId, unread, attachments, mailClass, htmlBody,
-                participantAddresses)
+                participantAddresses, unsubscribe)
             VALUES (
                 $kind, $sourceId, $contactKey, $timestampUtc, $snippet, $incoming,
                 $subject, $body, $fromAddress, $recipients, $carbonCopy, $messageId, $inReplyTo,
                 $groupId, $participants, $externalConversationId, $unread, $attachments, $mailClass, $htmlBody,
-                $participantAddresses)
+                $participantAddresses, $unsubscribe)
             ON CONFLICT (kind, sourceId) DO UPDATE SET
                 contactKey = excluded.contactKey,
                 timestampUtc = excluded.timestampUtc,
@@ -125,7 +126,8 @@ public class TimelineCache
                 -- (and any correction the owner made) every half hour.
                 mailClass = COALESCE(excluded.mailClass, timelineItems.mailClass),
                 htmlBody = excluded.htmlBody,
-                participantAddresses = excluded.participantAddresses
+                participantAddresses = excluded.participantAddresses,
+                unsubscribe = excluded.unsubscribe
             """;
         var parameters = new Dictionary<string, SqliteParameter>();
         foreach (var name in new[]
@@ -133,7 +135,7 @@ public class TimelineCache
             "$kind", "$sourceId", "$contactKey", "$timestampUtc", "$snippet", "$incoming",
             "$subject", "$body", "$fromAddress", "$recipients", "$carbonCopy", "$messageId", "$inReplyTo",
             "$groupId", "$participants", "$externalConversationId", "$unread", "$attachments",
-            "$mailClass", "$htmlBody", "$participantAddresses",
+            "$mailClass", "$htmlBody", "$participantAddresses", "$unsubscribe",
         })
         {
             var parameter = upsert.CreateParameter();
@@ -165,6 +167,7 @@ public class TimelineCache
             parameters["$mailClass"].Value = item.MailClass is { } mailClass ? (int)mailClass : DBNull.Value;
             parameters["$htmlBody"].Value = Nullable(item.HtmlBody);
             parameters["$participantAddresses"].Value = Nullable(EncodeList(item.ParticipantAddresses));
+            parameters["$unsubscribe"].Value = Nullable(item.Unsubscribe);
             upsert.ExecuteNonQuery();
         }
         transaction.Commit();
@@ -184,7 +187,7 @@ public class TimelineCache
         kind, sourceId, contactKey, timestampUtc, snippet, incoming,
         subject, body, fromAddress, recipients, carbonCopy, messageId, inReplyTo,
         groupId, participants, externalConversationId, unread, attachments, mailClass, htmlBody,
-        participantAddresses
+        participantAddresses, unsubscribe
         """;
 
     public IReadOnlyList<TimelineItem> LoadAll()
@@ -367,6 +370,7 @@ public class TimelineCache
                 MailClass = reader.IsDBNull(18) ? null : (Codex.Domain.Post.MailClass)reader.GetInt32(18),
                 HtmlBody = ReadString(reader, 19),
                 ParticipantAddresses = DecodeList(ReadString(reader, 20)),
+                Unsubscribe = ReadString(reader, 21),
             });
         }
         return items;

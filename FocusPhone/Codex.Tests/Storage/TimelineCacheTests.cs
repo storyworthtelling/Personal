@@ -40,6 +40,14 @@ public class TimelineCacheTests : IDisposable
     }
 
     [Fact]
+    public void AMailsWayToUnsubscribeRoundTrips()
+    {
+        cache.Upsert([Item("e1", TimelineItemKind.Email) with { Unsubscribe = "https://shop.example/u/abc123" }]);
+
+        Assert.Equal("https://shop.example/u/abc123", Assert.Single(cache.LoadAll()).Unsubscribe);
+    }
+
+    [Fact]
     public void Upsert_SameKindAndSourceId_ReplacesInsteadOfDuplicating()
     {
         cache.Upsert([Item("m1", snippet: "old")]);

@@ -3,6 +3,7 @@ using Codex.Domain.Post;
 using Codex.Domain.Timeline;
 using Codex.Infrastructure.Email;
 using Codex.Infrastructure.Storage;
+using Codex.Ui.Voice;
 
 namespace Post;
 
@@ -112,6 +113,7 @@ internal static class MailIntelligence
         TrashJunk(context, database, now);
         OfferNewsletters(context, database, now);
         OfferStatements(context, database, now);
+        await AskUnsubscribesAsync(context, now);
         await FlyerIntake.RunAsync(context, flyers, events, now);
         PostAddedCourier.Send(context, now);
 
@@ -233,6 +235,84 @@ internal static class MailIntelligence
             PostDiagnostics.LogInfo("Mail", $"MAIL STATEMENTS {offered} offered to Index, {held} not sent"); // not copy: a log line
         }
     }
+
+    // The unsubscribes the owner asked for, once their undo window has closed (Phase 2, release 1). A one-click
+    // address takes a POST with nothing more (RFC 8058); a mail address takes a message. A refusal is asked again on
+    // the next sync, and a week of them is let go and said in the Mailbox. Counts only in the log: the addresses
+    // carry who the owner hears from.
+    private static async Task AskUnsubscribesAsync(Context context, DateTimeOffset now)
+    {
+        var book = UnsubscribeBook.Load(context);
+        var due = book.Due(now);
+        var landed = 0;
+        var refused = 0;
+        foreach (var owed in due)
+        {
+            var ok = UnsubscribeRoute.Parse(owed.Route) is { } route && await AskAsync(context, route);
+            UnsubscribeBook.Change(context, current => current.Record(owed.Sender, ok, now));
+            if (ok)
+            {
+                landed++;
+            }
+            else
+            {
+                refused++;
+            }
+        }
+
+        var letGo = 0;
+        UnsubscribeBook.Change(context, current => letGo = current.LetGo(now));
+        if (due.Count + letGo > 0)
+        {
+            var line = $"MAIL UNSUBSCRIBE {landed} landed, {refused} refused, {letGo} let go"; // not copy: a log line
+            if (refused + letGo > 0)
+            {
+                PostDiagnostics.LogWarning("Mail", line);
+            }
+            else
+            {
+                PostDiagnostics.LogInfo("Mail", line);
+            }
+        }
+    }
+
+    private static async Task<bool> AskAsync(Context context, UnsubscribeRoute route)
+    {
+        try
+        {
+            if (route.Kind == UnsubscribeKind.OneClick)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Post, route.Stored)
+                {
+                    Content = new FormUrlEncodedContent([new KeyValuePair<string, string>("List-Unsubscribe", "One-Click")]),
+                };
+                using var response = await Codex.Ui.Http.HeadHttp.WithTimeout(UnsubscribeTimeout).SendAsync(request);
+                return response.IsSuccessStatusCode;
+            }
+
+            var account = new AccountStore(context);
+            switch (MailRoute.Choose(VoiceGoogleAccount.IsSignedIn, account.IsConfigured))
+            {
+                case MailTransport.GmailApi:
+                    await MailAccess.Api(context, account).SendAsync(route.Address!, route.Subject!, string.Empty);
+                    return true;
+                case MailTransport.AppPassword:
+                    await new GmailClient(account.GmailAddress!, account.GmailAppPassword!)
+                        .SendAsync(route.Address!, route.Subject!, string.Empty);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+        catch (Exception e)
+        {
+            // The type only: a message can carry the address.
+            PostDiagnostics.LogInfo("Mail", $"MAIL UNSUBSCRIBE a request failed ({e.GetType().Name})"); // not copy: a log line
+            return false;
+        }
+    }
+
+    private static readonly TimeSpan UnsubscribeTimeout = TimeSpan.FromSeconds(30);
 
     // ContactNameResolver already handles the not-in-contacts case gracefully (falls back to
     // the raw key — the email address itself for the common bill/statement sender), but a

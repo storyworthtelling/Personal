@@ -87,6 +87,9 @@ public record TimelineItem(
     /// </summary>
     public string? HtmlBody { get; init; }
 
+    /// <summary>The one-tap way off this mail's list (<see cref="Post.UnsubscribeRoute.Stored"/>), when it offers one.</summary>
+    public string? Unsubscribe { get; init; }
+
     public bool IsGroup => GroupId is not null;
 }
 

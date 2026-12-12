@@ -34,6 +34,22 @@ public class GmailMessageMapperTests
     }
 
     [Fact]
+    public void AOneClickUnsubscribeIsKeptOnTheItem()
+    {
+        var message = Message(from: "news@shop.example", to: AccountAddress);
+        message.Headers.Add("List-Unsubscribe", "<mailto:leave@shop.example>, <https://shop.example/u/abc123>");
+        message.Headers.Add("List-Unsubscribe-Post", "List-Unsubscribe=One-Click");
+
+        Assert.Equal("https://shop.example/u/abc123", Mapper.Map(message).Unsubscribe);
+    }
+
+    [Fact]
+    public void MailWithNoListHeadersHasNoWayToUnsubscribe()
+    {
+        Assert.Null(Mapper.Map(Message(from: "alice@example.com", to: AccountAddress)).Unsubscribe);
+    }
+
+    [Fact]
     public void IncomingMessage_KeysOnSender()
     {
         var item = Mapper.Map(Message(from: "Alice@Example.com", to: AccountAddress));

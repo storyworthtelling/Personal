@@ -173,6 +173,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         CheckJunkReachesTheTrash();
         CheckNewslettersReachForeword();
         CheckStatementsReachIndex();
+        CheckUnsubscribesLand();
         CheckTextAlertsReach();
     }
 
@@ -190,6 +191,15 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     {
         var notice = IndexHandoff.Notice(IndexHandStore.FailingSince(Host), DateTimeOffset.UtcNow);
         DogEar.SetNotice(Host, Overlay, NoticeKeys.Statements, notice is { } said
+            ? new DogEar.Notice(said.Title, said.Detail, PaperTheme.ProblemMark)
+            : null);
+    }
+
+    // An unsubscribe the sender never took is let go after a week; it is said here for a week after.
+    private void CheckUnsubscribesLand()
+    {
+        var notice = Unsubscribes.Notice(UnsubscribeBook.Load(Host).GaveUpAt, DateTimeOffset.UtcNow);
+        DogEar.SetNotice(Host, Overlay, NoticeKeys.Unsubscribes, notice is { } said
             ? new DogEar.Notice(said.Title, said.Detail, PaperTheme.ProblemMark)
             : null);
     }
@@ -612,6 +622,13 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
                 "Marketing", () => MarkMarketing(row, senders),
                 Detail: "Deletes it, and this sender’s mail from now on."));
         }
+        var ways = UnsubscribeRoute.For(row.Items);
+        if (ways.Count > 0)
+        {
+            actions.Add(new CardAction(
+                "Unsubscribe", () => Unsubscribe(row, ways),
+                Detail: "Asks the sender to stop, and deletes their mail, past and to come."));
+        }
         actions.Add(new CardAction("Delete this correspondence", () => DeleteCorrespondence(row)));
 
         ActionCard.Show(Host, Overlay, row.Title, row.Subtitle, [.. actions]);
@@ -789,6 +806,50 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
                     corrections.Unmark(sender);
                 }
             }),
+            ReloadThreads);
+    }
+
+    // One tap off a list (Phase 2, release 1): the sender is marked as marketing, so their mail goes straight to the
+    // trash from now on, and their past mail is deleted, undo-first. The request to the sender can't be taken back,
+    // so it is owed rather than sent, held for the undo window and asked on the next sync (MailIntelligence).
+    private void Unsubscribe(ThreadRow row, IReadOnlyList<(string Sender, string Route)> ways)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var notBefore = now + DogEar.UndoWindow(Host);
+        SenderPromotionStore.Change(Host, corrections =>
+        {
+            foreach (var (sender, _) in ways)
+            {
+                corrections.MarkMarketing(sender);
+            }
+        });
+        UnsubscribeBook.Change(Host, book =>
+        {
+            foreach (var (sender, route) in ways)
+            {
+                book.Owe(sender, route, now, notBefore);
+            }
+        });
+        PostDiagnostics.LogInfo("Mail", $"MAIL UNSUBSCRIBE the owner asked for senders: {ways.Count}"); // not copy: a log line
+
+        ScheduleBulkDelete(row.Items, $"Unsubscribed from {row.Title}.",
+            () =>
+            {
+                SenderPromotionStore.Change(Host, corrections =>
+                {
+                    foreach (var (sender, _) in ways)
+                    {
+                        corrections.Unmark(sender);
+                    }
+                });
+                UnsubscribeBook.Change(Host, book =>
+                {
+                    foreach (var (sender, _) in ways)
+                    {
+                        book.Withdraw(sender);
+                    }
+                });
+            },
             ReloadThreads);
     }
 
