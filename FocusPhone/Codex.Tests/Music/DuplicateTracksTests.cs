@@ -148,4 +148,94 @@ public class DuplicateTracksTests
 
         Assert.Equal([("ogg", "flac"), ("mp3", "flac")], losers);
     }
+    // A repeated download lands as "Yellow (1)": the same file under a copy marker.
+    [Fact]
+    public void FindLosers_TreatsADownloadCopyMarkerAsTheSameSongAndKeepsTheCleanTitle()
+    {
+        var tracks = new[]
+        {
+            T("copy", "Yellow (1)", "Coldplay", "Parachutes", bitrate: 320),
+            T("plain", "Yellow", "Coldplay", "Parachutes", bitrate: 320),
+            T("copy2", "Yellow (2)", "Coldplay", "Parachutes", bitrate: 320),
+        };
+
+        var losers = DuplicateTracks.FindLosers(tracks);
+
+        Assert.Equal(2, losers.Count);
+        Assert.All(losers, loser => Assert.Equal("plain", loser.WinnerId));
+    }
+
+    [Fact]
+    public void FindLosingIds_IgnoresApostropheStyleAccentsAndRepeatedSpaces()
+    {
+        var tracks = new[]
+        {
+            T("a", "Don’t  Stop Me Now", "Queen", "Jazz", bitrate: 128),
+            T("b", "Don't Stop Me Now", "Queen", "Jazz", bitrate: 320),
+            T("c", "Cliché", "Beyoncé", "Lemonade", bitrate: 128),
+            T("d", "Cliche", "Beyonce", "Lemonade", bitrate: 320),
+        };
+
+        Assert.Equal(["a", "c"], DuplicateTracks.FindLosingIds(tracks).Order());
+    }
+
+    // The same recording on the album and on its deluxe edition: the edition's aside is
+    // dropped from the album, and the lengths agreeing is what says it is one recording.
+    [Fact]
+    public void FindLosingIds_MatchesAnEditionOfTheSameAlbumWhenTheLengthsAgree()
+    {
+        var tracks = new[]
+        {
+            T("plain", "Yellow", "Coldplay", "Parachutes", bitrate: 128, duration: TimeSpan.FromSeconds(266)),
+            T("deluxe", "Yellow", "Coldplay", "Parachutes (Deluxe Edition)", bitrate: 320, duration: TimeSpan.FromSeconds(267)),
+        };
+
+        Assert.Equal(["plain"], DuplicateTracks.FindLosingIds(tracks));
+    }
+
+    [Fact]
+    public void FindLosingIds_KeepsALiveTakeOnASimilarlyNamedAlbumWhenTheLengthsDiffer()
+    {
+        var tracks = new[]
+        {
+            T("studio", "Yellow", "Coldplay", "Parachutes", bitrate: 320, duration: TimeSpan.FromSeconds(266)),
+            T("live", "Yellow", "Coldplay", "Parachutes (Live)", bitrate: 320, duration: TimeSpan.FromSeconds(301)),
+        };
+
+        Assert.Empty(DuplicateTracks.FindLosingIds(tracks));
+    }
+
+    // A copy that lost its album tag is the same song when the lengths agree, and only then.
+    [Fact]
+    public void FindLosingIds_MatchesACopyWithNoAlbumOnlyWhenTheLengthsAgree()
+    {
+        var same = new[]
+        {
+            T("untagged", "Yellow", "Coldplay", "", bitrate: 320, duration: TimeSpan.FromSeconds(266)),
+            T("tagged", "Yellow", "Coldplay", "Parachutes", bitrate: 320, duration: TimeSpan.FromSeconds(267)),
+        };
+        var different = new[]
+        {
+            T("untagged", "Yellow", "Coldplay", "", bitrate: 320, duration: TimeSpan.FromSeconds(200)),
+            T("tagged", "Yellow", "Coldplay", "Parachutes", bitrate: 320, duration: TimeSpan.FromSeconds(266)),
+        };
+
+        Assert.Equal(["untagged"], DuplicateTracks.FindLosingIds(same));
+        Assert.Empty(DuplicateTracks.FindLosingIds(different));
+    }
+
+    // Matching is not transitive through a loose link: a tagged copy and an untagged one,
+    // plus a live take as long as neither, give one pair and leave the live take alone.
+    [Fact]
+    public void FindLosingIds_LeavesATrackThatMatchesNothingAlone()
+    {
+        var tracks = new[]
+        {
+            T("tagged", "Yellow", "Coldplay", "Parachutes", bitrate: 320, duration: TimeSpan.FromSeconds(266)),
+            T("untagged", "Yellow", "Coldplay", "", bitrate: 128, duration: TimeSpan.FromSeconds(266)),
+            T("live", "Yellow", "Coldplay", "Live 2003", bitrate: 320, duration: TimeSpan.FromSeconds(320)),
+        };
+
+        Assert.Equal(["untagged"], DuplicateTracks.FindLosingIds(tracks));
+    }
 }
