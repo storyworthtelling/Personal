@@ -269,6 +269,12 @@ internal static class DashCarrier
             using var database = TimelineDatabase.Open(context);
             database.ReadState.MarkRead(key, plan.Stamp);
         }
+        if (plan.Outcome == DashOutcome.Marked)
+        {
+            // …and in Google Messages, through what the wrist showed (Phase 2, release 1).
+            var reads = plan.Reads;
+            _ = Task.Run(() => MessagesReadBook.Owe(context, reads));
+        }
     }
 
     // A note from the wrist is kept where the phone keeps the owner's call notes. It is the note the phone's own offer

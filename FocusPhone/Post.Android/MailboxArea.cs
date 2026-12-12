@@ -1167,6 +1167,9 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
                     // Opening a thread is seeing it: stamp read so it drops out of the
                     // inbox's unread section on return.
                     database.ReadState.MarkRead(thread.ContactKey, DateTimeOffset.Now);
+                    // …and in Google Messages, which sends the read receipt (Phase 2, release 1).
+                    var seen = thread.Items;
+                    Task.Run(() => MessagesReadBook.Seen(Host, seen));
                 }
             }
             catch (Exception e)

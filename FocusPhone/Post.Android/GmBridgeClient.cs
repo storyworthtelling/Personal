@@ -249,8 +249,9 @@ public sealed class GmBridgeClient
         {
             PostDiagnostics.LogWarning(Source, "Bridge sync failed", e);
         }
-        // Every connect carries out what Post owes Messages: deletes made while the bridge was down.
+        // Every connect carries out what Post owes Messages: deletes and reads made while the bridge was down.
         MessagesDeleteBook.Drain(context, this);
+        MessagesReadBook.Drain(context, this);
     });
 
 #if GMBRIDGE
@@ -443,6 +444,27 @@ public sealed class GmBridgeClient
         }
     }
 
+    /// <summary>
+    /// Marks a conversation read in Google Messages through one message; Messages sends the read
+    /// receipt if its own settings say to. Logs nothing: the read book says each pass once.
+    /// </summary>
+    public MessagesReadOutcome TryMarkRead(string conversationId, string messageId)
+    {
+        if (!IsConnected)
+        {
+            return MessagesReadOutcome.NotConnected;
+        }
+        try
+        {
+            bridge!.MarkRead(conversationId, messageId);
+            return MessagesReadOutcome.Marked;
+        }
+        catch (Exception)
+        {
+            return MessagesReadOutcome.Refused;
+        }
+    }
+
     /// <summary>Downloads and decrypts an attachment. Network; off the UI thread.</summary>
     public byte[]? DownloadMedia(string mediaId, string key)
     {
@@ -527,6 +549,8 @@ public sealed class GmBridgeClient
     public bool TrySendMedia(string conversationId, byte[] data, string fileName, string mime) => false;
 
     public BridgeDeleteResult TryDelete(string messageId) => BridgeDeleteResult.NotConnected;
+
+    public MessagesReadOutcome TryMarkRead(string conversationId, string messageId) => MessagesReadOutcome.NotConnected;
 
     public byte[]? DownloadMedia(string mediaId, string key) => null;
 
