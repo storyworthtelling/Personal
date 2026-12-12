@@ -12,3 +12,7 @@ using Codex.Domain.Plate;
 // The card and statement reads: Post and Index start PaperReadActivity, which only a holder may start.
 [assembly: Permission(Name = ReadRequest.PaperPermission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = ReadRequest.PaperPermission)]
+
+// A picture from a text: Post starts DarkroomIntakeActivity, which only a holder may start (Phase 2, release 1).
+[assembly: Permission(Name = DarkroomIntake.Permission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = DarkroomIntake.Permission)]

@@ -87,6 +87,21 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
         column.AddView(filter, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
+        // Forwarding a picture from the viewer: the next tap on a group or a person sends it (Phase 2, release 1).
+        if (PostActivity.PendingForward is { } forwarding)
+        {
+            var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
+            row.AddView(PaperUi.StatusLine(Host, MediaForward.Prompt(forwarding.IsVideo)),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+            row.AddView(PaperUi.QuietButton(Host, "Don’t forward", () =>
+            {
+                PostActivity.PendingForward = null;
+                Invalidate();
+            }));
+            column.AddView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+        }
+
         var shown = query.Trim().Length == 0
             ? people
             : people.Where(person =>
@@ -120,10 +135,20 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
         {
             if (e.Position >= 0 && e.Position < shownGroups.Count)
             {
+                if (PostActivity.PendingForward is { } pending)
+                {
+                    ForwardToGroup(pending, shownGroups[e.Position].ThreadKey);
+                    return;
+                }
                 (Host as PostActivity)?.OpenCorrespondence(shownGroups[e.Position].ThreadKey);
             }
             else if (e.Position - shownGroups.Count is var at && at >= 0 && at < shown.Count)
             {
+                if (PostActivity.PendingForward is { } pending)
+                {
+                    ForwardToPerson(pending, shown[at]);
+                    return;
+                }
                 ShowChannelChooser(shown[at]);
             }
         };
@@ -290,6 +315,66 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
             parts.Add(person.Emails[0]);
         }
         return string.Join(" · ", parts);
+    }
+
+    private void ForwardToGroup(PendingForward pending, string threadKey)
+    {
+        if (KnownConversationStore.Load(Host).ForThreadKey(threadKey) is not { } group)
+        {
+            PostDiagnostics.LogWarning("Forward", "A group chosen to forward to is no longer known"); // not copy: a log line
+            DogEar.ShowNotices(Host, Overlay, [TextDeliveryNotice.NotSent("Google Messages no longer lists that group.")]);
+            return;
+        }
+        Forward(pending, MediaForward.ToGroup(group), threadKey);
+    }
+
+    private void ForwardToPerson(PendingForward pending, ContactPicker.Person person)
+    {
+        if (MediaForward.ToPerson(person.Phones) is not { } target)
+        {
+            DogEar.ShowNotices(Host, Overlay, [TextDeliveryNotice.NotSent($"{person.Name} has no number to send it to.")]);
+            return;
+        }
+        Forward(pending, target, ContactKeyNormalizer.NormalizeAny(target.Recipients[0]));
+    }
+
+    // By the road a reply takes (TextCourier): into the Messages conversation, else a text or one MMS. Once it has
+    // gone the correspondence opens, so the picture is seen where it was sent; a failure folds into the dog-ear here.
+    private void Forward(PendingForward pending, ForwardTarget target, string threadKey)
+    {
+        PostActivity.PendingForward = null;
+        Invalidate();
+        Task.Run(() =>
+        {
+            TextDelivery delivery;
+            try
+            {
+                using var database = TimelineDatabase.Open(Host);
+                var item = database.Cache.Find(pending.SourceId)
+                    ?? throw new InvalidOperationException("The message the picture came in is gone.");
+                var attachment = item.Attachments.FirstOrDefault(a => a.Id == pending.AttachmentId)
+                    ?? throw new InvalidOperationException("The message no longer carries that picture.");
+                var media = new MmsOutboundPart(MediaActs.OutboundName(attachment), attachment.MimeType,
+                    AttachmentCache.Bytes(Host, item, attachment));
+                delivery = TextCourier.DeliverMedia(Host, target.Recipients, target.ConversationId, media, TextSending.FromTapGroup);
+            }
+            catch (Exception e)
+            {
+                PostDiagnostics.LogWarning("Forward", "Could not forward a picture or clip", e); // not copy: a log line
+                delivery = new TextDelivery(TextSendPath.GroupMms, BridgeTried: false, e);
+            }
+            Host.RunOnUiThread(() =>
+            {
+                if (TextDeliveryNotice.Problem(delivery) is { } problem)
+                {
+                    DogEar.ShowNotices(Host, Overlay, [problem]);
+                    return;
+                }
+                PostDiagnostics.LogInfo("Forward", $"A picture or clip was forwarded by {delivery.Path}"); // not copy: a log line
+                Syncs.After(Host, PostAction.Sent);
+                (Host as PostActivity)?.OpenCorrespondence(threadKey);
+            });
+        });
     }
 
     private enum Channel { Call, Text, Email }

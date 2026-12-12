@@ -523,6 +523,8 @@ public class PlateActivity : AppCompatActivity
         base.OnResume();
         // Google turned the background sign-in away: say so behind the fold (audit 11 §4).
         GoogleSignInHealth.ShowNotice(this, pageOverlay);
+        // A picture Post sent while Plate was open is in the folder; this brings it into the room in memory.
+        room = DarkroomFiles.Sweep(room);
         foreach (var area in areas)
         {
             area.Resume();

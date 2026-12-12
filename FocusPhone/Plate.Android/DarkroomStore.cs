@@ -42,9 +42,15 @@ public sealed class DarkroomStore
     /// The room, with any picture in the folder that it does not list put back (<see cref="DarkroomSweep"/>), and
     /// saved again when the sweep found one. Called once at startup.
     /// </summary>
-    public Darkroom LoadSwept()
+    public Darkroom LoadSwept() => Sweep(Load());
+
+    /// <summary>
+    /// The room with any picture in the folder that it does not list put back, saved again when there was one: a
+    /// crash's leftover, or a picture Post sent while Plate was running (Phase 2, release 1). The same room when the
+    /// folder holds nothing new.
+    /// </summary>
+    public Darkroom Sweep(Darkroom room)
     {
-        var room = Load();
         var files = Directory().ListFiles() ?? [];
         var swept = DarkroomSweep.Recover(room, files
             .Where(file => file.IsFile)

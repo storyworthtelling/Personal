@@ -14,12 +14,26 @@ public class AttachmentPlanTests
     private static AttachmentRef File(string name, string mime, long bytes = 1024) =>
         new(Id: name, FileName: name, MimeType: mime, SizeBytes: bytes);
 
-    // An image opens in Plate, which is the photo app. Handing a picture to a generic
-    // viewer when the suite has its own is the sort of seam the whole phone exists to avoid.
-    [Fact]
-    public void APictureGoesToPlate()
+    // A picture or a clip is seen full size inside Post (Phase 2, release 1), with Plate, Drive, forward and share
+    // offered from there, rather than leaving Post just to look at it.
+    [Theory]
+    [InlineData("dog.jpg", "image/jpeg")]
+    [InlineData("clip.mp4", "video/mp4")]
+    [InlineData("clip.3gp", "video/3gpp")]
+    public void APictureOrAClipIsViewedInPost(string name, string mime)
     {
-        Assert.Equal(AttachmentAction.OpenInPlate, AttachmentPlan.For(File("dog.jpg", "image/jpeg")));
+        Assert.Equal(AttachmentAction.ViewInPost, AttachmentPlan.For(File(name, mime)));
+    }
+
+    // A clip is allowed more room than a picture (the thread already draws clips up to the same size), but past it a
+    // clip is not pulled into memory to be shown; it is handed to whatever can stream it.
+    [Fact]
+    public void AClipUpToItsOwnLimitIsViewedInPost()
+    {
+        Assert.Equal(AttachmentAction.ViewInPost,
+            AttachmentPlan.For(File("mid.mp4", "video/mp4", AttachmentPlan.InlineLimitBytes + 1)));
+        Assert.Equal(AttachmentAction.HandOff,
+            AttachmentPlan.For(File("long.mp4", "video/mp4", AttachmentPlan.ClipLimitBytes + 1)));
     }
 
     // A PDF is a document: the reMarkable is where documents are read, but nothing on the

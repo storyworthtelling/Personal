@@ -2007,37 +2007,19 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
 
     private void Delivered(TextDelivery delivery)
     {
-        switch (delivery)
+        if (TextDeliveryNotice.Problem(delivery) is { } problem)
         {
-            case { Path: TextSendPath.Unavailable }:
-                NotSent(TextSend.UnavailableReason);
-                return;
-            case { Path: TextSendPath.GroupMms, Failure: MmsAttachmentTooLargeException }:
-                DogEar.ShowNotices(Host, Overlay,
-                [
-                    new DogEar.Notice("That attachment is too large to send.",
-                        "It never reached the carrier — pick a smaller photo or video, or trim the clip first.",
-                        PaperTheme.ProblemMark),
-                ]);
-                return;
-            case { Path: TextSendPath.GroupMms, Failure: not null }:
-                DogEar.ShowNotices(Host, Overlay,
-                [
-                    new DogEar.Notice("That text didn’t go out.",
-                        "It stopped before it went anywhere. Try again.",
-                        PaperTheme.ProblemMark),
-                ]);
-                return;
-            case { Path: TextSendPath.GroupMms }:
-                // The send itself is fire-and-forget from here: SmsManager.SendMultimediaMessage is
-                // asynchronous, so there is nothing left to confirm by the time this returns — a
-                // failure surfaces later via PendingMmsSendFailureStore, checked on the next resume,
-                // not from this call site.
-                Syncs.After(Host, PostAction.Sent);
-                return;
-            case { Failure: not null }:
-                NotSent("Google Messages couldn’t be reached, and the phone couldn’t send it as a plain text either. Try again in a moment.");
-                return;
+            DogEar.ShowNotices(Host, Overlay, [problem]);
+            return;
+        }
+        if (delivery.Path == TextSendPath.GroupMms)
+        {
+            // The send itself is fire-and-forget from here: SmsManager.SendMultimediaMessage is
+            // asynchronous, so there is nothing left to confirm by the time this returns — a
+            // failure surfaces later via PendingMmsSendFailureStore, checked on the next resume,
+            // not from this call site.
+            Syncs.After(Host, PostAction.Sent);
+            return;
         }
         AfterSend();
     }
@@ -2049,9 +2031,6 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         // The bridge reports the sent message back a moment later; show it when it lands.
         deleteHandler.PostDelayed(LoadOpenThread, 2500);
     }
-
-    private void NotSent(string detail) =>
-        DogEar.ShowNotices(Host, Overlay, [new DogEar.Notice("That text didn’t go out.", detail, PaperTheme.ProblemMark)]);
 
     // One picker for both photos and videos rather than two buttons beside Send.
     private void PickMedia(IReadOnlyList<string> recipients, string? conversationId)

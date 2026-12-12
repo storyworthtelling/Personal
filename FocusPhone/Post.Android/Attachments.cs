@@ -1,7 +1,6 @@
 using Android.App;
 using Android.Content;
 using Android.Widget;
-using Codex.Domain.Policy;
 using Codex.Domain.Post;
 using Codex.Domain.Timeline;
 using Codex.Ui;
@@ -61,8 +60,7 @@ internal static class Attachments
         var size = attachment.SizeBytes > 0 ? Storyworthtelling.Time.Quantities.Size(attachment.SizeBytes) + " · " : string.Empty;
         return AttachmentPlan.For(attachment) switch
         {
-            AttachmentAction.OpenInPlate => $"{size}opens in Plate",
-            AttachmentAction.ShowInline => $"{size}opens here",
+            AttachmentAction.ViewInPost or AttachmentAction.ShowInline => $"{size}opens here",
             AttachmentAction.Refuse => $"{size}Post won’t open this kind of file",
             _ => $"{size}opens in whatever can read it",
         };
@@ -87,6 +85,18 @@ internal static class Attachments
             return;
         }
 
+        // A picture or clip is seen full size in Post, with Plate, Drive, forward and share offered there.
+        if (plan == AttachmentAction.ViewInPost)
+        {
+            var viewer = new Intent(host, typeof(MediaViewerActivity));
+            viewer.PutExtra(MediaViewerActivity.ExtraSourceId, item.SourceId);
+            viewer.PutExtra(MediaViewerActivity.ExtraAttachmentId, attachment.Id);
+            host.StartActivity(viewer);
+            opening.Succeeded();
+            FieldNotesStore.Record(host, notes => notes.WithAttachmentOpened(opened: true));
+            return;
+        }
+
         try
         {
             var uri = AttachmentCache.Fetch(host, item, attachment)
@@ -95,15 +105,6 @@ internal static class Attachments
             var intent = new Intent(Intent.ActionView);
             intent.SetDataAndType(uri, attachment.MimeType);
             intent.AddFlags(ActivityFlags.GrantReadUriPermission);
-
-            // A picture goes to Plate by name where Plate is installed; the suite has its
-            // own photo app and routing a picture past it is the seam this phone removes.
-            if (plan == AttachmentAction.OpenInPlate
-                && host.PackageManager?.GetLaunchIntentForPackage(PlatePackage) is not null)
-            {
-                intent.SetPackage(PlatePackage);
-            }
-
             host.StartActivity(intent);
             opening.Succeeded();
             FieldNotesStore.Record(host, notes => notes.WithAttachmentOpened(opened: true));
@@ -121,8 +122,6 @@ internal static class Attachments
             FieldNotesStore.Record(host, notes => notes.WithAttachmentOpened(opened: false));
         }
     }
-
-    private const string PlatePackage = PolicyContext.PlatePackage;
 
     // The activity's own content frame, so a notice folds the corner of the page the owner
     // is looking at rather than of some other one.

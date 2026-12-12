@@ -24,3 +24,7 @@ using Codex.Domain.Post;
 // Taking back what Post added: Foreword sends, Post's PostUndoReceiver receives.
 [assembly: Permission(Name = PostUndoContract.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = PostUndoContract.Permission)]
+
+// A picture sent to Plate's darkroom: the viewer starts Plate's DarkroomIntakeActivity, which only a holder may start.
+[assembly: Permission(Name = DarkroomIntake.Permission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = DarkroomIntake.Permission)]
