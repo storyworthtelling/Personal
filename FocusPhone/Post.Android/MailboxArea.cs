@@ -1180,6 +1180,12 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
                     .FirstOrDefault(candidate => candidate.ContactKey == contactKey);
             }
 
+            // A group opened from the Rolodex may have nothing in the Mailbox; it still opens, so it can be texted.
+            if (thread is null && KnownConversationStore.Load(Host).ForThreadKey(contactKey) is { } group)
+            {
+                thread = KnownConversations.ThreadFor(group);
+            }
+
             var loaded = thread;
             Host.RunOnUiThread(() =>
             {
@@ -1216,7 +1222,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         openSelection.RetainKnown(openItems.Select(item => item.SourceId));
         // The conversation id to reply through the bridge (learned from the most
         // recent bridge-captured message in this thread).
-        openBridgeConversationId = ReplyTarget.ConversationOf(openItems);
+        openBridgeConversationId = ReplyTarget.ConversationOf(openItems)
+            ?? KnownConversationStore.Load(Host).ForThreadKey(openContactKey)?.ConversationId;
 
         if (openListView is not null)
         {

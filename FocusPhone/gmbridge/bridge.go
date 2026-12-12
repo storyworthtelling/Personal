@@ -488,8 +488,11 @@ func (b *Bridge) handleEvent(evt any) {
 	case *gmproto.Settings:
 		b.setSIMs(e)
 	case *events.ClientReady:
+		// Post keeps each conversation (who is in it, whether it is a group, its name) so a
+		// message heard before the next listing is still threaded in its group.
 		for _, c := range e.Conversations {
 			b.remember(c)
+			b.emit(conversationDocument(c))
 		}
 		b.emit(connection("ready", nil))
 	case *events.AuthTokenRefreshed:

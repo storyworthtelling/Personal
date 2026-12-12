@@ -40,11 +40,13 @@ public sealed class GmBridgeClient
     private const long SyncMessagesPerConversation = 20;
 
     private readonly Context context;
-    // Two locks: the conversation map is touched from bridge callbacks, which can arrive while
-    // a connect is still in progress on another thread, so it never waits on the connection lock.
-    private readonly object gate = new();
+    // The conversations live in KnownConversationStore, under its own lock: they are touched from
+    // bridge callbacks, which can arrive while a connect is still in progress on another thread, so
+    // they never wait on the connection lock.
     private readonly object connection = new();
-    private readonly Dictionary<string, BridgeConversation> conversations = new(StringComparer.Ordinal);
+    // The conversations already asked for once this process; one the inbox listing never names
+    // (an archived one) is not asked for again on every message.
+    private readonly HashSet<string> askedFor = new(StringComparer.Ordinal);
 
     private GmBridgeClient(Context context)
     {
@@ -71,7 +73,7 @@ public sealed class GmBridgeClient
                 Capture([message]);
                 break;
             case BridgeConversation conversation:
-                Remember(conversation);
+                KnownConversationStore.Remember(context, [conversation]);
                 break;
             case BridgePaired paired:
                 IsPairing = false;
@@ -108,24 +110,48 @@ public sealed class GmBridgeClient
         }
     }
 
-    private void Remember(BridgeConversation conversation)
-    {
-        lock (gate)
-        {
-            conversations[conversation.ConversationId] = conversation;
-        }
-    }
+    private BridgeConversation? Known(string conversationId) =>
+        KnownConversationStore.Load(context).Find(conversationId);
 
-    private BridgeConversation? Known(string conversationId)
+    // A message heard before its conversation was threaded as nobody's group, so one group landed
+    // twice (Phase 2, release 1): an unknown conversation is asked for before the message is kept.
+    private void LearnUnknown(IReadOnlyList<BridgeMessage> messages)
     {
-        lock (gate)
+        if (!IsConnected)
         {
-            return conversations.GetValueOrDefault(conversationId);
+            return;
+        }
+        var unasked = messages
+            .Select(message => message.ConversationId)
+            .Where(id => Known(id) is null)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        lock (askedFor)
+        {
+            unasked.RemoveAll(id => !askedFor.Add(id));
+        }
+        if (unasked.Count == 0)
+        {
+            return;
+        }
+        try
+        {
+            KnownConversationStore.Remember(context, ListConversations(SyncConversations));
+        }
+        catch (Exception e)
+        {
+            PostDiagnostics.LogWarning(Source, "Could not list conversations for a message heard before its conversation", e);
+        }
+        var unknown = messages.Count(message => Known(message.ConversationId) is null);
+        if (unknown > 0)
+        {
+            PostDiagnostics.LogWarning(Source, $"{unknown} bridge messages kept without their conversation"); // not copy: a log line
         }
     }
 
     private void Capture(IReadOnlyList<BridgeMessage> messages)
     {
+        LearnUnknown(messages);
         var items = messages
             .Select(message => BridgeMessageMapper.Map(message, Known(message.ConversationId)))
             .OfType<TimelineItem>()
@@ -234,10 +260,7 @@ public sealed class GmBridgeClient
             var account = new AccountStore(context);
             var since = account.GmBridgeSyncedThrough;
             var listed = ListConversations(SyncConversations);
-            foreach (var conversation in listed)
-            {
-                Remember(conversation);
-            }
+            KnownConversationStore.Remember(context, listed);
             var moved = BridgeSync.Moved(listed, since);
             foreach (var conversation in moved.Conversations)
             {
@@ -373,7 +396,7 @@ public sealed class GmBridgeClient
             var json = bridge!.StartConversation(JsonSerializer.Serialize(numbers), string.Empty);
             if (BridgeEvents.Read(json ?? string.Empty) is BridgeConversation conversation)
             {
-                Remember(conversation);
+                KnownConversationStore.Remember(context, [conversation]);
                 return conversation.ConversationId;
             }
         }

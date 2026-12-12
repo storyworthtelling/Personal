@@ -38,8 +38,8 @@ public static class BridgeMessageMapper
             snippet = "Not sent: " + snippet;
         }
 
-        var others = conversation?.Participants.Where(p => !p.IsMe && p.Number.Length > 0).ToList() ?? [];
-        var isGroup = conversation is not null && (conversation.IsGroup || others.Count > 1);
+        var others = conversation is null ? [] : Others(conversation);
+        var isGroup = conversation is not null && IsGroup(conversation);
         var contactKey = ContactKeyFor(message, conversation, others, isGroup);
 
         var item = new TimelineItem(
@@ -59,10 +59,27 @@ public static class BridgeMessageMapper
             return item;
         }
 
-        // One key per person, keeping the first spelling seen, so the two lists line up.
+        var (keys, addresses) = Members(conversation!);
+        return item with
+        {
+            GroupId = GroupPrefix + message.ConversationId,
+            Participants = keys,
+            ParticipantAddresses = addresses,
+        };
+    }
+
+    /// <summary>Whether Post treats a conversation as a group: Messages says so, or more than one other person is in it.</summary>
+    public static bool IsGroup(BridgeConversation conversation) => conversation.IsGroup || Others(conversation).Count > 1;
+
+    /// <summary>
+    /// Everyone in a conversation but the owner, as keys for matching and as their own spellings for dialing: one key
+    /// per person, keeping the first spelling seen, so the two lists line up.
+    /// </summary>
+    public static (IReadOnlyList<string> Keys, IReadOnlyList<string> Addresses) Members(BridgeConversation conversation)
+    {
         var keys = new List<string>();
         var addresses = new List<string>();
-        foreach (var participant in others)
+        foreach (var participant in Others(conversation))
         {
             var key = ContactKeyNormalizer.NormalizeAny(participant.Number);
             if (!keys.Contains(key))
@@ -71,13 +88,11 @@ public static class BridgeMessageMapper
                 addresses.Add(participant.Number);
             }
         }
-        return item with
-        {
-            GroupId = GroupPrefix + message.ConversationId,
-            Participants = keys,
-            ParticipantAddresses = addresses,
-        };
+        return (keys, addresses);
     }
+
+    private static List<BridgeParticipant> Others(BridgeConversation conversation) =>
+        conversation.Participants.Where(p => !p.IsMe && p.Number.Length > 0).ToList();
 
     private static string ContactKeyFor(
         BridgeMessage message, BridgeConversation? conversation, IReadOnlyList<BridgeParticipant> others, bool isGroup)

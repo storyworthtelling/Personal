@@ -28,9 +28,17 @@ public static class MessagingNoticeMapper
     /// <summary>The <see cref="TimelineItem.GroupId"/> prefix for a group known only from a notification.</summary>
     public const string GroupPrefix = "rcs:";
 
-    public static IReadOnlyList<TimelineItem> Map(MessagingNotice notice, Func<string, string> contactKeyFor)
+    /// <param name="bridgeGroup">
+    /// The group the bridge knows this notification to be (<see cref="KnownConversations.GroupFor"/>). Its messages then
+    /// thread as that group, with every member and Messages' conversation to reply into, so a notification's copy meets
+    /// the bridge's copy in one correspondence rather than a second one (Phase 2, release 1).
+    /// </param>
+    public static IReadOnlyList<TimelineItem> Map(
+        MessagingNotice notice, Func<string, string> contactKeyFor, BridgeConversation? bridgeGroup = null)
     {
-        var groupId = GroupIdFor(notice);
+        var known = notice.IsGroup ? bridgeGroup : null;
+        var groupId = known is null ? GroupIdFor(notice) : BridgeMessageMapper.GroupPrefix + known.ConversationId;
+        var (members, addresses) = known is null ? ([], []) : BridgeMessageMapper.Members(known);
         var titleKey = string.IsNullOrWhiteSpace(notice.Title) ? null : contactKeyFor(notice.Title);
 
         var senders = notice.Messages
@@ -65,7 +73,10 @@ public static class MessagingNoticeMapper
                 GroupId = groupId,
                 // Only the members who have spoken, which is why ParticipantAddresses stays
                 // empty: this is not the group, and nothing may be sent to it as if it were.
-                Participants = groupId is null ? [] : senders,
+                // A group the bridge knows is the whole group, so it is said in full.
+                Participants = groupId is null ? [] : known is null ? senders : members,
+                ParticipantAddresses = addresses,
+                ExternalConversationId = known?.ConversationId,
             });
         }
         return items;
