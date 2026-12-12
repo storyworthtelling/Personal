@@ -113,29 +113,57 @@ public static class MailAgeing
 ///
 /// Promoting a sender is <b>permanent</b>: it teaches Post for good rather than for one
 /// message. Being wrong about the same sender twice is what would wear this feature out,
-/// and a classifier the owner has to keep correcting is worse than no classifier.
+/// and a classifier the owner has to keep correcting is worse than no classifier. Marking a
+/// sender as marketing (the long press, Phase 2, release 1) is the same correction the
+/// other way, just as permanent; the later of the two wins, so a sender is never both.
 /// </summary>
 public sealed class SenderPromotions
 {
     private readonly HashSet<string> promoted = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> marketing = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyCollection<string> All => promoted;
 
-    public void Promote(string fromAddress) => promoted.Add(Normalize(fromAddress));
+    /// <summary>The senders the owner marked as marketing.</summary>
+    public IReadOnlyCollection<string> Marketing => marketing;
+
+    public void Promote(string fromAddress)
+    {
+        promoted.Add(Normalize(fromAddress));
+        marketing.Remove(Normalize(fromAddress));
+    }
+
+    public void MarkMarketing(string fromAddress)
+    {
+        marketing.Add(Normalize(fromAddress));
+        promoted.Remove(Normalize(fromAddress));
+    }
+
+    /// <summary>Takes a marketing mark back (the long press's undo).</summary>
+    public void Unmark(string fromAddress) => marketing.Remove(Normalize(fromAddress));
 
     public bool IsPromoted(string fromAddress) => promoted.Contains(Normalize(fromAddress));
 
+    /// <summary>What the owner has said this sender is, or null when they have said nothing. Asked before the model.</summary>
+    public MailClass? Corrected(MailSignals signals) =>
+        IsPromoted(signals.FromAddress) ? MailClass.Human
+        : marketing.Contains(Normalize(signals.FromAddress)) ? MailClass.Marketing
+        : null;
+
     /// <summary>The verdict, with the owner's correction applied over it.</summary>
-    public MailClass? Apply(MailSignals signals, MailClass? verdict) =>
-        IsPromoted(signals.FromAddress) ? MailClass.Human : verdict;
+    public MailClass? Apply(MailSignals signals, MailClass? verdict) => Corrected(signals) ?? verdict;
 
     // Senders do not write their own headers consistently, so the address is matched
     // without regard to case or surrounding space.
-    private static string Normalize(string fromAddress) => fromAddress.Trim();
+    private static string Normalize(string fromAddress) => (fromAddress ?? string.Empty).Trim();
 
-    public static SenderPromotions From(IEnumerable<string> addresses)
+    public static SenderPromotions From(IEnumerable<string> addresses, IEnumerable<string>? marketingSenders = null)
     {
         var promotions = new SenderPromotions();
+        foreach (var address in marketingSenders ?? [])
+        {
+            promotions.MarkMarketing(address);
+        }
         foreach (var address in addresses)
         {
             promotions.Promote(address);

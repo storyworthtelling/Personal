@@ -5,8 +5,8 @@ using Xunit;
 namespace Codex.Tests.Post;
 
 /// <summary>
-/// Marketing mail moves to its own bucket, but the split changes only where it is seen —
-/// not when it goes. <see cref="MailAgeing"/> still owns the clock.
+/// Junk no longer stays in the Mailbox (Phase 2, release 1): marketing mail is gone from
+/// it the moment it is judged, and goes to the source's trash behind it (<see cref="JunkMail"/>).
 /// </summary>
 public class MailboxSectionsTests
 {
@@ -19,29 +19,22 @@ public class MailboxSectionsTests
         };
 
     [Fact]
-    public void MarketingMailGoesToItsOwnBucket()
+    public void MarketingMailIsLeftOut()
     {
         var marketing = Email("shop@example.com", "m1", MailClass.Marketing);
         var human = Email("friend@example.com", "m2", MailClass.Human);
 
-        var (ordinary, marketingBucket) = MailboxSections.SplitMarketing([marketing, human]);
-
-        Assert.Equal([human], ordinary);
-        Assert.Equal([marketing], marketingBucket);
+        Assert.Equal([human], MailboxSections.WithoutJunk([marketing, human]));
     }
 
-    // Null means "not yet judged" — waiting is the ordinary Mailbox's job, not the
-    // marketing bucket's, and treating an unjudged message as marketing would be a guess
-    // exactly like guessing it was human.
+    // Null means "not yet judged": waiting is the Mailbox's job, and treating an unjudged
+    // message as junk would be a guess exactly like guessing it was human.
     [Fact]
-    public void AnUnjudgedMessageStaysInTheOrdinaryMailbox()
+    public void AnUnjudgedMessageStaysInTheMailbox()
     {
         var unjudged = Email("someone@example.com", "m1", mailClass: null);
 
-        var (ordinary, marketing) = MailboxSections.SplitMarketing([unjudged]);
-
-        Assert.Equal([unjudged], ordinary);
-        Assert.Empty(marketing);
+        Assert.Equal([unjudged], MailboxSections.WithoutJunk([unjudged]));
     }
 
     [Theory]
@@ -49,22 +42,10 @@ public class MailboxSectionsTests
     [InlineData(MailClass.Newsletter)]
     [InlineData(MailClass.Bill)]
     [InlineData(MailClass.Transactional)]
-    public void EveryOtherKindStaysOrdinary(MailClass kind)
+    public void EveryOtherKindStays(MailClass kind)
     {
         var item = Email("someone@example.com", "m1", kind);
 
-        var (ordinary, marketing) = MailboxSections.SplitMarketing([item]);
-
-        Assert.Equal([item], ordinary);
-        Assert.Empty(marketing);
-    }
-
-    [Fact]
-    public void AnEmptyInputSplitsToTwoEmptyLists()
-    {
-        var (ordinary, marketing) = MailboxSections.SplitMarketing([]);
-
-        Assert.Empty(ordinary);
-        Assert.Empty(marketing);
+        Assert.Equal([item], MailboxSections.WithoutJunk([item]));
     }
 }

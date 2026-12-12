@@ -145,4 +145,51 @@ public class MailClassificationTests
         var signals = new MailSignals(incoming, "Spring sale", HasListUnsubscribe: true);
         Assert.Equal(MailClass.Human, promotions.Apply(signals, MailClass.Marketing));
     }
+
+    // ---- marketing, the owner's other correction (Phase 2, release 1) ----
+
+    // Marking a sender as marketing is as permanent as promoting one, and it is asked first,
+    // so a known junk sender's next message never costs a call to Claude.
+    [Fact]
+    public void ASenderMarkedAsMarketingIsMarketingBeforeAnythingIsAsked()
+    {
+        var corrections = new SenderPromotions();
+        corrections.MarkMarketing(" Deals@Shop.Example ");
+
+        var signals = new MailSignals("deals@shop.example", "Hello again", HasListUnsubscribe: false);
+
+        Assert.Equal(MailClass.Marketing, corrections.Corrected(signals));
+        Assert.Equal(MailClass.Marketing, corrections.Apply(signals, MailClass.Human));
+    }
+
+    [Fact]
+    public void AnUncorrectedSenderHasNoCorrection()
+    {
+        Assert.Null(new SenderPromotions().Corrected(new MailSignals("sam@example.com", "Lunch", HasListUnsubscribe: false)));
+    }
+
+    // The later correction wins: a sender is never both.
+    [Fact]
+    public void PromotingAndMarkingAsMarketingReplaceEachOther()
+    {
+        var corrections = new SenderPromotions();
+        corrections.MarkMarketing("news@shop.example");
+        corrections.Promote("news@shop.example");
+        var signals = new MailSignals("news@shop.example", "Spring sale", HasListUnsubscribe: false);
+        Assert.Equal(MailClass.Human, corrections.Corrected(signals));
+        Assert.Empty(corrections.Marketing);
+
+        corrections.MarkMarketing("news@shop.example");
+        Assert.Equal(MailClass.Marketing, corrections.Corrected(signals));
+        Assert.Empty(corrections.All);
+    }
+
+    [Fact]
+    public void TakingMarketingBackForgetsIt()
+    {
+        var corrections = SenderPromotions.From([], ["deals@shop.example"]);
+        corrections.Unmark("deals@shop.example");
+
+        Assert.Null(corrections.Corrected(new MailSignals("deals@shop.example", "Sale", HasListUnsubscribe: false)));
+    }
 }

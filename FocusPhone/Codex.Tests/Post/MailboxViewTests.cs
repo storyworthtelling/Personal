@@ -58,12 +58,12 @@ public class MailboxViewTests
     }
 
     [Fact]
-    public void MarketingHasItsOwnSection()
+    public void JunkIsNotInTheMailboxAtAll()
     {
         var view = Build([Mail("sam@example.com", 0, MailClass.Human), Mail("deals@example.com", 1, MailClass.Marketing), Mail("news@example.com", 2, null)]);
 
         Assert.Equal(["news@example.com", "sam@example.com"], view.Waiting.Select(thread => thread.ContactKey));
-        Assert.Equal(["deals@example.com"], view.Marketing.Select(thread => thread.ContactKey));
+        Assert.Null(typeof(MailboxView).GetProperty("Marketing"));
     }
 
     [Fact]
