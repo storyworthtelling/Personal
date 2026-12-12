@@ -184,7 +184,7 @@ internal static class DashCarrier
             case DashOutcome.Filed:
                 foreach (var item in plan.Items)
                 {
-                    Filing.File(context, item, now);
+                    Filing.File(context, item, now, plan.SyncAfter);
                 }
                 break;
             case DashOutcome.Held:

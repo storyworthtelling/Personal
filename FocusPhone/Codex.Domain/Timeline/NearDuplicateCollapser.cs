@@ -83,6 +83,22 @@ public static class NearDuplicateCollapser
             && KeysCompatible(item, provider));
     }
 
+    /// <summary>
+    /// Whether <paramref name="source"/> (a provider or bridge text) is the same message as the
+    /// notification copy <paramref name="copy"/>, by the rule the merge itself uses. For a copy
+    /// the owner already filed or deleted, whose twin arrives later (<see cref="Codex.Domain.Post.MessagesDeletes"/>).
+    /// </summary>
+    public static bool Shadows(TimelineItem source, TimelineItem copy) =>
+        source.Kind == TimelineItemKind.Message
+        && (IsProviderText(source) || IsBridgeText(source))
+        && copy.Kind == TimelineItemKind.Message
+        && !IsProviderText(copy) && !IsBridgeText(copy)
+        && (!copy.IsGroup || source.IsGroup)
+        && source.Incoming == copy.Incoming
+        && SnippetsMatch(source, copy)
+        && WithinWindow(source, copy)
+        && KeysCompatible(copy, source);
+
     private static bool IsGroupNotificationText(TimelineItem item) =>
         item.Kind == TimelineItemKind.Message && item.IsGroup && !IsProviderText(item) && !IsBridgeText(item);
 

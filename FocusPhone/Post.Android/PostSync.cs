@@ -319,17 +319,17 @@ public static class PostSync
     private static SourceDeleteFailure? DeleteMessageAtSource(Context context, TimelineItem item)
     {
         var holdsSmsRole = HoldsSmsRole(context);
-        switch (TextDelete.Choose(item.SourceId, holdsSmsRole, GmBridgeClient.Shared(context).IsConnected))
+        switch (TextDelete.Choose(item.SourceId, holdsSmsRole))
         {
             case TextDeletePath.SmsProvider:
                 return DeleteProviderRow(context, Android.Provider.Telephony.Sms.ContentUri!, item, "sms:");
             case TextDeletePath.MmsProvider:
                 return DeleteProviderRow(context, Android.Provider.Telephony.Mms.ContentUri!, item, "mms:");
             case TextDeletePath.Bridge:
-                var messageId = item.SourceId["gm:".Length..];
-                return messageId.Contains(':')
-                    ? SourceDeleteFailure.Unaddressable
-                    : SourceDeleteFailures.FromBridge(GmBridgeClient.Shared(context).TryDelete(messageId));
+                // Filing hid it (Hidden) and owed it to Messages (MessagesDeleteBook), which carries the
+                // delete across every connect; this filing's own retry has nothing more to do. A tombstone
+                // raised before the book existed is owed here.
+                return MessagesDeleteBook.Owe(context, item.SourceId) ? null : SourceDeleteFailure.Unaddressable;
             default:
                 // Already suppressed locally by Filing.File's Hidden.Hide; nothing more owed.
                 return null;

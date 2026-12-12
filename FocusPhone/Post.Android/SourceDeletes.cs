@@ -75,12 +75,14 @@ internal static class SourceDeletes
     }
 
     // Deleting a text for real depends on where it came from, and the routing is decided
-    // by pure tested logic rather than here. A bridge message is deleted in Google Messages;
-    // a provider row only while Post itself holds the texting role.
+    // by pure tested logic rather than here. A bridge message is owed to Google Messages
+    // (MessagesDeleteBook, tried now and on every connect until it lands); a provider row is
+    // deleted only while Post itself holds the texting role; a text caught from Messages'
+    // notification waits for the bridge's copy, which is deleted when it comes.
     private static void DeleteText(Context context, TimelineItem item)
     {
         var holdsRole = SmsRoleAccess.Status(context) == SmsRoleStatus.Held;
-        switch (TextDelete.Choose(item.SourceId, holdsRole, GmBridgeClient.Shared(context).IsConnected))
+        switch (TextDelete.Choose(item.SourceId, holdsRole))
         {
             case TextDeletePath.SmsProvider:
                 DeleteProviderRow(context, Android.Provider.Telephony.Sms.ContentUri!, item, "sms:");
@@ -89,20 +91,18 @@ internal static class SourceDeletes
                 DeleteProviderRow(context, Android.Provider.Telephony.Mms.ContentUri!, item, "mms:");
                 return;
             case TextDeletePath.Bridge:
-                // Off the UI thread (it is a network call); gone from Post either way at once.
-                var messageId = item.SourceId["gm:".Length..];
+                // Gone from Post at once; the delete in Messages is owed until it lands.
                 HideLocally(context, item);
-                var bridge = GmBridgeClient.Shared(context);
-                Task.Run(() =>
+                if (!MessagesDeleteBook.Owe(context, item.SourceId))
                 {
-                    if (!messageId.Contains(':') && bridge.TryDelete(messageId) != BridgeDeleteResult.Deleted)
-                    {
-                        PostDiagnostics.LogWarning("Bridge", "A message was hidden here but could not be deleted in Google Messages");
-                    }
-                });
+                    PostDiagnostics.LogWarning("Bridge", "A message was hidden here but has no Messages id to delete");
+                    return;
+                }
+                MessagesDeleteBook.Drain(context, GmBridgeClient.Shared(context));
                 return;
         }
 
+        MessagesDeleteBook.Await(context, item);
         HideLocally(context, item);
     }
 

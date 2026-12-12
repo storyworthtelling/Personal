@@ -20,7 +20,7 @@ public class TextRoutingTests
     [InlineData("mms:7", TextDeletePath.MmsProvider)]
     public void WithTheRoleAProviderRowIsDeletedAtTheSource(string sourceId, TextDeletePath expected)
     {
-        Assert.Equal(expected, TextDelete.Choose(sourceId, holdsSmsRole: true, bridgeConnected: false));
+        Assert.Equal(expected, TextDelete.Choose(sourceId, holdsSmsRole: true));
     }
 
     // Without the role Post cannot touch the provider, so the most it can do is stop
@@ -32,23 +32,25 @@ public class TextRoutingTests
     public void WithoutTheRoleAProviderRowCanOnlyBeHidden(string sourceId)
     {
         Assert.Equal(TextDeletePath.HideLocally,
-            TextDelete.Choose(sourceId, holdsSmsRole: false, bridgeConnected: true));
+            TextDelete.Choose(sourceId, holdsSmsRole: false));
     }
 
     // A bridge message never reached the provider — RCS does not — so the bridge is the
-    // only thing that can delete it, and only while it is connected.
+    // only thing that can delete it.
     [Fact]
     public void ABridgeMessageGoesBackThroughTheBridge()
     {
         Assert.Equal(TextDeletePath.Bridge,
-            TextDelete.Choose("gm:abc", holdsSmsRole: true, bridgeConnected: true));
+            TextDelete.Choose("gm:abc", holdsSmsRole: true));
     }
 
+    // Phase 2, release 1: a bridge message deleted while the bridge was down is still owed to
+    // Google Messages (MessagesDeletes), never only hidden, or it stays in Messages for good.
     [Fact]
-    public void ABridgeMessageWithNoBridgeCanOnlyBeHidden()
+    public void ABridgeMessageIsOwedToTheBridgeWithoutTheRole()
     {
-        Assert.Equal(TextDeletePath.HideLocally,
-            TextDelete.Choose("gm:abc", holdsSmsRole: true, bridgeConnected: false));
+        Assert.Equal(TextDeletePath.Bridge,
+            TextDelete.Choose("gm:abc", holdsSmsRole: false));
     }
 
     // An id from neither source is not a crash: hiding it is always available and always
@@ -60,7 +62,7 @@ public class TextRoutingTests
     public void AnUnrecognizedIdIsHidden(string sourceId)
     {
         Assert.Equal(TextDeletePath.HideLocally,
-            TextDelete.Choose(sourceId, holdsSmsRole: true, bridgeConnected: true));
+            TextDelete.Choose(sourceId, holdsSmsRole: true));
     }
 
     // ---- sending ----
