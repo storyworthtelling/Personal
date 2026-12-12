@@ -1,3 +1,4 @@
+using Codex.Domain.Music;
 using Codex.Ui;
 using Com.Tidal.Sdk.Player;
 using Com.Tidal.Sdk.Player.Common.Model;
@@ -60,8 +61,11 @@ public sealed class TidalPlaybackBridge : Java.Lang.Object, IFlowCollector
     /// <summary>Fires when the active track finishes playing on its own — the signal to advance the queue.</summary>
     public event Action? TrackEnded;
 
-    /// <summary>Fires on a stream failure. The message is TIDAL's own, for logging/surfacing as-is.</summary>
-    public event Action<string>? PlaybackError;
+    /// <summary>
+    /// Fires on a stream failure, or when another device takes the account's one stream: what failed, and TIDAL's
+    /// error code when it gave one.
+    /// </summary>
+    public event Action<TidalFailure, string?>? PlaybackError;
 
     /// <summary>Fires whenever TIDAL's own play/pause/buffering state changes.</summary>
     public event Action<PlaybackState>? StateChanged;
@@ -88,6 +92,9 @@ public sealed class TidalPlaybackBridge : Java.Lang.Object, IFlowCollector
     public float? DurationSeconds => player.PlaybackEngine.PlaybackContext?.Duration;
 
     public PlaybackState State => player.PlaybackEngine.PlaybackState!;
+
+    /// <summary>The engine's state by its enum name (IDLE, PLAYING, NOT_PLAYING, STALLED), or null.</summary>
+    public string? StateName => player.PlaybackEngine.PlaybackState?.Name();
 
     public string? ActiveProductId => player.PlaybackEngine.MediaProduct?.ProductId;
 
@@ -150,7 +157,11 @@ public sealed class TidalPlaybackBridge : Java.Lang.Object, IFlowCollector
                 TrackEnded?.Invoke();
                 break;
             case IEvent.Error error:
-                PlaybackError?.Invoke(error.Message ?? error.GetType().Name);
+                // Java's simple name is the Kotlin subclass (NotAllowed, Network, …) whatever .NET wrapped it as.
+                PlaybackError?.Invoke(TidalFailures.FromErrorName(error.Class.SimpleName), error.ErrorCode);
+                break;
+            case IEvent.StreamingPrivilegesRevoked:
+                PlaybackError?.Invoke(TidalFailure.AnotherDevice, null);
                 break;
             case IEvent.PlaybackStateChange stateChange:
                 StateChanged?.Invoke(stateChange.PlaybackState!);
