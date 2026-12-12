@@ -53,10 +53,52 @@ public class CrosswordDeliveryServiceTests
     private CrosswordDeliveryService CreateService() =>
         new(nytClient.Object, new PaperDelivery(remarkableClient.Object), topStoriesClient.Object,
             articleClient.Object, pdfComposer.Object, preferences, comics.Object, history.Object,
-            NullLogger<CrosswordDeliveryService>.Instance, voice, session);
+            NullLogger<CrosswordDeliveryService>.Instance, voice, session, newsletters);
 
     private IMorningVoice? voice;
     private INytSessionReport? session;
+    private INewsletters? newsletters;
+
+    private sealed class Shelf(params Newsletter[] waiting) : INewsletters
+    {
+        public List<string> PrintedIds { get; } = [];
+
+        public IReadOnlyList<Newsletter> Waiting() => waiting;
+
+        public void Printed(IEnumerable<string> ids) => PrintedIds.AddRange(ids);
+    }
+
+    private static readonly Newsletter Almanac =
+        new("a1", "The weekly almanac", "The Almanac", new DateTimeOffset(2025, 4, 13, 7, 0, 0, TimeSpan.Zero), "Invented words.");
+
+    // Post's newsletters (Phase 2, release 1) are printed in the brief and marked printed only once the brief reached the tablet.
+    [Fact]
+    public async Task WaitingNewslettersArePrintedAndMarkedOnlyOnceTheBriefLands()
+    {
+        var date = new DateOnly(2025, 4, 14);
+        var shelf = new Shelf(Almanac);
+        newsletters = shelf;
+        nytClient.Setup(c => c.DownloadDailyPuzzle(date)).ReturnsAsync([1]);
+        topStoriesClient.Setup(c => c.GetTopNewsStories(5)).ReturnsAsync([FakeNewsStory]);
+        topStoriesClient.Setup(c => c.GetTopOpinionArticles(3)).ReturnsAsync([]);
+        articleClient.Setup(c => c.GetArticle(FakeNewsStory.Url)).ReturnsAsync(FakeArticle);
+        IReadOnlyList<ArticleContent>? composed = null;
+        pdfComposer.Setup(c => c.Compose(
+                It.IsAny<IReadOnlyList<ArticleContent>>(), It.IsAny<byte[]>(), It.IsAny<DateOnly>(),
+                It.IsAny<string>(), It.IsAny<IReadOnlyList<ComicStrip>?>(), It.IsAny<HistoryNote?>()))
+            .Callback((IReadOnlyList<ArticleContent> a, byte[] _, DateOnly _, string _, IReadOnlyList<ComicStrip>? _, HistoryNote? _) => composed = a)
+            .Returns([9]);
+        remarkableClient.Setup(c => c.Upload(It.IsAny<string>(), It.IsAny<byte[]>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("refused"));
+
+        await Assert.ThrowsAnyAsync<Exception>(() => CreateService().DeliverDailyPuzzle(date));
+        Assert.Contains(composed!, article => article.Section == NewsletterShelf.Section && article.Title == "The weekly almanac");
+        Assert.Empty(shelf.PrintedIds);
+
+        remarkableClient.Reset();
+        await CreateService().DeliverDailyPuzzle(date);
+        Assert.Equal(["a1"], shelf.PrintedIds);
+    }
 
     private sealed class SessionReport : INytSessionReport
     {

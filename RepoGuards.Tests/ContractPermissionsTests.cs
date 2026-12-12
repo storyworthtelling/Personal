@@ -28,6 +28,7 @@ public partial class ContractPermissionsTests
     private const string Darkroom = "com.storyworthtelling.focusphone.camera.SEND_TO_DARKROOM";
     private const string PostUndo = "com.storyworthtelling.focusphone.communication.RECEIVE_POST_UNDO";
     private const string PostAdded = "com.storyworthtelling.dailyloader.RECEIVE_POST_ADDED";
+    private const string Newsletters = "com.storyworthtelling.dailyloader.RECEIVE_NEWSLETTERS";
 
     private const string Post = "FocusPhone/Post.Android";
     private const string Flyleaf = "FocusPhone/Flyleaf.Android";
@@ -60,6 +61,8 @@ public partial class ContractPermissionsTests
         (Post, "PostAddedContract.Permission", PostAdded),
         (Foreword, "ForewordIdentity.PostAddedPermission", PostAdded),
         (Index, "ForewordListContract.Permission", PostAdded),
+        (Post, "NewsletterContract.Permission", Newsletters),
+        (Foreword, "ForewordIdentity.NewsletterPermission", Newsletters),
         (Post, "PostUndoContract.Permission", PostUndo),
         (Foreword, "PostUndoContract.Permission", PostUndo),
     ];
@@ -200,10 +203,11 @@ public partial class ContractPermissionsTests
             .SelectMany(Sources).Count(file => GuardedBy().Matches(File.ReadAllText(file))
                 .Any(match => match.Value.StartsWith("[BroadcastReceiver(", StringComparison.Ordinal) && !IsPlatform(match.Groups["constant"].Value.Trim())));
 
-        // Post (two, with the list of what it added), Index (two, with its statement list), Pulp (four, with the timed release), Flyleaf send;
-        // Flyleaf (three, with the timed release), Pulp, Index (two), Constitution, Foreword and Post (one) receive; Foreword sends too.
-        Assert.Equal(10, senders);
-        Assert.Equal(9, receivers);
+        // Post (three, with the list of what it added and the newsletters), Index (two, with its statement list), Pulp (four, with the
+        // timed release), Flyleaf send; Flyleaf (three, with the timed release), Pulp, Index (two), Constitution, Foreword (two, with the
+        // newsletters) and Post (one) receive; Foreword sends too.
+        Assert.Equal(11, senders);
+        Assert.Equal(10, receivers);
     }
 
     /// <summary>Post's list for Foreword is pinned on every name, not only the permission: package, receiver class, action and the permission.</summary>
@@ -220,6 +224,10 @@ public partial class ContractPermissionsTests
             ("ForewordListContract.Receiver", "ForewordIdentity.PostAddedReceiver"),
             ("ForewordListContract.Action", "ForewordIdentity.PostAddedAction"),
             ("ForewordListContract.Permission", "ForewordIdentity.PostAddedPermission"),
+            ("NewsletterContract.Package", "ForewordIdentity.ApplicationId"),
+            ("NewsletterContract.Receiver", "ForewordIdentity.NewsletterReceiver"),
+            ("NewsletterContract.Action", "ForewordIdentity.NewsletterAction"),
+            ("NewsletterContract.Permission", "ForewordIdentity.NewsletterPermission"),
         })
         {
             Assert.True(Resolve(post) == Resolve(foreword), $"{post} and {foreword} name different things.");

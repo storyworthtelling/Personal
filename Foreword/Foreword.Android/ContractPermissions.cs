@@ -15,3 +15,7 @@ using Foreword.Domain.Identity;
 // Taking back what Post added: Foreword sends, Post's PostUndoReceiver receives.
 [assembly: Permission(Name = PostUndoContract.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = PostUndoContract.Permission)]
+
+// Newsletters for the morning brief: Post sends, NewsletterReceiver keeps them and answers.
+[assembly: Permission(Name = ForewordIdentity.NewsletterPermission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = ForewordIdentity.NewsletterPermission)]

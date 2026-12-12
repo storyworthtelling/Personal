@@ -171,7 +171,17 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         CheckPendingMmsSendFailure();
         CheckStuckFilings();
         CheckJunkReachesTheTrash();
+        CheckNewslettersReachForeword();
         CheckTextAlertsReach();
+    }
+
+    // Newsletters Foreword keeps refusing wait in the Mailbox; once that has gone on a day it is said here.
+    private void CheckNewslettersReachForeword()
+    {
+        var notice = NewsletterHandoff.Notice(NewsletterHandStore.FailingSince(Host), DateTimeOffset.UtcNow);
+        DogEar.SetNotice(Host, Overlay, NoticeKeys.Newsletters, notice is { } said
+            ? new DogEar.Notice(said.Title, said.Detail, PaperTheme.ProblemMark)
+            : null);
     }
 
     // Junk that will not reach the trash is kept out of the Mailbox and tried again on every

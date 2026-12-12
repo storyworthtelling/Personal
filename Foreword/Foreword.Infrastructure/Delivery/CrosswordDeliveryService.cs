@@ -17,7 +17,8 @@ public class CrosswordDeliveryService(
     IHistoryClient history,
     ILogger<CrosswordDeliveryService> logger,
     IMorningVoice? voice = null,
-    INytSessionReport? session = null)
+    INytSessionReport? session = null,
+    INewsletters? newsletters = null)
 {
     // Returns a human-readable summary of what was delivered, e.g. "8 articles + puzzle"
     // or "the crossword only — <reason>" (BriefStatus) so callers can surface it to the user.
@@ -26,12 +27,19 @@ public class CrosswordDeliveryService(
         logger.LogInformation("Downloading daily crossword for {Date}", date);
         var crosswordBytes = await nytClient.DownloadDailyPuzzle(date);
 
-        var (finalBytes, newsStatus) = await TryComposeWithNews(crosswordBytes, date);
+        var (finalBytes, newsStatus, letters) = await TryComposeWithNews(crosswordBytes, date);
 
         // The delivered document is the morning brief (news + puzzle), not "the crossword".
         var title = $"Morning Brief {date:yyyy-MM-dd}";
         logger.LogInformation("Uploading to reMarkable: {Title} ({NewsStatus})", title, newsStatus);
         await delivery.DeliverToRemarkableRoot(title, finalBytes);
+
+        // Post's newsletters are let go only once the brief that carried them is on the tablet; a failed upload keeps them.
+        if (letters.Count > 0)
+        {
+            newsletters?.Printed(letters);
+            logger.LogInformation("Newsletters printed: {Count}", letters.Count);
+        }
 
         return newsStatus;
     }
@@ -79,7 +87,21 @@ public class CrosswordDeliveryService(
     public static bool IsFirstSundayOfMonth(DateOnly date) =>
         date.DayOfWeek == DayOfWeek.Sunday && date.Day <= 7;
 
-    private async Task<(byte[] bytes, string status)> TryComposeWithNews(byte[] crosswordBytes, DateOnly date)
+    // The newsletters waiting from Post; a shelf that will not read is none, never a reason the brief does not go.
+    private IReadOnlyList<Newsletter> WaitingNewsletters()
+    {
+        try
+        {
+            return newsletters?.Waiting() ?? [];
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("The newsletters weren’t read ({Kind})", ex.GetType().Name);
+            return [];
+        }
+    }
+
+    private async Task<(byte[] bytes, string status, IReadOnlyList<string> letters)> TryComposeWithNews(byte[] crosswordBytes, DateOnly date)
     {
         List<TopStory> allStories;
         try
@@ -93,11 +115,11 @@ public class CrosswordDeliveryService(
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Story list failed for {Date}", date);
-            return (crosswordBytes, Foreword.Domain.Delivery.BriefStatus.CrosswordOnly(Foreword.Domain.Delivery.BriefShortfall.NewsUnreachable));
+            return (crosswordBytes, Foreword.Domain.Delivery.BriefStatus.CrosswordOnly(Foreword.Domain.Delivery.BriefShortfall.NewsUnreachable), []);
         }
 
         if (allStories.Count == 0)
-            return (crosswordBytes, Foreword.Domain.Delivery.BriefStatus.CrosswordOnly(Foreword.Domain.Delivery.BriefShortfall.NoStories));
+            return (crosswordBytes, Foreword.Domain.Delivery.BriefStatus.CrosswordOnly(Foreword.Domain.Delivery.BriefShortfall.NoStories), []);
 
         // Deduplicated and ordered before anything is fetched: a story that appears under Home and
         // again under its own section was being fetched twice AND printed twice, so the owner
@@ -150,7 +172,7 @@ public class CrosswordDeliveryService(
             cut: articles.Count(article => article.Cut)));
 
         if (articles.Count == 0)
-            return (crosswordBytes, Foreword.Domain.Delivery.BriefStatus.CrosswordOnly(Foreword.Domain.Delivery.BriefShortfall.NoStoryFetched));
+            return (crosswordBytes, Foreword.Domain.Delivery.BriefStatus.CrosswordOnly(Foreword.Domain.Delivery.BriefShortfall.NoStoryFetched), []);
 
         try
         {
@@ -161,18 +183,19 @@ public class CrosswordDeliveryService(
 
             // The brief's opening in the owner's voice (audit W10.4): told the story count and the crossword, in words.
             var opening = await OpeningAsync(Foreword.Domain.Voice.MorningVoiceFacts.Brief(articles.Count, crosswordBytes.Length > 0));
+            var letters = WaitingNewsletters();
             var composed = pdfComposer.Compose(
-                articles, crosswordBytes, date, voice: opening, strips, factoid);
+                [.. articles, .. letters.Select(NewsletterShelf.AsArticle)], crosswordBytes, date, voice: opening, strips, factoid);
 
             // The status sentence counts the ones that fell back, so a morning of failed fetches is
             // visible on the Settings screen rather than only in a log nobody opens.
             var stubs = articles.Count(article => article.AbstractOnly);
-            return (composed, Foreword.Domain.Delivery.BriefStatus.Composed(articles.Count, stubs));
+            return (composed, Foreword.Domain.Delivery.BriefStatus.Composed(articles.Count, stubs), letters.Select(letter => letter.Id).ToList());
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "PDF composition failed for {Date}", date);
-            return (crosswordBytes, Foreword.Domain.Delivery.BriefStatus.CrosswordOnly(Foreword.Domain.Delivery.BriefShortfall.LayoutFailed));
+            return (crosswordBytes, Foreword.Domain.Delivery.BriefStatus.CrosswordOnly(Foreword.Domain.Delivery.BriefShortfall.LayoutFailed), []);
         }
     }
 
