@@ -51,6 +51,9 @@ internal static class SourceDeletes
         });
     }
 
+    /// <summary>Trashes one email at the source and takes it out of the cache, on the calling thread; throws on failure.</summary>
+    public static void DeleteEmailNow(Context context, TimelineItem item) => DeleteEmail(context, item);
+
     private static void DeleteEmail(Context context, TimelineItem item)
     {
         var account = new AccountStore(context);

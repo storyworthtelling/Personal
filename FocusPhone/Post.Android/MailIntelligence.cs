@@ -110,6 +110,7 @@ internal static class MailIntelligence
                 + (stoppedAfterFailure ? "; stopped asking after a failed call" : string.Empty));
         }
 
+        TrashJunk(context, database, now);
         await FlyerIntake.RunAsync(context, flyers, events, now);
         PostAddedCourier.Send(context, now);
 
@@ -128,6 +129,13 @@ internal static class MailIntelligence
     {
         var from = item.FromAddress ?? item.ContactKey;
         var signals = new MailSignals(from, item.Subject, HasListUnsubscribe: false);
+
+        // The owner's own word comes first: a sender they marked as marketing (or promoted) is
+        // never sent to Claude again.
+        if (promotions.Corrected(signals) is { } corrected)
+        {
+            return (new MailReading(corrected, Event: null), false);
+        }
 
         var verdict = MailRules.Classify(signals);
         if (verdict.Kind is { } byRule)
@@ -253,6 +261,48 @@ internal static class MailIntelligence
         {
             // Observations are never worth a failure.
             PostDiagnostics.LogWarning("FieldNotes", "Could not take the periodic observations", e);
+        }
+    }
+
+    // Junk no longer stays in the Mailbox (Phase 2, release 1): everything judged marketing,
+    // this pass or an earlier one whose trash failed, goes to the source's trash (Gmail keeps
+    // it 30 days) and out of the cache. A failure is retried next pass; one that has gone on a
+    // day is a dog-ear (JunkTrashStore, MailboxArea). One line a pass, counts only.
+    private static void TrashJunk(Context context, TimelineDatabase database, DateTimeOffset now)
+    {
+        var trashed = 0;
+        var failed = 0;
+        foreach (var item in database.Cache.LoadRecent(limit: 300))
+        {
+            if (item.Kind != TimelineItemKind.Email || !JunkMail.IsJunk(item.MailClass))
+            {
+                continue;
+            }
+
+            try
+            {
+                SourceDeletes.DeleteEmailNow(context, item);
+                trashed++;
+            }
+            catch (Exception e)
+            {
+                failed++;
+                PostDiagnostics.LogWarning("Mail", "Junk mail could not be trashed at the source", e);
+            }
+        }
+
+        JunkTrashStore.Record(context, failed, now);
+        if (trashed + failed > 0)
+        {
+            var line = $"MAIL JUNK {trashed} trashed, {failed} refused"; // not copy: a log line
+            if (failed > 0)
+            {
+                PostDiagnostics.LogWarning("Mail", line);
+            }
+            else
+            {
+                PostDiagnostics.LogInfo("Mail", line);
+            }
         }
     }
 
