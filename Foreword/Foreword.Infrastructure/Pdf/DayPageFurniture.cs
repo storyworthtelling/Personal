@@ -18,6 +18,12 @@ namespace Foreword.Infrastructure.Pdf;
 /// </summary>
 internal static class DayPageFurniture
 {
+    /// <summary>
+    /// The Day's own top and bottom margins, slimmer than the suite's three quarters of an inch: the header sits nearer
+    /// the top edge and the folio nearer the foot, and the room goes to the calendar (owner's ask, Phase 2).
+    /// </summary>
+    public static readonly PageFrame Frame = new(Top: 28, Bottom: 40);
+
     /// <inheritdoc cref="PageFurniture.TabGutter"/>
     public const double TabGutter = PageFurniture.TabGutter;
 

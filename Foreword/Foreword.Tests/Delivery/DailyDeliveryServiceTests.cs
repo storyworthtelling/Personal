@@ -74,7 +74,32 @@ public class DailyDeliveryServiceTests
             sharedChores: sharedChores,
             postAdded: postAdded,
             undoMarks: undoMarks,
-            undoRequests: undoRequests);
+            undoRequests: undoRequests,
+            checklistShown: checklistShown,
+            tickReader: tickReader);
+
+    private Foreword.Domain.Interfaces.IChecklistShownBook? checklistShown;
+    private Foreword.Domain.Interfaces.IChecklistTickReader? tickReader;
+
+    private sealed class FakeShownBook : Foreword.Domain.Interfaces.IChecklistShownBook
+    {
+        public ChecklistShown? Page { get; set; }
+
+        public void Shown(ChecklistShown page) => Page = page;
+
+        public ChecklistShown? ShownOn(DateOnly date) => Page is { } page && page.Date == date ? page : null;
+    }
+
+    private sealed class FakeTickReader(string reply) : Foreword.Domain.Interfaces.IChecklistTickReader
+    {
+        public string? Question { get; private set; }
+
+        public Task<string> ReadAsync(byte[] page, string question, CancellationToken cancellationToken)
+        {
+            Question = question;
+            return Task.FromResult(reply);
+        }
+    }
 
     private Foreword.Domain.Interfaces.ISharedChoreLines? sharedChores;
     private Foreword.Domain.Interfaces.IPostAddedLines? postAdded;
@@ -220,7 +245,19 @@ public class DailyDeliveryServiceTests
 
     private sealed class FakeChoreLines(Func<IReadOnlyList<PrintedTask>> answer) : Foreword.Domain.Interfaces.ISharedChoreLines
     {
+        public List<(string Id, DateOnly Date)> Completed { get; } = [];
+
+        public bool RefuseCompletion { get; init; }
+
         public Task<IReadOnlyList<PrintedTask>> ForAsync(DateOnly date, AwayPause away) => Task.FromResult(answer());
+
+        public Task CompleteAsync(string choreId, DateOnly date)
+        {
+            if (RefuseCompletion)
+                throw new InvalidOperationException("the chore file would not open");
+            Completed.Add((choreId, date));
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]
@@ -562,5 +599,141 @@ public class DailyDeliveryServiceTests
         remarkable.Verify(r => r.DownloadByTitle(It.IsAny<string>()), Times.Once);
         remarkable.Verify(r => r.Upload("The Day 2026-06-02", It.IsAny<byte[]>(), null, It.IsAny<CancellationToken>()), Times.Once);
         Assert.True(result.Uploaded);
+    }
+
+    private DayDocument Composed()
+    {
+        DayDocument? composed = null;
+        dayComposer.Invocations.Where(i => i.Method.Name == nameof(IDayPdfComposer.Compose))
+            .ToList().ForEach(i => composed = (DayDocument)i.Arguments[0]);
+        return composed!;
+    }
+
+    private void YesterdaysChecklist(params ChecklistLine[] lines) =>
+        checklistShown = new FakeShownBook { Page = new ChecklistShown(Date.AddDays(-1), lines) };
+
+    [Fact]
+    public async Task ATickedOnceTaskOnYesterdaysPageIsClosedAndTheDaySaysSo()
+    {
+        taskStore.Save(new ForewordTask { Id = "t1", Title = "Call the plumber", Kind = TaskKind.Once });
+        YesterdaysChecklist(new ChecklistLine("t1", "Call the plumber", Chore: false));
+        var reader = new FakeTickReader("""{"checked":[1]}""");
+        tickReader = reader;
+        SetupYesterdayDoc("The Day 2026-06-01", "day-y", []);
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Equal(Date.AddDays(-1), taskStore.All().Single().DoneOn);
+        Assert.Contains("1. Call the plumber", reader.Question);
+        Assert.DoesNotContain(Composed().Tasks, t => t.Task.Id == "t1");
+        Assert.Contains("Checked off: Call the plumber", Composed().YesterdaysPage.Lines());
+    }
+
+    [Fact]
+    public async Task ATickedChoreIsCompletedInTheChoreFile()
+    {
+        var chores = new FakeChoreLines(() => []);
+        sharedChores = chores;
+        YesterdaysChecklist(new ChecklistLine("c1", "Empty the dishwasher", Chore: true));
+        tickReader = new FakeTickReader("""{"checked":[1]}""");
+        SetupYesterdayDoc("The Day 2026-06-01", "day-y", []);
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Equal([("c1", Date.AddDays(-1))], chores.Completed);
+        Assert.Contains("Checked off: Empty the dishwasher", Composed().YesterdaysPage.Lines());
+    }
+
+    [Fact]
+    public async Task AChoreTickTheFileRefusedIsSaidOnTheDay()
+    {
+        sharedChores = new FakeChoreLines(() => []) { RefuseCompletion = true };
+        YesterdaysChecklist(new ChecklistLine("c1", "Empty the dishwasher", Chore: true));
+        tickReader = new FakeTickReader("""{"checked":[1]}""");
+        SetupYesterdayDoc("The Day 2026-06-01", "day-y", []);
+
+        var result = await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.True(result.Uploaded);
+        Assert.Contains("Couldn’t check off: Empty the dishwasher", Composed().YesterdaysPage.Lines());
+    }
+
+    [Fact]
+    public async Task WhatThePenAddedIsSaidOnTheNextDay()
+    {
+        SetupYesterdayDoc("The Day 2026-06-01", "day-y",
+        [
+            new SharedParsedNote { Text = "Dentist", When = new DateTime(2026, 6, 10, 9, 0, 0), IsTask = false, Confidence = 0.9 },
+            new SharedParsedNote { Text = "renew passport", IsTask = true, Confidence = 0.9 },
+        ]);
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Equal(
+            ["Added to the calendar: Dentist", "Added to your tasks: renew passport"],
+            Composed().YesterdaysPage.Lines());
+    }
+
+    [Fact]
+    public async Task AnEventTheCalendarRefusedIsSaidAndTheRestStillLand()
+    {
+        calendar.Setup(c => c.AddEvent(It.Is<CalendarEvent>(e => e.Title == "Dentist")))
+            .ThrowsAsync(new HttpRequestException("refused"));
+        SetupYesterdayDoc("The Day 2026-06-01", "day-y",
+        [
+            new SharedParsedNote { Text = "Dentist", When = new DateTime(2026, 6, 10, 9, 0, 0), IsTask = false, Confidence = 0.9 },
+            new SharedParsedNote { Text = "renew passport", IsTask = true, Confidence = 0.9 },
+        ]);
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Contains(taskStore.All(), t => t.Title == "renew passport");
+        Assert.Equal(
+            ["Added to your tasks: renew passport", "Couldn’t add to the calendar — write it again: Dentist"],
+            Composed().YesterdaysPage.Lines());
+    }
+
+    [Fact]
+    public async Task APageThatCouldNotBeReadIsSaidOnTheDay()
+    {
+        remarkable.Setup(r => r.DownloadByTitle(It.IsAny<string>())).ThrowsAsync(new HttpRequestException("read path broken"));
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.True(Composed().YesterdaysPage.PageUnread);
+    }
+
+    [Fact]
+    public async Task NoPageYesterdayIsNotAFailure()
+    {
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Empty(Composed().YesterdaysPage.Lines());
+    }
+
+    [Fact]
+    public async Task TheChecklistPrintedIsRememberedOnlyOnceItReachedTheTablet()
+    {
+        taskStore.Save(new ForewordTask { Id = "t1", Title = "Call the plumber", Kind = TaskKind.Once });
+        var book = new FakeShownBook();
+        checklistShown = book;
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Equal(Date, book.Page!.Date);
+        Assert.Equal(["t1"], book.Page.Lines.Select(line => line.Id));
+    }
+
+    [Fact]
+    public async Task AChecklistThatNeverReachedTheTabletIsNotRemembered()
+    {
+        taskStore.Save(new ForewordTask { Id = "t1", Title = "Call the plumber", Kind = TaskKind.Once });
+        var book = new FakeShownBook();
+        checklistShown = book;
+        remarkable.Setup(r => r.Upload(It.IsAny<string>(), It.IsAny<byte[]>(), null, It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("down"));
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Null(book.Page);
     }
 }

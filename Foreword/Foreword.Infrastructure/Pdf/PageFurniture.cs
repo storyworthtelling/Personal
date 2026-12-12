@@ -30,7 +30,7 @@ internal static class PageFurniture
 
     /// <summary>The header and the rule, leaving the cursor under the rule ready for the page's own content.</summary>
     public static void DrawHeader(SkiaPageLayout layout, string title) =>
-        layout.MoveTo(SheetFrame.Header(layout.Canvas, layout.Sheet, title, Signature));
+        layout.MoveTo(SheetFrame.Header(layout.Canvas, layout.Sheet, title, Signature, (float)layout.Frame.Top));
 
     /// <summary>The binder strip: every tab on every page, this one anchored.</summary>
     public static void DrawBinder(SkiaPageLayout layout, IReadOnlyList<BinderTab> tabs, int active, float firstTabTop, bool anchor = true) =>
@@ -57,6 +57,15 @@ internal static class PageFurniture
     }
 
     /// <summary>A footer that draws the shared folio — the maker's mark, the page's name and the words on the right.</summary>
+    /// <para>A document whose content runs lower than the shared bottom margin (The Day) has its folio moved down with it,
+    /// the same distance under its content as everywhere else.</para>
     public static Action<SkiaPageLayout> Folio(string name, string? right) =>
-        page => SheetFrame.Folio(page.Canvas, page.Sheet, name, right);
+        page =>
+        {
+            var drop = (float)page.BottomY - SheetFrame.ContentBottom(page.Sheet);
+            page.Canvas.Save();
+            page.Canvas.Translate(0, drop);
+            SheetFrame.Folio(page.Canvas, page.Sheet, name, right);
+            page.Canvas.Restore();
+        };
 }

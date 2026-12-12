@@ -34,7 +34,8 @@ internal static class DayFoot
         double top,
         IReadOnlyList<(CalendarEvent Event, PersonColumn Column)> alsoToday,
         IReadOnlyList<string> heldCalendars,
-        IReadOnlyList<ParsedNote> unreadableCarryovers)
+        IReadOnlyList<ParsedNote> unreadableCarryovers,
+        IReadOnlyList<string> yesterdaysPage)
     {
         var headingFont = SkiaPageLayout.Sans(PaperTypeScale.Label, bold: true);
         var lineFont = SkiaPageLayout.Sans(PaperTypeScale.Label);
@@ -48,12 +49,41 @@ internal static class DayFoot
 
         layout.DrawLine(left, top, right, top, SkiaPageLayout.Hairline, 0.5f);
 
-        DrawAlsoToday(layout, left, top + 8, leftWidth, headingFont, lineFont,
+        var y = DrawYesterdaysPage(layout, left, top + 8, leftWidth, headingFont, lineFont, yesterdaysPage);
+        DrawAlsoToday(layout, left, y, leftWidth, headingFont, lineFont,
             alsoToday, heldCalendars, unreadableCarryovers);
 
         DrawWriteOn(layout, rightLeft, top + 8, rightWidth, headingFont);
 
         layout.MoveTo(layout.BottomY);
+    }
+
+    /// <summary>
+    /// What the pen did on yesterday's page: added, ticked off, and what did not land, so a page nobody read never looks
+    /// the same as one that was. Nothing is said when the pen did nothing. Returns where the next list starts.
+    /// </summary>
+    private static double DrawYesterdaysPage(
+        SkiaPageLayout layout, double x, double y, double width, SKFont headingFont, SKFont lineFont, IReadOnlyList<string> lines)
+    {
+        if (lines.Count == 0)
+        {
+            return y;
+        }
+
+        var lineHeight = SkiaPageLayout.LineHeight(lineFont) + 1;
+        layout.DrawText("From yesterday’s page", headingFont, x, y, width, HeadingHeight, TextAlign.TopLeft,
+            SkiaPageLayout.InkSoft);
+        y += HeadingHeight + 2;
+
+        foreach (var line in lines)
+        {
+            if (y + lineHeight > layout.BottomY) return y;
+
+            layout.DrawText(layout.Truncate(line, lineFont, width), lineFont, x, y, width, lineHeight, TextAlign.TopLeft);
+            y += lineHeight;
+        }
+
+        return y + 6;
     }
 
     private static void DrawAlsoToday(

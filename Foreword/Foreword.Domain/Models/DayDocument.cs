@@ -46,6 +46,9 @@ public sealed record DayDocument
     /// <summary>What came back from the weather calls, which may be nothing at all.</summary>
     public WeatherReport Weather { get; init; } = WeatherReport.Nothing;
 
+    /// <summary>What the pen did on yesterday's page: what was added, what was ticked off and what did not land.</summary>
+    public Foreword.Domain.Document.ReadBackReport YesterdaysPage { get; init; } = Foreword.Domain.Document.ReadBackReport.Nothing;
+
     /// <summary>Yesterday's handwriting that could not be read, listed for re-entry.</summary>
     public IReadOnlyList<ParsedNote> UnreadableCarryovers { get; init; } = [];
 

@@ -6,4 +6,7 @@ namespace Foreword.Domain.Interfaces;
 public interface ISharedChoreLines
 {
     Task<IReadOnlyList<PrintedTask>> ForAsync(DateOnly date, AwayPause away);
+
+    /// <summary>A chore ticked on the page of <paramref name="date"/>: done for that day, in the shared chore file.</summary>
+    Task CompleteAsync(string choreId, DateOnly date);
 }

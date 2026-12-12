@@ -51,6 +51,13 @@
                     IsVisible="False"
                     HorizontalOptions="Fill" />
 
+            <!-- The prayer lists, one tap from Today: they were only reachable inside Settings' folded Prayer group. -->
+            <Button x:Name="PrayerListsButton"
+                    Text="Prayer lists"
+                    Clicked="OnPrayerListsClicked"
+                    Style="{StaticResource QuietButton}"
+                    HorizontalOptions="Fill" />
+
             <Button x:Name="DeliveryLogButton"
                     Text="View delivery log"
                     Clicked="OnDeliveryLogClicked"

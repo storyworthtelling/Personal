@@ -187,6 +187,12 @@ public static class MauiProgram
         builder.Services.AddSingleton<Foreword.Domain.Interfaces.IPostUndoRequests, PostUndoSender>();
         builder.Services.AddHttpClient<Foreword.Domain.Interfaces.IUndoMarkReader, Foreword.Infrastructure.Post.ClaudeUndoMarkReader>()
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
+        // The checklist's ticks: what the page printed, and the reader that says which boxes the pen marked.
+        builder.Services.AddSingleton<Foreword.Domain.Interfaces.IChecklistShownBook>(_ =>
+            new Foreword.Infrastructure.ReadBack.ChecklistShownFile(
+                Path.Combine(FileSystem.AppDataDirectory, Foreword.Infrastructure.ReadBack.ChecklistShownFile.FileName)));
+        builder.Services.AddHttpClient<Foreword.Domain.Interfaces.IChecklistTickReader, Foreword.Infrastructure.ReadBack.ClaudeChecklistTickReader>()
+            .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
         builder.Services.AddTransient<IGoogleTasksClient, GoogleTasksClient>();
         builder.Services.AddTransient<CalendarColumnMapper>();
         builder.Services.AddTransient<WorkScheduleAugmenter>();

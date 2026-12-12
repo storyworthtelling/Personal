@@ -119,6 +119,12 @@ public sealed record ForewordTask
     public bool CompletedInGoogle { get; init; }
 
     /// <summary>
+    /// The day the owner ticked it off on the page, read back the next morning. A once task that is done never prints
+    /// again; a repeating one is never closed, since it comes round on its own day.
+    /// </summary>
+    public DateOnly? DoneOn { get; init; }
+
+    /// <summary>
     /// The owner's sentence was kept but never parsed — the network was down when they typed it. It
     /// prints as a plain once task and is re-read on the next run that reaches Claude, so a rule
     /// typed on a dead network becomes a rule without anyone retyping it.

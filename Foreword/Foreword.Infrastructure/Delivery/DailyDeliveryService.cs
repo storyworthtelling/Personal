@@ -38,7 +38,9 @@ public class DailyDeliveryService(
     ISharedChoreLines? sharedChores = null,
     IPostAddedLines? postAdded = null,
     IUndoMarkReader? undoMarks = null,
-    IPostUndoRequests? undoRequests = null)
+    IPostUndoRequests? undoRequests = null,
+    IChecklistShownBook? checklistShown = null,
+    IChecklistTickReader? tickReader = null)
 {
     /// <summary>The most the week-ahead page lists; the rest wait for the next morning rather than being cut.</summary>
     public const int MostPostLines = 10;
@@ -54,13 +56,15 @@ public class DailyDeliveryService(
 
     public async Task<DayResult> DeliverDailyDocuments(DateOnly date)
     {
-        var (carryovers, yesterdayDocIds) = await ReadBackYesterday(date);
+        var (carryovers, yesterdayDocIds, report) = await ReadBackYesterday(date);
+        logger.LogInformation("{Line}", report.LogLine(carryovers.Count));
 
         var agenda = await BuildAgenda(date);
         agenda.Travel = await MeasureTravel(agenda);
         var outlook = await BuildOutlook(date);
         var weather = await ReadWeather(date);
         var tasks = await PlaceTasks(date, weather);
+        var shared = await SharedChoreLines(date);
         var added = WaitingFromPost();
 
         var document = new DayDocument
@@ -69,10 +73,11 @@ public class DailyDeliveryService(
             Agenda = agenda,
             Outlook = outlook,
             Tasks = tasks,
-            SharedTasks = await SharedChoreLines(date),
+            SharedTasks = shared,
             AddedByPost = PrintedLines(added),
             Weather = weather,
             UnreadableCarryovers = carryovers,
+            YesterdaysPage = report,
             Columns = columnMapper.Layout.Printed,
             Voice = await LineAsync("day-narrator", Foreword.Domain.Voice.MorningVoiceFacts.Day(agenda)),
             ChecklistVoice = await LineAsync("checklist-coach", Foreword.Domain.Voice.MorningVoiceFacts.Checklist(tasks.Count)),
@@ -82,6 +87,7 @@ public class DailyDeliveryService(
         if (failure is null)
         {
             MarkPostLinesPrinted(added, date);
+            RememberChecklist(ChecklistShown.From(date, tasks, shared));
             await TrashDocs(yesterdayDocIds);
         }
         else
@@ -250,17 +256,19 @@ public class DailyDeliveryService(
         return outlookSelector.SelectNonRoutine(events);
     }
 
-    private async Task<(IReadOnlyList<ParsedNote> Carryovers, IReadOnlyList<string> DocIds)> ReadBackYesterday(DateOnly date)
+    private async Task<(IReadOnlyList<ParsedNote> Carryovers, IReadOnlyList<string> DocIds, ReadBackReport Report)> ReadBackYesterday(DateOnly date)
     {
         var yesterday = date.AddDays(-1);
         var carryovers = new List<ParsedNote>();
         var docIds = new List<string>();
+        var report = ReadBackReport.Nothing;
         var threshold = anthropicOptions.Value.ConfidenceThreshold;
 
         // Best-effort: a failure here (e.g. the reMarkable read path) must not block today's
         // document. Every title yesterday's sheets might be under, including the two the old
         // build used — see DayTitles.ToReadBack, which is what stops the merge silently
-        // abandoning whatever was written on the morning it ships.
+        // abandoning whatever was written on the morning it ships. A page that was there and could
+        // not be read is said on today's page rather than only in the log.
         foreach (var title in DayTitles.ToReadBack(yesterday))
         {
             try
@@ -271,12 +279,15 @@ public class DailyDeliveryService(
                 docIds.Add(doc.Id);
 
                 if (title == DayTitles.Document(yesterday))
+                {
                     await ReadUndoMarks(yesterday, doc.PdfBytes);
+                    report = await ReadTicks(yesterday, doc.PdfBytes, report);
+                }
 
                 foreach (var note in await handwriting.Extract(doc.PdfBytes))
                 {
                     if (note.Confidence >= threshold)
-                        await ApplyNote(note);
+                        report = await ApplyNote(note, report);
                     else
                         carryovers.Add(ToCarryover(note));
                 }
@@ -287,18 +298,82 @@ public class DailyDeliveryService(
                 // every other title would get the same refusal. Say so once, plainly, and stop asking.
                 logger.LogWarning(
                     ex, "Handwriting read-back is unavailable: the reMarkable cloud refused the list request (405). Not trying the other titles");
+                report = report.WithPageUnread();
                 break;
             }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Handwriting read-back failed for {Title}", title);
+                report = report.WithPageUnread();
             }
         }
 
-        return (carryovers, docIds);
+        return (carryovers, docIds, report);
     }
 
-    private async Task ApplyNote(Storyworthtelling.Handwriting.ParsedNote note)
+    // The boxes ticked on yesterday's checklist: a once task is closed, a chore completed in the shared file, and every
+    // tick said on today's page. Best effort: a reading that fails leaves the boxes as they were and says so.
+    private async Task<ReadBackReport> ReadTicks(DateOnly page, byte[] pdf, ReadBackReport report)
+    {
+        if (checklistShown is null || tickReader is null || checklistShown.ShownOn(page) is not { Lines.Count: > 0 } shown)
+            return report;
+
+        IReadOnlyList<ChecklistLine> ticked;
+        try
+        {
+            ticked = ChecklistTicks.Parse(await tickReader.ReadAsync(pdf, ChecklistTicks.Question(shown), CancellationToken.None), shown);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Reading the checklist’s ticks failed ({Kind})", ex.GetType().Name);
+            return report.WithPageUnread();
+        }
+
+        foreach (var line in ticked)
+            report = line.Chore ? await TickChore(line, page, report) : TickTask(line, page, report);
+        return report;
+    }
+
+    private ReadBackReport TickTask(ChecklistLine line, DateOnly page, ReadBackReport report)
+    {
+        if (taskStore.All().FirstOrDefault(task => task.Id == line.Id) is { } task && TaskTicks.Close(task, page) is { } done)
+            taskStore.Save(done);
+        return report.WithTick(line.Title);
+    }
+
+    private async Task<ReadBackReport> TickChore(ChecklistLine line, DateOnly page, ReadBackReport report)
+    {
+        if (sharedChores is null)
+            return report.WithTickNotLanded(line.Title);
+        try
+        {
+            await sharedChores.CompleteAsync(line.Id, page);
+            return report.WithTick(line.Title);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("A chore ticked on the page couldn’t be marked done ({Kind})", ex.GetType().Name);
+            return report.WithTickNotLanded(line.Title);
+        }
+    }
+
+    // Only once the page is on the tablet: a checklist that never arrived has no boxes to read.
+    private void RememberChecklist(ChecklistShown page)
+    {
+        if (checklistShown is null)
+            return;
+        try
+        {
+            checklistShown.Shown(page);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("The printed checklist couldn’t be remembered, so tomorrow’s ticks won’t be read ({Kind})", ex.GetType().Name);
+        }
+    }
+
+    // One note's failure is that note's: an event the calendar refused is said on today's page, and the rest still land.
+    private async Task<ReadBackReport> ApplyNote(Storyworthtelling.Handwriting.ParsedNote note, ReadBackReport report)
     {
         if (note.IsTask)
         {
@@ -310,23 +385,33 @@ public class DailyDeliveryService(
                 Due = note.When is { } w ? DateOnly.FromDateTime(w) : null,
                 Written = note.Text,
             });
-            logger.LogInformation("Added task from handwriting: {Text}", note.Text);
-            return;
+            logger.LogInformation("Added a task from handwriting");
+            return report.WithTask(note.Text);
         }
 
         var start = note.When ?? DateTime.Today;
         var isAllDay = note.When is null || note.When.Value.TimeOfDay == TimeSpan.Zero;
-        await googleCalendar.AddEvent(new CalendarEvent
+        try
         {
-            Title = note.Text,
-            // Nobody named on it means whoever wrote it — which is whoever this phone belongs to,
-            // not whoever the app was first written for (Release I).
-            Columns = [ParseColumn(note.Column) ?? columnMapper.Owner],
-            Start = start,
-            End = isAllDay ? start.Date.AddDays(1) : start.AddHours(1),
-            IsAllDay = isAllDay
-        });
-        logger.LogInformation("Added event from handwriting: {Text}", note.Text);
+            await googleCalendar.AddEvent(new CalendarEvent
+            {
+                Title = note.Text,
+                // Nobody named on it means whoever wrote it — which is whoever this phone belongs to,
+                // not whoever the app was first written for (Release I).
+                Columns = [ParseColumn(note.Column) ?? columnMapper.Owner],
+                Start = start,
+                End = isAllDay ? start.Date.AddDays(1) : start.AddHours(1),
+                IsAllDay = isAllDay
+            });
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "An event written on the page couldn’t be added to the calendar");
+            return report.WithEventNotAdded(note.Text);
+        }
+
+        logger.LogInformation("Added an event from handwriting");
+        return report.WithEvent(note.Text);
     }
 
     // Yesterday's low-confidence notes are carried into today's document as Foreword's own

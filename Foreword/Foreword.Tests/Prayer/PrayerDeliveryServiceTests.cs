@@ -389,4 +389,26 @@ public class PrayerDeliveryServiceTests
 
         Assert.Equal([PrayerTitles.Document(Today)], remarkable.Uploaded);
     }
+
+    [Fact]
+    public async Task ALockedArchiveSaysSoOnThePageRatherThanSendingItBlank()
+    {
+        var pages = new FakePages();
+
+        await Service(new FakeArchive { Status = PrayerArchiveStatus.WrongPassphrase }, new FakeTranscriber(JournalRead.Nothing),
+            new FakeRemarkable(), pages, new FakePastoral()).Deliver(Today);
+
+        Assert.Contains("passphrase", pages.Composed!.Notice);
+    }
+
+    [Fact]
+    public async Task AnEmptyListSaysWhereToAddToIt()
+    {
+        var pages = new FakePages();
+
+        await Service(new FakeArchive(), new FakeTranscriber(JournalRead.Nothing), new FakeRemarkable(), pages, new FakePastoral())
+            .Deliver(Today);
+
+        Assert.Contains("Add to the list", pages.Composed!.Notice);
+    }
 }

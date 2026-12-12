@@ -44,7 +44,7 @@ public sealed class PrayerDeliveryService(
                 "The prayer archive couldn’t be opened ({Status}); delivering a page with nothing "
                 + "on it and leaving yesterday’s sheet alone", opened.Status);
 
-            await Upload(date, Compose(date, new PrayerArchive(), PrayerText.Empty).Document);
+            await Upload(date, Compose(date, new PrayerArchive(), PrayerText.Empty, opened.Status, key).Document);
             return;
         }
 
@@ -56,7 +56,7 @@ public sealed class PrayerDeliveryService(
             stored = Fold(stored, read, date);
         }
 
-        var composed = Compose(date, stored, await PastoralLine(stored, read, date));
+        var composed = Compose(date, stored, await PastoralLine(stored, read, date), opened.Status, key);
 
         if (!await Upload(date, composed.Document))
         {
@@ -134,7 +134,7 @@ public sealed class PrayerDeliveryService(
     }
 
     private (byte[] Document, IReadOnlyList<string> StrikesShown) Compose(
-        DateOnly date, PrayerArchive stored, PrayerText lead)
+        DateOnly date, PrayerArchive stored, PrayerText lead, PrayerArchiveStatus status, string passphrase)
     {
         var printed = PrayerPrinting.ForToday(stored.Requests, date);
 
@@ -146,6 +146,7 @@ public sealed class PrayerDeliveryService(
             Rotations = RotationPick.ForAll(stored.Rotations, date),
             FromBefore = Resurfacing.From(stored.Journal, date),
         };
+        document = document with { Notice = PrayerPageNotice.For(status, !string.IsNullOrEmpty(passphrase), document) };
 
         return (pages.Compose(document), printed.StrikesShown);
     }

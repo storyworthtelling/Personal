@@ -66,4 +66,10 @@ public sealed record PrayerDocument
     public IReadOnlyList<RotationPicked> Rotations { get; init; } = [];
 
     public IReadOnlyList<SurfacedEntry> FromBefore { get; init; } = [];
+
+    /// <summary>
+    /// Why the list is not here, or where to add to it, when nothing else prints (<see cref="PrayerPageNotice"/>). Empty on
+    /// a page with a list on it.
+    /// </summary>
+    public string Notice { get; init; } = string.Empty;
 }
