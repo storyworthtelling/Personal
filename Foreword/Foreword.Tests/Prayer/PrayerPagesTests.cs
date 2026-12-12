@@ -195,6 +195,16 @@ public class PrayerPagesTests
         Assert.IsAssignableFrom<IPrayerReader>(new PrayerPages());
     }
 
+    [Fact]
+    public void ANoticeIsPrintedOnTheListPage()
+    {
+        var document = new PrayerDocument { Date = Day, Notice = "Nothing on your list this morning." };
+
+        using var pdf = PdfDocument.Open(new MemoryStream(new PrayerPages().Compose(document)));
+
+        Assert.Contains("Nothing on your list this morning.", Words(pdf, 1));
+    }
+
     private static bool IsTabLabel(string letter) =>
         Enum.GetValues<PrayerSection>()
             .Any(section => PrayerTabs.Label(section).Contains(letter, StringComparison.Ordinal));

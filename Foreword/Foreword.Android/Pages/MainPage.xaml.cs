@@ -288,6 +288,10 @@ public partial class MainPage : BinderPage
         return parts.ToString().Trim();
     }
 
+    private async void OnPrayerListsClicked(object sender, EventArgs e) =>
+        await Navigation.PushAsync(
+            IPlatformApplication.Current!.Services.GetRequiredService<RotationsPage>());
+
     private async void OnDeliveryLogClicked(object sender, EventArgs e)
     {
         var log = System.IO.File.Exists(DeliveryLogPath) ? System.IO.File.ReadAllText(DeliveryLogPath) : string.Empty;

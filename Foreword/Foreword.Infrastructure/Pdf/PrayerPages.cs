@@ -45,10 +45,34 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
         PageFurniture.DrawHeader(layout, DayTitles.PageHeading(document.Date));
         DrawTabs(layout, PrayerSection.List);
 
+        DrawNotice(layout, document.Notice);
         DrawLead(layout, document.Lead);
         DrawHolding(layout, document.Holding);
         DrawRotations(layout, document.Rotations);
         DrawFromBefore(layout, document.FromBefore);
+    }
+
+    /// <summary>
+    /// Why the list is not here, or where to add to it — so the page is never a blank sheet that could mean an empty list,
+    /// a locked one or a lost one. Plain Sans in the soft ink: it is the app speaking, not the owner.
+    /// </summary>
+    private static void DrawNotice(SkiaPageLayout layout, string notice)
+    {
+        if (string.IsNullOrEmpty(notice))
+        {
+            return;
+        }
+
+        var font = SkiaPageLayout.Sans(PaperTypeScale.Body);
+        var lineHeight = SkiaPageLayout.LineHeight(font, 1.3);
+
+        layout.Advance(LeadGap);
+        foreach (var line in SkiaText.Wrap(font, notice, (float)PageFurniture.ContentWidth(layout)))
+        {
+            layout.DrawText(line, font, SkiaPageLayout.Margin, layout.Y, PageFurniture.ContentWidth(layout), lineHeight,
+                TextAlign.TopLeft, SkiaPageLayout.InkSoft);
+            layout.Advance(lineHeight);
+        }
     }
 
     /// <summary>
