@@ -55,7 +55,7 @@ public static class Cli
         return 0;
     }
 
-    // Phase 4: names her phone's finished files for it to trash; --previous is last week's list, as downloaded.
+    // Names every phone's finished files for it to trash (§5.6); --previous is last week's list, as downloaded.
     private static int Processed(IReadOnlyDictionary<string, string> options, TextWriter output)
     {
         var dir = options.GetValueOrDefault("in") ?? OutputGuard.DefaultOutput();
@@ -72,7 +72,7 @@ public static class Cli
         var names = ProcessedList.Names(Manifest.Read(dir), PhoneOf, previous);
         var path = Path.Combine(dir, ProcessedList.FileName);
         File.WriteAllText(path, ProcessedList.Json(names));
-        output.WriteLine($"{names.Count} of her phone's files listed; {path}");
+        output.WriteLine($"{names.Count} finished file(s) listed for their phones to trash; {path}");
         return 0;
     }
 

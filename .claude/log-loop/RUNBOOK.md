@@ -11,8 +11,9 @@ wins and this file is the bug.
 | `SWT_LOG_KEY` | The log key, derived from the vault passphrase with `Tools/LogKeyDerive` (§6.2). Never the passphrase. |
 | `SWT_DRIVE_READ_TOKEN` | An *authorized user* JSON — `client_id`, `client_secret`, `refresh_token` — for the dedicated OAuth client granted `drive.readonly` only (O13). |
 
-The connector is Google Drive only. It is used to list the folder (a cross-check), to trash processed
-files, and to write the one processed list for her phone (§7). Nothing else.
+The connector is Google Drive only. It is used to list the folder (a cross-check) and to write the one
+processed list the phones read (§7). Nothing else. It cannot trash a log file: Drive lets it change only
+files it created, and the phones create every log file.
 
 ---
 
@@ -32,7 +33,7 @@ files, and to write the one processed list for her phone (§7). Nothing else.
    branch you did not create.
 6. **Access tokens, refresh tokens, PKCE verifiers, client secrets and passwords are never written
    anywhere** (A3), even when a log line seems to carry one.
-7. **Trash, never delete** (A1). Trash is the last step of the run.
+7. **Trash, never delete** (A1). Trash is the last step of the run, and the phones do it (§7).
 
 ---
 
@@ -195,7 +196,7 @@ Title: `Log loop — week of <yyyy-MM-dd>` (the same date as the branches). Body
 - sign-in diagnoses by flow kind;
 - PR links, and each fix's verification mark;
 - last week's merged fingerprints: Gone / Still present / New since merge;
-- untrashed files, why (`WrongKey`, `Corrupt`, still triaging) and how long each has waited — paste the output of
+- untrashed files, why (`WrongKey`, `Corrupt`, still triaging, listed but not yet trashed by its phone) and how long each has waited — paste the output of
   `dotnet run --project Tools/LogLoopReader -- backlog`, and name any file marked `OVERDUE` (four weeks) for the owner;
 - **no raw log line** — only sanitized shapes;
 
@@ -223,31 +224,32 @@ Run the leak scan over the issue body (`--body`) before posting it.
 
 ## 7. Trash — the last step
 
-Only after `triage-check` has passed and the report issue is posted. Trash, through the connector's `trash_file`, every file the manifest
-marks `done`. Never a `WrongKey` or `Corrupt` file. A crash before this step leaves the files in the folder
-for next week, which is the intended failure.
-
-Her phone's files (Phase 4) are owned by her and cannot be trashed by this session. List them instead, names
-only, and her phone trashes its own on its next upload (and only those of its own install):
+Only after `triage-check` has passed and the report issue is posted. The session does not trash anything itself:
+the connector can change only files it created, and the phones create every log file (a direct `trash_file` is
+refused). Instead it names every file the manifest marks `done` in one processed list, and each phone trashes its
+own on its next upload (only those of its own app and install). A crash before the list is written leaves the files
+in the folder for next week, which is the intended failure.
 
 1. If `swt-log-processed.json` is in the folder, download it to `$TMPDIR/log-loop/previous-processed.json`
    with the connector (it holds names, never a line).
-2. Build this week's list from the manifest — her `done` files, plus last week's names whose files are still
-   in the folder:
+2. Build this week's list from the manifest — every phone's `done` files, plus last week's names whose files are
+   still in the folder:
 
    ```bash
    dotnet run --project Tools/LogLoopReader -- processed --previous "$TMPDIR/log-loop/previous-processed.json"
    ```
 
 3. Put `$TMPDIR/log-loop/swt-log-processed.json` in the folder with the connector: `update_file` when it
-   exists, otherwise `create_file` in the `storyworthtelling-logs` folder. Never put it anywhere else.
+   exists and the connector may edit it, otherwise `create_file` in the `storyworthtelling-logs` folder. Never put
+   it anywhere else.
 
-Never list a `WrongKey` or `Corrupt` file, or one not yet `done`; the command already refuses them.
+Never list a `WrongKey` or `Corrupt` file, or one not yet `done`; the command already refuses them. A file still in
+the folder a week after it was listed means its phone has not uploaded since: name it in the next report.
 
 ## 8. Push summary
 
 The trigger's push notification is one sentence: how many fixes, reports and files, e.g. *"Post: 2 fixes in
-PR #N, 3 reports; 14 files read and trashed."*
+PR #N, 3 reports; 14 files read and listed for their phones to trash."*
 
 ---
 

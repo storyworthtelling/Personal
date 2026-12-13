@@ -4,14 +4,14 @@ using Storyworthtelling.Diagnostics;
 namespace LogLoopReader;
 
 /// <summary>
-/// The processed list (LOG-LOOP-PLAN.md §5.6): the session cannot trash a file it does not own, so her phone's
-/// finished files are named here instead and her phone trashes its own on its next upload. Names only, never a
-/// line; only files the session marked done and read as hers; a name stays listed until its file has gone from
-/// the folder, so a phone that missed a week still finds it.
+/// The processed list (LOG-LOOP-PLAN.md §5.6): the session's Drive connector can trash only files it created, and
+/// the phones create every log file, so every phone's finished files are named here instead and each phone trashes
+/// its own on its next upload. Names only, never a line; only files the session marked done and whose phone it could
+/// read; a name stays listed until its file has gone from the folder, so a phone that missed a week still finds it.
 /// </summary>
 public static class ProcessedList
 {
-    /// <summary>The file her phone reads (Storyworthtelling.Voice's DriveLogFolder.ProcessedListName).</summary>
+    /// <summary>The file every phone reads (Storyworthtelling.Voice's DriveLogFolder.ProcessedListName).</summary>
     public const string FileName = "swt-log-processed.json";
 
     /// <param name="manifest">This run's manifest: every file the folder held, with its state.</param>
@@ -21,10 +21,10 @@ public static class ProcessedList
     {
         var entries = manifest.ToList();
         var inFolder = entries.Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
-        var doneHers = entries
-            .Where(e => e.State == "done" && e.Status == "Decrypted" && phoneOf(e.Name) == LogPhone.Partner)
+        var done = entries
+            .Where(e => e.State == "done" && e.Status == "Decrypted" && phoneOf(e.Name) is not null)
             .Select(e => e.Name);
-        return previous.Where(inFolder.Contains).Concat(doneHers)
+        return previous.Where(inFolder.Contains).Concat(done)
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
     }
 
