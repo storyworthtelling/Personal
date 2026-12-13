@@ -65,4 +65,58 @@ public class WorksheetDeliveryScheduleTests
         Assert.False(WorksheetDeliverySchedule.IsDueToday(oct1));
         Assert.True(WorksheetDeliverySchedule.IsFirstReadBackDue(oct1, "2026-10", BudgetMonthStatus.DeliveredToRemarkable));
     }
+
+    // ---- Phase 2, release 1: a worksheet that did not land is owed until it does ----
+
+    private static Func<string, BudgetMonthStatus?> Statuses(params (string Month, BudgetMonthStatus Status)[] months) =>
+        month => months.Where(m => m.Month == month).Select(m => (BudgetMonthStatus?)m.Status).FirstOrDefault();
+
+    [Fact]
+    public void MonthOwed_OnTheLastDay_IsNextMonth_WhenItHasNotGoneOut()
+    {
+        var owed = WorksheetDeliverySchedule.MonthOwed(new DateOnly(2026, 9, 30),
+            Statuses(("2026-09", BudgetMonthStatus.Approved)));
+
+        Assert.Equal("2026-10", owed);
+    }
+
+    [Fact]
+    public void MonthOwed_OnTheLastDay_IsNothing_OnceNextMonthHasGoneOut()
+    {
+        var owed = WorksheetDeliverySchedule.MonthOwed(new DateOnly(2026, 9, 30),
+            Statuses(("2026-09", BudgetMonthStatus.Approved), ("2026-10", BudgetMonthStatus.DeliveredToRemarkable)));
+
+        Assert.Null(owed);
+    }
+
+    [Theory]
+    [InlineData("2026-10-01")]
+    [InlineData("2026-10-15")]
+    [InlineData("2026-10-30")]
+    public void MonthOwed_AfterAMissedLastDay_IsThisMonth_EveryMorningUntilItLands(string today)
+    {
+        var day = DateOnly.ParseExact(today, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
+        Assert.Equal("2026-10", WorksheetDeliverySchedule.MonthOwed(day, Statuses(("2026-10", BudgetMonthStatus.Draft))));
+        Assert.Equal("2026-10", WorksheetDeliverySchedule.MonthOwed(day, Statuses()));
+    }
+
+    [Theory]
+    [InlineData(BudgetMonthStatus.DeliveredToRemarkable)]
+    [InlineData(BudgetMonthStatus.AwaitingConfirmation)]
+    [InlineData(BudgetMonthStatus.Approved)]
+    public void MonthOwed_MidMonth_IsNothing_OnceThisMonthHasGoneOut(BudgetMonthStatus status)
+    {
+        Assert.Null(WorksheetDeliverySchedule.MonthOwed(new DateOnly(2026, 10, 15), Statuses(("2026-10", status))));
+    }
+
+    [Fact]
+    public void MonthOwed_OnTheLastDay_StillOwesThisMonthFirst_IfItNeverWent()
+    {
+        // A whole month missed: the sheet for the month that is ending is no use now, so the last day
+        // sends next month's, as it always did.
+        var owed = WorksheetDeliverySchedule.MonthOwed(new DateOnly(2026, 10, 31), Statuses(("2026-10", BudgetMonthStatus.Draft)));
+
+        Assert.Equal("2026-11", owed);
+    }
 }

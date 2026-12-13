@@ -39,6 +39,23 @@ public static class WorksheetDeliverySchedule
         return today >= firstDay;
     }
 
+    /// <summary>
+    /// Phase 2, release 1: which month's worksheet this wake owes the tablet, or null for none. The last
+    /// day of a month owes next month's sheet until it has gone out (as <see cref="IsDueToday"/> always
+    /// said); any other day owes THIS month's sheet while it has not gone out, so a last day that failed
+    /// (no network, the tablet refusing, the phone off) is made up the next morning, and every morning
+    /// after, rather than waiting a month. A month has gone out once its status is past
+    /// <see cref="BudgetMonthStatus.Draft"/>; <paramref name="statusOf"/> answers null for a month with no row.
+    /// </summary>
+    public static string? MonthOwed(DateOnly today, Func<string, BudgetMonthStatus?> statusOf)
+    {
+        var month = IsDueToday(today) ? TargetYearMonth(today) : BudgetPeriod.YearMonthOf(today);
+        return HasGoneOut(statusOf(month)) ? null : month;
+    }
+
+    /// <summary>Whether a month's worksheet has reached the tablet: any status past Draft.</summary>
+    public static bool HasGoneOut(BudgetMonthStatus? status) => status is { } s && s != BudgetMonthStatus.Draft;
+
     /// <summary>The month the worksheet is FOR, given today's date — always the month right after today.</summary>
     public static string TargetYearMonth(DateOnly today) =>
         today.AddMonths(1).ToString("yyyy-MM", CultureInfo.InvariantCulture);

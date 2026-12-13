@@ -76,7 +76,8 @@ public sealed class WorksheetDeliveryService
         var today = DateOnly.FromDateTime(clock.UtcNow.LocalDateTime.Date);
         var firstRead = await RunFirstReadBackAsync(today, cancellationToken);
 
-        if (!WorksheetDeliverySchedule.IsDueToday(today))
+        var targetYearMonth = await MonthOwedAsync(today, cancellationToken);
+        if (targetYearMonth is null)
         {
             return WorksheetDeliveryResult.NotDue;
         }
@@ -91,7 +92,6 @@ public sealed class WorksheetDeliveryService
             ? read.Outcome
             : new WorksheetReadBackOutcome(false, false, 0, 0, 0, 0);
 
-        var targetYearMonth = WorksheetDeliverySchedule.TargetYearMonth(today);
         var plan = await planBuilder.BuildAsync(targetYearMonth, cancellationToken);
         var pdfBytes = WorksheetPainter.Paint(plan);
 
@@ -123,6 +123,18 @@ public sealed class WorksheetDeliveryService
             readBackOutcome.DocumentFound ? readBackOutcome.LimitsApplied : null,
             readBackOutcome.DocumentFound ? readBackOutcome.LimitsMarkedUnreadable : null,
             readBackOutcome.DocumentFound ? readBackOutcome.CategoriesCreated : null);
+    }
+
+    // Phase 2, release 1: the last day's sheet is owed until it lands, so one failed wake no longer
+    // costs a month (WorksheetDeliverySchedule.MonthOwed). Only this month and next are ever asked about.
+    private async Task<string?> MonthOwedAsync(DateOnly today, CancellationToken cancellationToken)
+    {
+        var statuses = new Dictionary<string, BudgetMonthStatus?>();
+        foreach (var month in new[] { BudgetPeriod.YearMonthOf(today), WorksheetDeliverySchedule.TargetYearMonth(today) })
+        {
+            statuses[month] = (await budget.FindMonthAsync(month, cancellationToken))?.Status;
+        }
+        return WorksheetDeliverySchedule.MonthOwed(today, month => statuses.GetValueOrDefault(month));
     }
 
     /// <summary>
@@ -200,7 +212,7 @@ public sealed class WorksheetDeliveryService
                 await remarkable.MoveToTrash(previous.Id);
             }
 
-            await delivery.DeliverToRemarkableFolder(WorksheetTitles.Folder, WorksheetTitles.Current, pdfBytes, cancellationToken);
+            await delivery.DeliverToRemarkableRoot(WorksheetTitles.Current, pdfBytes, cancellationToken);
             return true;
         }
         catch (Exception ex)
@@ -316,7 +328,7 @@ public sealed class WorksheetDeliveryService
                 await remarkable.MoveToTrash(previous.Id);
             }
 
-            await delivery.DeliverToRemarkableFolder(WorksheetTitles.Folder, WorksheetTitles.FollowUpCurrent, pdfBytes, cancellationToken);
+            await delivery.DeliverToRemarkableRoot(WorksheetTitles.FollowUpCurrent, pdfBytes, cancellationToken);
             return true;
         }
         catch (Exception ex)

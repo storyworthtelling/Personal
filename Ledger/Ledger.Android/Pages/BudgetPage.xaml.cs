@@ -165,7 +165,7 @@ public partial class BudgetPage : LedgerBinderPage
         if (!trackingOnly && !hasAnyLimit)
         {
             bodyHost.Content = BuildEmptyState();
-            RefreshNotices([]);
+            RefreshNotices([], WorksheetNotice(existingMonth?.Status));
             return;
         }
 
@@ -245,8 +245,13 @@ public partial class BudgetPage : LedgerBinderPage
 
         bodyHost.Content = column;
 
-        RefreshNotices(figures.UnreadableLimits.Select(c => new UnreadableLimit(c.Name)).ToList());
+        RefreshNotices(figures.UnreadableLimits.Select(c => new UnreadableLimit(c.Name)).ToList(), WorksheetNotice(month.Status));
     }
+
+    // Phase 2, release 1: this month’s worksheet hasn’t reached the tablet. Only where the worker runs
+    // (the owner’s install, once Plaid is set up), since the fold says it tries again each morning.
+    private static AccountNotice? WorksheetNotice(BudgetMonthStatus? status) =>
+        SettingsStore.IsConfigured ? BudgetNotices.WorksheetNotSent(status) : null;
 
     private static View BuildEmptyState() => new VerticalStackLayout
     {
@@ -698,9 +703,13 @@ public partial class BudgetPage : LedgerBinderPage
 
     // ---- D49's dog-ear notice, on the shared Waiting page (Release B/S2's mechanism) ----
 
-    private void RefreshNotices(IReadOnlyList<UnreadableLimit> unreadableLimits)
+    private void RefreshNotices(IReadOnlyList<UnreadableLimit> unreadableLimits, AccountNotice? worksheetNotice = null)
     {
-        var domainNotices = BudgetNotices.Build(unreadableLimits);
+        var domainNotices = BudgetNotices.Build(unreadableLimits).ToList();
+        if (worksheetNotice is not null)
+        {
+            domainNotices.Add(worksheetNotice);
+        }
 
         var newKeys = new HashSet<string>();
         foreach (var notice in domainNotices)

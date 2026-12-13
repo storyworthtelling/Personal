@@ -16,8 +16,9 @@ namespace Index.Android;
 /// no native monthly period, so this wakes on the same DAILY cadence <see cref="RefreshWorker"/> uses
 /// and asks <see cref="WorksheetDeliveryService"/> what today holds: every wake runs the follow-up
 /// cycle (D153) and the first read-back of a freshly delivered worksheet (the morning after it was
-/// printed), and only on the day <c>WorksheetDeliverySchedule.IsDueToday</c> says is due does it compose
-/// and deliver the next month's — a wakeup with none of those due is a fast, harmless no-op.
+/// printed), and only while <c>WorksheetDeliverySchedule.MonthOwed</c> names a month — next month's on
+/// the last day, this month's on any later morning until it lands — does it compose and deliver one; a
+/// wakeup with none of those due is a fast, harmless no-op.
 ///
 /// <para>The registered name and work name below join <see cref="RefreshWorker"/>'s own as frozen from
 /// Index's first ship onward, guarded by the same reasoning
@@ -93,8 +94,7 @@ public class WorksheetDeliveryWorker : Worker
         {
             // Best-effort, like every other silent background pass in this app: a failed worksheet
             // cycle must not fail the daily balance refresh that runs alongside it, and the next
-            // day's wakeup simply tries again (today's "IsDueToday" gate will already have passed by
-            // then on the day it matters, since it only fires once a month).
+            // day's wakeup simply tries again (a sheet that didn't land is still owed then).
             logger.LogError(ex, "Worksheet delivery cycle threw.");
             SettingsStore.LastWorksheetOutcome = $"Failed: {Storyworthtelling.Diagnostics.PlainError.Describe(ex, "reMarkable")}";
             SettingsStore.LastWorksheetAtUtc = DateTime.UtcNow;
@@ -102,7 +102,7 @@ public class WorksheetDeliveryWorker : Worker
         }
     }
 
-    // Daily, alongside RefreshWorker's own cadence — the internal IsDueToday gate is what makes this
+    // Daily, alongside RefreshWorker's own cadence — the internal MonthOwed gate is what makes this
     // effectively monthly without WorkManager needing a calendar-aware period it doesn't have.
     public static void Schedule(Context context)
     {

@@ -38,6 +38,7 @@ public class WorksheetDeliveryServiceTests
     public async Task NotDueToday_DoesNothing_AndNeverTouchesTheReMarkable()
     {
         using var db = new TestDatabase();
+        await MarkDeliveredAsync(db, "2026-09");
         var remarkable = new FakeRemarkableClient();
         var service = Create(new DateTimeOffset(2026, 9, 15, 9, 0, 0, TimeSpan.Zero), db, remarkable,
             new IncomeEstimate(10_000m, true, null, []));
@@ -49,7 +50,7 @@ public class WorksheetDeliveryServiceTests
     }
 
     [Fact]
-    public async Task DueToday_DeliversNextMonthsWorksheet_UnderTheFixedTitle_IntoTheIndexFolder()
+    public async Task DueToday_DeliversNextMonthsWorksheet_UnderTheFixedTitle_AtTheTabletsRoot()
     {
         using var db = new TestDatabase();
         var remarkable = new FakeRemarkableClient();
@@ -64,8 +65,52 @@ public class WorksheetDeliveryServiceTests
 
         var upload = Assert.Single(remarkable.Uploads);
         Assert.Equal(WorksheetTitles.Current, upload.Title);
-        Assert.Equal("folder:Index", upload.ParentFolderId);
+        // The root, as every other tablet document goes: the folder upload's wire format was never
+        // verified, and Folio's folder path once delivered nothing without a word.
+        Assert.Null(upload.ParentFolderId);
         Assert.True(upload.PdfBytes.Length > 0);
+    }
+
+    [Fact]
+    public async Task AMissedLastDay_IsMadeUpTheNextMorning_WithThisMonthsWorksheet()
+    {
+        using var db = new TestDatabase();
+        var remarkable = new FakeRemarkableClient();
+        var service = Create(new DateTimeOffset(2026, 10, 1, 9, 0, 0, TimeSpan.Zero), db, remarkable,
+            new IncomeEstimate(9_350m, true, null, []));
+
+        var result = await service.RunCycleAsync(default);
+
+        Assert.True(result.Delivered);
+        Assert.Equal("2026-10", result.TargetYearMonth);
+        Assert.Equal(WorksheetTitles.Current, Assert.Single(remarkable.Uploads).Title);
+        var budget = new BudgetService(db, new FakeClock(new DateTimeOffset(2026, 10, 1, 9, 0, 0, TimeSpan.Zero)), new Mock<IPlaidClient>().Object);
+        Assert.Equal(BudgetMonthStatus.DeliveredToRemarkable, (await budget.FindMonthAsync("2026-10", default))!.Status);
+    }
+
+    [Fact]
+    public async Task AFailedDelivery_IsTriedAgainTheNextMorning()
+    {
+        using var db = new TestDatabase();
+        var failing = new FakeRemarkableClient { ThrowOnUpload = true };
+        var lastDay = Create(new DateTimeOffset(2026, 9, 30, 9, 0, 0, TimeSpan.Zero), db, failing,
+            new IncomeEstimate(9_350m, true, null, []));
+        Assert.False((await lastDay.RunCycleAsync(default)).Delivered);
+
+        var working = new FakeRemarkableClient();
+        var nextMorning = Create(new DateTimeOffset(2026, 10, 1, 9, 0, 0, TimeSpan.Zero), db, working,
+            new IncomeEstimate(9_350m, true, null, []));
+        var result = await nextMorning.RunCycleAsync(default);
+
+        Assert.True(result.Delivered);
+        Assert.Equal("2026-10", result.TargetYearMonth);
+    }
+
+    private static async Task MarkDeliveredAsync(TestDatabase db, string yearMonth)
+    {
+        var budget = new BudgetService(db, new FakeClock(new DateTimeOffset(2026, 9, 1, 9, 0, 0, TimeSpan.Zero)), new Mock<IPlaidClient>().Object);
+        var month = await budget.GetOrCreateMonthAsync(yearMonth, default);
+        await budget.RecordWorksheetDeliveryAsync(month.Id, [], default);
     }
 
     [Fact]

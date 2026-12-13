@@ -10,7 +10,6 @@ namespace Index.Infrastructure.Worksheet;
 public static class WorksheetTitles
 {
     public const string Current = "Index Budget Worksheet";
-    public const string Folder = "Index";
 
     // Release H (D153): the follow-up is its OWN fixed title — a separate document from the worksheet
     // itself, replaced under this same name each morning it recurs ("each new page replaces the last on
