@@ -143,7 +143,7 @@ public static class PolicyPlanBuilder
             // Custom Tab could be steered to any site, not just the identity provider. Lock it to
             // LoginBrowserUrlAllowlist whenever Chrome is allowed to run at all.
             LoginBrowser: new LoginBrowserPolicy(
-                PolicyContext.LoginBrowserPackage, PolicyContext.LoginBrowserUrlAllowlist,
+                PolicyContext.LoginBrowserPackage, Codex.Domain.Policy.SignInSites.Allowlist(context.SignInSites),
                 BlockNonAllowlisted: context.AdminModeActive),
             LockedAccountTypes: accounts.LockedTypes);
     }

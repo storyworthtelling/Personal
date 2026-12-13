@@ -41,6 +41,14 @@ public class BlocklistStore
         set => preferences.Edit()!.PutStringSet("resetProtectionAccounts", value.ToList())!.Apply();
     }
 
+    // The sign-in sites the owner added to Admin-mode Chrome's allowlist (SignInSites). On the phone only:
+    // which banks the household uses is never in the repository.
+    public IReadOnlyList<string> SignInSites
+    {
+        get => preferences.GetStringSet("signInSites", [])!.ToList();
+        set => preferences.Edit()!.PutStringSet("signInSites", value.ToList())!.Apply();
+    }
+
     public bool DebuggingLockedDown
     {
         get => preferences.GetBoolean(DebuggingLockedDownKey, false);
