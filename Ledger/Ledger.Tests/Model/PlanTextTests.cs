@@ -52,9 +52,16 @@ public class PlanTextTests
     }
 
     [Fact]
-    public void TheWeeklyPaymentsHintSaysTheDatesFollowFromThem()
+    public void TheWeeklyPaymentsHintSaysTheDatesFollowFromThem_AndHowToPayMore()
     {
-        Assert.Equal("What each loan is paid every week. Every date follows from these.", PlanText.WeeklyHint);
+        Assert.Equal("What each loan is paid every week. Every date follows from these. To pay more, raise the first loan’s.", PlanText.WeeklyHint);
+    }
+
+    [Fact]
+    public void ALoanWithNoWeeklyPayment_AsksForOne_InsteadOfADate()
+    {
+        Assert.Equal("Needs a weekly payment", PlanText.NeedsWeekly);
+        Assert.Equal("Needs every weekly payment", PlanText.NeedsEveryWeekly);
     }
 
     [Fact]

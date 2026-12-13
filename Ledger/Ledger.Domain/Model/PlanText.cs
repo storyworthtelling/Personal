@@ -13,7 +13,13 @@ public static class PlanText
 {
     /// <summary>Snowball's hint under its Weekly payments list (Phase 2, release 1, in place of mockup 6's
     /// "Extra each week").</summary>
-    public const string WeeklyHint = "What each loan is paid every week. Every date follows from these.";
+    public const string WeeklyHint = "What each loan is paid every week. Every date follows from these. To pay more, raise the first loan’s.";
+
+    /// <summary>A loan card's first line while it has no weekly payment typed, where a date was.</summary>
+    public const string NeedsWeekly = "Needs a weekly payment";
+
+    /// <summary>The debt-free figure while any loan in the plan has no weekly payment typed.</summary>
+    public const string NeedsEveryWeekly = "Needs every weekly payment";
 
     /// <summary>A loan card's first line when its payment never outruns its interest, where a date was.</summary>
     public const string NeverPaidOff = "Not paid off at this payment";

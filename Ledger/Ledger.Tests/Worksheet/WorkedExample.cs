@@ -89,9 +89,9 @@ internal sealed class WorkedExample : IDisposable
             // $1,150 of Appendix A's $1,250 so the weekly total is the sheet's own.
             await using var context = Db.CreateDbContext();
             var meridian = new Institution { Name = "Meridian Card", AccessToken = string.Empty, CreatedAtUtc = Clock.UtcNow.UtcDateTime };
-            meridian.Accounts.Add(new Account { Name = "Meridian Plus", Kind = AccountKind.Loan, CurrentBalance = 7_412.36m, Apr = 0.265m, NextPaymentAmount = 100m });
+            meridian.Accounts.Add(new Account { Name = "Meridian Plus", Kind = AccountKind.Loan, CurrentBalance = 7_412.36m, Apr = 0.265m, NextPaymentAmount = 100m, WeeklyMinimum = 100m });
             var rest = new Institution { Name = "Everything else", AccessToken = string.Empty, CreatedAtUtc = Clock.UtcNow.UtcDateTime };
-            rest.Accounts.Add(new Account { Name = "The other nine", Kind = AccountKind.Loan, CurrentBalance = 273_429.75m, Apr = 0.05m, NextPaymentAmount = 1_150m });
+            rest.Accounts.Add(new Account { Name = "The other nine", Kind = AccountKind.Loan, CurrentBalance = 273_429.75m, Apr = 0.05m, NextPaymentAmount = 1_150m, WeeklyMinimum = 1_150m });
             context.Institutions.AddRange(meridian, rest);
             await context.SaveChangesAsync();
             await Snowball.GetLoansInFocusOrderAsync(default); // creates the plan rows

@@ -293,7 +293,7 @@ public class SnowballServiceTests
     }
 
     [Fact]
-    public async Task ClearingAWeeklyMinimum_FallsBackToTheStatementsPaymentSpreadWeekly()
+    public async Task ClearingAWeeklyMinimum_LeavesTheLoanInThePlan_NeedingOne()
     {
         using var db = new TestDatabase();
         var loan = await SeedLoanAsync(db, "Harbor Auto Finance", 9000m, 0.069m, 260m);
@@ -301,9 +301,45 @@ public class SnowballServiceTests
 
         await service.SetWeeklyMinimumAsync(loan.Id, null, default);
 
-        var view = Assert.Single((await service.GetSummaryAsync(default)).LoansInDisplayOrder);
-        Assert.Equal(60m, view.OwnWeeklyPayment);
+        var summary = await service.GetSummaryAsync(default);
+        var view = Assert.Single(summary.LoansInDisplayOrder);
         Assert.False(view.WeeklyMinimumEntered);
+        Assert.True(view.NeedsWeeklyPayment);
+        Assert.Equal(0m, view.OwnWeeklyPayment);
+        Assert.Equal(["Harbor Auto Finance"], summary.LoansNeedingWeeklyPayment);
+    }
+
+    [Fact]
+    public async Task ALoanWithOnlyAStatementsPayment_IsInThePlan_NeedingAWeeklyOne()
+    {
+        using var db = new TestDatabase();
+        await SeedLoanAsync(db, "Meridian Card", 1900m, 0.10m, 100m);
+        var plain = await SeedLoanAsync(db, "Harbor Auto Finance", 9000m, 0.069m, 140m);
+        await using (var context = db.CreateDbContext())
+        {
+            var account = await context.Accounts.FindAsync(plain.Id);
+            account!.WeeklyMinimum = null;
+            await context.SaveChangesAsync();
+        }
+
+        var summary = await Create(db).GetSummaryAsync(default);
+
+        Assert.Equal(2, summary.LoansInDisplayOrder.Count);
+        Assert.Equal(["Harbor Auto Finance"], summary.LoansNeedingWeeklyPayment);
+        Assert.False(summary.LoansInDisplayOrder.Single(l => l.Name == "Meridian Card").NeedsWeeklyPayment);
+    }
+
+    [Fact]
+    public async Task ATypedFigure_StandsInForAMissingOne_WhileItIsTyped()
+    {
+        using var db = new TestDatabase();
+        var loan = await SeedLoanAsync(db, "Harbor Auto Finance", 9000m, 0.069m, 260m);
+        var service = Create(db);
+        await service.SetWeeklyMinimumAsync(loan.Id, null, default);
+
+        var typed = await service.GetSummaryWithLiveWeeklyAsync(new Dictionary<Guid, decimal> { [loan.Id] = 300m }, default);
+
+        Assert.Empty(typed.LoansNeedingWeeklyPayment);
     }
 
     [Fact]

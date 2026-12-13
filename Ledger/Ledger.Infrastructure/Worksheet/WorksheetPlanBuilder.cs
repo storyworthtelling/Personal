@@ -60,7 +60,9 @@ public sealed class WorksheetPlanBuilder
         // against. Mockup 13 is built that way: $9,350 less 5 x $1,250 = $3,100, with the $350 extra
         // payment (and the $490 written in (c)) sitting inside that $3,100.
         var loansInFocusOrder = await snowball.GetLoansInFocusOrderAsync(cancellationToken);
-        var weeklyPaymentTotal = loansInFocusOrder.Sum(x => x.Account.NextPaymentAmount ?? 0m);
+        // Phase 2, release 1: column D is the owner's typed weekly payment, never the statement's figure
+        // (which was a monthly one counted as weekly); a loan with none typed adds nothing until it has one.
+        var weeklyPaymentTotal = loansInFocusOrder.Sum(x => SnowballPayments.Weekly(x.Account) ?? 0m);
 
         var fridayCount = LeftToAssignCalculator.FridaysInMonth(targetYearMonth);
         var paymentsWhole = WholeDollars.Ceiling(weeklyPaymentTotal * fridayCount);
@@ -84,7 +86,7 @@ public sealed class WorksheetPlanBuilder
             leftToAssign = null;
         }
 
-        var setAsideLines = await BuildSetAsideLinesAsync(loansInFocusOrder, cancellationToken);
+        var setAsideLines = await BuildSetAsideLinesAsync(cancellationToken);
 
         return new WorksheetPlan(
             targetYearMonth, today, incomeWhole, estimate.IsConfident,
@@ -92,38 +94,18 @@ public sealed class WorksheetPlanBuilder
     }
 
     /// <summary>
-    /// D98/D99, Release H: the "Set aside" section's own lines — the current focus loan's extra
-    /// payment (reusing the SAME <paramref name="loansInFocusOrder"/> and <c>AccountStatus.IsPaidOff</c>
-    /// this method's caller already fetched/relies on, never a second, competing focus-order
-    /// computation), and one line per savings goal the owner has set.
-    ///
-    /// <para><b>"Last month's figure" for each line is a judgement call</b> (this task's own brief invites
-    /// one where the mockup doesn't pin it down): the extra payment has no per-month history of its own
-    /// (<see cref="SnowballService"/> tracks only the CURRENT configured amount, not a month-by-month
-    /// record), so its "last month" figure is that same current amount — consistent with the mockup's
-    /// own worksheet always printing the currently-configured figure next to the box for the month
-    /// ahead. A savings goal's "last month" figure uses its recent monthly PACE
-    /// (<see cref="SavingsAccountView.MonthlyPace"/>, Release G's own D83 projection) rather than a raw
-    /// month-over-month balance delta, since Savings has no notion of "this month's planned contribution"
-    /// distinct from balance growth, and pace is the closest already-computed figure to it.</para>
+    /// D99, Release H: the "Set aside" section's own lines — one per savings goal the owner has set. (D98's
+    /// extra debt payment line went in Phase 2, release 1.) A savings goal's "last month" figure uses its
+    /// recent monthly PACE (<see cref="SavingsAccountView.MonthlyPace"/>, Release G's own D83 projection)
+    /// rather than a raw month-over-month balance delta, since Savings has no notion of "this month's planned
+    /// contribution" distinct from balance growth, and pace is the closest already-computed figure to it.
     /// </summary>
-    private async Task<IReadOnlyList<WorksheetSetAsideLine>> BuildSetAsideLinesAsync(
-        IReadOnlyList<(Account Account, SnowballPlan Plan)> loansInFocusOrder, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<WorksheetSetAsideLine>> BuildSetAsideLinesAsync(CancellationToken cancellationToken)
     {
         var lines = new List<WorksheetSetAsideLine>();
 
-        // D98: the extra debt payment, named for the Snowball's CURRENT focus loan — reusing the same
-        // focus-order list and paid-off predicate SnowballService's own summary logic uses, never a
-        // second implementation of "which loan is focused".
-        var focusLoan = loansInFocusOrder.FirstOrDefault(x => !AccountStatus.IsPaidOff(x.Account));
-        if (focusLoan.Account is not null)
-        {
-            var extra = await snowball.GetExtraPaymentAmountAsync(cancellationToken);
-            lines.Add(new WorksheetSetAsideLine(
-                SetAsideLineKind.ExtraDebtPayment, WorksheetRegions.SetAsideExtraPayment,
-                "Extra debt payment", $"to {focusLoan.Account.Name}", extra));
-        }
-
+        // Phase 2, release 1 (owner's ruling): no extra debt payment line. Paying more is raising the first
+        // loan's weekly payment on Snowball, which the Snowball payments line above already counts.
         // D99: one line per savings goal the owner has set.
         var savingsAccounts = await savings.GetAccountsAsync(cancellationToken);
         foreach (var goalAccount in savingsAccounts.Accounts.Where(a => a.GoalTargetAmount is not null))

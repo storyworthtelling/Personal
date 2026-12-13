@@ -9,7 +9,9 @@ using Index.Infrastructure.Household;
 using Index.Infrastructure.Services;
 using Index.Infrastructure.Snowball;
 using Index.Infrastructure.Voice;
+using Storyworthtelling.Folds;
 using Storyworthtelling.Maui;
+using Storyworthtelling.Maui.State;
 using Storyworthtelling.Maui.Views;
 
 namespace Index.Android.Pages;
@@ -102,6 +104,12 @@ public partial class SnowballPage : LedgerBinderPage
 
     private Guid? expandedLoanId;
 
+    // Phase 2, release 1: the fold that asks for a loan's missing weekly payment (owner's ruling: no figure
+    // is guessed from the statement). Shown on the owner's install only; her phone has no say in the figures.
+    private const string WeeklyMissingKey = "snowball:weekly-missing";
+    private readonly DogEarState dogEarState = new();
+    private readonly DogEar dogEar;
+
     // Non-null exactly when this appearance rendered from the household snapshot (her install) —
     // OnSideChanged reads it so switching sides stays on the same data source without re-resolving
     // the install role on every tap.
@@ -132,7 +140,11 @@ public partial class SnowballPage : LedgerBinderPage
         BuildHistorySideRoot();
         BuildChrome();
 
+        dogEar = new DogEar(dogEarState);
+        dogEar.NoticesOpened += OnNoticesOpened;
+
         Wrap(LedgerArea.Snowball, "Snowball");
+        SetCorner(dogEar, dogEarState);
     }
 
     // Mockup 6: the graph paper runs up behind "Snowball" and its rule, not just under the well.
@@ -153,6 +165,10 @@ public partial class SnowballPage : LedgerBinderPage
         weeklyHeadingLabel.IsVisible = !isHers;
         weeklyListHost.IsVisible = !isHers;
         weeklyHintLabel.IsVisible = !isHers;
+        if (isHers)
+        {
+            ShowWeeklyMissing(null); // the figures are the owner's to type
+        }
 
         if (showingNewerFile)
         {
@@ -391,7 +407,14 @@ public partial class SnowballPage : LedgerBinderPage
             ? await snowball.GetSummaryWithLiveWeeklyAsync(typedWeekly, CancellationToken.None)
             : await snowball.GetSummaryAsync(CancellationToken.None);
 
-        if (summary.NeverDebtFree)
+        ShowWeeklyMissing(SnowballNotices.WeeklyMissing(summary.LoansNeedingWeeklyPayment));
+
+        if (summary.LoansNeedingWeeklyPayment.Count > 0)
+        {
+            debtFreeDateLabel.Text = PlanText.NeedsEveryWeekly;
+            debtFreeSubLabel.Text = $"{PlanMoney.Balance(summary.TotalOwed)} to go";
+        }
+        else if (summary.NeverDebtFree)
         {
             debtFreeDateLabel.Text = PlanText.NeverDebtFree;
             debtFreeSubLabel.Text = $"{PlanMoney.Balance(summary.TotalOwed)} to go";
@@ -416,6 +439,16 @@ public partial class SnowballPage : LedgerBinderPage
         loanCardsHost.Content = summary.LoansInDisplayOrder.Count == 0 ? BuildEmptyLoans() : column;
     }
 
+    private void OnNoticesOpened(IReadOnlyList<DogEarNotice> notices) =>
+        _ = Navigation.PushAsync(new LedgerWaitingPage(LedgerArea.Snowball, dogEarState));
+
+    private void ShowWeeklyMissing(AccountNotice? notice)
+    {
+        dogEarState.SetNotice(WeeklyMissingKey,
+            notice is null ? null : new DogEarNotice(notice.Headline, notice.Detail, DogEarHue.Caution));
+        dogEar.Refresh();
+    }
+
     // Phase 2, release 1: one row per loan still owing, its name and its weekly payment in a boxed mono
     // field with the "$" drawn as a prefix. Built again only when the loans change, never on a keystroke.
     private void BuildWeeklyList(SnowballSummary summary)
@@ -433,7 +466,8 @@ public partial class SnowballPage : LedgerBinderPage
             var entry = new Entry
             {
                 Keyboard = Keyboard.Numeric,
-                Text = loan.OwnWeeklyPayment.ToString("0.00", CultureInfo.InvariantCulture),
+                // A loan with no weekly payment shows an empty box, never a 0.00 that reads as a figure.
+                Text = loan.NeedsWeeklyPayment ? string.Empty : loan.OwnWeeklyPayment.ToString("0.00", CultureInfo.InvariantCulture),
             };
             var loanId = loan.AccountId;
             entry.TextChanged += (_, _) => _ = OnWeeklyTypedAsync(loanId, entry, persist: false);
@@ -479,7 +513,7 @@ public partial class SnowballPage : LedgerBinderPage
 
         if (persist)
         {
-            // A blank field clears the loan's own figure, and the statement's payment made weekly stands in.
+            // A blank field clears the loan's own figure; the dog-ear then asks for one.
             typedWeekly.Remove(loanId);
             await snowball.SetWeeklyMinimumAsync(loanId, amount, CancellationToken.None);
             await RenderLoansAsync();
@@ -509,7 +543,11 @@ public partial class SnowballPage : LedgerBinderPage
             ]
             :
             [
-                new IndexCardRow(loan.NeverClears ? PlanText.NeverPaidOff : PlanText.PaidOff(loan.PayoffDate), PlanMoney.Balance(loan.Balance)),
+                new IndexCardRow(
+                    loan.NeedsWeeklyPayment ? PlanText.NeedsWeekly
+                    : loan.NeverClears ? PlanText.NeverPaidOff
+                    : PlanText.PaidOff(loan.PayoffDate),
+                    PlanMoney.Balance(loan.Balance)),
                 new IndexCardRow(PlanText.WeeklyNow(loan.WeeklyPaymentNow), string.Empty, Muted: true),
             ];
 
