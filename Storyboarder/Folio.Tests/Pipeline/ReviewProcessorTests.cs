@@ -41,9 +41,6 @@ public class ReviewProcessorTests : IDisposable
     private readonly Mock<IGeminiImageClient> gemini = new();
     private int chapterAnalysisCalls;
     private readonly List<string> biblesSeen = [];
-    private int hostCalls;
-    private int speakCalls;
-    private IReadOnlyList<Review> roundTablePanel = [];
     private readonly List<IReadOnlyList<string>> placementBooks = [];
     private readonly List<string> sectionReads = [];
     private readonly List<string> readerReads = [];
@@ -202,28 +199,6 @@ public class ReviewProcessorTests : IDisposable
                     [new BibleFact(BibleKind.Character, "Hero", [], "", "Now a knight errant.", "The knight’s son rode out")]);
             });
 
-        // Default round table (release H): the host hands to Hugo Hook once, then closes.
-        claude.Setup(c => c.RoundTableHost(
-                It.IsAny<IReadOnlyList<Review>>(), It.IsAny<RoundTable>(), It.IsAny<IReadOnlyList<RoundTableCue>>(),
-                It.IsAny<int>(), It.IsAny<StoryLength>(), It.IsAny<RoundTablePassage?>(), It.IsAny<CancellationToken>()))
-            .Returns((IReadOnlyList<Review> reviews, RoundTable _, IReadOnlyList<RoundTableCue> _, int _, StoryLength _, RoundTablePassage? _, CancellationToken _) =>
-            {
-                hostCalls++;
-                roundTablePanel = reviews;
-                return Task.FromResult(hostCalls == 1
-                    ? new HostMove("Welcome to the round table.", "agent", "Hugo, what sold you?", "", false)
-                    : new HostMove("That’s the show.", "", "", "", true));
-            });
-        claude.Setup(c => c.RoundTableSpeak(
-                It.IsAny<Persona>(), It.IsAny<IReadOnlyList<Review>>(), It.IsAny<RoundTable>(), It.IsAny<RoundTableCue>(), It.IsAny<RoundTablePassage?>(), It.IsAny<CancellationToken>()))
-            .Returns((Persona persona, IReadOnlyList<Review> _, RoundTable _, RoundTableCue _, RoundTablePassage? _, CancellationToken _) =>
-            {
-                speakCalls++;
-                return Task.FromResult($"{persona.ReaderName} says the gate scene sold them.");
-            });
-        claude.Setup(c => c.RoundTableClose(It.IsAny<IReadOnlyList<Review>>(), It.IsAny<RoundTable>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new RoundTableClosing("Goodnight, everyone.", new RoundTableSummary(["The gate scene works"], ["Whether it sells"])));
-
         // Default placement guess (release G, R21): after the latest-written other book.
         claude.Setup(c => c.PlaceInSeries(
                 It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -237,9 +212,6 @@ public class ReviewProcessorTests : IDisposable
                 It.IsAny<string>(), It.IsAny<DesignBible>(), It.IsAny<string>(),
                 It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("A knight stands before a grey castle gate at dusk.");
-
-        gemini.Setup(g => g.GenerateReferenceSheet(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => SampleImages.Png());
 
         gemini.Setup(g => g.GenerateSceneImage(
                 It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<byte[]>>(),
@@ -422,6 +394,11 @@ public class ReviewProcessorTests : IDisposable
 
     private const string TwoScenes = "The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked.";
 
+    // A manuscript long enough to be a novel (scene pictures are for novels only): the text's last scene runs on
+    // with filler words, so its scenes stay as they were.
+    private static string Novel(string text) =>
+        text + " " + string.Join(' ', Enumerable.Repeat("onward", ManuscriptLength.NovelWords));
+
     /// <summary>
     /// The scene judgements go in one batch; while it runs, the pipeline polls and carries on; when it
     /// ends, each judgement lands on its own scene (by key, never by position), and no scene is judged
@@ -516,7 +493,7 @@ public class ReviewProcessorTests : IDisposable
         claude.Setup(c => c.SceneImagePromptResults("batch-prompts", It.IsAny<CancellationToken>()))
             .ReturnsAsync([new BatchItem<string>(2, "Prompt for scene two.", null), new BatchItem<string>(1, "Prompt for scene one.", null)]);
 
-        SeedManuscript(TwoScenes);
+        SeedManuscript(Novel(TwoScenes));
         await DriveToCompletion(NewProcessor());
 
         claude.Verify(c => c.DescribeSceneImage(It.IsAny<string>(), It.IsAny<DesignBible>(), It.IsAny<string>(),
@@ -550,7 +527,7 @@ public class ReviewProcessorTests : IDisposable
         PicturesBatchAs("batches/one", jobs => new GeminiBatchPoll(true,
             [.. jobs.Select(job => new BatchItem<byte[]>(job.SceneNumber, SampleImages.Png(), null))]), submitted);
 
-        var id = SeedManuscript(TwoScenes);
+        var id = SeedManuscript(Novel(TwoScenes));
         await DriveToCompletion(NewProcessor());
 
         Assert.Equal([1, 2], Assert.Single(submitted).Select(job => job.SceneNumber));
@@ -578,7 +555,7 @@ public class ReviewProcessorTests : IDisposable
             new BatchItem<byte[]>(2, null, "Gemini batch item failed: internal"),
         ]), submitted);
 
-        SeedManuscript(TwoScenes);
+        SeedManuscript(Novel(TwoScenes));
         await DriveToCompletion(NewProcessor());
 
         Assert.Single(submitted);
@@ -607,7 +584,7 @@ public class ReviewProcessorTests : IDisposable
         gemini.Setup(g => g.PollSceneImages("batches/empty", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new GeminiBatchPoll(true, []));
 
-        var id = SeedManuscript(TwoScenes);
+        var id = SeedManuscript(Novel(TwoScenes));
         await DriveToCompletion(NewProcessor());
 
         Assert.Equal(1, submits);
@@ -628,7 +605,7 @@ public class ReviewProcessorTests : IDisposable
             PersonaCatalogue.Sections.Select(persona => persona.Id).ToList(), sectionReads);
         Assert.Equal(
             PersonaCatalogue.Readers.Select(persona => persona.Id).ToList(), readerReads);
-        // The verdict pass is gone: the round table replaces it (R32).
+        // One synthesis pass: the plan, which writes the verdict beside it (Phase 2, release 1).
         Assert.Equal(["todo"], synthesisReads);
 
         Assert.Equal(8, sectionsSeenBySynthesis);
@@ -647,84 +624,14 @@ public class ReviewProcessorTests : IDisposable
         Assert.All(rows, row => Assert.NotNull(row.Json));
     }
 
-    /// <summary>
-    /// The round table runs after the reads (R28), every reader on the panel, and is kept on the draft
-    /// turn by turn: the host's welcome, the reader it handed to, the host's close and the summary.
-    /// </summary>
-    [Fact]
-    public async Task TheRoundTableRunsAfterTheReadsAndIsKeptOnTheDraft()
-    {
-        var id = SeedManuscript();
-        await DriveToCompletion(NewProcessor());
-
-        Assert.Equal(PersonaCatalogue.Readers.Select(persona => persona.Id), roundTablePanel.Select(review => review.PersonaId));
-        using var context = database.NewContext();
-        var table = RoundTableCodec.Read(context.BookAnalyses.Single(a => a.NovelId == id).RoundTableJson);
-        Assert.True(table.Closed);
-
-        // The show runs part by part (owner's ruling): overall thoughts, characters, each chapter (here, the
-        // manuscript's scenes), then themes and thesis. The host asks to close early on every move after the
-        // first; each early close raises the next part instead, so each part gets one round and every reader
-        // speaks in it; only once the last part has had its round does the show close.
-        var agenda = table.Agenda.Select(item => item.Topic).ToList();
-        Assert.Equal(["Overall thoughts", "Characters"], agenda.Take(2));
-        Assert.Equal("Themes and thesis", agenda[^1]);
-        Assert.True(agenda.Count > 3);
-        Assert.Equal(agenda, table.Covered);
-        Assert.Equal(PersonaCatalogue.Readers.Count * agenda.Count, speakCalls);
-        Assert.Equal(agenda.Count, table.Rounds);
-        Assert.Equal(agenda, table.Turns.Where(turn => turn.Speaker == RoundTablePlan.HostId && turn.Topic.Length > 0)
-            .Select(turn => turn.Topic).Distinct());
-        Assert.Equal("Goodnight, everyone.", table.Turns[^1].Words);
-        Assert.Equal(["Whether it sells"], table.Summary!.StillDiffer);
-        Assert.Equal(ProjectStage.Completed, context.Novels.Single(n => n.Id == id).Stage);
-
-        // And the report prints it in the verdict's place.
-        var report = ReportText(id);
-        Assert.Contains("Hugo Hook says the gate scene sold them.", report, StringComparison.Ordinal);
-        Assert.Contains("Where they still differ", report, StringComparison.Ordinal);
-    }
-
-    /// <summary>A turn that fails is tried again on its own: the show resumes, it does not start over.</summary>
-    [Fact]
-    public async Task AFailedTurnIsTriedAgainWithoutRestartingTheShow()
-    {
-        var failed = false;
-        claude.Setup(c => c.RoundTableSpeak(
-                It.IsAny<Persona>(), It.IsAny<IReadOnlyList<Review>>(), It.IsAny<RoundTable>(), It.IsAny<RoundTableCue>(), It.IsAny<RoundTablePassage?>(), It.IsAny<CancellationToken>()))
-            .Returns(() =>
-            {
-                speakCalls++;
-                if (!failed)
-                {
-                    failed = true;
-                    return Task.FromException<string>(new HttpRequestException("connection dropped"));
-                }
-                return Task.FromResult("Second time lucky.");
-            });
-
-        var id = SeedManuscript();
-        await DriveToCompletion(NewProcessor());
-
-        // The failed turn was tried again on its own: the host was not asked again for it, and the reader's
-        // first line is the retried one.
-        using var context = database.NewContext();
-        var table = RoundTableCodec.Read(context.BookAnalyses.Single(a => a.NovelId == id).RoundTableJson);
-        Assert.True(table.Closed);
-        // The host's last call asked to close and left no line; the closing words are the last host line.
-        Assert.Equal(hostCalls, table.Turns.Count(turn => turn.Speaker == RoundTablePlan.HostId));
-        Assert.Equal(speakCalls - 1, table.Turns.Count(turn => turn.Speaker != RoundTablePlan.HostId));
-        Assert.Equal("Second time lucky.", table.Turns.First(turn => turn.Speaker != RoundTablePlan.HostId).Words);
-    }
-
     // Release R: the books already reviewed are regenerated in place, at the owner's word.
     private ProjectService Projects() => new(database, new Mock<IGoogleDocsClient>().Object,
         new FileSystemImageStore(Options.Create(new StorageOptions { OutputRoot = outputRoot })),
         clock, Options.Create(new RateLimitOptions()));
 
     /// <summary>
-    /// A finished book's latest draft gets a fresh report in place: the same draft, read again, the round
-    /// table run again, and its Drive copy replaced under the same name.
+    /// A finished book's latest draft gets a fresh report in place: the same draft, read again, and its Drive
+    /// copy replaced under the same name.
     /// </summary>
     [Fact]
     public async Task RegeneratingAFinishedBookRewritesItsReportInPlace()
@@ -736,7 +643,6 @@ public class ReviewProcessorTests : IDisposable
         var id = SeedManuscript();
         await DriveToCompletion(NewProcessor(new ArchiveOptions { Enabled = true }, driveArchive: drive.Object));
         readerReads.Clear();
-        hostCalls = 0;
 
         Assert.Equal(1, await Projects().StartRegenerationAsync(CancellationToken.None));
         using (var waiting = database.NewContext())
@@ -744,7 +650,6 @@ public class ReviewProcessorTests : IDisposable
         await DriveToCompletion(NewProcessor(new ArchiveOptions { Enabled = true }, driveArchive: drive.Object));
 
         Assert.Equal(PersonaCatalogue.Readers.Select(persona => persona.Id), readerReads);
-        Assert.True(hostCalls > 0);
         drive.Verify(d => d.UploadFile("folder-one", DeliveredDocument.FileName("Quest", 1), "application/pdf",
             It.IsAny<byte[]>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
         using var context = database.NewContext();
@@ -754,7 +659,6 @@ public class ReviewProcessorTests : IDisposable
         Assert.Equal(ProjectStage.Completed, novel.Stage);
         Assert.False(novel.Regenerating);
         Assert.NotNull(novel.RegeneratedAtUtc);
-        Assert.True(RoundTableCodec.Read(context.BookAnalyses.Single(a => a.NovelId == id).RoundTableJson).Closed);
     }
 
     /// <summary>
@@ -790,7 +694,7 @@ public class ReviewProcessorTests : IDisposable
     [Fact]
     public async Task RegenerationKeepsThePictureOfEverySceneWhoseTextIsUnchanged()
     {
-        SeedManuscript("The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked.");
+        SeedManuscript(Novel("The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked."));
         await DriveToCompletion(NewProcessor());
         gemini.Invocations.Clear();
         judgedScenes.Clear();
@@ -863,7 +767,7 @@ public class ReviewProcessorTests : IDisposable
         Assert.Empty(await Projects().RegenerationCandidatesAsync(CancellationToken.None));
     }
 
-    // A round table is a round per agenda topic with every reader in each, so a show alone is dozens of cycles.
+    // A draft is many cycles: the reductions, each scene, sixteen reads, then the jacket and the pages.
     private async Task DriveToCompletion(ReviewProcessor processor)
     {
         for (var cycle = 0; cycle < 1000; cycle++)
@@ -1381,7 +1285,7 @@ public class ReviewProcessorTests : IDisposable
     [Fact]
     public async Task Scenes_AreDetected_AndGetEvidenceImages()
     {
-        var id = SeedManuscript("The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked.");
+        var id = SeedManuscript(Novel("The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked."));
         await DriveToCompletion(NewProcessor());
 
         using var context = database.NewContext();
@@ -1443,7 +1347,7 @@ public class ReviewProcessorTests : IDisposable
     [Fact]
     public async Task SecondDraft_UnchangedText_ReusesEverySceneImage()
     {
-        const string text = "The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked.";
+        var text = Novel("The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked.");
         var firstId = SeedManuscript(text);
         await DriveToCompletion(NewProcessor());
 
@@ -1472,9 +1376,9 @@ public class ReviewProcessorTests : IDisposable
     [Fact]
     public async Task SecondDraft_RerendersOnlyTheChangedScene()
     {
-        const string first = "The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked.";
+        var first = Novel("The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked.");
         // Scene 1 is byte-identical; scene 2 is reworded but shares most content words (a changed match).
-        const string second = "The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked loudly and waited in the cold.";
+        var second = Novel("The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked loudly and waited in the cold.");
         var firstId = SeedManuscript(first);
         await DriveToCompletion(NewProcessor());
 
@@ -1608,8 +1512,8 @@ public class ReviewProcessorTests : IDisposable
     [Fact]
     public async Task AChangedScenesPredecessorReachesTheComposedReport()
     {
-        const string first = "The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked.";
-        const string second = "The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked loudly and waited in the cold.";
+        var first = Novel("The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked.");
+        var second = Novel("The knight rode to the castle.\n\n* * *\n\nAt the gate, he knocked loudly and waited in the cold.");
         var firstId = SeedManuscript(first);
         await DriveToCompletion(NewProcessor());
         var secondId = SeedNextDraft(firstId, second);
@@ -2152,62 +2056,31 @@ public class ReviewProcessorTests : IDisposable
         Assert.Equal(ProjectStage.Completed, check.Novels.Single(n => n.Id == second).Stage);
     }
 
+    /// <summary>
+    /// A sequel still hands its scenes an earlier book's reference sheet for a returning entity, where one was
+    /// painted before sheets stopped (Phase 2, release 1); it costs nothing, and no new sheet is painted.
+    /// </summary>
     [Fact]
-    public async Task SecondBook_ReusesReferenceImages_ForReturningEntities()
+    public async Task ASequelCarriesForwardAnEarlierBooksSheetAndPaintsNone()
     {
         var firstId = SeedManuscript();
         await DriveToCompletion(NewProcessor());
-
+        var store = new FileSystemImageStore(Options.Create(new StorageOptions { OutputRoot = outputRoot }));
         using (var ctx = database.NewContext())
-            Assert.NotEmpty(ctx.DesignRefs.Where(r => r.NovelId == firstId && r.ReferenceImagePath != null).ToList());
+        {
+            var hero = ctx.DesignRefs.First(r => r.NovelId == firstId && r.Name == "Hero");
+            hero.ReferenceImagePath = store.Save($"{firstId}/refs/{hero.Id}.png", SampleImages.Png());
+            ctx.SaveChanges();
+        }
 
-        // Book two re-uses the same cast (Hero + Castle) as book one — both should reuse their prior sheets.
-        gemini.Invocations.Clear();
         var secondId = SeedNextBook(firstId, "A short tale. The hero walked to the castle and knocked on the gate.");
         await DriveToCompletion(NewProcessor());
 
-        gemini.Verify(g => g.GenerateReferenceSheet(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never());
-
         using var check = database.NewContext();
-        var refs = check.DesignRefs.Where(r => r.NovelId == secondId && r.NeedsSheet).ToList();
-        Assert.NotEmpty(refs);
-        Assert.All(refs, r =>
-        {
-            Assert.Equal(WorkStatus.Completed, r.ReferenceSheetStatus);
-            Assert.NotNull(r.ReferenceImagePath);
-            Assert.True(File.Exists(r.ReferenceImagePath));
-        });
-    }
-
-    [Fact]
-    public async Task SecondBook_RendersAFreshSheet_ForANewEntity()
-    {
-        var firstId = SeedManuscript();
-        await DriveToCompletion(NewProcessor());
-
-        // Book two keeps the Hero (returning) but introduces a Villain the prior book never had.
-        claude.Setup(c => c.ExtractEntities(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DesignBibleFragment(
-                [new EntityMention("Hero", "a brave knight in silver armor"),
-                 new EntityMention("Villain", "a cloaked sorcerer")],
-                [new EntityMention("Castle", "a grey stone fortress")]));
-
-        gemini.Invocations.Clear();
-        var secondId = SeedNextBook(firstId, "The hero met the villain at the castle.");
-        await DriveToCompletion(NewProcessor());
-
-        // Exactly one fresh sheet — the new Villain; Hero and Castle reused their prior images.
-        gemini.Verify(g => g.GenerateReferenceSheet(
-            It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once());
-
-        using var check = database.NewContext();
-        var refs = check.DesignRefs.Where(r => r.NovelId == secondId && r.NeedsSheet).ToList();
-        Assert.All(refs, r =>
-        {
-            Assert.Equal(WorkStatus.Completed, r.ReferenceSheetStatus);
-            Assert.True(File.Exists(r.ReferenceImagePath!));
-        });
+        var carried = check.DesignRefs.Single(r => r.NovelId == secondId && r.Name == "Hero");
+        Assert.NotNull(carried.ReferenceImagePath);
+        Assert.True(File.Exists(carried.ReferenceImagePath));
+        Assert.Null(check.DesignRefs.Single(r => r.NovelId == secondId && r.Name == "Castle").ReferenceImagePath);
     }
 
     [Fact]
@@ -2295,17 +2168,62 @@ public class ReviewProcessorTests : IDisposable
         Assert.NotNull(novel.LastError);
     }
 
+    /// <summary>No reference sheet is painted for anyone (Phase 2, release 1, owner's ruling), so none is waited on.</summary>
     [Fact]
-    public async Task DesignBible_RendersSheetsForRecurringEntities()
+    public async Task NoReferenceSheetIsPainted()
     {
-        // Two chunks so an entity seen in both is "recurring" and earns a reference sheet.
-        var id = SeedManuscript(string.Join("\n\n", Enumerable.Repeat("The Hero rode toward the Castle.", 4000)));
+        var id = SeedManuscript(Novel(TwoScenes));
         await DriveToCompletion(NewProcessor());
 
         using var context = database.NewContext();
-        var sheets = context.DesignRefs.Where(r => r.NovelId == id && r.NeedsSheet).ToList();
-        Assert.NotEmpty(sheets);
-        Assert.All(sheets, r => Assert.Equal(WorkStatus.Completed, r.ReferenceSheetStatus));
+        var refs = context.DesignRefs.Where(r => r.NovelId == id).ToList();
+        Assert.NotEmpty(refs);
+        Assert.All(refs, r => Assert.False(r.NeedsSheet));
+        Assert.All(refs, r => Assert.Null(r.ReferenceImagePath));
+        Assert.Equal(ProjectStage.Completed, context.Novels.Single(n => n.Id == id).Stage);
+    }
+
+    /// <summary>
+    /// Scene pictures are for novels only (Phase 2, release 1, owner's ruling). A short story keeps its scenes,
+    /// each judged and printed in its block, with no picture asked for, no prompt written, and nothing saying
+    /// a picture was refused.
+    /// </summary>
+    [Fact]
+    public async Task AShortStoryIsGivenNoScenePictures()
+    {
+        var id = SeedManuscript(TwoScenes);
+        await DriveToCompletion(NewProcessor());
+
+        claude.Verify(c => c.DescribeSceneImage(It.IsAny<string>(), It.IsAny<DesignBible>(), It.IsAny<string>(),
+            It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Never());
+        claude.Verify(c => c.SubmitSceneImagePrompts(It.IsAny<IReadOnlyList<SceneImageRequest>>(), It.IsAny<DesignBible>(),
+            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never());
+        gemini.Verify(g => g.GenerateSceneImage(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<byte[]>>(),
+            It.IsAny<double?>(), It.IsAny<CancellationToken>()), Times.Never());
+        gemini.Verify(g => g.SubmitSceneImages(It.IsAny<IReadOnlyList<SceneImageJob>>(), It.IsAny<string>(),
+            It.IsAny<CancellationToken>()), Times.Never());
+        using var context = database.NewContext();
+        var scenes = context.Scenes.Where(scene => scene.NovelId == id).ToList();
+        Assert.Equal(2, scenes.Count);
+        Assert.All(scenes, scene =>
+        {
+            Assert.Equal(WorkStatus.Completed, scene.ImageStatus);
+            Assert.Null(scene.ImagePath);
+            Assert.Null(scene.LastError);
+            Assert.NotNull(scene.JudgementJson);
+        });
+        Assert.Equal(ProjectStage.Completed, context.Novels.Single(n => n.Id == id).Stage);
+    }
+
+    /// <summary>A novel's scenes are still painted.</summary>
+    [Fact]
+    public async Task ANovelsScenesArePainted()
+    {
+        var id = SeedManuscript(Novel(TwoScenes));
+        await DriveToCompletion(NewProcessor());
+
+        using var context = database.NewContext();
+        Assert.All(context.Scenes.Where(scene => scene.NovelId == id).ToList(), scene => Assert.NotNull(scene.ImagePath));
     }
 
     // Reports every stored file as one byte over the tablet's limit, so the size refusal is reached without writing 100 MB.

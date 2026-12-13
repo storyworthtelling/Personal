@@ -42,31 +42,6 @@ public class GeminiImageClientTests
     }
 
     [Fact]
-    public async Task GenerateReferenceSheet_ReturnsDecodedImage_AndSendsTextOnly()
-    {
-        var (client, handler) = Create();
-        handler.EnqueueOk(ImageReply(PngBytes));
-
-        var image = await client.GenerateReferenceSheet("a tall knight", "noir", CancellationToken.None);
-
-        Assert.Equal(PngBytes, image);
-        Assert.DoesNotContain("inlineData", handler.RequestBodies[0]);
-    }
-
-    [Fact]
-    public async Task GenerateReferenceSheet_PromptRequestsAVisibleScaleReference()
-    {
-        var (client, handler) = Create();
-        handler.EnqueueOk(ImageReply(PngBytes));
-
-        await client.GenerateReferenceSheet("a tall knight. Approximate scale: 1.9m.", "noir", CancellationToken.None);
-
-        var body = handler.RequestBodies[0];
-        Assert.Contains("scale reference", body);
-        Assert.Contains("human figure", body);
-    }
-
-    [Fact]
     public async Task SceneImage_AttachesReferenceImagesAsInlineData()
     {
         var (client, handler) = Create();
@@ -87,7 +62,7 @@ public class GeminiImageClientTests
         var (client, handler) = Create();
         handler.EnqueueOk(ImageReply(PngBytes));
 
-        await client.GenerateReferenceSheet("subject", "noir", CancellationToken.None);
+        await client.GenerateSceneImage("subject", "noir", [], aspectRatio: null, CancellationToken.None);
 
         var uri = Assert.Single(handler.Requests).RequestUri!.AbsoluteUri;
         Assert.Contains("gemini-2.5-flash-image:generateContent", uri);
@@ -101,7 +76,7 @@ public class GeminiImageClientTests
         handler.Enqueue(HttpStatusCode.TooManyRequests, "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\"}}");
 
         var ex = await Assert.ThrowsAsync<RateLimitException>(() =>
-            client.GenerateReferenceSheet("x", "noir", CancellationToken.None));
+            client.GenerateSceneImage("x", "noir", [], aspectRatio: null, CancellationToken.None));
 
         // A bare per-minute throttle (no billing/credit wording) clears on its own — treat it as transient.
         Assert.Equal(RateLimitKind.Transient, ex.Kind);
@@ -117,7 +92,7 @@ public class GeminiImageClientTests
             "AI Studio to manage your project and billing.\",\"status\":\"RESOURCE_EXHAUSTED\"}}");
 
         var ex = await Assert.ThrowsAsync<RateLimitException>(() =>
-            client.GenerateReferenceSheet("x", "noir", CancellationToken.None));
+            client.GenerateSceneImage("x", "noir", [], aspectRatio: null, CancellationToken.None));
 
         // Depleted billing is a quota wall, not a short throttle — flagged so the worker defers it long
         // and reports an actionable message rather than retrying every few seconds.
@@ -132,7 +107,7 @@ public class GeminiImageClientTests
         handler.Enqueue(HttpStatusCode.InternalServerError, "boom");
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            client.GenerateReferenceSheet("x", "noir", CancellationToken.None));
+            client.GenerateSceneImage("x", "noir", [], aspectRatio: null, CancellationToken.None));
     }
 
     [Fact]
@@ -142,7 +117,7 @@ public class GeminiImageClientTests
         handler.EnqueueOk("{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"sorry\"}]}}]}");
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            client.GenerateReferenceSheet("x", "noir", CancellationToken.None));
+            client.GenerateSceneImage("x", "noir", [], aspectRatio: null, CancellationToken.None));
     }
 
     [Fact]

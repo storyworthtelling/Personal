@@ -8,8 +8,8 @@ public sealed record ReadingPass(string Id, string Name, ModelTier Tier, Persona
 }
 
 /// <summary>
-/// The order the sixteen passes run in, and how long they take. The verdict pass is gone: the round
-/// table, which runs after them, replaces it (release H, R32).
+/// The order the sixteen passes run in, and how long they take. There is no verdict pass of its own: the
+/// plan pass writes the verdict too (Phase 2, release 1), now the round table that replaced it is gone.
 ///
 /// <para><b>The durations are measured, not guessed</b> (F49). On a real 90,000-word novel a
 /// Sonnet section pass took 37–44 seconds and an Opus reader pass 64–66, and those figures are what

@@ -64,7 +64,7 @@ public static class StoryOrder
 
 /// <summary>
 /// What regenerating a book roughly costs in model calls (release R). The reads are the measured part: $3.38
-/// for a 90,000-word draft without batching. The reductions, scene judgements, round table and series reads
+/// for a 90,000-word draft without batching. The reductions, scene judgements and series reads
 /// beside them are an estimate, and most of it runs at the batch discount. Pictures for changed scenes are
 /// not counted; unchanged scenes keep theirs. Shown so the owner approves a spend before it starts.
 /// </summary>

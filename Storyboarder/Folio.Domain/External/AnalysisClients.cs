@@ -178,39 +178,6 @@ public interface IClaudeAnalysisClient
     // (each entry with the book that established it and its quoted passage), the earlier-written book is
     // canon, and each finding is one of ContinuityKinds with the earlier book and its quote. placement is
     // where this book sits; while it is a guess, the result says what it assumed.
-    /// <summary>
-    /// The round table's host (release H, R40) makes its next move: what it says aloud, whom it hands to and
-    /// what it asks, whom they are to answer, or that it would close. Told the rounds left and the rebuttals
-    /// still owed (R30). Throws on a reply it cannot read, so the turn is tried again.
-    /// </summary>
-    Task<Folio.Domain.Reading.HostMove> RoundTableHost(
-        IReadOnlyList<Review> reviews,
-        Folio.Domain.Reading.RoundTable table,
-        IReadOnlyList<Folio.Domain.Reading.RoundTableCue> owed,
-        int roundsLeft,
-        Folio.Domain.Text.StoryLength length,
-        Folio.Domain.Reading.RoundTablePassage? passage,
-        CancellationToken cancellationToken);
-
-    /// <summary>
-    /// One reader's turn at the round table (R40): in its own voice, from its own read, replying to what was
-    /// said. It may concede in words; its score stays the independent one (R31). When the cue let it pass
-    /// and it would only have echoed what was said, it returns an empty string.
-    /// </summary>
-    Task<string> RoundTableSpeak(
-        Folio.Domain.Reading.Persona persona,
-        IReadOnlyList<Review> reviews,
-        Folio.Domain.Reading.RoundTable table,
-        Folio.Domain.Reading.RoundTableCue cue,
-        Folio.Domain.Reading.RoundTablePassage? passage,
-        CancellationToken cancellationToken);
-
-    /// <summary>The host closes the show and says where the readers ended up, without ruling (R32).</summary>
-    Task<Folio.Domain.Reading.RoundTableClosing> RoundTableClose(
-        IReadOnlyList<Review> reviews,
-        Folio.Domain.Reading.RoundTable table,
-        CancellationToken cancellationToken);
-
     Task<SeriesContinuity> AssessSeriesContinuity(
         string title,
         SeriesCanon priorCanon,
@@ -259,13 +226,11 @@ public interface IClaudeAnalysisClient
         CancellationToken cancellationToken);
 }
 
-// Image generation via Gemini. Reference sheets are generated once per recurring design-bible entity,
-// then supplied back as reference images on each scene render to keep characters/settings consistent —
-// coherence is part of the fidelity check.
+// Image generation via Gemini: a novel's scene pictures and every book's jacket. Reference sheets are no
+// longer painted (Phase 2, release 1, owner's ruling: about a dollar a draft for consistency the owner chose
+// to give up); a sequel still hands a scene the earlier books' sheets where they exist.
 public interface IGeminiImageClient
 {
-    Task<byte[]> GenerateReferenceSheet(string description, string artStyle, CancellationToken cancellationToken);
-
     // Renders one wordless evidence image for a scene's emotional peak. aspectRatio (width/height of the
     // image's slot in the report) is snapped to the nearest ratio the image model supports and requested,
     // so the ~1MP output fills the slot instead of being letterboxed. Null requests the model's default

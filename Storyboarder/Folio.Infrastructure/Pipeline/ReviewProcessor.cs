@@ -351,57 +351,8 @@ public sealed class ReviewProcessor : IPipelineStep
             return ProcessResult.DidWork(novel.Id);
         }
 
-        // 3) Render one pending/due reference sheet. The sheets keep recurring characters/settings
-        // consistent across the per-scene evidence images (coherence is part of the fidelity check).
-        // NeedsSheet excludes the one-off entities: they are part of the bible but were never going to be
-        // drawn, so they are not part of this phase at all — not queued, not counted, and crucially not
-        // waited on, since a ref left Pending forever would pin the stage.
-        var reference = await db.DesignRefs
-            .Where(r => r.NovelId == novel.Id && r.NeedsSheet &&
-                        (r.ReferenceSheetStatus == WorkStatus.Pending ||
-                         (r.ReferenceSheetStatus == WorkStatus.NeedsRetry && r.NextAttemptAtUtc <= now)))
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (reference is not null)
-        {
-            if (!geminiLimiter.TryAcquire())
-                return ProcessResult.Waiting(geminiLimiter.TimeUntilNext(), novel.Id);
-
-            try
-            {
-                // Fold the entity's approximate scale into the description so the sheet's scale reference
-                // is drawn to the right size (the sheet prompt always asks for a scale reference).
-                var described = string.IsNullOrWhiteSpace(reference.Scale)
-                    ? reference.CanonicalDescription
-                    : $"{reference.CanonicalDescription} Approximate scale: {reference.Scale}.";
-                var image = await gemini.GenerateReferenceSheet(described, novel.ArtStyle, cancellationToken);
-                reference.ReferenceImagePath = imageStore.Save($"{novel.Id}/refs/{reference.Id}.png", image);
-                reference.ReferenceSheetStatus = WorkStatus.Completed;
-                reference.LastError = null;
-                logger.LogInformation("Rendered reference sheet for {Kind} '{Name}' (manuscript {NovelId})", reference.Kind, reference.Name, novel.Id);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // Any failure — a rate limit, an HTTP error, or a response that carried no usable image (a
-                // text-only or safety-blocked reply, which surfaces as a plain exception) — is retried with
-                // backoff and, once non-transient attempts run out, marked Failed. Letting it escape here
-                // would crash the whole drain cycle and re-attempt the same sheet forever.
-                ScheduleRetry(reference, ex, novel);
-            }
-
-            await db.SaveChangesAsync(cancellationToken);
-            return ProcessResult.DidWork(novel.Id);
-        }
-
-        // Reference sheets are optional consistency aids — scenes render with whatever sheets exist —
-        // so a permanently-failed sheet must not block the stage. Only sheets still awaiting a retry
-        // hold us here; once none remain Pending/NeedsRetry, advance even if some ended up Failed.
-        var pendingSheetRetries = await db.DesignRefs
-            .Where(r => r.NovelId == novel.Id && r.NeedsSheet && r.ReferenceSheetStatus == WorkStatus.NeedsRetry)
-            .Select(r => r.NextAttemptAtUtc)
-            .ToListAsync(cancellationToken);
-        if (pendingSheetRetries.Count > 0)
-            return ProcessResult.Waiting((pendingSheetRetries.Min() ?? now) - now, novel.Id);
+        // 3) No reference sheets are painted any more (Phase 2, release 1, owner's ruling): they cost about a
+        // dollar a draft for faces that stay the same from picture to picture, and the owner chose the dollar.
 
         // 4) Everything ready: advance to rendering the per-scene evidence images.
         SetStage(novel, ProjectStateMachine.NextStage(new PipelineProgress(
@@ -425,17 +376,11 @@ public sealed class ReviewProcessor : IPipelineStep
 
         var bible = merger.Merge(fragments);
 
-        // "Recurring" is measured in chunks, so it only means anything once there are at least two of
-        // them: in a manuscript short enough to be a single chunk, every entity appears in exactly one
-        // chunk and a strict rule would draw no sheets at all, losing consistency across the whole book.
-        // With no recurrence signal to go on, draw everything.
-        var chunkCount = fragments.Count;
-
         var added = new List<DesignRef>(bible.Characters.Count + bible.Settings.Count);
         foreach (var character in bible.Characters)
-            added.Add(NewDesignRef(novel.Id, ReferenceKind.Character, character, chunkCount));
+            added.Add(NewDesignRef(novel.Id, ReferenceKind.Character, character));
         foreach (var setting in bible.Settings)
-            added.Add(NewDesignRef(novel.Id, ReferenceKind.Setting, setting, chunkCount));
+            added.Add(NewDesignRef(novel.Id, ReferenceKind.Setting, setting));
         db.DesignRefs.AddRange(added);
 
         // On a sequel, a returning character/place reuses the prior book's rendered reference image so it stays
@@ -521,6 +466,31 @@ public sealed class ReviewProcessor : IPipelineStep
             logger.LogInformation(
                 "Detected {Count} scenes for manuscript {NovelId} ({Reused} images reused from the previous draft)",
                 scenes.Count, novel.Id, reused);
+            return ProcessResult.DidWork(novel.Id);
+        }
+
+        // 0a) Scene pictures are for novels only (Phase 2, release 1, owner's ruling): a short story or a
+        // novella keeps its scenes, their judgements and their blocks, with no picture and no prompt for one.
+        // A scene settled here is Completed with no picture and no error, so nothing says it was refused.
+        if (ManuscriptLength.Classify(source) != StoryLength.Novel)
+        {
+            var unpainted = await db.Scenes
+                .Where(s => s.NovelId == novel.Id && s.ImageStatus != WorkStatus.Completed)
+                .ToListAsync(cancellationToken);
+            foreach (var unpaintedScene in unpainted)
+            {
+                unpaintedScene.ImageStatus = WorkStatus.Completed;
+                unpaintedScene.ImagePrompt = null;
+                unpaintedScene.LastError = null;
+                unpaintedScene.NextAttemptAtUtc = null;
+            }
+            logger.LogInformation(
+                "No scene pictures for manuscript {NovelId}: it isn't a novel ({Scenes} scenes left unpainted)",
+                novel.Id, unpainted.Count);
+            SetStage(novel, ProjectStateMachine.NextStage(new PipelineProgress(
+                novel.Stage, SourceIngested: false, AllChunksAnalyzed: false, BibleConsolidated: false,
+                AllReferenceSheetsRendered: false, AllSceneImagesRendered: true)));
+            await db.SaveChangesAsync(cancellationToken);
             return ProcessResult.DidWork(novel.Id);
         }
 
@@ -746,7 +716,7 @@ public sealed class ReviewProcessor : IPipelineStep
 
     // Release R: resets a finished draft for its fresh report, in place. Scenes are detected again under the
     // current rules; a scene whose span is unchanged keeps its picture (the text is the same manuscript), and
-    // on a later draft the previous draft's pictures are carried as on any new draft. The reads, the round
+    // on a later draft the previous draft's pictures are carried as on any new draft. The reads, the
     // table, the plan and the series checks are cleared to run again; the chapter notes, the design bible, the
     // jacket and the placement are kept, and the voice step is never re-entered, so the profile is untouched.
     private async Task<ProcessResult> ResetForRegeneration(FolioDbContext db, Novel novel, CancellationToken cancellationToken)
@@ -928,7 +898,7 @@ public sealed class ReviewProcessor : IPipelineStep
         }
 
         var reused = 0;
-        foreach (var entity in entities.Where(e => e.NeedsSheet))
+        foreach (var entity in entities)
         {
             var names = new[] { entity.Name }
                 .Concat(JsonSerializer.Deserialize<List<string>>(entity.AliasesJson) ?? [])
@@ -1464,14 +1434,6 @@ public sealed class ReviewProcessor : IPipelineStep
         if (novel.SeriesId is { } seriesId && !analysis.SeriesBibleUpdated)
         {
             return await UpdateSeriesBible(db, novel, analysis, seriesId, cancellationToken);
-        }
-
-        // 2g3) The round table (release H, R28–R33, R40): the readers talk about the book, one turn a cycle,
-        // the table persisted after each. It is the one unattended step that is not batched (R39): every turn
-        // depends on the one before.
-        if (!RoundTableCodec.Read(analysis.RoundTableJson).Closed)
-        {
-            return await RoundTableTurn(db, novel, analysis, cancellationToken);
         }
 
         // 2h) Paint the jacket (a Gemini call), if nothing has painted or set one yet. Its own resumable
@@ -2166,107 +2128,6 @@ public sealed class ReviewProcessor : IPipelineStep
             .ToList();
     }
 
-    // The chapters (or scenes) the round table goes through, with where each lies in the manuscript.
-    private static async Task<IReadOnlyList<RoundTableUnit>> RoundTableUnits(
-        FolioDbContext db, Novel novel, StoryLength length, CancellationToken cancellationToken)
-    {
-        var chapters = (await db.Chapters.Where(c => c.NovelId == novel.Id).OrderBy(c => c.Number).ToListAsync(cancellationToken))
-            .Select(c => new RoundTableUnit(
-                string.IsNullOrWhiteSpace(c.Label) ? $"Chapter {c.Number}" : c.Label.Trim(), c.StartOffset, c.EndOffset))
-            .ToList();
-        var scenes = (await db.Scenes.Where(s => s.NovelId == novel.Id).OrderBy(s => s.Number).ToListAsync(cancellationToken))
-            .Select(s => new RoundTableUnit($"Scene {s.Number}", s.StartOffset, s.EndOffset))
-            .ToList();
-        return RoundTableAgenda.UnitsFor(length, chapters, scenes);
-    }
-
-    // The words of the chapter or scene under discussion; none for a part about the book as a whole. A very long
-    // chapter is cut at a generous length so one call stays within reach.
-    private const int RoundTablePassageLimit = 60_000;
-
-    private static async Task<RoundTablePassage?> RoundTablePassageOf(
-        FolioDbContext db, Guid novelId, AgendaItem? part, CancellationToken cancellationToken)
-    {
-        if (part is not { Kind: AgendaKind.Unit } || part.End <= part.Start)
-            return null;
-        var start = part.Start;
-        var length = Math.Min(part.End - part.Start, RoundTablePassageLimit);
-        var text = await db.SourceTexts.Where(source => source.NovelId == novelId)
-            .Select(source => source.FullText.Substring(start, length)).FirstOrDefaultAsync(cancellationToken);
-        return string.IsNullOrWhiteSpace(text) ? null : new RoundTablePassage(part.Topic, text.Trim());
-    }
-
-    // One turn of the round table: the host's move, a reader's turn on its cue, or the close. The table is
-    // saved after every turn; a failed call is retried on its own, so the show resumes rather than restarts.
-    private async Task<ProcessResult> RoundTableTurn(
-        FolioDbContext db, Novel novel, BookAnalysis analysis, CancellationToken cancellationToken)
-    {
-        var reviews = await ReadReaders(db, novel.Id, cancellationToken);
-        var length = ManuscriptLength.Classify(novel.WordCount);
-        var table = RoundTableCodec.Read(analysis.RoundTableJson);
-        // The agenda is fixed as the show begins (owner's ruling): overall thoughts, characters, each chapter (each
-        // scene of a short story), then themes and thesis.
-        if (table.Turns.Count == 0 && table.Agenda.Count == 0)
-            table = RoundTablePlan.Begin(RoundTableAgenda.For(
-                await ReadSections(db, novel.Id, cancellationToken), await RoundTableUnits(db, novel, length, cancellationToken)));
-        // Held only for a book whose readers average 6.5 or higher (owner's ruling): below that the table
-        // closes empty before it begins, and nothing is spent on it.
-        if (table.Turns.Count == 0 && !RoundTableGate.Allows(reviews))
-        {
-            analysis.RoundTableJson = RoundTableCodec.Write(table with { Summary = new RoundTableSummary([], []) });
-            await db.SaveChangesAsync(cancellationToken);
-            return ProcessResult.DidWork(novel.Id);
-        }
-
-        var step = RoundTablePlan.Next(table, reviews);
-        if (reviews.Count == 0 || step.Kind == RoundTableStepKind.Done)
-        {
-            // Nobody to talk: the table closes empty rather than holding the report.
-            analysis.RoundTableJson = RoundTableCodec.Write(table with { Summary = table.Summary ?? new RoundTableSummary([], []) });
-            await db.SaveChangesAsync(cancellationToken);
-            return ProcessResult.DidWork(novel.Id);
-        }
-
-        if (!claudeLimiter.TryAcquire())
-            return ProcessResult.Waiting(claudeLimiter.TimeUntilNext(), novel.Id);
-
-        try
-        {
-            switch (step.Kind)
-            {
-                case RoundTableStepKind.HostTurn:
-                    var direction = RoundTablePlan.Direction(table, reviews);
-                    var move = await claude.RoundTableHost(
-                        reviews, table, RoundTablePlan.Owed(table, reviews),
-                        RoundTablePlan.RoundsLeft(table), length,
-                        await RoundTablePassageOf(db, novel.Id, direction.Raise ?? direction.Current, cancellationToken), cancellationToken);
-                    table = RoundTablePlan.Apply(table, move, reviews);
-                    break;
-                case RoundTableStepKind.ReaderTurn:
-                    var cued = table with { Next = step.Cue };
-                    var words = await claude.RoundTableSpeak(
-                        PersonaCatalogue.ById(step.Cue!.Speaker), reviews, cued, step.Cue,
-                        await RoundTablePassageOf(db, novel.Id, RoundTablePlan.Current(table), cancellationToken), cancellationToken);
-                    table = RoundTablePlan.Spoken(cued, words);
-                    break;
-                default:
-                    var closing = await claude.RoundTableClose(reviews, table, cancellationToken);
-                    table = RoundTablePlan.Closed(table, closing.Says, closing.Summary);
-                    break;
-            }
-            ClearCallFailures(novel);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            return await DeferAfterFailedCall(db, novel, ex, $"Round table turn {table.Turns.Count + 1}", cancellationToken);
-        }
-
-        analysis.RoundTableJson = RoundTableCodec.Write(table);
-        Touch(novel);
-        await db.SaveChangesAsync(cancellationToken);
-        return ProcessResult.DidWork(novel.Id);
-    }
-
     // Merges this draft's read into its series' bible. Earlier books not yet in the bible are seeded from
     // their stored canon first, at no cost, so a series reviewed before the bible existed is not read again.
     // A stored bible that will not read is never written over: this draft settles without it, and the
@@ -2506,9 +2367,6 @@ public sealed class ReviewProcessor : IPipelineStep
                 synthesis.Verdict);
 
         // What the last draft's plan asked for that no read raises now (R19).
-        var table = RoundTableCodec.Read(analysis.RoundTableJson);
-        if (table.Closed)
-            folded = folded with { RoundTable = table };
         return synthesis.Fixed is { Count: > 0 } ? folded with { FixedSincePrevious = synthesis.Fixed } : folded;
     }
 
@@ -2883,7 +2741,7 @@ public sealed class ReviewProcessor : IPipelineStep
     }
 
     private static DesignRef NewDesignRef(
-        Guid novelId, ReferenceKind kind, EntityProfile profile, int chunkCount) => new()
+        Guid novelId, ReferenceKind kind, EntityProfile profile) => new()
     {
         NovelId = novelId,
         Kind = kind,
@@ -2892,10 +2750,9 @@ public sealed class ReviewProcessor : IPipelineStep
         Scale = profile.Scale,
         AliasesJson = JsonSerializer.Serialize(profile.Aliases),
         ChunkMentions = profile.ChunkMentions,
-        // Only recurring entities earn a rendered sheet. A one-off entity still reaches the scene-image
-        // prompts through the design bible — it just isn't drawn on its own. A single-chunk manuscript
-        // carries no recurrence signal at all, so everything is drawn there.
-        NeedsSheet = profile.ChunkMentions > 1 || chunkCount <= 1
+        // No sheet is painted for anyone (Phase 2, release 1); the entity reaches the scene prompts through
+        // the design bible. A sequel's returning entity may still carry the earlier book's sheet forward.
+        NeedsSheet = false
     };
 
     private ProcessResult Fail(FolioDbContext db, Novel novel, string message, CancellationToken cancellationToken)
