@@ -785,7 +785,8 @@ public partial class MainPage : FolioBinderPage
 
             var chips = new List<PhaseChipRow>();
             AddChip(chips, "chunks", s.Chunks, s.Stage == "BuildingDesignBible" && !Complete(s.Chunks));
-            AddChip(chips, "scenes", s.SceneImages, s.Stage == "RenderingSceneImages");
+            AddChip(chips, "scenes", s.SceneImages,
+                s.Stage == "ComposingAnalysis" && s.Step?.StartsWith("Painting the scenes", StringComparison.Ordinal) == true);  // not copy: matches ReportStep's own words
             AddChip(chips, "analysis", s.AnalysisNotes, s.Stage == "ComposingAnalysis" && !Complete(s.AnalysisNotes));
             if (s.Reads is { } reads)
                 AddChip(chips, "reads", reads, s.Stage == "ComposingAnalysis" && !line.Stuck);

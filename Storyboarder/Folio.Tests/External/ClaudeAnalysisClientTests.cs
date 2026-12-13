@@ -514,21 +514,63 @@ public class ClaudeAnalysisClientTests
         Assert.Contains("overloaded", three.Failure, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// One call per scene (Phase 2, release 1, owner's ruling): a novel's scene is judged and given its picture
+    /// in the same request, so the batch asks for the picture in the scene's own art style.
+    /// </summary>
     [Fact]
-    public async Task SubmitSceneImagePrompts_SendsOneRequestPerScene()
+    public async Task SubmitSceneJudgements_AsksANovelsScenesForTheirPictureToo()
     {
         var (client, handler) = Create();
         handler.EnqueueOk("{\"id\":\"msgbatch_2\",\"processing_status\":\"in_progress\"}");
 
-        var id = await client.SubmitSceneImagePrompts(
-            [new SceneImageRequest(1, "A lighthouse at dusk."), new SceneImageRequest(2, "The bell in the fog.")],
-            new DesignBible([], []), "linocut", CancellationToken.None);
+        var id = await client.SubmitSceneJudgements(
+            [new SceneToJudge(1, "Chapter 1", "A lighthouse at dusk.", "", "") { PictureStyle = "linocut" },
+             new SceneToJudge(2, "Chapter 1", "The bell in the fog.", "", "")],
+            new DesignBible([], []), CancellationToken.None);
 
         Assert.Equal("msgbatch_2", id);
         using var body = JsonDocument.Parse(Assert.Single(handler.RequestBodies));
         var requests = body.RootElement.GetProperty("requests").EnumerateArray().ToList();
         Assert.Equal(["scene-1", "scene-2"], requests.Select(r => r.GetProperty("custom_id").GetString()));
-        Assert.Contains("ART STYLE: linocut", requests[0].GetProperty("params").GetProperty("messages")[0].GetProperty("content").GetString(), StringComparison.Ordinal);
+        Assert.Contains("ART STYLE: linocut", Content(requests[0]), StringComparison.Ordinal);
+        Assert.Contains("\"picture\"", System(requests[0]), StringComparison.Ordinal);
+        Assert.DoesNotContain("ART STYLE", Content(requests[1]), StringComparison.Ordinal);
+        Assert.DoesNotContain("\"picture\"", System(requests[1]), StringComparison.Ordinal);
+
+        static string Content(JsonElement request) =>
+            request.GetProperty("params").GetProperty("messages")[0].GetProperty("content").GetString()!;
+        static string System(JsonElement request) => string.Concat(
+            request.GetProperty("params").GetProperty("system").EnumerateArray().Select(block => block.GetProperty("text").GetString()));
+    }
+
+    /// <summary>The picture comes back beside the judgement and is carried to the scene, never stored with it.</summary>
+    [Fact]
+    public async Task JudgeScene_ReadsTheScenesPictureWhenOneWasAskedFor()
+    {
+        var (client, handler) = Create();
+        handler.EnqueueOk(Reply("{\"accomplishes\":\"a\",\"call\":\"Keep\",\"tension\":0.5,\"verdict\":\"v\","
+            + "\"inconsistencies\":[],\"picture\":\"A keeper climbs the stair with a lamp.\"}"));
+
+        var judgement = await client.JudgeScene(
+            new SceneToJudge(1, "Chapter 1", "t", "", "") { PictureStyle = "linocut" }, new DesignBible([], []), CancellationToken.None);
+
+        Assert.Equal("A keeper climbs the stair with a lamp.", judgement.PicturePrompt);
+        Assert.DoesNotContain("keeper", JsonSerializer.Serialize(judgement), StringComparison.Ordinal);
+    }
+
+    /// <summary>A scene asked for no picture (a short story's) keeps none, whatever the reply says.</summary>
+    [Fact]
+    public async Task JudgeScene_KeepsNoPictureForASceneThatWasNotAskedForOne()
+    {
+        var (client, handler) = Create();
+        handler.EnqueueOk(Reply("{\"accomplishes\":\"a\",\"call\":\"Keep\",\"tension\":0.5,\"verdict\":\"v\","
+            + "\"inconsistencies\":[],\"picture\":\"Unasked.\"}"));
+
+        var judgement = await client.JudgeScene(new SceneToJudge(1, "Chapter 1", "t", "", ""), new DesignBible([], []), CancellationToken.None);
+
+        Assert.Null(judgement.PicturePrompt);
+        Assert.DoesNotContain("\\\"picture\\\"", Assert.Single(handler.RequestBodies), StringComparison.Ordinal);
     }
 
     /// <summary>

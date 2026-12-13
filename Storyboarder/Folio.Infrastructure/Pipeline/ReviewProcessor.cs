@@ -180,17 +180,19 @@ public sealed class ReviewProcessor : IPipelineStep
             ProjectStage.Created => Advance(db, novel, cancellationToken),
             ProjectStage.Ingesting => Ingest(db, novel, cancellationToken),
             ProjectStage.BuildingDesignBible => BuildDesignBible(db, novel, cancellationToken),
-            ProjectStage.RenderingSceneImages => RenderSceneImages(db, novel, cancellationToken),
+            ProjectStage.RenderingSceneImages => Advance(db, novel, cancellationToken),
             ProjectStage.ComposingAnalysis => ComposeAnalysis(db, novel, cancellationToken),
             ProjectStage.Archiving => ArchiveOutputs(db, novel, cancellationToken),
             _ => Task.FromResult(ProcessResult.Idle)
         };
     }
 
-    // Created -> Ingesting (the only transition with no work of its own).
+    // Created -> Ingesting, and a book an older build left in the picture stage -> the report stage, which
+    // now paints the pictures after the reads (Phase 2, release 1). Neither has work of its own.
     private async Task<ProcessResult> Advance(FolioDbContext db, Novel novel, CancellationToken cancellationToken)
     {
-        SetStage(novel, ProjectStage.Ingesting);
+        SetStage(novel, ProjectStateMachine.NextStage(new PipelineProgress(
+            novel.Stage, SourceIngested: false, AllChunksAnalyzed: false, BibleConsolidated: false, AllReferenceSheetsRendered: false)));
         await db.SaveChangesAsync(cancellationToken);
         return ProcessResult.DidWork(novel.Id);
     }
@@ -354,7 +356,7 @@ public sealed class ReviewProcessor : IPipelineStep
         // 3) No reference sheets are painted any more (Phase 2, release 1, owner's ruling): they cost about a
         // dollar a draft for faces that stay the same from picture to picture, and the owner chose the dollar.
 
-        // 4) Everything ready: advance to rendering the per-scene evidence images.
+        // 4) Everything ready: advance to the report, which judges the scenes and paints a novel's pictures.
         SetStage(novel, ProjectStateMachine.NextStage(new PipelineProgress(
             novel.Stage, SourceIngested: false, AllChunksAnalyzed: true, BibleConsolidated: true,
             AllReferenceSheetsRendered: true)));
@@ -419,20 +421,26 @@ public sealed class ReviewProcessor : IPipelineStep
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    // Detects scenes (once), then renders one wordless evidence image per scene — the moment the prose is
-    // measured against. A scene the model refuses even after retrying different moments is left with no
-    // image (never blocking the report). Advances when every scene has an image or has given up on one.
-    private async Task<ProcessResult> RenderSceneImages(FolioDbContext db, Novel novel, CancellationToken cancellationToken)
+    // Whether a scene's judgement should also write its picture's prompt: a novel's scene still waiting for
+    // its first picture (one reused from the last draft, or a refusal being retried, needs none).
+    private static bool WantsPicture(bool novel, Scene scene) =>
+        novel && scene.ImageStatus == WorkStatus.Pending && string.IsNullOrEmpty(scene.ImagePrompt) && scene.LastError is null;
+
+    // Stores a scene's judgement and, where its picture was asked for, the prompt it came with.
+    private static void Keep(Scene scene, SceneJudgement judgement, bool novel)
     {
-        var now = clock.UtcNow;
+        scene.JudgementJson = JsonSerializer.Serialize(judgement, JsonResponse.CaseInsensitive);
+        if (WantsPicture(novel, scene) && !string.IsNullOrWhiteSpace(judgement.PicturePrompt))
+            scene.ImagePrompt = judgement.PicturePrompt;
+    }
 
-        var source = await db.SourceTexts
-            .Where(s => s.NovelId == novel.Id)
-            .Select(s => s.FullText)
-            .FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
+    // Detects the scenes once, from the detected chapters and the source text. Returns whether it did work.
+    private async Task<bool> SeedScenes(FolioDbContext db, Novel novel, CancellationToken cancellationToken)
+    {
+        if (await db.Scenes.AnyAsync(s => s.NovelId == novel.Id, cancellationToken))
+            return false;
 
-        // 0) Seed the scenes once, from the detected chapters + source text.
-        if (!await db.Scenes.AnyAsync(s => s.NovelId == novel.Id, cancellationToken))
+        var source = await Manuscript(db, novel.Id, cancellationToken);
         {
             var chapters = (await db.Chapters
                     .Where(c => c.NovelId == novel.Id)
@@ -466,8 +474,19 @@ public sealed class ReviewProcessor : IPipelineStep
             logger.LogInformation(
                 "Detected {Count} scenes for manuscript {NovelId} ({Reused} images reused from the previous draft)",
                 scenes.Count, novel.Id, reused);
-            return ProcessResult.DidWork(novel.Id);
+            return true;
         }
+    }
+
+    // Paints one wordless evidence picture per scene of a novel, the moment the prose is measured against,
+    // after the reads (Phase 2, release 1, owner's ruling: what matters is where a picture sits in the marked
+    // manuscript, not when it is made), from the prompt its judgement wrote. A scene the model refuses even
+    // after retrying different moments is left with no picture, never blocking the report. Returns null once
+    // every scene has a picture or has given up on one.
+    private async Task<ProcessResult?> PaintScenes(FolioDbContext db, Novel novel, CancellationToken cancellationToken)
+    {
+        var now = clock.UtcNow;
+        var source = await Manuscript(db, novel.Id, cancellationToken);
 
         // 0a) Scene pictures are for novels only (Phase 2, release 1, owner's ruling): a short story or a
         // novella keeps its scenes, their judgements and their blocks, with no picture and no prompt for one.
@@ -484,80 +503,18 @@ public sealed class ReviewProcessor : IPipelineStep
                 unpaintedScene.LastError = null;
                 unpaintedScene.NextAttemptAtUtc = null;
             }
+            if (unpainted.Count == 0)
+                return null;
             logger.LogInformation(
                 "No scene pictures for manuscript {NovelId}: it isn't a novel ({Scenes} scenes left unpainted)",
                 novel.Id, unpainted.Count);
-            SetStage(novel, ProjectStateMachine.NextStage(new PipelineProgress(
-                novel.Stage, SourceIngested: false, AllChunksAnalyzed: false, BibleConsolidated: false,
-                AllReferenceSheetsRendered: false, AllSceneImagesRendered: true)));
             await db.SaveChangesAsync(cancellationToken);
             return ProcessResult.DidWork(novel.Id);
         }
 
-        // 0b) The image prompts go to the batch tier first (owner's ruling, R39): every fresh scene still
-        // without a prompt in one batch at half the cost. While it runs, scenes whose prompts are back are
-        // rendered; a scene retrying after a refusal (LastError set) always goes one at a time, since it
-        // carries a moment to avoid.
-        var promptless = await db.Scenes
-            .Where(s => s.NovelId == novel.Id && s.ImageStatus == WorkStatus.Pending
-                        && (s.ImagePrompt == null || s.ImagePrompt == "") && s.LastError == null)
-            .OrderBy(s => s.Number)
-            .ToListAsync(cancellationToken);
-        var promptBatch = await db.ModelBatches.FirstOrDefaultAsync(
-            b => b.NovelId == novel.Id && b.Kind == BatchKinds.SceneImagePrompts, cancellationToken);
-        var (promptStep, promptWait) = BatchPlan.Decide(promptless.Count, StateOf(promptBatch), now);
-        var promptsInFlight = false;
-
-        if (promptStep == BatchStep.Submit)
-        {
-            if (!claudeLimiter.TryAcquire())
-                return ProcessResult.Waiting(claudeLimiter.TimeUntilNext(), novel.Id);
-
-            var bible = await LoadBible(db, novel.Id, cancellationToken);
-            var requests = promptless.Select(s =>
-            {
-                var start = Math.Clamp(s.StartOffset, 0, source.Length);
-                return new SceneImageRequest(s.Number, source[start..Math.Clamp(s.EndOffset, start, source.Length)]);
-            }).ToList();
-            return await SubmitBatch(db, novel, BatchKinds.SceneImagePrompts,
-                () => claude.SubmitSceneImagePrompts(requests, bible, novel.ArtStyle, cancellationToken), cancellationToken);
-        }
-
-        if (promptStep == BatchStep.Poll)
-        {
-            if (await PollBatch(db, promptBatch!, cancellationToken))
-            {
-                var byNumber = promptless.ToDictionary(s => s.Number);
-                var results = await claude.SceneImagePromptResults(promptBatch!.BatchId, cancellationToken);
-                foreach (var result in results)
-                {
-                    if (!string.IsNullOrWhiteSpace(result.Value) && byNumber.TryGetValue(result.SceneNumber, out var prompted))
-                        prompted.ImagePrompt = result.Value;
-                }
-                promptBatch.CompletedAtUtc = now;
-                logger.LogInformation(
-                    "Image prompt batch {BatchId} for manuscript {NovelId}: {Prompted} of {Count} prompts; the rest go one at a time",
-                    promptBatch.BatchId, novel.Id, results.Count(result => !string.IsNullOrWhiteSpace(result.Value)), promptless.Count);
-                Touch(novel);
-                await db.SaveChangesAsync(cancellationToken);
-                return ProcessResult.DidWork(novel.Id);
-            }
-            promptsInFlight = true;
-            promptWait = BatchPlan.PollEvery;
-        }
-        else if (promptStep == BatchStep.Wait)
-        {
-            promptsInFlight = true;
-        }
-        else if (promptStep == BatchStep.Abandon)
-        {
-            await AbandonBatch(db, novel, promptBatch!, cancellationToken);
-            return ProcessResult.DidWork(novel.Id);
-        }
-
-        // 0c) The pictures go to Gemini's batch tier (owner's request): the fresh scenes whose prompts are back,
-        // in batches within the inline size budget, one batch at a time. While one is out, those scenes wait;
-        // scenes still needing a prompt, and retries after a refusal, go on one at a time. A scene a batch did
+        // 0c) The pictures go to Gemini's batch tier (owner's request): the fresh scenes whose prompts came with
+        // their judgements, in batches within the inline size budget, one batch at a time. While one is out,
+        // those scenes wait; scenes still needing a prompt, and retries after a refusal, go on one at a time. A scene a batch did
         // not paint goes one at a time afterwards. A refused batch, or one that comes back with no pictures at
         // all, turns batching off for the draft; an offline phone just waits.
         var imageBatches = await db.ModelBatches
@@ -567,7 +524,7 @@ public sealed class ReviewProcessor : IPipelineStep
         var openImages = imageBatches.FirstOrDefault(b => b.Kind != BatchKinds.SceneImagesOff && b.CompletedAtUtc == null);
         var imagesInFlight = false;
         var imagesWait = BatchPlan.PollEvery;
-        if (!batchingOff && !promptsInFlight)
+        if (!batchingOff)
         {
             var fresh = await db.Scenes
                 .Where(s => s.NovelId == novel.Id && s.ImageStatus == WorkStatus.Pending && !s.ImageBatched
@@ -597,22 +554,14 @@ public sealed class ReviewProcessor : IPipelineStep
             }
         }
 
-        // 1) Render one pending/due scene image. While a prompt batch is in flight, only a scene whose
-        // prompt is already back is taken; with none, wait for the next poll. While a picture batch is in
-        // flight, a fresh scene waits for it.
+        // 1) Render one pending/due scene image. While a picture batch is in flight, a fresh scene waits for it.
         var scene = await db.Scenes
             .Where(s => s.NovelId == novel.Id &&
                         (s.ImageStatus == WorkStatus.Pending ||
                          (s.ImageStatus == WorkStatus.NeedsRetry && s.NextAttemptAtUtc <= now)) &&
-                        (!promptsInFlight || (s.ImagePrompt != null && s.ImagePrompt != "")) &&
                         (!imagesInFlight || s.ImageBatched || s.LastError != null || s.ImagePrompt == null || s.ImagePrompt == ""))
-            // With batching on, every prompt is derived before any fresh picture is painted, so the fresh scenes
-            // gather for a batch rather than each being painted the moment its own prompt is back.
-            .OrderBy(s => batchingOff || (s.ImagePrompt != null && s.ImagePrompt != "") ? 1 : 0)
-            .ThenBy(s => s.Number)
+            .OrderBy(s => s.Number)
             .FirstOrDefaultAsync(cancellationToken);
-        if (scene is null && promptsInFlight)
-            return ProcessResult.Waiting(promptWait, novel.Id);
         if (scene is null && imagesInFlight)
             return ProcessResult.Waiting(imagesWait, novel.Id);
 
@@ -622,8 +571,9 @@ public sealed class ReviewProcessor : IPipelineStep
             var end = Math.Clamp(scene.EndOffset, start, source.Length);
             var sceneText = source[start..end];
 
-            // 1a) Derive the wordless image prompt (a Claude call). On a retry after a refusal, the refused
-            // prompt is remembered on LastError and passed as a moment to avoid so a different beat is tried.
+            // 1a) Derive the wordless image prompt (a Claude call) for a scene whose judgement gave none, or on a
+            // retry after a refusal, when the refused prompt is remembered on LastError and passed as a moment to
+            // avoid so a different beat is tried.
             if (string.IsNullOrWhiteSpace(scene.ImagePrompt))
             {
                 if (!claudeLimiter.TryAcquire())
@@ -697,8 +647,8 @@ public sealed class ReviewProcessor : IPipelineStep
         }
 
         // 2) No scene is pending/due. If any are waiting on a transient retry, wait for the soonest;
-        // otherwise every scene has an image or has given up on one — advance. (A scene left Failed by an
-        // exhausted transient retry counts as "image unavailable", not a blocker.)
+        // otherwise every scene has an image or has given up on one. (A scene left Failed by an exhausted
+        // transient retry counts as "image unavailable", not a blocker.)
         var pendingRetries = await db.Scenes
             .Where(s => s.NovelId == novel.Id && s.ImageStatus == WorkStatus.NeedsRetry)
             .Select(s => s.NextAttemptAtUtc)
@@ -706,11 +656,7 @@ public sealed class ReviewProcessor : IPipelineStep
         if (pendingRetries.Count > 0)
             return ProcessResult.Waiting((pendingRetries.Min() ?? now) - now, novel.Id);
 
-        SetStage(novel, ProjectStateMachine.NextStage(new PipelineProgress(
-            novel.Stage, SourceIngested: false, AllChunksAnalyzed: false, BibleConsolidated: false,
-            AllReferenceSheetsRendered: false, AllSceneImagesRendered: true)));
-        await db.SaveChangesAsync(cancellationToken);
-        return ProcessResult.DidWork(novel.Id);
+        return null;
     }
 
     // Release R: resets a finished draft for its fresh report, in place. Scenes are detected again under the
@@ -775,7 +721,7 @@ public sealed class ReviewProcessor : IPipelineStep
         novel.RegenerationReset = true;
         novel.StageAttempts = 0;
         novel.LastError = null;
-        SetStage(novel, ProjectStage.RenderingSceneImages);
+        SetStage(novel, ProjectStage.ComposingAnalysis);
         await db.SaveChangesAsync(cancellationToken);
         logger.LogInformation(
             "Reset manuscript {NovelId} for regeneration: {Count} scenes, {Reused} pictures kept from the old report",
@@ -987,6 +933,10 @@ public sealed class ReviewProcessor : IPipelineStep
             await db.SaveChangesAsync(cancellationToken);
             return ProcessResult.DidWork(novel.Id);
         }
+
+        // 0c) Detect the scenes once: each is judged below and, in a novel, pictured after the reads.
+        if (await SeedScenes(db, novel, cancellationToken))
+            return ProcessResult.DidWork(novel.Id);
 
         // 1) Map: analyze one pending/due chunk into notes.
         var unit = await db.ChunkAnalyses
@@ -1284,6 +1234,12 @@ public sealed class ReviewProcessor : IPipelineStep
             .ToListAsync(cancellationToken);
         if (unjudged.Count > 0)
         {
+            // A novel's scene asks for its picture's prompt in the same call (Phase 2, release 1, owner's
+            // ruling): one call per scene, the picture painted after the reads.
+            var pictured = ManuscriptLength.Classify(await Manuscript(db, novel.Id, cancellationToken)) == StoryLength.Novel;
+            SceneToJudge Ask(SceneJudgingContext context, Scene scene) =>
+                WantsPicture(pictured, scene) ? context.For(scene) with { PictureStyle = novel.ArtStyle } : context.For(scene);
+
             // The batch tier first (owner's ruling, R39): every unjudged scene in one batch at half the
             // cost. While it runs the reads carry on; the report waits for the last judgement below.
             var batch = await db.ModelBatches.FirstOrDefaultAsync(
@@ -1298,7 +1254,7 @@ public sealed class ReviewProcessor : IPipelineStep
                 var context = await SceneJudgingContext.LoadAsync(db, novel.Id, analysis, cancellationToken);
                 var bible = await LoadBible(db, novel.Id, cancellationToken);
                 return await SubmitBatch(db, novel, BatchKinds.SceneJudgements,
-                    () => claude.SubmitSceneJudgements([.. unjudged.Select(context.For)], bible, cancellationToken),
+                    () => claude.SubmitSceneJudgements([.. unjudged.Select(scene => Ask(context, scene))], bible, cancellationToken),
                     cancellationToken);
             }
 
@@ -1311,7 +1267,7 @@ public sealed class ReviewProcessor : IPipelineStep
                 {
                     // Matched by the scene's own number, never by position (release A3).
                     if (result.Value is { } judgement && byNumber.TryGetValue(result.SceneNumber, out var judged))
-                        judged.JudgementJson = JsonSerializer.Serialize(judgement, JsonResponse.CaseInsensitive);
+                        Keep(judged, judgement, pictured);
                 }
                 batch.CompletedAtUtc = clock.UtcNow;
                 logger.LogInformation(
@@ -1338,8 +1294,8 @@ public sealed class ReviewProcessor : IPipelineStep
                 {
                     var context = await SceneJudgingContext.LoadAsync(db, novel.Id, analysis, cancellationToken);
                     var bible = await LoadBible(db, novel.Id, cancellationToken);
-                    var judgement = await claude.JudgeScene(context.For(scene), bible, cancellationToken);
-                    scene.JudgementJson = JsonSerializer.Serialize(judgement, JsonResponse.CaseInsensitive);
+                    var judgement = await claude.JudgeScene(Ask(context, scene), bible, cancellationToken);
+                    Keep(scene, judgement, pictured);
                     ClearCallFailures(novel);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1475,6 +1431,11 @@ public sealed class ReviewProcessor : IPipelineStep
         // 3a) The report waits for every scene's own judgement; only a running batch can leave one undone here.
         if (await db.Scenes.AnyAsync(scene => scene.NovelId == novel.Id && scene.JudgementJson == null, cancellationToken))
             return ProcessResult.Waiting(BatchPlan.PollEvery, novel.Id);
+
+        // 3b) A novel's scene pictures, after the reads, from the prompts their judgements wrote (Phase 2,
+        // release 1, owner's ruling); a shorter book's scenes are settled with none.
+        if (await PaintScenes(db, novel, cancellationToken) is { } painting)
+            return painting;
 
         // 3) Render: compose the report PDF from the consolidated report (all parts folded into one).
         if (analysis.PdfStatus != WorkStatus.Completed)
@@ -1795,7 +1756,7 @@ public sealed class ReviewProcessor : IPipelineStep
         novel.StageAttempts = 0;
         SetStage(novel, ProjectStateMachine.NextStage(new PipelineProgress(
             novel.Stage, SourceIngested: false, AllChunksAnalyzed: false, BibleConsolidated: false,
-            AllReferenceSheetsRendered: false, AllSceneImagesRendered: false, AnalysisComplete: false,
+            AllReferenceSheetsRendered: false, AnalysisComplete: false,
             ArchiveComplete: true)));
         await db.SaveChangesAsync(cancellationToken);
         return ProcessResult.DidWork(novel.Id);
@@ -1809,7 +1770,7 @@ public sealed class ReviewProcessor : IPipelineStep
     {
         SetStage(novel, ProjectStateMachine.NextStage(new PipelineProgress(
             novel.Stage, SourceIngested: false, AllChunksAnalyzed: false, BibleConsolidated: false,
-            AllReferenceSheetsRendered: false, AllSceneImagesRendered: false, AnalysisComplete: true)));
+            AllReferenceSheetsRendered: false, AnalysisComplete: true)));
         await db.SaveChangesAsync(cancellationToken);
         return ProcessResult.DidWork(novel.Id);
     }

@@ -12,13 +12,16 @@ public sealed record ReportProgress(
     public int ScenesJudged { get; init; }
     public int ScenesTotal { get; init; }
 
+    /// <summary>How many of a novel's scenes have their picture settled, and how many are to be painted.</summary>
+    public int ScenesPainted { get; init; }
+    public int ScenesToPaint { get; init; }
 }
 
 /// <summary>
 /// "Writing the revision report" was one sentence for everything from the first reduction to the last
 /// page — a day or more of work, with nothing to say which part of it a book had reached. The steps run
-/// in a fixed order (the reductions, a sequel's continuity read, the reads, the jacket, the pages), and
-/// the current one is the first not yet done.
+/// in a fixed order (the reductions, a sequel's continuity read, the reads, the jacket, a novel's scene
+/// pictures, the pages), and the current one is the first not yet done.
 /// </summary>
 public static class ReportStep
 {
@@ -39,6 +42,10 @@ public static class ReportStep
                    (string.IsNullOrWhiteSpace(progress.NextRead) ? string.Empty : $": {progress.NextRead}");
         }
 
-        return progress.JacketPending ? "Painting the jacket" : "Composing the report";
+        if (progress.JacketPending)
+            return "Painting the jacket";
+        if (progress.ScenesPainted < progress.ScenesToPaint)
+            return $"Painting the scenes — scene {progress.ScenesPainted + 1} of {progress.ScenesToPaint}";
+        return "Composing the report";
     }
 }

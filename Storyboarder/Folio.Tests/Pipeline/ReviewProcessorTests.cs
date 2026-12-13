@@ -156,7 +156,8 @@ public class ReviewProcessorTests : IDisposable
                 judgedScenes.Add(scene);
                 return Task.FromResult(new SceneJudgement(
                     scene.Number, scene.Chapter, $"Scene {scene.Number} does its own job.", SceneCall.Keep, 0.5,
-                    $"Verdict for scene {scene.Number}.", []));
+                    $"Verdict for scene {scene.Number}.", [])
+                { PicturePrompt = scene.PictureStyle is null ? null : $"Picture of scene {scene.Number}." });
             });
 
         claude.Setup(c => c.AssessVoiceConsistency(
@@ -511,24 +512,74 @@ public class ReviewProcessorTests : IDisposable
         Assert.Equal(ProjectStage.Completed, context.Novels.Single(n => n.Id == id).Stage);
     }
 
-    /// <summary>The image prompts go in one batch too; each prompt lands on its own scene and drives its render.</summary>
+    /// <summary>
+    /// One call per scene (Phase 2, release 1, owner's ruling): a novel's scene is judged and given its picture
+    /// prompt in the same call, so no prompt is asked for on its own.
+    /// </summary>
     [Fact]
-    public async Task ImagePromptsAreBatchedAndRenderTheirOwnScenes()
+    public async Task ANovelsSceneJudgementCarriesItsPicture()
     {
-        claude.Setup(c => c.SubmitSceneImagePrompts(It.IsAny<IReadOnlyList<SceneImageRequest>>(), It.IsAny<DesignBible>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync("batch-prompts");
-        claude.Setup(c => c.BatchEnded("batch-prompts", It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        claude.Setup(c => c.SceneImagePromptResults("batch-prompts", It.IsAny<CancellationToken>()))
-            .ReturnsAsync([new BatchItem<string>(2, "Prompt for scene two.", null), new BatchItem<string>(1, "Prompt for scene one.", null)]);
-
         SeedManuscript(Novel(TwoScenes));
         await DriveToCompletion(NewProcessor());
 
+        Assert.All(judgedScenes, scene => Assert.False(string.IsNullOrWhiteSpace(scene.PictureStyle)));
         claude.Verify(c => c.DescribeSceneImage(It.IsAny<string>(), It.IsAny<DesignBible>(), It.IsAny<string>(),
             It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Never());
         using var context = database.NewContext();
         var prompts = context.Scenes.OrderBy(scene => scene.Number).Select(scene => scene.ImagePrompt).ToList();
-        Assert.Equal(["Prompt for scene one.", "Prompt for scene two."], prompts);
+        Assert.Equal(["Picture of scene 1.", "Picture of scene 2."], prompts);
+    }
+
+    /// <summary>A batched judgement brings its picture too, onto its own scene.</summary>
+    [Fact]
+    public async Task ABatchedJudgementBringsItsPictureToItsOwnScene()
+    {
+        claude.Setup(c => c.SubmitSceneJudgements(It.IsAny<IReadOnlyList<SceneToJudge>>(), It.IsAny<DesignBible>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("batch-judgements");
+        claude.Setup(c => c.BatchEnded("batch-judgements", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        claude.Setup(c => c.SceneJudgementResults("batch-judgements", It.IsAny<IReadOnlyDictionary<int, string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, IReadOnlyDictionary<int, string> chapters, CancellationToken _) =>
+                chapters.Keys.Reverse().Select(number => new BatchItem<SceneJudgement>(number,
+                    new SceneJudgement(number, chapters[number], "a", SceneCall.Keep, 0.5, "v", [])
+                    { PicturePrompt = $"Batched picture {number}." }, null)).ToList());
+
+        SeedManuscript(Novel(TwoScenes));
+        await DriveToCompletion(NewProcessor());
+
+        using var context = database.NewContext();
+        var prompts = context.Scenes.OrderBy(scene => scene.Number).Select(scene => scene.ImagePrompt).ToList();
+        Assert.Equal(["Batched picture 1.", "Batched picture 2."], prompts);
+    }
+
+    /// <summary>A short story's scenes are judged with no picture asked for.</summary>
+    [Fact]
+    public async Task AShortStorysScenesAreJudgedWithNoPictureAskedFor()
+    {
+        SeedManuscript(TwoScenes);
+        await DriveToCompletion(NewProcessor());
+
+        Assert.NotEmpty(judgedScenes);
+        Assert.All(judgedScenes, scene => Assert.Null(scene.PictureStyle));
+    }
+
+    /// <summary>
+    /// The pictures are painted after the reads (owner's ruling): where they sit in the marked manuscript is
+    /// what matters, not when they are made, and the judgement that writes their prompts needs the whole read.
+    /// </summary>
+    [Fact]
+    public async Task ScenePicturesArePaintedAfterTheReads()
+    {
+        var readsAtFirstPicture = -1;
+        void Note() { if (readsAtFirstPicture < 0) readsAtFirstPicture = sectionReads.Count + readerReads.Count; }
+        gemini.Setup(g => g.SubmitSceneImages(It.IsAny<IReadOnlyList<SceneImageJob>>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(() => { Note(); return Task.FromResult("batches/one"); });
+        gemini.Setup(g => g.PollSceneImages("batches/one", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GeminiBatchPoll(true, [new BatchItem<byte[]>(1, SampleImages.Png(), null), new BatchItem<byte[]>(2, SampleImages.Png(), null)]));
+
+        SeedManuscript(Novel(TwoScenes));
+        await DriveToCompletion(NewProcessor());
+
+        Assert.Equal(PersonaCatalogue.Sections.Count + PersonaCatalogue.Readers.Count, readsAtFirstPicture);
     }
 
     // The scene pictures on Gemini's batch tier (owner's request).
@@ -2224,8 +2275,6 @@ public class ReviewProcessorTests : IDisposable
 
         claude.Verify(c => c.DescribeSceneImage(It.IsAny<string>(), It.IsAny<DesignBible>(), It.IsAny<string>(),
             It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Never());
-        claude.Verify(c => c.SubmitSceneImagePrompts(It.IsAny<IReadOnlyList<SceneImageRequest>>(), It.IsAny<DesignBible>(),
-            It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never());
         gemini.Verify(g => g.GenerateSceneImage(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<byte[]>>(),
             It.IsAny<double?>(), It.IsAny<CancellationToken>()), Times.Never());
         gemini.Verify(g => g.SubmitSceneImages(It.IsAny<IReadOnlyList<SceneImageJob>>(), It.IsAny<string>(),

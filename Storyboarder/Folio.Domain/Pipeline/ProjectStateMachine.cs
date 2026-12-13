@@ -10,9 +10,6 @@ public sealed record PipelineProgress(
     bool AllChunksAnalyzed,
     bool BibleConsolidated,
     bool AllReferenceSheetsRendered,
-    // Every scene's evidence image has been rendered or given up on (a refused image is left unavailable,
-    // never blocking the report).
-    bool AllSceneImagesRendered = false,
     bool AnalysisComplete = false,
     // Whether the finished report has been dealt with by the archive step — either uploaded, skipped
     // because archiving is off, or given up on. Any of those three lets the review finish.
@@ -27,14 +24,16 @@ public static class ProjectStateMachine
         ProjectStage.Created => ProjectStage.Ingesting,
         ProjectStage.Ingesting =>
             progress.SourceIngested ? ProjectStage.BuildingDesignBible : ProjectStage.Ingesting,
-        // The design bible (cast + settings + reference sheets + art style) feeds both the per-scene
-        // evidence images and the report's cast/continuity, so it always runs before the images.
+        // The design bible (cast + settings + art style) feeds both the per-scene evidence pictures and the
+        // report's cast/continuity, so it always runs before the report. The report stage paints a novel's
+        // pictures itself, after the reads (Phase 2, release 1, owner's ruling): what matters is where a
+        // picture sits in the marked manuscript, not when it is made.
         ProjectStage.BuildingDesignBible =>
             progress.AllChunksAnalyzed && progress.BibleConsolidated && progress.AllReferenceSheetsRendered
-                ? ProjectStage.RenderingSceneImages
+                ? ProjectStage.ComposingAnalysis
                 : ProjectStage.BuildingDesignBible,
-        ProjectStage.RenderingSceneImages =>
-            progress.AllSceneImagesRendered ? ProjectStage.ComposingAnalysis : ProjectStage.RenderingSceneImages,
+        // Retired: a book an older build left here moves on to the report, which paints what is missing.
+        ProjectStage.RenderingSceneImages => ProjectStage.ComposingAnalysis,
         // The report is the last thing produced, so archiving comes after it. Archiving is a convenience,
         // not correctness — the report is already on disk — so the Archiving handler advances straight
         // through when archiving is switched off or has given up. A review must never be left unfinished
