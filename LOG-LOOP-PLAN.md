@@ -394,8 +394,9 @@ So:
   or the message template; tap verdicts by screen and control; sign-in trails by flow kind and
   diagnosis). It counts occurrences and phones and keeps first and last seen. The session reads the
   digest first and opens raw lines only for what it triages.
-- The connector is used for `search_files` (listing, a cross-check of the tool's view) and
-  `trash_file`.
+- The connector is used for `search_files` (listing, a cross-check of the tool's view) and to
+  write `swt-log-processed.json` (§5.6). It does not trash: Drive lets it change only files it
+  created, and the phones create every log file.
 - A corrupted or wrong-key file fails the GCM tag and is reported as `Corrupt` or `WrongKey`. It is
   never misread.
 
@@ -422,8 +423,9 @@ The session keeps a manifest in `$TMPDIR/log-loop/manifest.json`: file → `fetc
 `triaged` / `done`. A file is `done` when every fingerprint in it has an outcome: fix PR opened,
 reported, or no action.
 
-- **Trash is the last step**, in one pass, after the report issue is posted. A crash leaves the
-  untrashed files in Drive for next week. They are still in the folder.
+- **Trash is the last step**, after the report issue is posted: the reader names every `done` file
+  in `swt-log-processed.json`, and each phone trashes its own on its next upload (§5.6). A crash
+  before the list is written leaves the files in Drive for next week. They are still in the folder.
 - Next week's run finds open `logfix` PRs by fingerprint (§7.2) and does not duplicate them.
 - Files that fail to decrypt are never trashed. After four weeks they are listed for the owner.
 
@@ -435,15 +437,18 @@ kind; PR links; the verification mark of each (§8); untrashed files and why. **
 appears, only sanitized shapes (§6.1). Ends with the attribution footer. The trigger's push carries
 a one-sentence summary.
 
-### 5.6 Her phone (O11)
+### 5.6 Every phone trashes its own files (O11)
 
 - The folder `storyworthtelling-logs` lives in the **owner's** Drive and is shared with her account
   as editor. Her installs create their files in it.
-- Her files are **owned by her**, and in My Drive only the owner of a file can trash it. So the
-  reader cannot trash them. Instead the reader writes `swt-log-processed.json` (names only, no
-  content) into the folder. On its next weekly upload, her phone reads that list and trashes its own
-  processed files (`IDriveLogFolder.ProcessedNamesAsync`/`TrashOwnAsync`). The owner's phone files
-  are trashed directly by the reader.
+- Her files are **owned by her**, and in My Drive only the owner of a file can trash it. The
+  owner's phone files are the owner's, but the Drive connector can change only files it created
+  (found on the 2026-12-13 run, when every trash was refused), so the reader cannot trash either.
+  Instead the reader writes `swt-log-processed.json` (names only, no content) into the folder. On
+  its next weekly upload, every phone reads that list and trashes its own processed files, for its
+  own app and install only (`IDriveLogFolder.ProcessedNamesAsync`/`TrashOwnAsync`). The upload runs
+  on Saturday, so last week's files are gone before the next Sunday run reads the folder; they wait
+  in Drive, still sealed, about six days longer than a direct trash.
 - Her logs use the same derived key: the shared vault has one passphrase.
 
 ---

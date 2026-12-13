@@ -69,7 +69,7 @@ public sealed class LogUploader(IDriveLogFolder folder, LogOutbox outbox, LogIns
         return new LogUploadResult(run.Batches.Count, confirmed, null, error, trashed, trashError);
     }
 
-    // Her phone's files are hers, so the reader cannot trash them; it lists what it processed and this phone
+    // The reader's Drive connector can trash only files it created, so it lists what it processed and this phone
     // trashes its own (§5.6). Only this install's files, only those listed. A failure here is reported and
     // never stops the upload: the files simply wait for next week's list.
     private async Task<(int Trashed, string? Error)> TrashProcessedAsync(CancellationToken cancellationToken)

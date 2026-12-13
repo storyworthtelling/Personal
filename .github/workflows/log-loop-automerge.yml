@@ -31,6 +31,9 @@ on:
       - Build Folio APK
       - Build watch APKs
       - Log loop guard
+      - PR build check
+      - Test FocusPhone
+      - Test tools
     types: [completed]
   workflow_dispatch:
 

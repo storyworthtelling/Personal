@@ -1253,10 +1253,9 @@ public sealed class ReviewProcessor : IPipelineStep
 
                 var context = await SceneJudgingContext.LoadAsync(db, novel.Id, analysis, cancellationToken);
                 var bible = await LoadBible(db, novel.Id, cancellationToken);
-                await SubmitBatch(db, novel, BatchKinds.SceneJudgements,
+                return await SubmitBatch(db, novel, BatchKinds.SceneJudgements,
                     () => claude.SubmitSceneJudgements([.. unjudged.Select(scene => Ask(context, scene))], bible, cancellationToken),
                     cancellationToken);
-                return ProcessResult.DidWork(novel.Id);
             }
 
             if (step == BatchStep.Poll && await PollBatch(db, batch!, cancellationToken))
@@ -2573,14 +2572,24 @@ public sealed class ReviewProcessor : IPipelineStep
         batch is null ? null : new BatchState(batch.SubmittedAtUtc, batch.LastPolledAtUtc, batch.CompletedAtUtc);
 
     // Submits one batch and records it. A submit that fails (or returns no id) is recorded as already
-    // completed, so this kind goes one call at a time for the draft rather than resubmitting.
-    private async Task SubmitBatch(
+    // completed, so this kind goes one call at a time for the draft rather than resubmitting. A submit that
+    // found the phone offline, or was throttled, is not a refusal: nothing is recorded and the pipeline waits,
+    // so the batch is submitted again on a later cycle (as the picture batch already does).
+    private async Task<ProcessResult> SubmitBatch(
         FolioDbContext db, Novel novel, string kind, Func<Task<string?>> submit, CancellationToken cancellationToken)
     {
         var batch = new ModelBatch { NovelId = novel.Id, Kind = kind, SubmittedAtUtc = clock.UtcNow };
         try
         {
             batch.BatchId = await submit() ?? string.Empty;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && (NetworkFailure.IsOffline(ex) || ex is RateLimitException))
+        {
+            var delay = ex is RateLimitException limit ? backoff.NextDelay(0, limit.RetryAfter) : TimeSpan.FromSeconds(rateLimits.OfflineRetrySeconds);
+            logger.LogWarning(
+                "The {Kind} batch for manuscript {NovelId} wasn’t submitted (offline or throttled); trying again later: {Error}",
+                kind, novel.Id, ErrorText.Describe(ex));
+            return ProcessResult.Waiting(delay, novel.Id);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -2594,6 +2603,7 @@ public sealed class ReviewProcessor : IPipelineStep
         db.ModelBatches.Add(batch);
         Touch(novel);
         await db.SaveChangesAsync(cancellationToken);
+        return ProcessResult.DidWork(novel.Id);
     }
 
     // Asks whether a batch has ended, and records the poll. A poll that fails is not an error for the
@@ -2805,8 +2815,7 @@ public sealed class ReviewProcessor : IPipelineStep
                     return ProcessResult.Waiting(claudeLimiter.TimeUntilNext(), novel.Id);
                 var manuscript = await Manuscript(db, novel.Id, cancellationToken);
                 var frame = await Frame(db, novel, analysis, cancellationToken);
-                await SubmitBatch(db, novel, kind, () => claude.SubmitReads(personas, manuscript, frame, cancellationToken), cancellationToken);
-                return ProcessResult.DidWork(novel.Id);
+                return await SubmitBatch(db, novel, kind, () => claude.SubmitReads(personas, manuscript, frame, cancellationToken), cancellationToken);
 
             case BatchStep.Poll:
                 if (!await PollBatch(db, batch!, cancellationToken))

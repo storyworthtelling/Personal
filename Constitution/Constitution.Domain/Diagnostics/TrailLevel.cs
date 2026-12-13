@@ -21,6 +21,19 @@ public static class TrailLevel
         "nothing arrived", "only empty records",
     ];
 
+    /// <summary>
+    /// A phrase is a problem when one of its comma-separated clauses holds a problem word, except a clause that is a
+    /// count of nothing: "0 events failed" or "0 not granted" reports a clean run, so it does not make the line WARN.
+    /// </summary>
     public static bool IsProblem(string phrase) =>
-        ProblemWords.Any(word => phrase.Contains(word, StringComparison.OrdinalIgnoreCase));
+        phrase.Split(',').Where(clause => !CountsNothing(clause))
+            .Any(clause => ProblemWords.Any(word => clause.Contains(word, StringComparison.OrdinalIgnoreCase)));
+
+    private static bool CountsNothing(string clause)
+    {
+        var text = clause.Trim();
+        var colon = text.LastIndexOf(':');
+        if (colon >= 0) text = text[(colon + 1)..].TrimStart();
+        return text.StartsWith("0 ", StringComparison.Ordinal);
+    }
 }
