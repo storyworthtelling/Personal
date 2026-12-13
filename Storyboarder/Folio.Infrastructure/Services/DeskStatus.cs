@@ -66,7 +66,7 @@ public static class DeskStatus
     {
         "Created" or "Ingesting" => "Reading the manuscript",
         "BuildingDesignBible" => Complete(s.Chunks)
-            ? Count("Drawing reference sheets", "sheets", s.ReferenceSheets)
+            ? "Gathering the cast and the places"
             : Count("Building the design bible", "chunks", s.Chunks),
         "RenderingSceneImages" => Count("Illustrating the scenes", "scenes", s.SceneImages),
         "ComposingAnalysis" => s.Step ?? Count("Analysing the manuscript", "chapters", s.AnalysisNotes),

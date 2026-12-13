@@ -21,10 +21,11 @@ public enum StoryLength
 public static class ManuscriptLength
 {
     private const int NovellaFloor = 10_000;
-    private const int NovelFloor = 40_000;
+    /// <summary>The fewest words a novel has.</summary>
+    public const int NovelWords = 40_000;
 
     public static StoryLength Classify(int wordCount) =>
-        wordCount >= NovelFloor ? StoryLength.Novel
+        wordCount >= NovelWords ? StoryLength.Novel
         : wordCount >= NovellaFloor ? StoryLength.Novella
         : StoryLength.ShortStory;
 

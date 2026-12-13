@@ -30,6 +30,16 @@ public class DeskStatusTests
     }
 
     [Fact]
+    public void ABookWhoseChunksAreReadSaysItIsGatheringTheCastNotDrawingSheets()
+    {
+        var status = Status(stage: "BuildingDesignBible", step: null) with { Chunks = new PhaseProgress(4, 4) };  // not copy: a stage
+
+        var line = DeskStatus.Of(status);
+
+        Assert.Equal("Gathering the cast and the places…", line.Summary);
+    }
+
+    [Fact]
     public void ABookStillMappingItsChaptersSaysHowFarThroughItIs()
     {
         var line = DeskStatus.Of(Status(step: null, notes: new PhaseProgress(12, 41)));

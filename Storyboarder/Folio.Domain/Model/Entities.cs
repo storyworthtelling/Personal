@@ -421,9 +421,9 @@ public class BookAnalysis
     // given up on. Best-effort: the bible is a convenience beside the report, never a reason to hold it.
     public bool SeriesBibleDelivered { get; set; }
 
-    // The round table (release H, R28–R33, R40), serialized as a RoundTable: the transcript so far, the cue
-    // waiting for its speaker and, once closed, the summary. Null until it starts; rewritten after every turn,
-    // so a worker stopped mid-show resumes at the next turn.
+    // The round table's transcript (release H), retired in Phase 2, release 1 (owner's ruling: it cost most of
+    // a draft's bill). Nothing reads or writes it now; a regeneration clears an old one. The column is kept so
+    // no migration is needed.
     public string? RoundTableJson { get; set; }
 }
 

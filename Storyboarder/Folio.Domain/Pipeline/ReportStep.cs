@@ -12,15 +12,6 @@ public sealed record ReportProgress(
     public int ScenesJudged { get; init; }
     public int ScenesTotal { get; init; }
 
-    /// <summary>
-    /// Where the round table is (release H): the part under discussion, its place among the show's parts, and how
-    /// many there are. No parts means the show has not begun.
-    /// </summary>
-    public string RoundTablePart { get; init; } = string.Empty;
-    public int RoundTablePartNumber { get; init; }
-    public int RoundTableParts { get; init; }
-    public bool RoundTableClosed { get; init; }
-    public bool RoundTableTracked { get; init; }
 }
 
 /// <summary>
@@ -46,13 +37,6 @@ public static class ReportStep
         {
             return $"Reading the whole book through — read {progress.ReadsDone + 1} of {progress.ReadsTotal}" +
                    (string.IsNullOrWhiteSpace(progress.NextRead) ? string.Empty : $": {progress.NextRead}");
-        }
-
-        if (progress.RoundTableTracked && !progress.RoundTableClosed)
-        {
-            return progress.RoundTableParts > 0 && progress.RoundTablePart.Length > 0
-                ? $"Round table — {progress.RoundTablePart} (part {progress.RoundTablePartNumber} of {progress.RoundTableParts})"
-                : "Round table — opening the show";
         }
 
         return progress.JacketPending ? "Painting the jacket" : "Composing the report";

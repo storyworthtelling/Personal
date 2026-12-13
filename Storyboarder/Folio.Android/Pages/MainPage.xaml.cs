@@ -785,7 +785,6 @@ public partial class MainPage : FolioBinderPage
 
             var chips = new List<PhaseChipRow>();
             AddChip(chips, "chunks", s.Chunks, s.Stage == "BuildingDesignBible" && !Complete(s.Chunks));
-            AddChip(chips, "sheets", s.ReferenceSheets, s.Stage == "BuildingDesignBible" && Complete(s.Chunks));
             AddChip(chips, "scenes", s.SceneImages, s.Stage == "RenderingSceneImages");
             AddChip(chips, "analysis", s.AnalysisNotes, s.Stage == "ComposingAnalysis" && !Complete(s.AnalysisNotes));
             if (s.Reads is { } reads)

@@ -19,28 +19,12 @@ public class ReportStepTests
         Assert.Equal("Reading the whole book through — read 3 of 17: Continuity editor", step);
     }
 
-    /// <summary>After the reads, the round table says which part of the show it is on (release H).</summary>
+    /// <summary>After the reads come the jacket and the pages: there is no round table any more (Phase 2, release 1).</summary>
     [Fact]
-    public void AfterTheReadsTheRoundTableSaysWhichPartItIsOn()
+    public void AfterTheReadsComeTheJacketAndThePages()
     {
-        Assert.Equal("Round table — Chapter 4 (part 6 of 31)",
-            ReportStep.Describe(Everything with
-            {
-                RoundTableTracked = true, RoundTablePart = "Chapter 4", RoundTablePartNumber = 6, RoundTableParts = 31,
-            }));
-        Assert.Equal("Round table — opening the show", ReportStep.Describe(Everything with { RoundTableTracked = true }));
-    }
-
-    [Fact]
-    public void AClosedRoundTableHandsOnToTheJacketAndThePages()
-    {
-        var step = ReportStep.Describe(Everything with
-        {
-            RoundTableTracked = true, RoundTablePart = "Themes and thesis", RoundTablePartNumber = 31, RoundTableParts = 31,
-            RoundTableClosed = true,
-        });
-
-        Assert.Equal("Composing the report", step);
+        Assert.Equal("Painting the jacket", ReportStep.Describe(Everything with { JacketPending = true }));
+        Assert.Equal("Composing the report", ReportStep.Describe(Everything));
     }
 
     [Fact]

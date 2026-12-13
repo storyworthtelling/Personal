@@ -1217,12 +1217,10 @@ public sealed class ProjectService
                 .FirstOrDefaultAsync(cancellationToken);
             if (characters > 0)
             {
-                // Once the bible is consolidated the sheet count is known exactly; before that, fall back
-                // to a small ensemble, since only recurring entities are drawn.
-                var sheetCount = sheets.Total > 0 ? sheets.Total : 12;
+                // No reference sheets are painted any more (Phase 2, release 1).
                 estimate = Domain.Pipeline.RunEstimator.Estimate(
                     characters, Domain.Text.TextChunker.DefaultTargetChars,
-                    limits.ClaudeRequestsPerDay, limits.GeminiRequestsPerDay, sheetCount);
+                    limits.ClaudeRequestsPerDay, limits.GeminiRequestsPerDay, referenceSheets: 0);
             }
         }
 
@@ -1264,7 +1262,6 @@ public sealed class ProjectService
             .Select(pass => pass.PassId)
             .ToListAsync(cancellationToken);
 
-        var table = RoundTableCodec.Read(book?.RoundTableJson);
         var passes = ReadingPlan.Passes;
         var reads = new PhaseProgress(passes.Count(pass => finished.Contains(pass.Id)), passes.Count);
         var next = passes.FirstOrDefault(pass => !finished.Contains(pass.Id));
@@ -1282,11 +1279,6 @@ public sealed class ProjectService
         {
             ScenesJudged = await db.Scenes.CountAsync(s => s.NovelId == novel.Id && s.JudgementJson != null, cancellationToken),
             ScenesTotal = await db.Scenes.CountAsync(s => s.NovelId == novel.Id, cancellationToken),
-            RoundTableTracked = true,
-            RoundTablePart = RoundTablePlan.Current(table)?.Topic ?? string.Empty,
-            RoundTablePartNumber = table.Covered.Count,
-            RoundTableParts = table.Agenda.Count,
-            RoundTableClosed = table.Closed,
         });
         return (reads, step);
     }
