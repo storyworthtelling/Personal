@@ -86,8 +86,9 @@ public class TileNotificationListener : NotificationListenerService
 
     public override void OnNotificationPosted(StatusBarNotification? sbn)
     {
-        SurfaceIfRinging(sbn);
+        // The call's caller and kind are read first, so the answer screen opens onto them.
         BroadcastActivePackages();
+        SurfaceIfRinging(sbn);
     }
 
     public override void OnNotificationRemoved(StatusBarNotification? sbn)
@@ -116,7 +117,17 @@ public class TileNotificationListener : NotificationListenerService
         {
             return;
         }
-        if (CallScreen.Target(notification, kind) is { } target)
+        var target = CallScreen.Target(notification, kind);
+        if (kind == CallNoticeKind.Incoming && AnswerScreen.Route(CallScreen.CanAnswer(this)) == AnswerRoute.FlyleafScreen)
+        {
+            // Phase 2, release 1: Flyleaf's own answer screen, which stays up while the call rings.
+            var opened = CallScreen.Ring(this, target);
+            HeadDiagnostics.Current?.Info("Call", opened
+                ? AnswerScreen.Line(AnswerScreenAct.Shown)
+                : CallNotice.Line(kind, surfaced: true, opened: false));
+            return;
+        }
+        if (target is not null)
         {
             // The record a call that rang unseen would leave (LOG-LOOP-PLAN.md §4.5).
             HeadDiagnostics.Current?.Info("Call", CallNotice.Line(kind, surfaced: true, opened: CallScreen.Open(target)));

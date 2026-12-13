@@ -34,6 +34,12 @@ public static class FlyleafKeyActions
     /// <summary>Home: Answer the call / Return to the call.</summary>
     public const string AnswerCall = "flyleaf.answer-call";
 
+    /// <summary>The answer screen: Answer.</summary>
+    public const string CallAnswer = "flyleaf.call-answer";
+
+    /// <summary>The answer screen: Decline.</summary>
+    public const string CallDecline = "flyleaf.call-decline";
+
     /// <summary>Diagnostics: Send logs now.</summary>
     public const string SendLogsNow = "flyleaf.send-logs-now";
 

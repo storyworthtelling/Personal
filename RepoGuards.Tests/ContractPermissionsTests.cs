@@ -29,6 +29,7 @@ public partial class ContractPermissionsTests
     private const string PostUndo = "com.storyworthtelling.focusphone.communication.RECEIVE_POST_UNDO";
     private const string PostAdded = "com.storyworthtelling.dailyloader.RECEIVE_POST_ADDED";
     private const string Newsletters = "com.storyworthtelling.dailyloader.RECEIVE_NEWSLETTERS";
+    private const string CallerBrief = "com.storyworthtelling.focusphone.communication.CALLER_BRIEF";
 
     private const string Post = "FocusPhone/Post.Android";
     private const string Flyleaf = "FocusPhone/Flyleaf.Android";
@@ -65,6 +66,8 @@ public partial class ContractPermissionsTests
         (Foreword, "ForewordIdentity.NewsletterPermission", Newsletters),
         (Post, "PostUndoContract.Permission", PostUndo),
         (Foreword, "PostUndoContract.Permission", PostUndo),
+        (Flyleaf, "CallerBriefContract.Permission", CallerBrief),
+        (Post, "CallerBriefContract.Permission", CallerBrief),
     ];
 
     /// <summary>Heads that ask whether a peer is installed before sending, and the peer they ask about.</summary>
@@ -78,6 +81,8 @@ public partial class ContractPermissionsTests
         (Index, "com.storyworthtelling.constitution"),
         (Index, "com.storyworthtelling.dailyloader"),
         (Flyleaf, "com.storyworthtelling.pulp"),
+        (Flyleaf, "com.storyworthtelling.focusphone.communication"),
+        (Post, "com.storyworthtelling.focusphone.launcher"),
     ];
 
     public static IEnumerable<object[]> Heads() => Contracts.Select(row => row.Head).Distinct().Select(head => new object[] { head });
@@ -205,9 +210,10 @@ public partial class ContractPermissionsTests
 
         // Post (three, with the list of what it added and the newsletters), Index (two, with its statement list), Pulp (four, with the
         // timed release), Flyleaf send; Flyleaf (three, with the timed release), Pulp, Index (two), Constitution, Foreword (two, with the
-        // newsletters) and Post (one) receive; Foreword sends too.
-        Assert.Equal(11, senders);
-        Assert.Equal(10, receivers);
+        // newsletters) and Post (one) receive; Foreword sends too. The caller brief adds a sender and a receiver at each end:
+        // Flyleaf's courier and reply receiver, Post's receiver (which answers, so it sends too).
+        Assert.Equal(13, senders);
+        Assert.Equal(12, receivers);
     }
 
     /// <summary>Post's list for Foreword is pinned on every name, not only the permission: package, receiver class, action and the permission.</summary>
