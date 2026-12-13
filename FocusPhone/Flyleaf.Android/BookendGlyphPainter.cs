@@ -26,14 +26,14 @@ public static class BookendGlyphPainter
     private static readonly Dictionary<string, Bitmap?> Paintings = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// A built-in shelf's painted bookend (<see cref="PaintedBookends"/>): the statue cast with its brace,
+    /// A shelf's painted bookend (<see cref="PaintedBookends"/>, shipped or painted on the phone): the statue cast with its brace,
     /// drawn at its own shape into <paramref name="area"/>, as tall as fits and standing on its floor, the
     /// brace against the right edge where the books are. False when the shelf has no painting (one the
-    /// owner added) or it would not decode, so the caller draws the wall and statue instead.
+    /// owner added, before its painting lands) or it would not decode, so the caller draws the wall and statue instead.
     /// </summary>
     public static bool DrawPainted(Canvas canvas, Context context, RectF area, string? glyph)
     {
-        if (PaintedBookends.For(glyph) is not { } painted || Painting(context, painted.Drawable) is not { } art)
+        if (PaintedBookends.For(glyph) is not { } painted || Painting(context, painted) is not { } art)
         {
             return false;
         }
@@ -44,15 +44,25 @@ public static class BookendGlyphPainter
         return true;
     }
 
-    private static Bitmap? Painting(Context context, string drawable)
+    // A shipped painting is a drawable; one painted on the phone is a file in the app's storage, named
+    // afresh by every redraw so this cache never serves an old one.
+    private static Bitmap? Painting(Context context, PaintedBookend painted)
     {
         lock (Paintings)
         {
-            if (!Paintings.TryGetValue(drawable, out var art))
+            if (!Paintings.TryGetValue(painted.Drawable, out var art))
             {
-                var id = context.Resources!.GetIdentifier(drawable, "drawable", context.PackageName);
-                art = id == 0 ? null : BitmapFactory.DecodeResource(context.Resources, id);
-                Paintings[drawable] = art;
+                if (painted.OnPhone)
+                {
+                    var file = BookendFiles.PathFor(context, painted.Drawable);
+                    art = file.Exists() ? BitmapFactory.DecodeFile(file.AbsolutePath) : null;
+                }
+                else
+                {
+                    var id = context.Resources!.GetIdentifier(painted.Drawable, "drawable", context.PackageName);
+                    art = id == 0 ? null : BitmapFactory.DecodeResource(context.Resources, id);
+                }
+                Paintings[painted.Drawable] = art;
             }
             return art;
         }
@@ -83,6 +93,8 @@ public static class BookendGlyphPainter
     /// doesn't cover.</summary>
     public static void DrawStatue(Canvas canvas, Context context, RectF area, string? glyph)
     {
+        // A painted glyph whose painting is gone draws the glyph it replaced.
+        glyph = PaintedGlyph.Fallback(glyph);
         if (string.IsNullOrEmpty(glyph))
         {
             return;

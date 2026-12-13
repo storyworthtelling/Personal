@@ -615,18 +615,18 @@ public class LauncherSettingsActivity : Activity
         }
         AddShelfAddRow(card);
 
-        AddCardCaption("The category shelves your apps sort onto. New shelves get an engraved glyph — " +
-            "AI-drawn from the name when you’re signed in with Google, a pencil monogram otherwise.");
+        AddCardCaption("The category shelves your apps sort onto. A new shelf gets a bronze bookend painted " +
+            "from its name when you’re signed in with Google, and a pencil monogram until then. Redraw paints it again.");
 
         // The AI glyph reads the shared Claude key from the encrypted vault on Drive, which needs a Google
         // sign-in. Without it there was no path to sign in, so the glyph stayed a monogram (P5-27).
         if (VoiceGoogleAccount.IsSignedIn && !GoogleSignInHealth.NeedsSignIn())
         {
-            AddCardCaption($"Signed in with Google as {VoiceGoogleAccount.Email} — AI glyphs enabled.");
+            AddCardCaption($"Signed in with Google as {VoiceGoogleAccount.Email}, so bookends can be painted.");
         }
         else
         {
-            var signIn = PaperUi.SecondaryButton(this, GoogleSignInHealth.ButtonLabel("Sign in with Google (for AI shelf glyphs)"), SignInWithGoogle);
+            var signIn = PaperUi.SecondaryButton(this, GoogleSignInHealth.ButtonLabel("Sign in with Google to paint bookends"), SignInWithGoogle);
             var lp = MatchWrap();
             lp.TopMargin = Dp(DesignTokens.Space.X2);
             GroupBody.AddView(signIn, lp);
@@ -661,12 +661,12 @@ public class LauncherSettingsActivity : Activity
         row.AddView(PaperUi.QuietButton(this, "Remove", () => RemoveShelf(category.Id)));
     }
 
-    // A shelf's AI-drawn glyph is a first attempt, not a final answer — the owner should be able to
+    // A shelf's painted bookend is a first attempt, not a final answer — the owner should be able to
     // ask again for one that isn't great, rather than living with it or deleting and recreating the
-    // whole shelf just to get a fresh draw.
+    // whole shelf just to get a fresh painting.
     private void RegenerateShelfGlyph(string id, string name)
     {
-        inlineStatus = $"Redrawing {name}’s glyph…";
+        inlineStatus = $"Painting a bookend for {name}…";
         Render();
         UpgradeShelfGlyphAsync(id, name);
     }
@@ -722,32 +722,55 @@ public class LauncherSettingsActivity : Activity
         UpgradeShelfGlyphAsync(catalog.Categories[^1].Id, trimmed);
     }
 
+    // The vector first (it is what the shelf draws until a painting lands, and after one is lost), then the
+    // painted bookend (Phase 2, release 1). The painting is kept even if this screen has gone by the time it
+    // lands, since the owner asked for it; only the status line needs the screen.
     private async void UpgradeShelfGlyphAsync(string id, string name)
     {
-        var glyph = await new ShelfGlyphMaker(voiceAccount.GetAccessToken).AiGlyphAsync(name, CancellationToken.None);
+        var app = ApplicationContext!;
+        var maker = new ShelfGlyphMaker(voiceAccount.GetAccessToken);
+        var fallback = PaintedGlyph.Fallback(new CategoryStore(app).Load().ById(id)?.Glyph) ?? ShelfGlyphMaker.Monogram(name);
+        if (fallback.StartsWith("mono:", StringComparison.Ordinal)
+            && await maker.AiGlyphAsync(name, CancellationToken.None) is { } vector)
+        {
+            fallback = vector;
+            SaveShelfGlyph(app, id, fallback);
+            if (!IsFinishing)
+            {
+                Render();
+            }
+        }
+
+        var painted = await maker.PaintAsync(app, id, name, fallback, CancellationToken.None);
+        if (painted is not null)
+        {
+            SaveShelfGlyph(app, id, painted);
+        }
         if (IsFinishing)
         {
             return;
         }
-        if (glyph is null)
-        {
-            // Reachable both from silent creation-time upgrade and from an explicit Redraw tap; say
-            // something either way, rather than leaving a "Redrawing…" status stuck on screen forever.
-            inlineStatus = VoiceGoogleAccount.IsSignedIn
-                ? $"Couldn’t draw a new glyph for {name}. Kept the current one."
-                : $"Sign in with Google to draw an AI glyph for {name}.";
-            Render();
-            return;
-        }
-        var store = new CategoryStore(this);
+        // Reachable both from creation and from an explicit Redraw tap; say something either way, rather
+        // than leaving a "Painting…" status on screen forever.
+        inlineStatus = painted is not null
+            ? null
+            : VoiceGoogleAccount.IsSignedIn
+                ? $"Couldn’t paint a bookend for {name}. Kept the current one."
+                : $"Sign in with Google to paint a bookend for {name}.";
+        Render();
+    }
+
+    private static void SaveShelfGlyph(Context app, string id, string glyph)
+    {
+        var store = new CategoryStore(app);
         var catalog = store.Load();
         if (!catalog.Contains(id))
         {
             return; // the shelf was removed before the glyph arrived
         }
-        store.Save(catalog.WithGlyph(id, glyph));
-        inlineStatus = null;
-        Render();
+        var updated = catalog.WithGlyph(id, glyph);
+        store.Save(updated);
+        BookendFiles.ForgetOthers(app, id, glyph);
     }
 
     private void RenameShelf(Category category)
@@ -770,7 +793,9 @@ public class LauncherSettingsActivity : Activity
     private void RemoveShelf(string id)
     {
         var store = new CategoryStore(this);
-        store.Save(store.Load().WithRemoved(id));
+        var catalog = store.Load().WithRemoved(id);
+        store.Save(catalog);
+        BookendFiles.ForgetOthers(this, id, keep: null);
         // Apps on the removed shelf fall loose in the tray automatically.
         Render();
     }

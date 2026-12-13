@@ -42,8 +42,11 @@ public static class MantelClockArt
         art.Height * DialRadius);
 }
 
-/// <summary>A painted bronze bookend, cast in one piece with the brace that holds the books.</summary>
-public readonly record struct PaintedBookend(string Drawable, int PixelWidth, int PixelHeight)
+/// <summary>
+/// A painted bronze bookend, cast in one piece with the brace that holds the books: a drawable shipped
+/// with Flyleaf, or (<paramref name="OnPhone"/>) a painting made on the phone and kept in its own storage.
+/// </summary>
+public readonly record struct PaintedBookend(string Drawable, int PixelWidth, int PixelHeight, bool OnPhone = false)
 {
     public float Aspect => PixelWidth / (float)PixelHeight;
 }
@@ -51,8 +54,9 @@ public readonly record struct PaintedBookend(string Drawable, int PixelWidth, in
 /// <summary>
 /// The nine built-in shelves' painted bookends (Phase 2, release 1, the owner's approved mock-up). Each
 /// painting is the whole bookend, its brace on the right edge and its plinth along the bottom, so it is
-/// drawn at its own shape, the brace's height, and the books lean on it. A shelf the owner added has none
-/// shipped and keeps the drawn wall and statue.
+/// drawn at its own shape, the brace's height, and the books lean on it. A shelf the owner added (or any
+/// shelf redrawn in Settings) carries one painted on the phone in its glyph (<see cref="PaintedGlyph"/>),
+/// and until one lands keeps the drawn wall and statue.
 /// </summary>
 public static class PaintedBookends
 {
@@ -69,8 +73,14 @@ public static class PaintedBookends
         ["folder_smarthome"] = new("bookend_smarthome", 305, 420),
     };
 
-    public static PaintedBookend? For(string? glyph) =>
-        glyph is not null && ByGlyph.TryGetValue(glyph, out var painted) ? painted : null;
+    public static PaintedBookend? For(string? glyph)
+    {
+        if (PaintedGlyph.Parse(glyph) is { } onPhone)
+        {
+            return new PaintedBookend(onPhone.File, onPhone.PixelWidth, onPhone.PixelHeight, OnPhone: true);
+        }
+        return glyph is not null && ByGlyph.TryGetValue(glyph, out var painted) ? painted : null;
+    }
 
     /// <summary>The bookend's width on the shelf: a painting at the brace's height, else the drawn wall and statue.</summary>
     public static float Width(string? glyph, ShelfMetrics metrics) =>
