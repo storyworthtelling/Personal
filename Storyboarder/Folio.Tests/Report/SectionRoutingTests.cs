@@ -13,7 +13,7 @@ namespace Folio.Tests.Report;
 /// <para>The bug this reintroduces: the eight section personas' one-line summaries were dumped
 /// wholesale into Themes, overwriting the model's actual thematic answer with eight unlabeled
 /// sentences about structure, pacing, and length — found on the first real report, whose Themes
-/// bullets had nothing to do with themes. Three of the eight sections (Pacing, Voice consistency,
+/// bullets had nothing to do with themes. Three of the six sections (Pacing, Voice consistency,
 /// Series continuity) already have a home elsewhere in the report and fold into it; the rest print
 /// under their own heading, named by persona.</para>
 /// </summary>
@@ -106,8 +106,7 @@ public class SectionRoutingTests
     }
 
     /// <summary>
-    /// The five sections with no existing home — Story integrity, Structure, Setup and payoff,
-    /// Theme hierarchy, Length — print under their own heading, each labelled by persona so the
+    /// The three sections with no existing home — Story integrity, Setup and payoff, Length — print under their own heading, each labelled by persona so the
     /// reader knows which voice said what (the flattened Themes bullets never said).
     /// </summary>
     [Fact]
@@ -117,7 +116,7 @@ public class SectionRoutingTests
         {
             SectionReads =
             [
-                new SectionRead("structure", "The middle sags.", [new ReportFinding("Ch. 5", "No act break lands here.")]),
+                new SectionRead("setup-and-payoff", "The middle sags.", [new ReportFinding("Ch. 5", "No act break lands here.")]),
                 new SectionRead("length", "Short of the genre norm.", []),
             ],
         };
@@ -126,7 +125,7 @@ public class SectionRoutingTests
         var notesPage = pages.Single(page => page.Contains("No act break lands here.", StringComparison.Ordinal));
 
         Assert.Contains("Whole-book notes", notesPage, StringComparison.Ordinal);
-        Assert.Contains("Structure", notesPage, StringComparison.Ordinal);
+        Assert.Contains("Setup and payoff", notesPage, StringComparison.Ordinal);
         Assert.Contains("The middle sags.", notesPage, StringComparison.Ordinal);
         Assert.Contains("Length", notesPage, StringComparison.Ordinal);
         Assert.Contains("Short of the genre norm.", notesPage, StringComparison.Ordinal);

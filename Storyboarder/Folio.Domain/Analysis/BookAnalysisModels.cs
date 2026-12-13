@@ -363,11 +363,11 @@ public sealed record BookAnalysisResult(
     public SeriesContinuity SeriesContinuity { get; init; } = SeriesContinuity.Empty;
 
     /// <summary>
-    /// The eight whole-book section personas' own reads, carried through <b>whole</b> — not flattened
+    /// The six whole-book section personas' own reads, carried through <b>whole</b> — not flattened
     /// into a string, which is what let their summaries overwrite <see cref="Themes"/> in the first
     /// place. The renderer routes each by <see cref="Reading.SectionRead.PersonaId"/>: three fold into
     /// a section that already exists for that ground (Pacing, Voice consistency, Series continuity),
-    /// and the rest — Story integrity, Structure, Setup and payoff, Theme hierarchy, Length — get a
+    /// and the rest — Story integrity, Setup and payoff, Length — get a
     /// section of their own. Themes keeps the model's own answer to what this book is about.
     /// </summary>
     public IReadOnlyList<Reading.SectionRead> SectionReads { get; init; } = [];

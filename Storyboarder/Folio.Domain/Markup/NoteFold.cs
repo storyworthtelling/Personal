@@ -5,7 +5,7 @@ using Folio.Domain.Report;
 namespace Folio.Domain.Markup;
 
 /// <summary>
-/// The same point printed once (owner's ruling, Phase 2 release 1). Sixteen independent passes read one
+/// The same point printed once (owner's ruling, Phase 2 release 1). Fourteen independent passes read one
 /// book, so several of them often notice one thing: a pacing note, a prose note and a reader's finding
 /// about the same passage, or two plan items for one problem. Each used to print, and the page read as
 /// several problems where there was one.

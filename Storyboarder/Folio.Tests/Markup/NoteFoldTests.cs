@@ -111,7 +111,7 @@ public class NoteFoldTests
     {
         var notes = new[]
         {
-            new UnplacedNote("Theme hierarchy", "", "The grief theme is stated rather than dramatised in every chapter."),
+            new UnplacedNote("Setup and payoff", "", "The grief theme is stated rather than dramatised in every chapter."),
             new UnplacedNote("Agent", "", "In every chapter the grief theme is stated, never dramatised."),
             new UnplacedNote("Dialogue", "", "All three sisters sound identical."),
         };
@@ -119,7 +119,7 @@ public class NoteFoldTests
         var kept = NoteFold.Unplaced(notes);
 
         Assert.Equal(2, kept.Count);
-        Assert.Equal("Theme hierarchy", kept[0].Source);
+        Assert.Equal("Setup and payoff", kept[0].Source);
     }
 
     [Fact]

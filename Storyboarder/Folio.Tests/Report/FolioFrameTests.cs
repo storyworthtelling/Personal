@@ -100,7 +100,7 @@ public class FolioFrameTests
         Assert.Equal(3, targets[0]); // cover, contents, then the frame
         Assert.Contains("readers", pdf.GetPage(targets[1]).Text, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("What to do about it", pdf.GetPage(targets[2]).Text, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("Biggest strengths", pdf.GetPage(targets[3]).Text, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("most needs", pdf.GetPage(targets[3]).Text, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

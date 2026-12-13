@@ -13,9 +13,12 @@ namespace Folio.Tests.Reading;
 public class PersonaCoverageTests
 {
     [Fact]
-    public void TheEightWholeBookSectionsEachHaveOne()
+    public void TheSixWholeBookSectionsEachHaveOne()
     {
-        Assert.Equal(8, PersonaCatalogue.Sections.Count);
+        // Structure is the developmental editor's and the themes are the frame's (owner's ruling, Phase 2
+        // release 1), so neither is a section of its own.
+        Assert.Equal(6, PersonaCatalogue.Sections.Count);
+        Assert.DoesNotContain(PersonaCatalogue.Sections, persona => persona.Id is "structure" or "theme-hierarchy");
         Assert.All(PersonaCatalogue.Sections, persona => Assert.Equal(PersonaKind.Section, persona.Kind));
     }
 
@@ -56,12 +59,12 @@ public class PersonaCoverageTests
     }
 
     [Fact]
-    public void TheSectionsAreTheDrawnEightInTheDrawnOrder()
+    public void TheSectionsAreTheDrawnSixInTheDrawnOrder()
     {
         Assert.Equal(
             new[]
             {
-                "Story integrity", "Structure", "Setup and payoff", "Theme hierarchy", "Pacing",
+                "Story integrity", "Setup and payoff", "Pacing",
                 "Voice consistency", "Series continuity", "Length",
             },
             PersonaCatalogue.Sections.Select(persona => persona.Name).ToArray());

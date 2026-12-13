@@ -39,7 +39,7 @@ public class ReadingStatusTests
         Assert.Equal("Drawing the to-do list together — 16 of 16.", line);
     }
 
-    /// <summary>Sixteen passes, sixteen different sentences — the thing a spinner cannot do.</summary>
+    /// <summary>Fourteen passes, fourteen different sentences — the thing a spinner cannot do.</summary>
     [Fact]
     public void EveryPassGetsItsOwnSentence()
     {
@@ -47,7 +47,7 @@ public class ReadingStatusTests
             .Select((pass, index) => ReadingStatus.Sentence(pass, index, ReadingPlan.Passes.Count))
             .ToList();
 
-        Assert.Equal(16, lines.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(14, lines.Distinct(StringComparer.Ordinal).Count());
         Assert.All(lines, line => Assert.False(string.IsNullOrWhiteSpace(line)));
     }
 

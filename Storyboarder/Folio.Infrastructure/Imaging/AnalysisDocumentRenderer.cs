@@ -111,28 +111,17 @@ public sealed class AnalysisDocumentRenderer
         writer.Heading("The frame", h1, Ink, ruled: true);
         writer.Paragraph("Revision report — a candid second read to help you revise toward publication.", bodyItalic, Muted);
 
-        // Genre + length, framed against the genre norm. The expansion read's length note is preferred when
-        // present — it says how far short the draft runs (the owner's headline need) — else the plain frame.
-        var lengthNote = analysis.Expansion.Length.Note;
-        if (!string.IsNullOrWhiteSpace(analysis.Genre) || analysis.WordCount > 0 || !string.IsNullOrWhiteSpace(lengthNote))
+        // The genre and the word count, and nothing more: whether the draft is the right length is the Length
+        // section's to say (owner's ruling, Phase 2 release 1), so it is judged in one place.
+        if (!string.IsNullOrWhiteSpace(analysis.Genre) || analysis.WordCount > 0)
         {
-            string lengthText;
-            if (!string.IsNullOrWhiteSpace(lengthNote))
-                lengthText = lengthNote;
-            else
-            {
-                lengthText = analysis.WordCount > 0 ? $"{Storyworthtelling.Time.Quantities.Number((long)(analysis.WordCount))} words" : string.Empty;
-                if (!string.IsNullOrWhiteSpace(analysis.WordCountRange))
-                    lengthText = string.IsNullOrEmpty(lengthText)
-                        ? $"genre norm {analysis.WordCountRange}"
-                        : $"{lengthText} (genre norm {analysis.WordCountRange})";
-            }
+            var lengthText = analysis.WordCount > 0 ? $"{Storyworthtelling.Time.Quantities.Number((long)analysis.WordCount)} words" : string.Empty;
             writer.Paragraph(Join(analysis.Genre, lengthText), bodyBold, Ink);
         }
         writer.Gap(PageGeometry.SectionGap);
 
-        // On a later draft, a top summary of what moved since the previous one, and the list of findings it
-        // resolved — the draft-over-draft read the revision loop turns on.
+        // On a later draft, the counts of what moved since the previous one. What was fixed is listed once, by
+        // the plan's "Fixed since the last draft" (owner's ruling, Phase 2 release 1).
         var statusByFinding = BuildStatusLookup(review);
         if (review.DraftNumber > 1)
         {
@@ -143,8 +132,6 @@ public sealed class AnalysisDocumentRenderer
                 $"{review.Resolved.Count} resolved · {newCount} new · {regressedCount} regressed. " +
                 "New and regressed findings are marked in the margin of the manuscript.",
                 bodyItalic, Muted);
-            foreach (var resolved in review.Resolved)
-                writer.Bullet("Resolved — " + Join(resolved.Chapter, resolved.Detail), body, Muted);
             writer.Gap(PageGeometry.SectionGap);
         }
 
@@ -265,8 +252,8 @@ public sealed class AnalysisDocumentRenderer
     /// <summary>
     /// What is true of the book as a whole, rather than of any one place in it.
     ///
-    /// <para>The whole-book personas keep their own voices here: Story integrity, Structure, Setup and
-    /// payoff, Theme hierarchy and Length print their summary and findings as they always did, and
+    /// <para>The whole-book personas keep their own voices here: Story integrity, Setup and payoff
+    /// and Length print their summary and findings as they always did, and
     /// Pacing, Voice consistency and Series continuity contribute what is about the whole book — the
     /// <b>tension chart</b>, the book's dominant voice, the status of the prior book's open threads —
     /// while their chapter-cited findings are written on the manuscript. Last come the notes that had
@@ -740,18 +727,16 @@ public sealed class AnalysisDocumentRenderer
     /// <summary>
     /// The verdict, and the last page.
     ///
-    /// <para><b>Strengths come before problems by decision, not by politeness</b> (G21). A report
-    /// whose first page of judgement is a list of faults gets read defensively, and this one is
-    /// asking for a specific piece of work. The closing line names what the draft most needs in a
-    /// single action: if the verdict cannot say that in one sentence, the sections above it have not
-    /// finished their job.</para>
+    /// <para>Where the book stands, a paragraph on what the reads together say, and what the draft most
+    /// needs in a single action: if the verdict cannot say that in one sentence, the sections above it
+    /// have not finished their job. Its lists of strengths and problems are gone (owner's ruling, Phase 2
+    /// release 1), since the readers' pages and the plan already give them.</para>
     /// </summary>
     private static void RenderVerdict(
         PageWriter writer, Verdict verdict, ReportCover cover,
         SKFont body, SKFont bodyBold, SKFont bodyItalic, SKFont h2)
     {
-        if (verdict.Strengths is not { Count: > 0 } && verdict.Problems is not { Count: > 0 }
-            && string.IsNullOrWhiteSpace(verdict.MostNeeds)
+        if (string.IsNullOrWhiteSpace(verdict.MostNeeds)
             && string.IsNullOrWhiteSpace(verdict.Standing))
             return;
 
@@ -770,9 +755,7 @@ public sealed class AnalysisDocumentRenderer
             writer.Gap(PageGeometry.TightGap);
         }
 
-        Judgement(writer, "Biggest strengths", verdict.Strengths, body, bodyBold);
-        Judgement(writer, "Biggest problems", verdict.Problems, body, bodyBold);
-
+        // No lists of strengths and problems: the readers' pages and the plan already give them (owner's ruling).
         if (!string.IsNullOrWhiteSpace(verdict.MostNeeds))
         {
             writer.Hairline();
@@ -782,22 +765,6 @@ public sealed class AnalysisDocumentRenderer
         }
 
         Colophon(writer, cover);
-    }
-
-    private static void Judgement(
-        PageWriter writer, string label, IReadOnlyList<string>? items, SKFont body, SKFont bodyBold)
-    {
-        if (items is not { Count: > 0 })
-            return;
-
-        writer.Hairline();
-        writer.Label(label, PageGeometry.ContentLeft, writer.Y + PaperTypeScale.Label);
-        writer.Y += PaperTypeScale.Label + 5f;
-        foreach (var item in items)
-        {
-            writer.Paragraph(item, body, Ink);
-            writer.Gap(PageGeometry.TightGap);
-        }
     }
 
     /// <summary>

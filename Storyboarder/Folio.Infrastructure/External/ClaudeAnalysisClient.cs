@@ -156,8 +156,7 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
         "[{\"perspective\":string,\"assessment\":string,\"strengths\":[string],\"weaknesses\":[string]," +
         "\"recommendation\":string}],\"revisionPlan\":[{\"priority\":string,\"chapter\":string," +
         "\"issue\":string,\"suggestedFix\":string}]," +
-        "\"verdict\":{\"standing\":string,\"reading\":string,\"strengths\":[string]," +
-        "\"problems\":[string],\"mostNeeds\":string}}. " +
+        "\"verdict\":{\"standing\":string,\"reading\":string,\"mostNeeds\":string}}. " +
         // Every finding has to be findable: an observation the author can't locate in the manuscript
         // costs them a re-read to act on. The chapter is already on the notes, so it only has to be
         // carried through rather than worked out.
@@ -182,8 +181,20 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
         "sits in the market, and a readiness read: early draft / revision / near-submittable) — differing " +
         "but honest, each with real strengths and weaknesses. " +
         "Order revisionPlan HIGHEST-IMPACT FIRST and set priority to \"Must\", \"Should\", or \"Consider\". " +
-        "verdict: the candid state of the draft — biggest strengths, biggest problems, and the single thing " +
-        "this draft most needs before the next revision. Use [] when none. No prose outside the JSON.";
+        // The frame assesses rather than describes (owner's ruling, Phase 2 release 1): every part of the
+        // report is about judging the manuscript and improving it.
+        "logline: the book's logline as the draft now delivers it, then one sentence on how clearly the "
+        + "draft's own story comes across in it — a logline that is hard to write is a finding. " +
+        "synopsis: the story as a reader of this draft would retell it, saying where the throughline is "
+        + "clear and where it blurs, stalls or loses its causality, and how clearly the draft's story comes "
+        + "across. " +
+        "characters: for each main character, arcSummary says where the arc holds and where it breaks "
+        + "(an unearned turn, a change that happens off the page, a want that is never tested), citing "
+        + "chapters; relationships say which ones the book uses and which it leaves idle. " +
+        "themes: what the book is about, heaviest first, each with a few words on how well the draft carries "
+        + "it, and where a lesser theme crowds a greater one. " +
+        "verdict: where the draft stands, and the single thing it most needs before the next revision. "
+        + "Use [] when none. No prose outside the JSON.";
 
     // The scene-by-scene map is no longer asked for here: each detected scene is judged on its own
     // (JudgeScene, release A3). A reply that still carries a sceneBreakdown is parsed, for stored reports.
@@ -1156,8 +1167,9 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
         // The verdict closes the report (Phase 2, release 1): the round table that replaced it is gone, and this
         // is the one pass that reads every reader, so it says where the book stands from their notes.
         + "Beside revisionPlan, add \"verdict\": {\"standing\": \"where the book stands, in one short clause the "
+        // No lists of strengths and problems: the readers and the plan already give them (owner's ruling).
         + "author can repeat to themselves\", \"reading\": \"a paragraph on what the reads together say about it\", "
-        + "\"strengths\": [\"what is working best\"], \"problems\": [\"what is most in the way\"], \"mostNeeds\": "
+        + "\"mostNeeds\": "
         + "\"the single thing this draft most needs before the next revision, in one sentence\"}. Draw it from the "
         + "reads; it names the work, it never rewrites the book.";
 
