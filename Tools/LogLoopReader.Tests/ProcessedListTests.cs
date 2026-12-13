@@ -5,10 +5,10 @@ using Storyworthtelling.Voice.Logs;
 
 namespace LogLoopReader.Tests;
 
-// Phase 4 (LOG-LOOP-PLAN.md §5.6): the session can trash only what the owner's account owns, so her phone's files
-// are listed instead — names only — in swt-log-processed.json, and her phone trashes its own on its next upload
-// (LogUploaderTests holds that half). The list names only files the session finished, only her phone's, and keeps a
-// name until the file has actually gone from the folder.
+// LOG-LOOP-PLAN.md §5.6: the session's Drive connector can trash only files it created, and the phones create every
+// log file, so every phone's finished files are listed instead — names only — in swt-log-processed.json, and each
+// phone trashes its own on its next upload (LogUploaderTests holds that half). The list names only files the session
+// finished and whose phone it could read, and keeps a name until the file has actually gone from the folder.
 public class ProcessedListTests
 {
     private const string HerDone = "swt-log.pulp.bbbbbbbbbbbb.000001-000003.json";
@@ -34,11 +34,19 @@ public class ProcessedListTests
     ];
 
     [Fact]
-    public void OnlyHerFinishedFilesAreListed()
+    public void EveryPhonesFinishedFilesAreListed()
     {
         var names = ProcessedList.Names(ThisWeek, Phones.GetValueOrDefault, previous: []);
 
-        Assert.Equal([HerDone], names);
+        Assert.Equal([OwnerDone, HerDone], names); // sorted, ordinal
+    }
+
+    [Fact]
+    public void AFileWhosePhoneCouldNotBeReadIsNeverListed()
+    {
+        Manifest.Entry[] manifest = [new(OwnerDone, "3", "done", "Decrypted")];
+
+        Assert.Empty(ProcessedList.Names(manifest, _ => null, previous: []));
     }
 
     [Fact]
@@ -46,7 +54,7 @@ public class ProcessedListTests
     {
         var names = ProcessedList.Names(ThisWeek, Phones.GetValueOrDefault, previous: [HerLastWeek, HerLastWeekGone]);
 
-        Assert.Equal([HerLastWeek, HerDone], names); // sorted, ordinal
+        Assert.Equal([HerLastWeek, OwnerDone, HerDone], names); // sorted, ordinal
     }
 
     [Fact]
