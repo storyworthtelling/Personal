@@ -26,7 +26,7 @@ public class NudgeNeverWriteTests
             .ToArray();
 
         Assert.Equal(
-            ["EndOffset", "FindingKey", "Kind", "Label", "Provenance", "Reason", "Severity", "StartOffset"],
+            ["AlsoKeys", "EndOffset", "FindingKey", "Kind", "Label", "Provenance", "Reason", "Severity", "StartOffset"],
             members);
     }
 

@@ -60,4 +60,10 @@ public sealed record Mark(
     /// can link to this place (R15). A name, not words: it cannot carry a line for the author.
     /// </summary>
     public string FindingKey { get; init; } = string.Empty;
+
+    /// <summary>
+    /// The keys of notes that made the same point here and were folded into this one (<see cref="NoteFold"/>),
+    /// so a plan item drawing on any of them still links to this place.
+    /// </summary>
+    public IReadOnlyList<string> AlsoKeys { get; init; } = [];
 }

@@ -610,7 +610,8 @@ internal sealed class PageWriter : IDisposable
 
                 // Where each finding anchored here is written, for the plan's links (R15).
                 foreach (var mark in anchored[i])
-                    MarkPlace(mark.FindingKey, textLeft, baseline - prose.Size);
+                    foreach (var key in mark.AlsoKeys.Prepend(mark.FindingKey))
+                        MarkPlace(key, textLeft, baseline - prose.Size);
 
                 foreach (var mark in drawnOn[i])
                     DrawMarkOn(manuscript, new LineSpan(i, span.Start, span.End), mark, textLeft, baseline, prose);

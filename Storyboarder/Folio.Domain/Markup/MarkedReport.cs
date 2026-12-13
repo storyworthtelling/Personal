@@ -21,6 +21,9 @@ public sealed record ChapterNote(ReadinessTier Severity, string Label, string Te
 {
     /// <summary>The finding's key (<see cref="FindingKey"/>), so the plan can link to the list it is in.</summary>
     public string FindingKey { get; init; } = string.Empty;
+
+    /// <summary>The keys of notes that made the same point and were folded into this one (<see cref="NoteFold"/>).</summary>
+    public IReadOnlyList<string> AlsoKeys { get; init; } = [];
 }
 
 /// <summary>

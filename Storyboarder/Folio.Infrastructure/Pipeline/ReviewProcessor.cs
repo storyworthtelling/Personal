@@ -2363,7 +2363,7 @@ public sealed class ReviewProcessor : IPipelineStep
             .WithReads(
                 readers,
                 sections.Where(section => section.HasContent).ToList(),
-                synthesis.RevisionPlan,
+                Folio.Domain.Markup.NoteFold.Plan(synthesis.RevisionPlan),
                 synthesis.Verdict);
 
         // What the last draft's plan asked for that no read raises now (R19).

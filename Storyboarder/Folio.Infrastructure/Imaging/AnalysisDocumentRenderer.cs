@@ -643,7 +643,8 @@ public sealed class AnalysisDocumentRenderer
         PageWriter writer, BookAnalysisResult analysis, IReadOnlyList<FindingEntry> catalogue, DraftReview review,
         SKFont body, SKFont h2, SKFont h3)
     {
-        var plan = analysis.RevisionPlan ?? [];
+        // Two items for one problem print as one, drawing on both (NoteFold).
+        var plan = NoteFold.Plan(analysis.RevisionPlan ?? []);
         var fixedItems = analysis.FixedSincePrevious ?? [];
         if (plan.Count == 0 && fixedItems.Count == 0)
             return;
@@ -872,7 +873,7 @@ public sealed class AnalysisDocumentRenderer
     /// </summary>
     private static IReadOnlyList<PacingFinding> PlacedFindings(BookAnalysisResult analysis) =>
     [
-        .. (analysis.RevisionPlan ?? [])
+        .. NoteFold.Plan(analysis.RevisionPlan ?? [])
             .Select(item => (Item: item, Range: ChapterCitation.Locate(item.Chapter, analysis.PacingCurve)))
             .Where(placed => placed.Range is not null)
             .Select(placed => new PacingFinding(
