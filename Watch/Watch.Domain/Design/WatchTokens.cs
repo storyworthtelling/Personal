@@ -161,12 +161,12 @@ public static class WatchTokens
         /// </summary>
         public static IReadOnlyList<Oklch> Wheel { get; } =
         [
-            new(0.64238, 0.24363, 29.628),
-            new(0.74736, 0.18012, 57.364),
-            new(0.91475, 0.19085, 101.027),
-            new(0.71184, 0.20526, 146.589),
-            new(0.56444, 0.23906, 264.399),
-            new(0.59161, 0.26544, 300.259),
+            new(L: 0.64238, C: 0.24363, H: 29.628),
+            new(L: 0.74736, C: 0.18012, H: 57.364),
+            new(L: 0.91475, C: 0.19085, H: 101.027),
+            new(L: 0.71184, C: 0.20526, H: 146.589),
+            new(L: 0.56444, C: 0.23906, H: 264.399),
+            new(L: 0.59161, C: 0.26544, H: 300.259),
         ];
 
         /// <summary>The thin bright rim, and the after-noon ring: the shape's colour mixed with white (mock: 55% white).</summary>
