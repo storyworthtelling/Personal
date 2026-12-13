@@ -17,6 +17,8 @@ using Constitution.MealsTab;
 using Constitution.Services;
 using Constitution.Settings;
 using Constitution.WorkoutsTab;
+using Constitution.WeeklyMeals;
+using Constitution.Domain.Meals;
 using Storyworthtelling.Materials;
 
 namespace Constitution;
@@ -77,6 +79,7 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
     private AteSomethingElseFlow? ate;
     private KeepShareRun? share;
     private bool sharing;
+    private bool shareWhenReady;
 
     public MealsArea(Activity host)
         : base(host, "meals", TabGlyphs.Bowl)
@@ -306,15 +309,23 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         var button = PaperUi.SecondaryButton(Host, MealsWeekModel.ActionLabel, () => flow?.Start());
         button.Enabled = flow is { CanStart: true };
         var shareButton = PaperUi.PrimaryButton(Host, KeepShareRun.ActionLabel, ShareList);
-        shareButton.Enabled = share is not null && read is RecipeBoxRead.Ready && !sharing;
+        shareButton.Enabled = share is not null && read is RecipeBoxRead.Ready && !sharing && PlannedWeek() is not null;
         return PaperUi.BottomBar(Host, button, shareButton);
     }
 
     // Share the list (D112): the reads and the build run off the UI thread, the one intent starts on it, and the answer is the page's inline line, never a toast.
     private void ShareList()
     {
-        if (share is not { } run || sharing || weekRead is not MealWeekScreenRead.Ready week || read is not RecipeBoxRead.Ready box)
+        if (share is not { } run || sharing || read is not RecipeBoxRead.Ready box)
         {
+            return;
+        }
+
+        // Nothing starts until the plan exists: a week the planner stopped has no list to send.
+        if (weekRead is not MealWeekScreenRead.Ready week || PlannedWeek() is null)
+        {
+            notice = NoWeekToShopFor;
+            RaiseChanged();
             return;
         }
 
@@ -337,21 +348,33 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
                     KeepShareOutcome.ListNotBuilt, "The list couldn’t be built just now (" + e.GetType().Name + "), so it wasn’t sent.") { Failure = e });
             }
 
-            Host.RunOnUiThread(() => ShareDone(prepared));
+            Host.RunOnUiThread(() => ShareDone(prepared, week, kept.WeekStart));
         });
     }
 
-    private void ShareDone(KeepSharePrepared prepared)
+    private void ShareDone(KeepSharePrepared prepared, MealWeekScreenRead week, DateOnly weekStart)
     {
         sharing = false;
-        notice = prepared switch
+        var report = prepared switch
         {
-            KeepSharePrepared.Ready ready => KeepShareRun.Finish(ready, KeepIntentSender.Start(Host, ready.Decision)).Sentence,
-            KeepSharePrepared.Settled settled => settled.Report.Sentence,
+            KeepSharePrepared.Ready ready => KeepShareRun.Finish(ready, KeepIntentSender.Start(Host, ready.Decision)),
+            KeepSharePrepared.Settled settled => settled.Report,
             _ => throw new InvalidOperationException("The list came back as neither ready nor settled."),
         };
+        notice = report.Sentence;
+        if (report.Outcome == KeepShareOutcome.Sent)
+        {
+            // The list went: the hand-off for this week is taken away and not offered again (a small local write, off the UI thread).
+            _ = Task.Run(() => KeepHandoffNotice.Sent(Host, week, weekStart));
+        }
+
         RaiseChanged();
     }
+
+    private const string NoWeekToShopFor = "There’s no planned week to shop for yet, so no list was sent.";
+
+    private MealWeek? PlannedWeek() =>
+        weekRead is MealWeekScreenRead.Ready { Snapshot.Week: { IsPlanned: true } week } ? week : null;
 
     private void OnSwitch(MealsView chosen)
     {
@@ -393,6 +416,9 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         _ = Task.Run(() =>
         {
             var week = ReadWeek(currentWeek);
+
+            // Whether this week's list is waiting for Keep (D90): stated wherever the week is read, so the dog-ear says it without a pass.
+            KeepHandoffNotice.Refresh(Host, week);
             RecipeBoxRead result;
             try
             {
@@ -431,6 +457,38 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         read = result;
         weekRead = week;
         Loading = false;
+        RaiseChanged();
+        if (shareWhenReady)
+        {
+            shareWhenReady = false;
+            ShareList();
+        }
+    }
+
+    /// <summary>
+    /// The Waiting page's Send to Keep (D90): turns to This week and shares the list as soon as the week and the box have been read, the same share
+    /// Share the list makes. With no planned week to shop for, the page says so.
+    /// </summary>
+    public void ShareWhenReady()
+    {
+        view = MealsView.ThisWeek;
+        if (Loading || read is null || weekRead is null)
+        {
+            shareWhenReady = true;
+        }
+        else
+        {
+            ShareList();
+        }
+
+        RaiseChanged();
+    }
+
+    /// <summary>The Waiting page's Scan a card: turns to the recipe box, where the scan starts.</summary>
+    public void ShowBox()
+    {
+        view = MealsView.RecipeBox;
+        selection = CardSelection.None;
         RaiseChanged();
     }
 
@@ -798,16 +856,16 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         TakePhoto(capture.PhotoPath);
     }
 
-    // The photograph is shrunk and re-encoded into memory off the UI thread, and its file deleted whatever that came to.
+    // The photograph is shrunk into the pieces Claude reads in full (turned upright first) and re-encoded into memory off the UI thread, and its file deleted whatever that came to.
     private void TakePhoto(string photo)
     {
         _ = Task.Run(() =>
         {
-            byte[]? page = null;
+            RecipePage? page = null;
             Exception? failure = null;
             try
             {
-                page = AtePhotoScaler.Read(photo);
+                page = RecipePageScaler.Read(photo) ?? new RecipePage([]);
             }
             catch (Exception e) when (e is IOException or ArgumentException or Java.Lang.Exception)
             {
@@ -823,7 +881,7 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         });
     }
 
-    private void PhotoTaken(byte[]? page, Exception? failure)
+    private void PhotoTaken(RecipePage? page, Exception? failure)
     {
         cameraBusy = false;
         photoLoop ??= new RecipePhotoLoop();

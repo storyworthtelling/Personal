@@ -13,6 +13,7 @@ using Constitution.Infrastructure.Household;
 using Constitution.Infrastructure.Meals;
 using Constitution.Infrastructure.Workouts;
 using Constitution.Services;
+using Constitution.Settings;
 using Constitution.WorkoutDelivery;
 using Constitution.WorkoutWeek;
 
@@ -64,6 +65,9 @@ public static class MealWeekServices
     public const string DecisionFile = "decided-weeks.json";
     public const string StampFile = "pass-stamp.json";
 
+    /// <summary>The Sunday whose grocery list last went to Keep (<see cref="KeepHandoffNotice"/>), one line.</summary>
+    public const string KeepSentFile = "keep-sent.txt";
+
     public static async Task<MealWeekOutcome> RunAsync(Context context, CancellationToken cancellation)
     {
         var turn = await TryRunAsync(context, cancellation);
@@ -94,13 +98,21 @@ public static class MealWeekServices
         {
             // The run never started, so it wrote no line of its own.
             new MealsLog(appContext).Outcome(MealWeekTrail.LogPhrase(stop.Outcome));
+            StateTheNotices(stop.Outcome);
             return stop.Outcome;
         }
 
         var ready = (MealWeekPreparation.Ready)prepared;
         var seams = Assemble(appContext, WorkoutWeekCalendarSeams.Create(appContext, KeyFamily.HouseholdMeal));
-        return await MealWeekRun.RunAsync(ready.Inputs, seams, cancellation);
+        var outcome = await MealWeekRun.RunAsync(ready.Inputs, seams, cancellation);
+        StateTheNotices(outcome);
+        return outcome;
     }
+
+    // Phase 2, release 1: a week that could not be planned used to leave nothing behind the dog-ear, so the plan simply never appeared.
+    // The run now says why (the box short of ten is the box's own notice), and a run that plans takes it away. The trail keeps its line as before.
+    private static void StateTheNotices(MealWeekOutcome outcome) =>
+        ConnectionNoticeBoard.With(board => MealWeekNotices.Apply(board, outcome, DateTimeOffset.UtcNow));
 
     /// <summary>
     /// What a pass is for: the recipes of the week in progress (only while one is inside its hour), the meal run, then the deadline step, whichever of them is due (<see cref="MealWeekPass"/>,
@@ -347,6 +359,9 @@ public static class MealWeekServices
             new MealsLog(appContext),
             new MealDeadlineCalendar(calendar.CalendarWriter, calendar.EventEditor, calendar.WrittenKeys));
     }
+
+    /// <summary>Where the Sunday whose list last went to Keep is kept.</summary>
+    internal static string KeepSentPathOf(Context context) => Path.Combine(FolderOf(context.ApplicationContext ?? context), KeepSentFile);
 
     private static string FolderOf(Context appContext) => Path.Combine(NoBackupRoot(appContext), FolderName);
 

@@ -189,7 +189,7 @@ public class CameraSourceTests
         var take = area[area.IndexOf("private void TakePhoto(", StringComparison.Ordinal)..];
         take = take[..take.IndexOf("private void PhotoTaken(", StringComparison.Ordinal)];
 
-        Assert.Contains("AtePhotoScaler.Read(photo)", take, StringComparison.Ordinal);
+        Assert.Contains("RecipePageScaler.Read(photo)", take, StringComparison.Ordinal);
         Assert.Matches(@"finally\s*\{[^}]*CameraCaptureLauncher\.Delete\(photo\)", take);
         Assert.Contains("CameraEvent.PhotoKept", take, StringComparison.Ordinal);
     }

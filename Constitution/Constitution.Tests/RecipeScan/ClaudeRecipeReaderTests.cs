@@ -81,6 +81,35 @@ public class ClaudeRecipeReaderTests
         Assert.Equal(["max_tokens", "messages", "model", "system"], root.EnumerateObject().Select(property => property.Name).Order().ToArray());
     }
 
+    [Fact]
+    public async Task APageInPiecesSendsEachPieceAfterItsLabel()
+    {
+        var (reader, handler, _) = Make(_ => Reply(GoodReply));
+
+        await reader.ReadAsync([new RecipePage([Page(0x31), Page(0x32)]), Page(0x33)], CancellationToken.None);
+
+        using var body = JsonDocument.Parse(handler.Body);
+        var content = body.RootElement.GetProperty("messages")[0].GetProperty("content");
+        Assert.Equal(6, content.GetArrayLength());
+        Assert.Equal(RecipePhotoPrompt.PieceLabel(1, 2, 1, 2), content[0].GetProperty("text").GetString());
+        Assert.Equal(0x31, PageAt(content, 1)[^3]);
+        Assert.Equal(RecipePhotoPrompt.PieceLabel(1, 2, 2, 2), content[2].GetProperty("text").GetString());
+        Assert.Equal(0x32, PageAt(content, 3)[^3]);
+        Assert.Equal(0x33, PageAt(content, 4)[^3]);
+        Assert.Equal(RecipePhotoPrompt.Question(2), content[5].GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task APieceThatIsNotAWholeJpegStopsTheRead()
+    {
+        var (reader, handler, _) = Make(_ => Reply(GoodReply));
+
+        var read = await reader.ReadAsync([new RecipePage([Page(1), [1, 2, 3]])], CancellationToken.None);
+
+        Assert.IsType<RecipePhotoRead.Unreadable>(read);
+        Assert.Null(handler.Request);
+    }
+
     private static byte[] PageAt(JsonElement content, int index)
     {
         Assert.Equal("image", content[index].GetProperty("type").GetString());
@@ -134,7 +163,7 @@ public class ClaudeRecipeReaderTests
     {
         var (reader, handler, _) = Make(_ => Reply(GoodReply));
 
-        var read = await reader.ReadAsync([Page(1), [1, 2, 3, 4]], CancellationToken.None);
+        var read = await reader.ReadAsync([Page(1), new byte[] { 1, 2, 3, 4 }], CancellationToken.None);
 
         Assert.Equal(RecipePhotoText.PageUnreadableSentence, Assert.IsType<RecipePhotoRead.Unreadable>(read).Sentence);
         Assert.Equal(0, handler.Calls);

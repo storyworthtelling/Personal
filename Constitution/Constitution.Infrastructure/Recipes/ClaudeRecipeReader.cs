@@ -24,7 +24,7 @@ namespace Constitution.Infrastructure.Recipes;
 public sealed class ClaudeRecipeReader(HttpClient http, IOptions<ClaudeVisionOptions> options, ICredentialHealthSink? health = null)
     : IRecipePhotoReader
 {
-    /// <summary>The largest page that is sent. The service takes five megabytes an image; this leaves room on a mobile upload.</summary>
+    /// <summary>The largest page, or piece of a page, that is sent. The service takes five megabytes an image; this leaves room on a mobile upload.</summary>
     public const int LargestPageBytes = 4_000_000;
 
     // A long recipe is a few hundred lines; this leaves room without letting a runaway reply run on.
@@ -34,7 +34,7 @@ public sealed class ClaudeRecipeReader(HttpClient http, IOptions<ClaudeVisionOpt
     private readonly ClaudeVisionOptions settings = options.Value;
     private readonly ClaudeMessagesClient claude = new(http, () => options.Value.ApiKey, health);
 
-    public async Task<RecipePhotoRead> ReadAsync(IReadOnlyList<byte[]> pages, CancellationToken cancellation)
+    public async Task<RecipePhotoRead> ReadAsync(IReadOnlyList<RecipePage> pages, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(pages);
         if (string.IsNullOrWhiteSpace(settings.ApiKey))
@@ -48,14 +48,30 @@ public sealed class ClaudeRecipeReader(HttpClient http, IOptions<ClaudeVisionOpt
         }
 
         var content = new List<ClaudeBlock>(pages.Count + 1);
-        foreach (var page in pages)
+        for (var number = 1; number <= pages.Count; number++)
         {
-            if (page is null || page.Length == 0 || page.Length > LargestPageBytes || JpegScrub.WithoutMetadata(page) is not { } picture)
+            var page = pages[number - 1];
+            if (page is null || page.Pieces.Count == 0)
             {
                 return new RecipePhotoRead.Unreadable(RecipePhotoText.PageUnreadableSentence);
             }
 
-            content.Add(ClaudeBlock.Image("image/jpeg", Convert.ToBase64String(picture)));
+            for (var part = 1; part <= page.Pieces.Count; part++)
+            {
+                var piece = page.Pieces[part - 1];
+                if (piece is null || piece.Length == 0 || piece.Length > LargestPageBytes || JpegScrub.WithoutMetadata(piece) is not { } picture)
+                {
+                    return new RecipePhotoRead.Unreadable(RecipePhotoText.PageUnreadableSentence);
+                }
+
+                // A page in parts names each part, so the overlap is read once and the parts in order; a whole page goes as it always did.
+                if (page.Pieces.Count > 1)
+                {
+                    content.Add(ClaudeBlock.Text(RecipePhotoPrompt.PieceLabel(number, pages.Count, part, page.Pieces.Count)));
+                }
+
+                content.Add(ClaudeBlock.Image("image/jpeg", Convert.ToBase64String(picture)));
+            }
         }
 
         content.Add(ClaudeBlock.Text(RecipePhotoPrompt.Question(pages.Count)));

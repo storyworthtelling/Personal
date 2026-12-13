@@ -23,4 +23,28 @@ public class OrphansWiredTests
         Assert.Contains("BodyBackupNote.For(", Head("Constitution.Android/Services/BodyBackups.cs"), StringComparison.Ordinal);
         Assert.Contains("BodyBackups.LastNote", Head("Constitution.Android/SettingsArea.cs"), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void TheMealRunStatesItsNotices()
+    {
+        Assert.Contains("MealWeekNotices.Apply(", Head("Constitution.Android/MealWeek/MealWeekServices.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheGroceryHandoffIsStatedAfterAPassAndWhenTheWeekIsRead()
+    {
+        Assert.Contains("KeepHandoffNotice.Refresh(", Head("Constitution.Android/MealWeek/MealWeekWorker.cs"), StringComparison.Ordinal);
+        Assert.Contains("KeepHandoffNotice.Refresh(", Head("Constitution.Android/MealsArea.cs"), StringComparison.Ordinal);
+        Assert.Contains("KeepHandoffNotice.Sent(", Head("Constitution.Android/MealsArea.cs"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SendToKeepAndScanACardOpenTheMealsTab()
+    {
+        var activity = Head("Constitution.Android/ConstitutionActivity.cs");
+
+        Assert.Contains("WaitingActionId.SendToKeep", activity, StringComparison.Ordinal);
+        Assert.Contains("WaitingActionId.ScanCard", activity, StringComparison.Ordinal);
+        Assert.Contains(".ShareWhenReady(", activity, StringComparison.Ordinal);
+    }
 }
