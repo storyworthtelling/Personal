@@ -63,9 +63,23 @@ Answers cited as **A#** are in [`P14-OWNER-ANSWERS.md`](P14-OWNER-ANSWERS.md).
 
 ### 4.1 The face's minute colour
 
-The face's hour shape takes a hue from the minute, going round the full colour wheel once an hour:
-red at the top of the hour, through yellow, green, blue and violet, and back to red (A34). Its
-lightness and saturation stay fixed, so a shape is equally bright at every minute.
+The face's hour shape takes its colour from the minute, going round the **painter's wheel** once an
+hour (A34; Phase 2, release 1, the owner's approved mock-up, "brighter"): the primaries red, yellow and
+blue at :00, :20 and :40, and between them their complements, orange (blue's) at :10, green (red's) at
+:30 and purple (yellow's) at :50, then back to red.
+
+| Minute | :00 | :10 | :20 | :30 | :40 | :50 |
+|---|---|---|---|---|---|---|
+| Colour | red | orange | yellow | green | blue | purple |
+
+- Between two stops the colour eases on a half cosine (slow off a stop, slow onto the next) and is
+  mixed in OKLCH the shorter way round the hue wheel, so purple returns to red through magenta.
+- **The colours are true**, not held to one brightness: yellow is far lighter than blue, so a yellow
+  minute reads as yellow. This replaces the first face's fixed lightness and saturation.
+- The rim and the after-noon ring are the colour mixed 55% with white (the ring drawn at 70%); the
+  date is the colour mixed 70% with a mid grey; always-on keeps a third of the rim's lightness.
+- The stops are tokens (`WatchTokens.Face.Wheel`); `FaceColour` mixes them and FaceStudio writes one
+  colour a minute into the face.
 
 ### 4.2 Each app's day colour
 
