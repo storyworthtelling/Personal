@@ -64,6 +64,9 @@ public sealed record BookRecord(
 
     /// <summary>The series' other books, in the order they were written: what the book can be placed against.</summary>
     public IReadOnlyList<string> OtherBooks { get; init; } = [];
+
+    /// <summary>Whether the jacket carries its own title, so the page does not band it across a second time.</summary>
+    public bool JacketLettered { get; init; }
 }
 
 /// <summary>A series' bible as the correction screen shows it: which series, what it is called, and the bible.</summary>

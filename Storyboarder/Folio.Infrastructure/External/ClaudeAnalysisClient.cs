@@ -58,6 +58,22 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
         "linework, colour palette, lighting and mood — in a single vivid sentence an illustrator could " +
         "follow consistently. Respond with ONLY a JSON object: {\"artStyle\":string}. No prose outside the JSON.";
 
+    // The jacket's brief (owner's ruling, Phase 2, release 1): the book dressed the way its own genre
+    // dresses its jackets, so a thriller does not come back looking like a watercolour.
+    private const string JacketBriefInstruction =
+        "You are the art director of a publisher, briefing a jacket designer for the front of this book. " +
+        "From its title, genre, logline and synopsis, decide how books of this genre are dressed on the " +
+        "shelf now (a prize-list literary hardback, an airport thriller, an illustrated fantasy, and so on) " +
+        "and brief one jacket in that manner: the single image, its medium and finish, the palette with one " +
+        "accent, the composition and where the title sits, and the style of the title's lettering. Never " +
+        "name a real artist, designer, publisher or book. Two to four sentences. Respond with ONLY a JSON " +
+        "object: {\"brief\":string}. No prose outside the JSON.";
+
+    private const string JacketLetteringInstruction =
+        "You are proofreading a book jacket. Transcribe every word lettered on it, exactly as it is spelt " +
+        "there, letter for letter, in reading order, even where it is misspelt. Do not correct anything. " +
+        "Respond with ONLY a JSON object: {\"lettering\":string}, empty when nothing is lettered.";
+
     // One detected scene, judged on its own (release A3–A4). Nudge never write: the verdict and the notes
     // point at problems and never supply the author's sentences.
     private const string SceneJudgementInstruction =
@@ -362,6 +378,40 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
         var dto = JsonResponse.Deserialize<ArtStyleDto>(json);
         return dto?.ArtStyle?.Trim() ?? string.Empty;
     }
+
+    public async Task<string> WriteJacketBrief(
+        string title, string genre, string logline, string synopsis, CancellationToken cancellationToken)
+    {
+        var userContent =
+            $"TITLE: {title}\n\nGENRE: {genre}\n\nLOGLINE: {logline}\n\nSYNOPSIS:\n{synopsis}";
+
+        // Best-effort like the art style: an unreadable reply is an empty brief, and the jacket is then
+        // painted from the genre (JacketBrief.OrPlain).
+        var reply = await SendMessage(JacketBriefInstruction, userContent, cancellationToken, model: options.FastModel);
+        var json = JsonResponse.ExtractObject(reply);
+        return json is null ? string.Empty : JsonResponse.Deserialize<JacketBriefDto>(json)?.Brief?.Trim() ?? string.Empty;
+    }
+
+    public async Task<string> ReadJacketLettering(byte[] jacket, CancellationToken cancellationToken)
+    {
+        object[] content =
+        [
+            new { type = "image", source = new { type = "base64", media_type = ImageMediaType(jacket), data = Convert.ToBase64String(jacket) } },
+            new { type = "text", text = "Transcribe the lettering on this jacket." },
+        ];
+        object[] system = [new { type = "text", text = JacketLetteringInstruction }];
+
+        var reply = await SendRaw(system, content, options.MaxTokens, options.Model, nameof(ReadJacketLettering),
+            options.Effort, cancellationToken);
+        var json = JsonResponse.ExtractObject(reply);
+        return json is null ? string.Empty : JsonResponse.Deserialize<JacketLetteringDto>(json)?.Lettering ?? string.Empty;
+    }
+
+    // Gemini answers in PNG or JPEG; the Messages API wants the right one named.
+    private static string ImageMediaType(byte[] image) =>
+        image is [0xFF, 0xD8, ..] ? "image/jpeg"
+        : image is [(byte)'R', (byte)'I', (byte)'F', (byte)'F', ..] ? "image/webp"
+        : "image/png";
 
     // The image-prompt request's content: the one place it is built, for the direct call and the batch.
     private static string SceneImageContent(
@@ -1686,6 +1736,16 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
     private sealed class ArtStyleDto
     {
         public string? ArtStyle { get; set; }
+    }
+
+    private sealed class JacketBriefDto
+    {
+        public string? Brief { get; set; }
+    }
+
+    private sealed class JacketLetteringDto
+    {
+        public string? Lettering { get; set; }
     }
 
     private sealed class ChapterNotesDto

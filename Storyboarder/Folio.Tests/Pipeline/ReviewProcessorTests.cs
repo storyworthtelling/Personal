@@ -221,8 +221,13 @@ public class ReviewProcessorTests : IDisposable
             .ReturnsAsync(() => SampleImages.Png());
 
         gemini.Setup(g => g.GenerateJacket(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => SampleImages.Png());
+        claude.Setup(c => c.WriteJacketBrief(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("A jacket in the manner of its genre.");
+        claude.Setup(c => c.ReadJacketLettering(It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("Quest");
     }
 
     public void Dispose()
@@ -1363,10 +1368,39 @@ public class ReviewProcessorTests : IDisposable
     /// already declined, and CoverPath stays null so the render falls back to the page's own ink.
     /// </summary>
     [Fact]
+    public async Task TheJacketIsLetteredWithTheBooksTitleAndSaysSo()
+    {
+        var id = SeedManuscript();
+        await DriveToCompletion(NewProcessor());
+
+        using var context = database.NewContext();
+        var novel = context.Novels.Single(n => n.Id == id);
+        Assert.NotNull(novel.CoverPath);
+        Assert.True(novel.JacketLettered);
+        gemini.Verify(g => g.GenerateJacket("Quest", It.IsAny<string>(), true, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AJacketMisspeltTwiceIsPaintedWordless()
+    {
+        claude.Setup(c => c.ReadJacketLettering(It.IsAny<byte[]>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync("Qeust");
+
+        var id = SeedManuscript();
+        await DriveToCompletion(NewProcessor());
+
+        using var context = database.NewContext();
+        var novel = context.Novels.Single(n => n.Id == id);
+        Assert.NotNull(novel.CoverPath);
+        Assert.False(novel.JacketLettered);
+        gemini.Verify(g => g.GenerateJacket("Quest", It.IsAny<string>(), false, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task Review_StillCompletes_WhenTheJacketIsRefused()
     {
         gemini.Setup(g => g.GenerateJacket(
-                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ImageContentBlockedException("refused", ImageBlockReason.Safety));
 
         var id = SeedManuscript();

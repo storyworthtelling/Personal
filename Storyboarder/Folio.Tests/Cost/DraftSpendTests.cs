@@ -101,4 +101,14 @@ public class DraftSpendTests
 
         Assert.Contains("over the $2 aim", spend.Line(1, ProjectStage.Completed));
     }
+
+    [Fact]
+    public void AJacketIsPricedAtTheJacketModelsRate()
+    {
+        var spend = DraftSpend.None.AddPicture(batched: false, ModelPrices.JacketPicture);
+
+        Assert.Equal(1, spend.Pictures);
+        Assert.Equal(ModelPrices.JacketPicture, spend.PictureDollars);
+        Assert.True(ModelPrices.JacketPicture > ModelPrices.Picture);
+    }
 }

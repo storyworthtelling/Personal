@@ -88,7 +88,7 @@ public class CoverTests : IDisposable
         var id = Seed();
         var service = NewService();
 
-        await service.SetPaintedCoverAsync(id, [9, 9, 9], CancellationToken.None);
+        await service.SetPaintedCoverAsync(id, [9, 9, 9], lettered: false, CancellationToken.None);
 
         var status = await service.GetStatusAsync(id, CancellationToken.None);
         Assert.NotNull(status!.CoverPath);
@@ -107,7 +107,7 @@ public class CoverTests : IDisposable
         await service.ReplaceCoverAsync(id, [1, 2, 3], CancellationToken.None);
         var theirs = (await service.GetStatusAsync(id, CancellationToken.None))!.CoverPath;
 
-        await service.SetPaintedCoverAsync(id, [9, 9, 9], CancellationToken.None);
+        await service.SetPaintedCoverAsync(id, [9, 9, 9], lettered: false, CancellationToken.None);
 
         var now = (await service.GetStatusAsync(id, CancellationToken.None))!.CoverPath;
         Assert.NotEqual(theirs, now);
@@ -123,9 +123,9 @@ public class CoverTests : IDisposable
         var service = NewService();
         await service.ReplaceCoverAsync(id, [1, 2, 3], CancellationToken.None);
         var theirs = (await service.GetStatusAsync(id, CancellationToken.None))!.CoverPath;
-        await service.SetPaintedCoverAsync(id, [9, 9, 9], CancellationToken.None);
+        await service.SetPaintedCoverAsync(id, [9, 9, 9], lettered: false, CancellationToken.None);
 
-        await service.RestoreCoverAsync(id, theirs, wasOwners: true, CancellationToken.None);
+        await service.RestoreCoverAsync(id, theirs, wasOwners: true, wasLettered: false, CancellationToken.None);
 
         var status = await service.GetStatusAsync(id, CancellationToken.None);
         Assert.Equal(theirs, status!.CoverPath);
@@ -138,9 +138,9 @@ public class CoverTests : IDisposable
     {
         var id = Seed();
         var service = NewService();
-        await service.SetPaintedCoverAsync(id, [9, 9, 9], CancellationToken.None);
+        await service.SetPaintedCoverAsync(id, [9, 9, 9], lettered: false, CancellationToken.None);
 
-        await service.RestoreCoverAsync(id, null, wasOwners: false, CancellationToken.None);
+        await service.RestoreCoverAsync(id, null, wasOwners: false, wasLettered: false, CancellationToken.None);
 
         Assert.Null((await service.GetStatusAsync(id, CancellationToken.None))!.CoverPath);
     }
@@ -170,5 +170,45 @@ public class CoverTests : IDisposable
 
         var path = (await service.GetStatusAsync(id, CancellationToken.None))!.CoverPath;
         Assert.Contains(id.ToString(), path, StringComparison.Ordinal);
+    }
+
+    // Phase 2, release 1: a painted jacket may carry its own title, and the desk must know whether it does.
+    [Fact]
+    public async Task ALetteredJacketIsRecordedAsLettered()
+    {
+        var id = Seed();
+        var service = NewService();
+
+        await service.SetPaintedCoverAsync(id, [9, 9, 9], lettered: true, CancellationToken.None);
+
+        var status = await service.GetStatusAsync(id, CancellationToken.None);
+        Assert.True(status!.JacketLettered);
+        Assert.True((await service.GetBookAsync(id, CancellationToken.None))!.JacketLettered);
+    }
+
+    [Fact]
+    public async Task TheOwnersCoverIsNeverTakenAsLettered()
+    {
+        var id = Seed();
+        var service = NewService();
+        await service.SetPaintedCoverAsync(id, [9, 9, 9], lettered: true, CancellationToken.None);
+
+        await service.ReplaceCoverAsync(id, [1, 2, 3], CancellationToken.None);
+
+        Assert.False((await service.GetStatusAsync(id, CancellationToken.None))!.JacketLettered);
+    }
+
+    [Fact]
+    public async Task TheUndoPutsTheLetteringBackWithTheJacket()
+    {
+        var id = Seed();
+        var service = NewService();
+        await service.SetPaintedCoverAsync(id, [9, 9, 9], lettered: true, CancellationToken.None);
+        var lettered = (await service.GetStatusAsync(id, CancellationToken.None))!.CoverPath;
+        await service.ReplaceCoverAsync(id, [1, 2, 3], CancellationToken.None);
+
+        await service.RestoreCoverAsync(id, lettered, wasOwners: false, wasLettered: true, CancellationToken.None);
+
+        Assert.True((await service.GetStatusAsync(id, CancellationToken.None))!.JacketLettered);
     }
 }

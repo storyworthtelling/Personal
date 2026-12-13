@@ -338,14 +338,14 @@ public partial class MainPage : FolioBinderPage
             return;
         }
 
-        var (was, wasOwners) = (status.CoverPath, status.CoverIsOwners);
+        var (was, wasOwners, wasLettered) = (status.CoverPath, status.CoverIsOwners, status.JacketLettered);
         using (var scope = IPlatformApplication.Current!.Services.CreateScope())
         {
             await scope.ServiceProvider.GetRequiredService<ProjectService>()
                 .ReplaceCoverAsync(status.Id, bytes, CancellationToken.None);
         }
 
-        OfferUndo("Cover replaced", () => _ = RestoreCover(status.Id, was, wasOwners));
+        OfferUndo("Cover replaced", () => _ = RestoreCover(status.Id, was, wasOwners, wasLettered));
         await RefreshAsync();
     }
 
@@ -359,24 +359,26 @@ public partial class MainPage : FolioBinderPage
     /// </summary>
     private async Task RepaintCover(NovelStatus status)
     {
-        var (was, wasOwners) = (status.CoverPath, status.CoverIsOwners);
+        var (was, wasOwners, wasLettered) = (status.CoverPath, status.CoverIsOwners, status.JacketLettered);
         LastRunLabel.Text = $"Painting a jacket for {status.Title}…";
 
         try
         {
             using var scope = IPlatformApplication.Current!.Services.CreateScope();
             var gemini = scope.ServiceProvider.GetRequiredService<IGeminiImageClient>();
+            var claude = scope.ServiceProvider.GetRequiredService<IClaudeAnalysisClient>();
             var projects = scope.ServiceProvider.GetRequiredService<ProjectService>();
 
+            // The same jacket the pipeline paints: the genre's own manner, the title lettered on it.
             var report = await projects.GetReportAsync(status.Id, CancellationToken.None);
-            var jacket = await gemini.GenerateJacket(
+            var jacket = await new Folio.Infrastructure.Jackets.JacketPainter(claude, gemini).PaintAsync(
                 status.Title,
                 report?.Genre ?? string.Empty,
                 report?.Logline ?? string.Empty,
-                ArtStyles.Default,
+                report?.Synopsis ?? string.Empty,
                 CancellationToken.None);
 
-            await projects.SetPaintedCoverAsync(status.Id, jacket, CancellationToken.None);
+            await projects.SetPaintedCoverAsync(status.Id, jacket.Image, jacket.Lettered, CancellationToken.None);
         }
         catch (Exception ex)
         {
@@ -388,16 +390,16 @@ public partial class MainPage : FolioBinderPage
         LastRunLabel.Text = SettingsStore.LastRunSummary;
         OfferUndo(
             wasOwners ? "Your cover was replaced by a painted one" : "Cover repainted",
-            () => _ = RestoreCover(status.Id, was, wasOwners));
+            () => _ = RestoreCover(status.Id, was, wasOwners, wasLettered));
         await RefreshAsync();
     }
 
-    private async Task RestoreCover(Guid id, string? path, bool wasOwners)
+    private async Task RestoreCover(Guid id, string? path, bool wasOwners, bool wasLettered)
     {
         using (var scope = IPlatformApplication.Current!.Services.CreateScope())
         {
             await scope.ServiceProvider.GetRequiredService<ProjectService>()
-                .RestoreCoverAsync(id, path, wasOwners, CancellationToken.None);
+                .RestoreCoverAsync(id, path, wasOwners, wasLettered, CancellationToken.None);
         }
 
         await RefreshAsync();
@@ -536,7 +538,7 @@ public partial class MainPage : FolioBinderPage
             Margin = new Thickness(0, index == 0 ? 4 : 18, 0, 0),
         };
 
-        var cover = new FlatBook(row.Title, Jacket(status), 118, 148, tilt: CoverTilts[index % CoverTilts.Length])
+        var cover = new FlatBook(row.Title, Jacket(status), 118, 148, tilt: CoverTilts[index % CoverTilts.Length], lettered: status.JacketLettered)
         {
             VerticalOptions = LayoutOptions.Start,
         };

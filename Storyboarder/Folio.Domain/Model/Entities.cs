@@ -72,6 +72,13 @@ public class Novel
     public bool CoverAttempted { get; set; }
 
     /// <summary>
+    /// Whether the jacket now showing has the title lettered on it (Phase 2, release 1). A lettered jacket
+    /// is shown as it is; one that is not (painted wordless, or the owner's own) has the title banded
+    /// across it on the desk, as every jacket used to.
+    /// </summary>
+    public bool JacketLettered { get; set; }
+
+    /// <summary>
     /// How long the manuscript is, measured once when it is read in.
     ///
     /// <para>A column rather than a derivation: the shelf draws every spine's width from it, and the

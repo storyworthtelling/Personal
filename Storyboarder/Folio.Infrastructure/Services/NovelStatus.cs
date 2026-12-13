@@ -62,4 +62,6 @@ public sealed record NovelStatus(
     // Why the finished report did not reach the reMarkable, when delivery to it was asked for and failed.
     // Null when it arrived or was never asked for. The review still counts as delivered (the report is in
     // Drive and on the phone), so this is the only place the gap is visible.
-    string? DeliveryNote = null);
+    string? DeliveryNote = null,
+    // Whether the jacket carries its own title (Phase 2, release 1), so the desk does not band it again.
+    bool JacketLettered = false);

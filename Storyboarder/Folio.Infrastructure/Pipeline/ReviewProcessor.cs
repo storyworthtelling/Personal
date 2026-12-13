@@ -24,6 +24,8 @@ using Storyworthtelling.Remarkable;
 using Storyworthtelling.Voice;
 using Storyworthtelling.Pipeline;
 
+using Folio.Infrastructure.Jackets;
+
 namespace Folio.Infrastructure.Pipeline;
 
 // The heart of the app: advances one manuscript by one unit of work per call, idempotently and
@@ -1446,11 +1448,17 @@ public sealed class ReviewProcessor : IPipelineStep
 
             try
             {
-                var jacket = await gemini.GenerateJacket(novel.Title, report.Genre, report.Logline, novel.ArtStyle, cancellationToken);
+                // Painted the way the book's genre dresses its jackets, with its title lettered on it (owner's
+                // ruling, Phase 2, release 1); a jacket misspelt twice comes back wordless.
+                var jacket = await new JacketPainter(claude, gemini, logger)
+                    .PaintAsync(novel.Title, report.Genre, report.Logline, report.Synopsis, cancellationToken);
                 novel.CoverPath = imageStore.Save(
-                    Path.Combine(novel.Id.ToString(), "covers", $"{Guid.NewGuid():N}.png"), jacket);
-                SpentOnPicture(novel, batched: false);
+                    Path.Combine(novel.Id.ToString(), "covers", $"{Guid.NewGuid():N}.png"), jacket.Image);
+                for (var picture = 0; picture < jacket.Pictures; picture++)
+                    novel.SpendJson = DraftSpendCodec.Write(
+                        DraftSpendCodec.Read(novel.SpendJson).AddPicture(batched: false, ModelPrices.JacketPicture));
                 novel.CoverIsOwners = false;
+                novel.JacketLettered = jacket.Lettered;
                 ClearCallFailures(novel);
             }
             catch (ImageContentBlockedException blocked)
