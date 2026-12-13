@@ -32,6 +32,10 @@ public static class DriveQuery
 
     public static string MimeTypeIs(string mimeType) => $"mimeType={Literal(mimeType)}";
 
+    /// <summary>Files carrying this app property, both quoted (Plate finds a scan it already uploaded by its mark).</summary>
+    public static string AppPropertyIs(string key, string value) =>
+        $"appProperties has {{ key={Literal(key)} and value={Literal(value)} }}";
+
     public static string And(params string[] clauses) => string.Join(" and ", clauses);
 }
 

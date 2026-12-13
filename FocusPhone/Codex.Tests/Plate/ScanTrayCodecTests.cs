@@ -35,8 +35,15 @@ public class ScanTrayCodecTests
     }
 
     [Fact]
-    public void AnEmptyTrayIsNotWorthKeeping()
+    public void AnEmptyTrayKeepsTheDoorItWasOpenedAt()
     {
-        Assert.Null(ScanTrayCodec.Read(ScanTrayCodec.Write(ScanTray.For(ScanDestination.Drive))));
+        // Phase 2, release 1: the door is picked before the scanner opens, so an empty tray is what Android kills
+        // behind the scanner. Not keeping it brought every such scan back through the Drive door, and a scan meant
+        // for the reMarkable never went there.
+        var read = ScanTrayCodec.Read(ScanTrayCodec.Write(ScanTray.For(ScanDestination.Remarkable)));
+
+        Assert.NotNull(read);
+        Assert.Equal(ScanDestination.Remarkable, read.Destination);
+        Assert.False(read.HasPages);
     }
 }

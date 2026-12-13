@@ -57,11 +57,11 @@ public sealed class PlateRemarkable(VoiceGoogleAccount account)
     }
 
     /// <summary>
-    /// Sends a finished PDF to the root of the paired tablet. Throws rather than swallowing:
-    /// the caller is a screen with a status line, and a delivery that silently did nothing
-    /// is the failure this phase exists to stop.
+    /// Sends a finished PDF to the root of the paired tablet, streamed from its file with its length stated, so a long
+    /// scan is never held whole in memory (Phase 2, release 1). Throws rather than swallowing: the caller settles the
+    /// failure into the owed scans and the dog-ear says it.
     /// </summary>
-    public async Task DeliverToRoot(string title, byte[] pdf, CancellationToken cancellationToken = default)
+    public async Task DeliverToRoot(string title, Stream pdf, long length, CancellationToken cancellationToken = default)
     {
         if (!IsPaired)
         {
@@ -75,7 +75,7 @@ public sealed class PlateRemarkable(VoiceGoogleAccount account)
             new LiveOptions<RemarkableOptions>(() => new RemarkableOptions { DeviceToken = DeviceToken }),
             HeadCredentialHealth.Store(),
             HeadLog.Trail(LogSources.Remarkable));
-        await new PaperDelivery(tablet).DeliverToRemarkableRoot(title, pdf, cancellationToken);
+        await new PaperDelivery(tablet).DeliverToRemarkableRoot(title, pdf, length, cancellationToken);
     }
 
     /// <summary>

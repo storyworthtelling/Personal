@@ -1,9 +1,11 @@
+using Storyworthtelling.Time;
+
 namespace Codex.Domain.Plate;
 
-/// <summary>Why a scan did not reach the reMarkable, as the head classified it.</summary>
+/// <summary>Why a scan did not reach a place, as the head classified it.</summary>
 public enum ScanSendProblem
 {
-    /// <summary>The phone had no network: nothing is wrong with the scan or the tablet.</summary>
+    /// <summary>The phone had no network: nothing is wrong with the scan or the place.</summary>
     NoNetwork,
 
     /// <summary>Over the tablet's size limit, refused before a byte was sent; trying again changes nothing.</summary>
@@ -14,21 +16,93 @@ public enum ScanSendProblem
 
     /// <summary>Anything else: worth another try.</summary>
     Failed,
+
+    /// <summary>The reMarkable isn't paired on this phone.</summary>
+    NotPaired,
+
+    /// <summary>Plate isn't signed in to Google, so Drive can't be reached.</summary>
+    NotSignedIn,
+
+    /// <summary>The scan's file is no longer under Documents.</summary>
+    Gone,
 }
 
+/// <summary>What a Try again on the scan dog-ear does.</summary>
+public enum ScanNoticeAction
+{
+    /// <summary>Try every waiting place now.</summary>
+    TryAgain,
+
+    /// <summary>Dismiss what Plate stopped trying.</summary>
+    Dismiss,
+}
+
+/// <summary>The dog-ear on the Scan tab while a scan hasn't arrived somewhere it's owed.</summary>
+public sealed record ScanNotice(string Headline, string Detail, ScanNoticeAction Action);
+
 /// <summary>
-/// What Plate says when a scan does not reach the reMarkable (audit 11 §21). It used to say "the reMarkable refused it"
-/// with the raw message whatever happened — blaming the tablet for a phone with no network, and offering nothing to do.
-/// The scan is filed under Documents before it is sent, so every sentence opens by saying so and then says what next.
+/// What Plate says about a scan that hasn't arrived (audit 11 §21; Phase 2, release 1). It used to say "the
+/// reMarkable refused it" with the raw message whatever happened, in a status line that went at the next screen. The
+/// scan is filed under Documents before it is sent, so the notice says so, says what went wrong, and either keeps
+/// trying or says it stopped.
 /// </summary>
 public static class ScanSendWords
 {
-    public static string NotSent(ScanSendProblem problem, string? reason) => problem switch
+    /// <summary>Problems trying again can't mend, so the place is let go at once.</summary>
+    public static bool IsFinal(ScanSendProblem problem) =>
+        problem is ScanSendProblem.TooLarge or ScanSendProblem.TabletRefused or ScanSendProblem.Gone;
+
+    /// <summary>The line when a place took it.</summary>
+    public static string Landed(ScanLeg leg) => leg == ScanLeg.Remarkable ? "On the reMarkable" : "In Drive";
+
+    /// <summary>The dog-ear, or null while nothing has failed. What was let go is said before what is still trying.</summary>
+    public static ScanNotice? Notice(ScanErrands errands)
     {
-        ScanSendProblem.NoNetwork =>
-            "Saved to Documents. There’s no network, so it hasn’t gone to the reMarkable — send it again once you’re back online.",
-        ScanSendProblem.TooLarge => $"Saved to Documents. It can’t go to the reMarkable: {reason}.",
-        ScanSendProblem.TabletRefused => $"Saved to Documents. The reMarkable didn’t take it: {reason}.",
-        _ => "Saved to Documents. It didn’t reach the reMarkable — send it again to try once more.",
+        if (errands.LetGoes is { Count: > 0 } letGo)
+        {
+            var first = letGo[0];
+            var saved = letGo.All(o => o.Problem == ScanSendProblem.Gone) ? "" : "It’s saved in Documents. ";
+            return new ScanNotice(
+                Headline(letGo, "A scan didn’t reach {0}", "{0} didn’t reach {1}", "{0} didn’t arrive"),
+                $"{saved}Plate stopped trying: {Why(first)}.",
+                ScanNoticeAction.Dismiss);
+        }
+
+        var failing = errands.Waiting.Where(o => o.Failures > 0).ToList();
+        if (failing.Count == 0)
+        {
+            return null;
+        }
+
+        return new ScanNotice(
+            Headline(failing, "A scan hasn’t reached {0} yet", "{0} haven’t reached {1} yet", "{0} haven’t arrived yet"),
+            $"It’s saved in Documents, and Plate tries again each time it opens: {Why(failing[0])}.",
+            ScanNoticeAction.TryAgain);
+    }
+
+    private static string Headline(IReadOnlyList<OwedScan> owed, string one, string manyOnePlace, string manyPlaces)
+    {
+        var scans = owed.Select(o => o.Id).Distinct().Count();
+        var places = owed.Select(o => o.Leg).Distinct().ToList();
+        if (scans == 1 && places.Count == 1)
+        {
+            return string.Format(one, Place(places[0]));
+        }
+        var count = Quantities.Count(scans, "scan");
+        return places.Count == 1 ? string.Format(manyOnePlace, count, Place(places[0])) : string.Format(manyPlaces, count);
+    }
+
+    private static string Place(ScanLeg leg) => leg == ScanLeg.Remarkable ? "the reMarkable" : "Drive";
+
+    private static string Why(OwedScan owed) => owed.Problem switch
+    {
+        ScanSendProblem.NoNetwork => "there’s no network",
+        ScanSendProblem.TooLarge => $"it’s too large for the reMarkable ({owed.Reason ?? "over its limit"})",
+        ScanSendProblem.TabletRefused => $"the reMarkable didn’t take it ({owed.Reason ?? "no reason given"})",
+        ScanSendProblem.NotPaired => "the reMarkable isn’t paired — pair it in Settings",
+        ScanSendProblem.NotSignedIn => "Plate isn’t signed in to Google — sign in from Settings",
+        ScanSendProblem.Gone => "it’s no longer in Documents",
+        _ when owed.LetGo => "it didn’t go through in a week of trying",
+        _ => "it didn’t go through",
     };
 }
