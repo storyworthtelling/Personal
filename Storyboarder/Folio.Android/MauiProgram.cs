@@ -96,6 +96,9 @@ public static class MauiProgram
         builder.Services.AddSingleton(_ => Storyworthtelling.Maui.Health.MauiCredentialHealth.Store());
         builder.Services.AddSingleton<ICredentialHealthSink>(sp => sp.GetRequiredService<Storyworthtelling.Voice.Health.CredentialHealthStore>());
 
+        // What each draft costs: the Claude client records every call, the pipeline keeps each draft's share
+        // and logs it when the draft settles (Phase 2, release 1).
+        builder.Services.AddSingleton<SpendMeter>();
         builder.Services.AddHttpClient<IClaudeAnalysisClient, ClaudeAnalysisClient>()
             .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromMinutes(10))
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);

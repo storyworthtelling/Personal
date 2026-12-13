@@ -430,6 +430,9 @@ namespace Folio.Infrastructure.Migrations
                     b.Property<long?>("ShelvedAtUtc")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("SpendJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("Stage")
                         .HasColumnType("INTEGER");
 
