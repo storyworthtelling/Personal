@@ -187,8 +187,11 @@ public static class BookshelfLayout
                 // by the renderer, right-aligned within this rect) needs that full height to actually
                 // hold the books up; the statue (left-aligned within it) draws shorter, off the same
                 // ratio the renderer reads from ShelfMetrics.
-                var bookendWidth = metrics.BookendWallWidth + metrics.BookendStatueWidth;
-                bookendRect = new LayoutRect(contentLeft, itemsBottom - rowHeight, contentLeft + bookendWidth, itemsBottom);
+                // A painted bookend (PaintedBookends) is its own shape at the brace's height; a drawn one keeps the
+                // wall-and-statue footprint.
+                var bookendWidth = PaintedBookends.Width(spec.BookendGlyph, metrics);
+                var bookendHeight = PaintedBookends.For(spec.BookendGlyph) is null ? rowHeight : PaintedBookends.Height(metrics);
+                bookendRect = new LayoutRect(contentLeft, itemsBottom - bookendHeight, contentLeft + bookendWidth, itemsBottom);
                 x += bookendWidth + metrics.ItemGap;
             }
 
@@ -220,7 +223,7 @@ public static class BookshelfLayout
     {
         var rows = new List<List<ShelfEntry>>();
         var current = new List<ShelfEntry>();
-        var bookendWidth = metrics.BookendWallWidth + metrics.BookendStatueWidth;
+        var bookendWidth = PaintedBookends.Width(spec.BookendGlyph, metrics);
         var x = contentLeft + (hasBookend ? bookendWidth + metrics.ItemGap : 0f);
         var rowStart = x;
 

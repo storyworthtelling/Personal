@@ -601,6 +601,10 @@ public class BookshelfView : View, IDrawnControls
         // the shelf beside it, nothing drawn behind it — the shelf's glyph as a solid bronze statue.
         // A soft contact shadow under the whole footprint grounds both pieces on the shelf.
         DrawContactShadow(canvas, rect);
+        if (BookendGlyphPainter.DrawPainted(canvas, Context!, r, glyph))
+        {
+            return; // a built-in shelf's painting is the whole bookend, its brace included
+        }
 
         var wallHeight = r.Height() * metrics.BookendWallHeightRatio;
         var wall = new RectF(r.Right - metrics.BookendWallWidth, r.Bottom - wallHeight, r.Right, r.Bottom);
@@ -633,55 +637,48 @@ public class BookshelfView : View, IDrawnControls
 
     private void DrawMantelClock(Canvas canvas, LayoutRect rect)
     {
-        var r = ToRectF(rect);
-        // A cast shadow under the mantel body so the clock stands ON the shelf.
-        DrawContactShadow(canvas, rect);
-        var faceR = r.Width() * 0.36f;
-        var cx = r.CenterX();
-        var cy = r.Top + faceR + 10 * density;
-
-        // Watercolor bloom behind the face.
-        using var bloom = new Paint { AntiAlias = true };
-        bloom.SetShader(Radial(cx, cy, faceR * 1.5f,
-            WithAlpha(PaperTheme.FlyleafWarm, 90), WithAlpha(PaperTheme.FlyleafWarm, 0)));
-        canvas.DrawCircle(cx, cy, faceR * 1.5f, bloom);
-
-        // Mantel body + little legs.
-        using var body = new Paint { AntiAlias = true, Color = PaperTheme.Walnut };
-        var bodyTop = r.Top + 4 * density;
-        var bodyBottom = r.Bottom - 8 * density;
-        canvas.DrawRoundRect(r.Left + r.Width() * 0.16f, bodyTop, r.Right - r.Width() * 0.16f, bodyBottom, 6 * density, 6 * density, body);
-        using var legs = new Paint { AntiAlias = true, Color = PaperTheme.WalnutDeep };
-        var legW = 6 * density;
-        canvas.DrawRect(r.Left + r.Width() * 0.22f, bodyBottom, r.Left + r.Width() * 0.22f + legW, r.Bottom, legs);
-        canvas.DrawRect(r.Right - r.Width() * 0.22f - legW, bodyBottom, r.Right - r.Width() * 0.22f, r.Bottom, legs);
-
-        // Face.
-        using var faceFill = new Paint { AntiAlias = true, Color = PaperTheme.Paper };
-        canvas.DrawCircle(cx, cy, faceR, faceFill);
-        using var ring = new Paint { AntiAlias = true, Color = PaperTheme.Ink, StrokeWidth = 2 * density };
-        ring.SetStyle(Paint.Style.Stroke);
-        canvas.DrawCircle(cx, cy, faceR, ring);
-        // Dot markers.
-        using var dot = new Paint { AntiAlias = true, Color = PaperTheme.Ink };
-        for (var i = 0; i < 12; i++)
+        // The painted twin-bell alarm clock (MantelClockArt, the owner's choice), at its own shape with its
+        // feet on the mantel; its dial is blank, so the hands are drawn live about the painted dial's centre.
+        var art = MantelClockArt.Fit(rect);
+        DrawContactShadow(canvas, art);
+        var painting = MantelClock;
+        if (painting is not null)
         {
-            var a = i * 30 * Math.PI / 180.0;
-            canvas.DrawCircle(cx + (float)Math.Sin(a) * faceR * 0.82f, cy - (float)Math.Cos(a) * faceR * 0.82f, 1.6f * density, dot);
+            canvas.DrawBitmap(painting, null, ToRectF(art), ImageFill);
         }
-        // Hands (live).
+
+        var dial = MantelClockArt.Dial(art);
         var (hourDeg, minuteDeg) = ClockAngles.FromTime(time);
-        using var hour = new Paint { AntiAlias = true, Color = PaperTheme.FlyleafMark, StrokeWidth = 3 * density, StrokeCap = Paint.Cap.Round };
-        using var minute = new Paint { AntiAlias = true, Color = PaperTheme.Ink, StrokeWidth = 2 * density, StrokeCap = Paint.Cap.Round };
-        DrawHand(canvas, cx, cy, hourDeg, faceR * 0.52f, hour);
-        DrawHand(canvas, cx, cy, minuteDeg, faceR * 0.78f, minute);
-        canvas.DrawCircle(cx, cy, 2.4f * density, dot);
+        using var steel = new Paint { AntiAlias = true, Color = PaperTheme.ClockHand };
+        DrawSpadeHand(canvas, dial, hourDeg, dial.Radius * 0.55f, dial.Radius * 0.08f, steel);
+        DrawSpadeHand(canvas, dial, minuteDeg, dial.Radius * 0.8f, dial.Radius * 0.055f, steel);
+        using var arbor = new Paint { AntiAlias = true, Color = PaperTheme.Bronze };
+        canvas.DrawCircle(dial.CentreX, dial.CentreY, dial.Radius * 0.05f, arbor);
     }
 
-    private static void DrawHand(Canvas canvas, float cx, float cy, float degrees, float length, Paint paint)
+    private Bitmap? mantelClock;
+
+    private Bitmap? MantelClock => mantelClock ??= TryDecode(Resource.Drawable.mantel_clock);
+
+    // A blued-steel spade hand: a slim shaft swelling to a leaf near its tip, a short tail behind the arbor.
+    private static void DrawSpadeHand(Canvas canvas, ClockDial dial, float degrees, float length, float width, Paint paint)
     {
-        var rad = (degrees - 90f) * Math.PI / 180.0;
-        canvas.DrawLine(cx, cy, cx + (float)Math.Cos(rad) * length, cy + (float)Math.Sin(rad) * length, paint);
+        using var hand = new Android.Graphics.Path();
+        var cx = dial.CentreX;
+        var cy = dial.CentreY;
+        var tail = dial.Radius * 0.14f;
+        hand.MoveTo(cx - width * 0.35f, cy + tail);
+        hand.LineTo(cx - width * 0.5f, cy);
+        hand.LineTo(cx - width * 0.28f, cy - length * 0.72f);
+        hand.QuadTo(cx - width * 1.4f, cy - length * 0.8f, cx, cy - length);
+        hand.QuadTo(cx + width * 1.4f, cy - length * 0.8f, cx + width * 0.28f, cy - length * 0.72f);
+        hand.LineTo(cx + width * 0.5f, cy);
+        hand.LineTo(cx + width * 0.35f, cy + tail);
+        hand.Close();
+        canvas.Save();
+        canvas.Rotate(degrees, cx, cy);
+        canvas.DrawPath(hand, paint);
+        canvas.Restore();
     }
 
     private void DrawBookmark(Canvas canvas, LayoutRect rect, string key)

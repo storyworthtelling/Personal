@@ -260,6 +260,9 @@ public static class DesignTokens
         public const string Firelight = "#EFB877";
         public const string Bronze = "#7C6A3E";
         public const string BronzeDeep = "#4A3E22";
+
+        /// <summary>The painted mantel clock's hands: blued steel, drawn live over its blank dial.</summary>
+        public const string ClockHand = "#1C2636";
     }
 
     /// <summary>
