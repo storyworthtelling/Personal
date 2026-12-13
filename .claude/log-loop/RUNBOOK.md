@@ -239,9 +239,10 @@ in the folder for next week, which is the intended failure.
    dotnet run --project Tools/LogLoopReader -- processed --previous "$TMPDIR/log-loop/previous-processed.json"
    ```
 
-3. Put `$TMPDIR/log-loop/swt-log-processed.json` in the folder with the connector: `update_file` when it
-   exists and the connector may edit it, otherwise `create_file` in the `storyworthtelling-logs` folder. Never put
-   it anywhere else.
+3. Put `$TMPDIR/log-loop/swt-log-processed.json` in the folder with the connector. `update_file` changes only a
+   file's details, never its contents, so replace it: `trash_file` last week's list (the connector created it, so it
+   may trash it), then `create_file` the new one in the `storyworthtelling-logs` folder, with
+   `disableConversionToGoogleType`. Never put it anywhere else, and never trash anything else.
 
 Never list a `WrongKey` or `Corrupt` file, or one not yet `done`; the command already refuses them. A file still in
 the folder a week after it was listed means its phone has not uploaded since: name it in the next report.
