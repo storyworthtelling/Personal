@@ -41,10 +41,6 @@ public interface IClaudeAnalysisClient
     Task<string?> SubmitSceneJudgements(
         IReadOnlyList<Scenes.SceneToJudge> scenes, DesignBible bible, CancellationToken cancellationToken);
 
-    /// <summary>Submits one image-prompt request per scene, keyed by scene number. Returns the batch id.</summary>
-    Task<string?> SubmitSceneImagePrompts(
-        IReadOnlyList<Scenes.SceneImageRequest> scenes, DesignBible bible, string artStyle, CancellationToken cancellationToken);
-
     /// <summary>
     /// Submits whole-book passes (sections or readers) as one batch, each built exactly as its direct call,
     /// keyed by persona id. Returns the batch id.
@@ -62,9 +58,6 @@ public interface IClaudeAnalysisClient
     /// <summary>A finished batch's scene judgements, matched to scenes by key; chapters names each scene's chapter.</summary>
     Task<IReadOnlyList<Pipeline.BatchItem<Scenes.SceneJudgement>>> SceneJudgementResults(
         string batchId, IReadOnlyDictionary<int, string> chapters, CancellationToken cancellationToken);
-
-    /// <summary>A finished batch's image prompts, matched to scenes by key.</summary>
-    Task<IReadOnlyList<Pipeline.BatchItem<string>>> SceneImagePromptResults(string batchId, CancellationToken cancellationToken);
 
     Task<string> DescribeSceneImage(
         string sceneText,

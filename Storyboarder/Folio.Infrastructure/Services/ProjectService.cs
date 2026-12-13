@@ -327,7 +327,7 @@ public sealed class ProjectService
             scene.NextAttemptAtUtc = null;
             scene.LastError = null;
             healed++;
-            Regress(ProjectStage.RenderingSceneImages);
+            Regress(ProjectStage.ComposingAnalysis);
         }
 
         // Report: a rendered PDF that's gone (and not archived) re-renders — its content lives in the
@@ -703,7 +703,7 @@ public sealed class ProjectService
             novel.Regenerating = true;
             novel.RegenerationReset = false;
             novel.RegenerationRank = item.Rank;
-            novel.Stage = ProjectStage.RenderingSceneImages;
+            novel.Stage = ProjectStage.ComposingAnalysis;
             novel.StageAttempts = 0;
             novel.LastError = null;
             novel.RetryNotBeforeUtc = null;
@@ -1279,6 +1279,11 @@ public sealed class ProjectService
         {
             ScenesJudged = await db.Scenes.CountAsync(s => s.NovelId == novel.Id && s.JudgementJson != null, cancellationToken),
             ScenesTotal = await db.Scenes.CountAsync(s => s.NovelId == novel.Id, cancellationToken),
+            // A scene's picture is settled once painted or given up on; a shorter book's scenes settle at once.
+            ScenesPainted = await db.Scenes.CountAsync(
+                s => s.NovelId == novel.Id && (s.ImageStatus == WorkStatus.Completed || s.ImageStatus == WorkStatus.Failed),
+                cancellationToken),
+            ScenesToPaint = await db.Scenes.CountAsync(s => s.NovelId == novel.Id, cancellationToken),
         });
         return (reads, step);
     }

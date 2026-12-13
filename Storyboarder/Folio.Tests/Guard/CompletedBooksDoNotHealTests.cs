@@ -104,7 +104,7 @@ public class CompletedBooksDoNotHealTests : IDisposable
 
         Assert.Equal(1, healed);
         using var context = database.NewContext();
-        Assert.Equal(ProjectStage.RenderingSceneImages, context.Novels.Single(n => n.Id == novelId).Stage);
+        Assert.Equal(ProjectStage.ComposingAnalysis, context.Novels.Single(n => n.Id == novelId).Stage);
     }
 
     private Guid SeedFinishedBook(string? pdfPath, string? scenePath, ProjectStage stage = ProjectStage.Completed)

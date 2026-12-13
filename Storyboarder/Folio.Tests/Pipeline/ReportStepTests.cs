@@ -27,6 +27,17 @@ public class ReportStepTests
         Assert.Equal("Composing the report", ReportStep.Describe(Everything));
     }
 
+    /// <summary>A novel's scene pictures are painted after the reads and the jacket (Phase 2, release 1).</summary>
+    [Fact]
+    public void AfterTheJacketTheScenesArePainted()
+    {
+        var painting = Everything with { ScenesPainted = 2, ScenesToPaint = 10 };
+
+        Assert.Equal("Painting the jacket", ReportStep.Describe(painting with { JacketPending = true }));
+        Assert.Equal("Painting the scenes — scene 3 of 10", ReportStep.Describe(painting));
+        Assert.Equal("Composing the report", ReportStep.Describe(painting with { ScenesPainted = 10 }));
+    }
+
     [Fact]
     public void TheFirstRead_IsReadOne()
     {

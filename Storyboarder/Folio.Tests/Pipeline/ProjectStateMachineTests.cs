@@ -11,11 +11,10 @@ public class ProjectStateMachineTests
         bool allChunksAnalyzed = false,
         bool bibleConsolidated = false,
         bool allReferenceSheetsRendered = false,
-        bool allSceneImagesRendered = false,
         bool analysisComplete = false,
         bool archiveComplete = false) =>
         new(stage, sourceIngested, allChunksAnalyzed, bibleConsolidated, allReferenceSheetsRendered,
-            allSceneImagesRendered, analysisComplete, archiveComplete);
+            analysisComplete, archiveComplete);
 
     [Fact]
     public void Created_Advances_ToIngesting() =>
@@ -39,21 +38,19 @@ public class ProjectStateMachineTests
             At(ProjectStage.BuildingDesignBible,
                 allChunksAnalyzed: chunks, bibleConsolidated: bible, allReferenceSheetsRendered: sheets)));
 
+    // The scene pictures are painted after the reads (Phase 2, release 1, owner's ruling), inside the report
+    // stage, so the bible leads straight to it.
     [Fact]
-    public void BuildingDesignBible_Advances_ToRenderingSceneImages_WhenAllComplete() =>
-        Assert.Equal(ProjectStage.RenderingSceneImages, ProjectStateMachine.NextStage(
+    public void BuildingDesignBible_Advances_ToComposingAnalysis_WhenAllComplete() =>
+        Assert.Equal(ProjectStage.ComposingAnalysis, ProjectStateMachine.NextStage(
             At(ProjectStage.BuildingDesignBible,
                 allChunksAnalyzed: true, bibleConsolidated: true, allReferenceSheetsRendered: true)));
 
+    // A book an older build left painting moves on to the report stage, which paints what is left.
     [Fact]
-    public void RenderingSceneImages_Stays_UntilAllImagesRendered() =>
-        Assert.Equal(ProjectStage.RenderingSceneImages,
-            ProjectStateMachine.NextStage(At(ProjectStage.RenderingSceneImages)));
-
-    [Fact]
-    public void RenderingSceneImages_Advances_ToComposingAnalysis_WhenAllImagesRendered() =>
+    public void ABookLeftInTheOldPictureStageMovesOnToTheReport() =>
         Assert.Equal(ProjectStage.ComposingAnalysis,
-            ProjectStateMachine.NextStage(At(ProjectStage.RenderingSceneImages, allSceneImagesRendered: true)));
+            ProjectStateMachine.NextStage(At(ProjectStage.RenderingSceneImages)));
 
     [Fact]
     public void ComposingAnalysis_Stays_UntilAnalysisComplete() =>
@@ -93,7 +90,7 @@ public class ProjectStateMachineTests
     [Fact]
     public void NextStage_IsIdempotent_WhenPredicateUnmet()
     {
-        var progress = At(ProjectStage.RenderingSceneImages);
+        var progress = At(ProjectStage.BuildingDesignBible);
         var once = ProjectStateMachine.NextStage(progress);
         var twice = ProjectStateMachine.NextStage(progress with { Stage = once });
         Assert.Equal(once, twice);

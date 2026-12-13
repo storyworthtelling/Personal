@@ -63,6 +63,11 @@ public sealed record BatchItem<T>(int SceneNumber, T? Value, string? Failure) wh
 public static class BatchKinds
 {
     public const string SceneJudgements = "scene-judgements";
+
+    /// <summary>
+    /// Retired (Phase 2, release 1): a novel's picture prompt now comes with its scene's judgement. Kept so a
+    /// row an older build stored still reads as what it was.
+    /// </summary>
     public const string SceneImagePrompts = "scene-image-prompts";
 
     /// <summary>The section reads on the standard model, after one direct pass has written the cache.</summary>

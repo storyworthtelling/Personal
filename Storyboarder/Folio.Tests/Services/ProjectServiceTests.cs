@@ -478,7 +478,7 @@ public class ProjectServiceTests : IDisposable
         Assert.Equal(1, healed);
         using var check = database.NewContext();
         Assert.Equal(WorkStatus.Pending, check.Scenes.Single(s => s.NovelId == novelId).ImageStatus);
-        Assert.Equal(ProjectStage.RenderingSceneImages, check.Novels.Single(n => n.Id == novelId).Stage);
+        Assert.Equal(ProjectStage.ComposingAnalysis, check.Novels.Single(n => n.Id == novelId).Stage);
     }
 
     private Guid SeedReport(BookAnalysisResult story, CraftReport? craft = null, Guid? previousDraftId = null, Guid? projectId = null)

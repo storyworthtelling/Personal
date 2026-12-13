@@ -44,13 +44,29 @@ public sealed record SceneJudgement(
     SceneCall Call,
     double Tension,
     string Verdict,
-    IReadOnlyList<SceneInconsistency> Inconsistencies);
+    IReadOnlyList<SceneInconsistency> Inconsistencies)
+{
+    /// <summary>
+    /// A novel's scene is judged and given its picture in one call (Phase 2, release 1, owner's ruling): the
+    /// wordless description the picture is painted from, or null when none was asked for or given. It is
+    /// carried to the scene's own picture prompt and never stored with the judgement.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PicturePrompt { get; init; }
+}
 
 /// <summary>
 /// What a scene is judged from: its own text, the story so far when it begins, and the book's dominant
 /// voice (for voice drift). The manuscript as a whole is not sent; the scene is the unit.
 /// </summary>
-public sealed record SceneToJudge(int Number, string Chapter, string Text, string StorySoFar, string DominantVoice);
+public sealed record SceneToJudge(int Number, string Chapter, string Text, string StorySoFar, string DominantVoice)
+{
+    /// <summary>
+    /// The art style a novel's scene is to be pictured in, when the same call is to describe its picture;
+    /// null for a scene that gets none (a short story's or a novella's, or one already pictured).
+    /// </summary>
+    public string? PictureStyle { get; init; }
+}
 
 /// <summary>A text block the chapter-notes read covered, and the story so far at its end.</summary>
 public sealed record TextBlockState(int StartOffset, int EndOffset, string RunningState);
@@ -92,6 +108,3 @@ public static class SceneWords
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unhandled inconsistency kind."),
     };
 }
-
-/// <summary>A scene whose wordless image prompt is to be derived: its number and its text.</summary>
-public sealed record SceneImageRequest(int Number, string Text);

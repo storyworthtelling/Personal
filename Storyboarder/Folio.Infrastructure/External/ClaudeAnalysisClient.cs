@@ -74,6 +74,16 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
         "scene where the inconsistency is, so the note can be written on that line. severity = how much it matters: \"Must\" (the book does not work until it is fixed), \"Should\" (it weakens the book), or \"Consider\" (a refinement). You diagnose and point: " +
         "never write replacement prose, never rewrite a sentence, never supply the author’s words.";
 
+    // One call per scene (Phase 2, release 1, owner's ruling): a novel's scene is judged and given its picture
+    // in the same request. A constant of its own, so every pictured scene shares one cached instruction.
+    private const string SceneJudgementWithPictureInstruction =
+        SceneJudgementInstruction + " " +
+        "This scene will also be pictured, beside its prose in the report, to test whether its key beat lands " +
+        "visually as written. Add \"picture\":string to the object: one wordless illustration of the scene’s " +
+        "emotional peak, the single most important dramatic moment, in the ART STYLE given: who is present, " +
+        "what they are doing, where, and the mood, grounded in the details the prose actually gives. Depict a " +
+        "specific moment of action or feeling, not a posed portrait, and put no lettering, text or speech in it.";
+
     private const string SceneImageInstruction =
         "You are a visual-development artist illustrating ONE scene of a novel for a fidelity check: the " +
         "image will be placed beside the prose to test whether the scene’s key beat lands visually AS " +
@@ -363,14 +373,8 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
     public Task<string?> SubmitSceneJudgements(
         IReadOnlyList<SceneToJudge> scenes, DesignBible bible, CancellationToken cancellationToken) =>
         SubmitBatch(
-            scenes.Select(scene => (SceneKey(scene.Number), MessageParams(SceneJudgementInstruction, SceneJudgementContent(scene, bible)))).ToList(),
+            scenes.Select(scene => (SceneKey(scene.Number), MessageParams(SceneJudgementInstructionFor(scene), SceneJudgementContent(scene, bible)))).ToList(),
             nameof(JudgeScene), cancellationToken);
-
-    public Task<string?> SubmitSceneImagePrompts(
-        IReadOnlyList<SceneImageRequest> scenes, DesignBible bible, string artStyle, CancellationToken cancellationToken) =>
-        SubmitBatch(
-            scenes.Select(scene => (SceneKey(scene.Number), MessageParams(SceneImageInstruction, SceneImageContent(scene.Text, bible, artStyle, [])))).ToList(),
-            nameof(DescribeSceneImage), cancellationToken);
 
     public Task<string?> SubmitReads(
         IReadOnlyList<Persona> personas, string manuscript, ReadingFrame frame, CancellationToken cancellationToken) =>
@@ -452,7 +456,7 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
             try
             {
                 items.Add(new BatchItem<SceneJudgement>(
-                    number, ReadSceneJudgement(number, chapters.TryGetValue(number, out var chapter) ? chapter : string.Empty, text), null));
+                    number, ReadSceneJudgement(number, chapters.TryGetValue(number, out var chapter) ? chapter : string.Empty, text, wantsPicture: true), null));
             }
             catch (InvalidOperationException unreadable)
             {
@@ -461,12 +465,6 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
         }
         return items;
     }
-
-    public async Task<IReadOnlyList<BatchItem<string>>> SceneImagePromptResults(string batchId, CancellationToken cancellationToken) =>
-        (await BatchTexts(batchId, nameof(DescribeSceneImage), cancellationToken))
-            .Where(item => SceneNumber(item.Key) is not null)
-            .Select(item => new BatchItem<string>(SceneNumber(item.Key)!.Value, item.Text?.Trim(), item.Failure))
-            .ToList();
 
     private static int? SceneNumber(string key) =>
         key.StartsWith("scene-", StringComparison.Ordinal) && int.TryParse(key["scene-".Length..], out var number) ? number : null;
@@ -579,15 +577,19 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
     public async Task<SceneJudgement> JudgeScene(
         SceneToJudge scene, DesignBible bible, CancellationToken cancellationToken)
     {
-        var reply = await SendMessage(SceneJudgementInstruction, SceneJudgementContent(scene, bible), cancellationToken);
-        return ReadSceneJudgement(scene.Number, scene.Chapter, reply);
+        var reply = await SendMessage(SceneJudgementInstructionFor(scene), SceneJudgementContent(scene, bible), cancellationToken);
+        return ReadSceneJudgement(scene.Number, scene.Chapter, reply, wantsPicture: scene.PictureStyle is not null);
     }
+
+    private static string SceneJudgementInstructionFor(SceneToJudge scene) =>
+        scene.PictureStyle is null ? SceneJudgementInstruction : SceneJudgementWithPictureInstruction;
 
     // The scene-judgement request's content: the one place it is built, for the direct call and the batch.
     private static string SceneJudgementContent(SceneToJudge scene, DesignBible bible)
     {
         var cast = JsonSerializer.Serialize(bible.ForScene(scene.Text), JsonResponse.CaseInsensitive);
         return
+            (scene.PictureStyle is { } style ? $"ART STYLE: {style}\n\n" : string.Empty) +
             $"BOOK'S DOMINANT VOICE:\n{(string.IsNullOrWhiteSpace(scene.DominantVoice) ? "(not yet described)" : scene.DominantVoice)}\n\n" +
             $"STORY SO FAR:\n{(string.IsNullOrWhiteSpace(scene.StorySoFar) ? "(this is the opening)" : scene.StorySoFar)}\n\n" +
             $"CAST & SETTINGS THIS SCENE NAMES (JSON):\n{cast}\n\n" +
@@ -595,7 +597,7 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
     }
 
     // A scene judgement read from the model's reply; the one place it is parsed, for both paths.
-    private static SceneJudgement ReadSceneJudgement(int number, string chapter, string reply)
+    private static SceneJudgement ReadSceneJudgement(int number, string chapter, string reply, bool wantsPicture)
     {
         var scene = new { Number = number, Chapter = chapter };
         var json = JsonResponse.ExtractObject(reply)
@@ -618,7 +620,10 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
 
         return new SceneJudgement(
             scene.Number, scene.Chapter, dto.Accomplishes!, call, Math.Clamp(dto.Tension ?? 0.5, 0, 1),
-            dto.Verdict ?? string.Empty, inconsistencies);
+            dto.Verdict ?? string.Empty, inconsistencies)
+        {
+            PicturePrompt = wantsPicture && !string.IsNullOrWhiteSpace(dto.Picture) ? dto.Picture.Trim() : null,
+        };
     }
 
     private sealed class SceneJudgementDto
@@ -628,6 +633,7 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
         public double? Tension { get; set; }
         public string? Verdict { get; set; }
         public List<SceneInconsistencyDto>? Inconsistencies { get; set; }
+        public string? Picture { get; set; }
     }
 
     private sealed class SceneInconsistencyDto

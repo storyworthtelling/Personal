@@ -32,7 +32,6 @@ public class TerminalStageTests
             AllChunksAnalyzed: true,
             BibleConsolidated: true,
             AllReferenceSheetsRendered: true,
-            AllSceneImagesRendered: true,
             AnalysisComplete: true,
             ArchiveComplete: true);
 
