@@ -84,6 +84,20 @@ public record UpdateRunResult(UpdateRunState State, IReadOnlyList<AppInstallResu
     public bool AnyFailed => Apps.Any(a => a.Outcome == InstallOutcome.Failed);
 
     /// <summary>
+    /// <see cref="Lines"/>, each with whether it is a problem: a run that could not fetch, or an app whose install
+    /// failed. An app installed or already current is never a problem, whatever happened to the others in its run.
+    /// </summary>
+    public IReadOnlyList<(string Line, bool IsProblem)> LeveledLines()
+    {
+        var lines = Lines();
+        if (State != UpdateRunState.Ran || Apps.Count == 0)
+        {
+            return lines.Select(line => (line, State is UpdateRunState.FetchFailed)).ToList();
+        }
+        return lines.Zip(Apps, (line, app) => (line, app.Outcome == InstallOutcome.Failed)).ToList();
+    }
+
+    /// <summary>
     /// A quiet, single-sentence status line for the settings panel (DESIGN.md §6:
     /// loading/state is a sentence, not a spinner or a toast).
     /// </summary>

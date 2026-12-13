@@ -111,14 +111,17 @@ public static class ApkInstaller
         var action = $"{context.PackageName}.INSTALL_RESULT.{sessionId}";
         var receiver = new InstallResultReceiver();
         var filter = new IntentFilter(action);
+        // The application's context, not the caller's: a screen that starts an install can go away before the
+        // result comes back, and a receiver registered on it goes with it, so the unregister below would throw.
+        var receiverHost = context.ApplicationContext ?? context;
         if (Build.VERSION.SdkInt >= BuildVersionCodes.Tiramisu)
         {
             // Android 13+ requires an explicit export flag; this broadcast is internal.
-            context.RegisterReceiver(receiver, filter, ReceiverFlags.NotExported);
+            receiverHost.RegisterReceiver(receiver, filter, ReceiverFlags.NotExported);
         }
         else
         {
-            context.RegisterReceiver(receiver, filter);
+            receiverHost.RegisterReceiver(receiver, filter);
         }
 
         try
@@ -153,7 +156,7 @@ public static class ApkInstaller
         }
         finally
         {
-            context.UnregisterReceiver(receiver);
+            receiverHost.UnregisterReceiver(receiver);
         }
     }
 

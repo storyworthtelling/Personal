@@ -114,9 +114,9 @@ public static class UpdateService
             HeadDiagnostics.Current?.Info("Update", result.Summarize());
         }
         // One line per app (LOG-LOOP-PLAN.md §4.5), not just the summary the settings panel shows.
-        foreach (var line in result.Lines())
+        foreach (var (line, isProblem) in result.LeveledLines())
         {
-            if (result.AnyFailed || result.State is UpdateRunState.FetchFailed)
+            if (isProblem)
             {
                 HeadDiagnostics.Current?.Warn("Update", line);
             }
