@@ -36,6 +36,12 @@ public static class CallScreen
     /// <summary>The caller the strongest call's notification names (its title: a name or a number), never logged.</summary>
     public static string Caller { get; private set; } = AnswerScreen.UnknownCaller;
 
+    /// <summary>The caller's number, from CallStyle's person ("tel:") or a title of digits; null when the call names none. Never logged.</summary>
+    public static string? CallerNumber { get; private set; }
+
+    // Notification.EXTRA_CALL_PERSON, read by name: a CallStyle call names its caller as a Person.
+    private const string ExtraCallPerson = "android.callPerson";
+
     /// <summary>
     /// Whether Flyleaf may answer and decline calls itself (ANSWER_PHONE_CALLS, which the policy pass grants it as
     /// device owner). Without it a ringing call opens the phone app's own screen, as before.
@@ -100,7 +106,10 @@ public static class CallScreen
         var strongest = CallNotice.Strongest(calls.Select(call => call.Kind));
         var notification = calls.FirstOrDefault(call => call.Kind == strongest).Notification;
         Current = notification is null ? (CallNoticeKind.None, null) : (strongest, Target(notification, strongest));
-        Caller = AnswerScreen.Caller(notification?.Extras?.GetCharSequence(Notification.ExtraTitle)?.ToString());
+        var title = notification?.Extras?.GetCharSequence(Notification.ExtraTitle)?.ToString();
+        Caller = AnswerScreen.Caller(title);
+        var person = notification?.Extras?.GetParcelable(ExtraCallPerson, Java.Lang.Class.FromType(typeof(Person))) as Person;
+        CallerNumber = CallerBrief.NumberFrom(person?.Uri, title);
     }
 
     /// <summary>

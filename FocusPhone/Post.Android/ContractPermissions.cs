@@ -1,5 +1,6 @@
 using Android.App;
 using Android.Content.PM;
+using Codex.Domain.Calls;
 using Codex.Domain.Plate;
 using Codex.Domain.Post;
 
@@ -32,3 +33,7 @@ using Codex.Domain.Post;
 // Newsletters for the morning brief: Post sends, Foreword's NewsletterReceiver keeps them and answers.
 [assembly: Permission(Name = NewsletterContract.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = NewsletterContract.Permission)]
+
+// The answer screen's caller brief: Flyleaf asks Post's CallerBriefReceiver, Post answers Flyleaf's CallerBriefReplyReceiver.
+[assembly: Permission(Name = CallerBriefContract.Permission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = CallerBriefContract.Permission)]
