@@ -49,6 +49,9 @@ public class MealWeekWorker : Worker
             // WorkManager calls this on its own background thread, so waiting here blocks nothing the owner sees.
             MealWeekServices.PassAsync(context, MealPassTrigger.Scheduled, CancellationToken.None).GetAwaiter().GetResult().ThrowIfFaulted();
             Waiting.RunFailures.Finished(Constitution.Domain.Notices.RunFailureCauses.Meals);
+
+            // A week planned since the last look offers its grocery list to Keep (D90); never throws.
+            KeepHandoffNotice.Refresh(context);
             return Result.InvokeSuccess();
         }
         catch (Exception e)

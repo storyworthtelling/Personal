@@ -23,7 +23,7 @@ public sealed class RecipePhotoLoop
 
     public const string EmptyPhotoSentence = "That photo couldn’t be used, so the page wasn’t added.";
 
-    private readonly List<byte[]> pages = [];
+    private readonly List<RecipePage> pages = [];
     private bool lastEmpty;
 
     public string AddPageAction => "Add a page";
@@ -40,27 +40,34 @@ public sealed class RecipePhotoLoop
         ? EmptyPhotoSentence
         : pages.Count == 0 ? "No pages yet." : pages.Count + (pages.Count == 1 ? " page taken." : " pages taken.");
 
-    /// <summary>Takes one page's photograph. An empty one is not a page, and the loop says so; past the limit nothing is added.</summary>
+    /// <summary>Takes one page's photograph whole. An empty one is not a page, and the loop says so; past the limit nothing is added.</summary>
     public bool AddPage(byte[] jpeg)
     {
         ArgumentNullException.ThrowIfNull(jpeg);
+        return AddPage(new RecipePage([jpeg]));
+    }
+
+    /// <summary>Takes one page in its pieces. A page with no piece, or with an empty one, is not a page, and the loop says so; past the limit nothing is added.</summary>
+    public bool AddPage(RecipePage page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
         if (!CanAddPage)
         {
             return false;
         }
 
-        lastEmpty = jpeg.Length == 0;
+        lastEmpty = page.Pieces.Count == 0 || page.Pieces.Any(piece => piece is null || piece.Length == 0);
         if (lastEmpty)
         {
             return false;
         }
 
-        pages.Add(jpeg);
+        pages.Add(page);
         return true;
     }
 
     /// <summary>Hands the pages over in the order they were taken and forgets them.</summary>
-    public IReadOnlyList<byte[]> Take()
+    public IReadOnlyList<RecipePage> Take()
     {
         var taken = pages.ToList();
         pages.Clear();
@@ -115,13 +122,13 @@ public abstract record RecipePhotoRead
 /// </summary>
 public interface IRecipePhotoReader
 {
-    Task<RecipePhotoRead> ReadAsync(IReadOnlyList<byte[]> pages, CancellationToken cancellation);
+    Task<RecipePhotoRead> ReadAsync(IReadOnlyList<RecipePage> pages, CancellationToken cancellation);
 }
 
 /// <summary>The reader on a phone with nothing to read with: it says so and sends nothing.</summary>
 public sealed class NoRecipePhotoReader : IRecipePhotoReader
 {
-    public Task<RecipePhotoRead> ReadAsync(IReadOnlyList<byte[]> pages, CancellationToken cancellation) =>
+    public Task<RecipePhotoRead> ReadAsync(IReadOnlyList<RecipePage> pages, CancellationToken cancellation) =>
         Task.FromResult<RecipePhotoRead>(new RecipePhotoRead.Unavailable(RecipePhotoText.NoKeySentence));
 }
 
@@ -142,12 +149,19 @@ public static class RecipePhotoPrompt
         + "Ingredients: one entry per ingredient, with its quantity and unit as printed; leave out sub-headings such as \"For the sauce\". "
         + "Steps: one entry per step, in order, without its number; a step that crosses a page is one entry. "
         + "If a page shows more than one recipe, read the one that runs across the pages, else the most prominent. "
+        + "A page may come in two parts that overlap, each after a line naming its page and part: top then bottom, or left then right. "
+        + "The words where the parts overlap appear in both, so copy them once. "
+        + "A photograph may be turned or taken at a slant; read it the way the page is printed. "
         + "Reply with one JSON object and nothing else. Its fields are: "
         + "is_recipe (true or false; false when no recipe can be read); "
         + "title (a string; empty when none is printed); "
         + "ingredients (an array of strings); "
         + "steps (an array of strings). "
         + "When is_recipe is false give only is_recipe.";
+
+    /// <summary>The line before each part of a page sent in parts, naming the page and the part.</summary>
+    public static string PieceLabel(int page, int pages, int part, int parts) =>
+        "Page " + page + " of " + pages + ", part " + part + " of " + parts + ".";
 
     /// <summary>The question after the pages, naming how many there are.</summary>
     public static string Question(int pages) => pages == 1

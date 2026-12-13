@@ -1,3 +1,4 @@
+using Constitution.Domain.Meals.Pipeline;
 using Codex.Domain.Design;
 using Constitution.Domain.Notices;
 using Constitution.Domain.Time;
@@ -116,6 +117,11 @@ public sealed class WaitingPageModel
                 "Yesterday’s page came back with no pen marks",
                 "If you wrote on it, the reMarkable’s cloud may not be passing your ink along. Constitution keeps the page and looks again each morning.",
                 null,
+                NoChips),
+            NoticeKind.WeekNotPlanned when MealNotPlannedCause.IsMeal(notice.CauseKey) => (
+                MealNotPlannedCause.Title,
+                MealNotPlannedCause.Explain(notice.CauseKey),
+                MealNotPlannedCause.MendedInSettings(notice.CauseKey) ? new WaitingButton("Open Settings", WaitingActionId.OpenSettings) : null,
                 NoChips),
             NoticeKind.WeekNotPlanned => (
                 "This week couldn’t be planned",

@@ -471,20 +471,34 @@ public abstract class ConstitutionActivity : Activity
         TabLettering.Apply(binder, visible, -1);
     }
 
-    // PairAgain, SignInAgain and OpenSettings go to Settings, where the connections are mended. The other acts have
-    // no screen to go to yet (the scan, the box and Keep arrive with Releases C-E), so a tap does nothing.
+    // PairAgain, SignInAgain and OpenSettings go to Settings, where the connections are mended. Send to Keep turns to the
+    // Meals tab and shares this week's list (D90); Scan a card turns to the recipe box (Phase 2, release 1). The other acts
+    // have no screen to go to yet, so a tap does nothing.
     private void OnWaitingAction(WaitingActionId action)
     {
-        if (action is not (WaitingActionId.PairAgain or WaitingActionId.SignInAgain or WaitingActionId.OpenSettings))
+        switch (action)
         {
-            return;
+            case WaitingActionId.PairAgain or WaitingActionId.SignInAgain or WaitingActionId.OpenSettings:
+                TurnTo("settings");
+                break;
+            case WaitingActionId.SendToKeep when mealsArea is not null && TurnTo("meals"):
+                mealsArea.ShareWhenReady();
+                break;
+            case WaitingActionId.ScanCard when mealsArea is not null && TurnTo("meals"):
+                mealsArea.ShowBox();
+                break;
         }
+    }
 
-        var index = visible.ToList().FindIndex(area => area.Definition.Id == "settings");
+    private bool TurnTo(string areaId)
+    {
+        var index = visible.ToList().FindIndex(area => area.Definition.Id == areaId);
         if (index >= 0)
         {
             OnTabSelected(index);
         }
+
+        return index >= 0;
     }
 
     private void OnWaitingChip(WaitingItem item, ChipChoice choice)

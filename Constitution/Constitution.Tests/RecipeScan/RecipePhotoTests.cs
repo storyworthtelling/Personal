@@ -71,8 +71,8 @@ public class RecipePhotoTests
         var pages = loop.Take();
 
         Assert.Equal(2, pages.Count);
-        Assert.Equal(1, pages[0][2]);
-        Assert.Equal(2, pages[1][2]);
+        Assert.Equal(1, Assert.Single(pages[0].Pieces)[2]);
+        Assert.Equal(2, Assert.Single(pages[1].Pieces)[2]);
         Assert.Equal(0, loop.Pages);
         Assert.False(loop.CanFinish);
     }
@@ -233,5 +233,35 @@ public class RecipePhotoTests
     public void TheKeepActionIsOneStepFromTheBoxes()
     {
         Assert.Equal("Keep the card", TypedEntry.KeepAction);
+    }
+
+    [Fact]
+    public void APageMayArriveInPiecesAndKeepsThemInOrder()
+    {
+        var loop = new RecipePhotoLoop();
+
+        Assert.True(loop.AddPage(new RecipePage([Page(1), Page(2)])));
+
+        var piece = Assert.Single(loop.Take()).Pieces;
+        Assert.Equal([1, 2], piece.Select(bytes => (int)bytes[2]));
+    }
+
+    [Fact]
+    public void APageWithAnEmptyPieceIsNotAPage()
+    {
+        var loop = new RecipePhotoLoop();
+
+        Assert.False(loop.AddPage(new RecipePage([Page(1), []])));
+        Assert.False(loop.AddPage(new RecipePage([])));
+
+        Assert.Equal(0, loop.Pages);
+        Assert.Equal(RecipePhotoLoop.EmptyPhotoSentence, loop.Status);
+    }
+
+    [Fact]
+    public void TheInstructionSaysAPageMayComeInOverlappingPieces()
+    {
+        Assert.Contains("overlap", RecipePhotoPrompt.System, StringComparison.Ordinal);
+        Assert.Equal("Page 2 of 3, part 1 of 2.", RecipePhotoPrompt.PieceLabel(2, 3, 1, 2));
     }
 }
