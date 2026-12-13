@@ -1,6 +1,6 @@
 namespace Folio.Domain.Reading;
 
-/// <summary>One pass of a read. Sixteen of these make one: fifteen over the manuscript, one over those.</summary>
+/// <summary>One pass of a read. Fourteen of these make one: thirteen over the manuscript, one over those.</summary>
 public sealed record ReadingPass(string Id, string Name, ModelTier Tier, Persona? Persona)
 {
     /// <summary>True for the pass that reads the other fifteen rather than the manuscript.</summary>
@@ -8,7 +8,7 @@ public sealed record ReadingPass(string Id, string Name, ModelTier Tier, Persona
 }
 
 /// <summary>
-/// The order the sixteen passes run in, and how long they take. There is no verdict pass of its own: the
+/// The order the fourteen passes run in, and how long they take. There is no verdict pass of its own: the
 /// plan pass writes the verdict too (Phase 2, release 1), now the round table that replaced it is gone.
 ///
 /// <para><b>The durations are measured, not guessed</b> (F49). On a real 90,000-word novel a

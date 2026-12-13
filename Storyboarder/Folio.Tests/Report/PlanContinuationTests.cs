@@ -81,12 +81,13 @@ public class PlanContinuationTests
 
     private static IReadOnlyList<RevisionItem> Plan(int musts, int shoulds, int considers) =>
     [
-        .. Items("Must", musts), .. Items("Should", shoulds), .. Items("Consider", considers),
+        .. Items("Must", musts, 0), .. Items("Should", shoulds, 100), .. Items("Consider", considers, 200),
     ];
 
-    private static IEnumerable<RevisionItem> Items(string tier, int count) =>
+    // Each item on a chapter of its own, so none is folded as a repeat of another (NoteFold).
+    private static IEnumerable<RevisionItem> Items(string tier, int count, int from) =>
         Enumerable.Range(1, count).Select(i => new RevisionItem(
-            tier, $"Ch. {i}",
+            tier, $"Ch. {from + i}",
             $"A {tier.ToLowerInvariant()} item, number {i}, written at the length these actually run to.",
             "And the pointer under it, which explains why it matters without writing the line."));
 

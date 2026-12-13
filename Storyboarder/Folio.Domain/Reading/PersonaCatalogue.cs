@@ -1,7 +1,7 @@
 namespace Folio.Domain.Reading;
 
 /// <summary>
-/// The fifteen voices the report is read in: eight whole-book sections and seven readers.
+/// The thirteen voices the report is read in: six whole-book sections and seven readers.
 ///
 /// <para>They live in one list because the thing that matters about them is collective — <b>no two
 /// share a persona</b>. Two sections read by the same voice produce two paraphrases of one note,
@@ -15,20 +15,18 @@ namespace Folio.Domain.Reading;
 /// </summary>
 public static class PersonaCatalogue
 {
-    /// <summary>The eight whole-book sections, in the order the report prints them.</summary>
+    /// <summary>
+    /// The six whole-book sections, in the order the report prints them. Structure and Theme hierarchy
+    /// were dropped as repeats (owner's ruling, Phase 2 release 1): the developmental editor reads the
+    /// structure, and the frame's themes say what the book is about, in order.
+    /// </summary>
     public static IReadOnlyList<Persona> Sections { get; } =
     [
         new("story-integrity", "Story integrity",
             "Where does this book contradict itself, leave a hole, or get a fact wrong?",
             PersonaKind.Section, ModelTier.Standard),
-        new("structure", "Structure",
-            "Does the spine hold: does each act do its work, and in the right order?",
-            PersonaKind.Section, ModelTier.Standard),
         new("setup-and-payoff", "Setup and payoff",
             "What is promised and never paid, and what arrives without having been set up?",
-            PersonaKind.Section, ModelTier.Standard),
-        new("theme-hierarchy", "Theme hierarchy",
-            "What is this book about, in order, and where does a lesser theme crowd the first?",
             PersonaKind.Section, ModelTier.Standard),
         new("pacing", "Pacing",
             "Chapter by chapter, where does the tension slacken and where does it carry?",

@@ -33,7 +33,7 @@ public class LeanerNotesTests
             [
                 new SectionRead("story-integrity", "Holds together.",
                     [new ReportFinding("Chapter 1", "Nobody reacts to her return.") { Excerpt = "nobody spoke to her" }]),
-                new SectionRead("theme-hierarchy", "Grief leads.", [new ReportFinding("Chapter 1", "The sea motif fades.")]),
+                new SectionRead("setup-and-payoff", "Mostly paid.", [new ReportFinding("Chapter 1", "The sea motif fades.")]),
             ],
         };
 
@@ -42,7 +42,7 @@ public class LeanerNotesTests
         var mark = Assert.Single(report.Marks);
         Assert.Equal("Story integrity", mark.Label);
         var note = Assert.Single(Assert.Single(report.ChapterNotes).Notes);
-        Assert.Equal("Theme hierarchy", note.Label);
+        Assert.Equal("Setup and payoff", note.Label);
     }
 
     /// <summary>

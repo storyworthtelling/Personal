@@ -68,7 +68,7 @@ public sealed class ClaudeOptions
     // room. The reasoning shares the budget, which is how a too-small ceiling truncated a read before.
     public int NovelReaderMaxTokens { get; set; } = 24_000;
 
-    // The two models the sixteen passes run on (the finding's reversal 2). Judgement — the six
+    // The two models the fourteen passes run on (the finding's reversal 2). Judgement — the six
     // readers and the two synthesis passes — goes to the strong one, because there the judgement is
     // the product; the eight structural sections go to the standard one.
     //

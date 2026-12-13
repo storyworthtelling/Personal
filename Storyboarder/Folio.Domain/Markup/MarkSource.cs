@@ -383,17 +383,18 @@ public static partial class MarkSource
         }
 
         public MarkedReport Finish() =>
-            new([.. marks.OrderBy(mark => mark.StartOffset)], [.. unplaced])
+            // The same point at the same place is printed once (NoteFold); every finding keeps its key.
+            new([.. NoteFold.Marks(marks.OrderBy(mark => mark.StartOffset))], [.. NoteFold.Unplaced(unplaced)])
             {
                 Findings = [.. findings],
                 ChapterNotes =
                 [
                     .. chapterNotes
                         .GroupBy(entry => entry.Chapter)
-                        .Select(group => Notes(group.Key, [.. group
+                        .Select(group => Notes(group.Key, NoteFold.Notes(group
                             .OrderBy(entry => entry.Note.Severity)
                             .ThenBy(entry => entry.Order)
-                            .Select(entry => entry.Note)]))
+                            .Select(entry => entry.Note))))
                         .OrderBy(notes => notes.Offset),
                 ],
             };

@@ -64,7 +64,7 @@ public class ReviewProcessorTests : IDisposable
         claude.Setup(c => c.DeriveArtStyle(It.IsAny<string>(), It.IsAny<DesignBible>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("ink-wash watercolor, muted palette");
 
-        // The sixteen passes. Stubbed for real rather than left to Moq's defaults: a default-valued
+        // The fourteen passes. Stubbed for real rather than left to Moq's defaults: a default-valued
         // Task<T> completes with null, which the pipeline records as a finished pass — so the step
         // would appear to work while reading nothing, which is the failure PassPipelineTests names.
         claude.Setup(c => c.ReadSection(It.IsAny<Persona>(), It.IsAny<string>(), It.IsAny<ReadingFrame>(), It.IsAny<CancellationToken>()))
@@ -278,7 +278,7 @@ public class ReviewProcessorTests : IDisposable
     // Drains the pipeline the way the worker does, advancing the clock past any backoff wait so a
     // rescheduled unit becomes due. Bails out after a generous cycle cap so a stuck test fails fast.
     /// <summary>
-    /// End to end: all sixteen passes run, each once, in plan order — and the synthesis passes see
+    /// End to end: all fourteen passes run, each once, in plan order — and the synthesis passes see
     /// the other fourteen, which is the only thing that makes them synthesis rather than a
     /// fifteenth opinion.
     /// </summary>
@@ -723,7 +723,7 @@ public class ReviewProcessorTests : IDisposable
         // One synthesis pass: the plan, which writes the verdict beside it (Phase 2, release 1).
         Assert.Equal(["todo"], synthesisReads);
 
-        Assert.Equal(8, sectionsSeenBySynthesis);
+        Assert.Equal(6, sectionsSeenBySynthesis);
         Assert.Equal(7, readersSeenBySynthesis);
 
         // The plan is shown every finding written on the manuscript, keyed, so each item can name the
@@ -882,7 +882,7 @@ public class ReviewProcessorTests : IDisposable
         Assert.Empty(await Projects().RegenerationCandidatesAsync(CancellationToken.None));
     }
 
-    // A draft is many cycles: the reductions, each scene, sixteen reads, then the jacket and the pages.
+    // A draft is many cycles: the reductions, each scene, fourteen reads, then the jacket and the pages.
     private async Task DriveToCompletion(ReviewProcessor processor)
     {
         for (var cycle = 0; cycle < 1000; cycle++)

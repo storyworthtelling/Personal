@@ -413,6 +413,46 @@ public class ClaudeAnalysisClientTests
         Assert.Equal(["The voice"], read.Verdict.Strengths);
     }
 
+    /// <summary>
+    /// The verdict names where the book stands and what it most needs; its lists of strengths and problems
+    /// repeated the readers and the plan (owner's ruling, Phase 2 release 1), so they are no longer asked for.
+    /// </summary>
+    [Fact]
+    public async Task ThePlanPassNoLongerAsksTheVerdictForLists()
+    {
+        var (client, handler) = Create();
+        handler.EnqueueOk(Reply("{\"revisionPlan\":[]}"));
+
+        await client.Synthesise("todo", [], [], 90_000, [], [], CancellationToken.None);
+
+        var body = Assert.Single(handler.RequestBodies);
+        // The instruction is read back as text: a JSON body escapes its quotes, so a raw search would pass anyway.
+        var system = System.Text.RegularExpressions.Regex.Unescape(body);
+        Assert.DoesNotContain("\"strengths\"", system, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"problems\"", system, StringComparison.Ordinal);
+        Assert.Contains("\"mostNeeds\"", system, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The frame assesses rather than describes (owner's ruling): the logline and synopsis say how clearly the
+    /// story comes across, each character's arc where it holds or breaks, and the themes in order of weight
+    /// with where a lesser one crowds a greater — which is what the dropped Theme hierarchy section asked.
+    /// </summary>
+    [Fact]
+    public async Task TheFrameIsAskedToAssessNotDescribe()
+    {
+        var (client, handler) = Create();
+        handler.EnqueueOk(Reply("{}"));
+
+        await client.ConsolidateAnalysis("Title", [ChapterNotes.Empty], new DesignBible([], []), "", CancellationToken.None);
+
+        var body = System.Text.RegularExpressions.Regex.Unescape(handler.RequestBodies[0]);
+        Assert.Contains("how clearly", body, StringComparison.Ordinal);
+        Assert.Contains("where the arc holds and where it breaks", body, StringComparison.Ordinal);
+        Assert.Contains("crowds", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("biggest strengths", body, StringComparison.Ordinal);
+    }
+
     /// <summary>A first draft has no last plan, so the pass is not asked to compare.</summary>
     [Fact]
     public async Task AFirstDraftsPlanIsNotAskedToCompare()
@@ -639,17 +679,17 @@ public class ClaudeAnalysisClientTests
         string Line(string id, string text) =>
             "{\"custom_id\":\"" + id + "\",\"result\":{\"type\":\"succeeded\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + text + "\"}]}}}\n";
         handler.Enqueue(System.Net.HttpStatusCode.OK,
-            Line("pass-agent", whole) + Line("pass-genre-fan", shortRead) + Line("pass-structure", section), "application/binary");
+            Line("pass-agent", whole) + Line("pass-genre-fan", shortRead) + Line("pass-length", section), "application/binary");
 
         var results = await client.ReadResults("b",
-            [PersonaCatalogue.ById("agent"), PersonaCatalogue.ById("genre-fan"), PersonaCatalogue.ById("structure")],
+            [PersonaCatalogue.ById("agent"), PersonaCatalogue.ById("genre-fan"), PersonaCatalogue.ById("length")],
             CancellationToken.None);
 
         Assert.Contains("\"score\":6", Assert.Single(results, r => r.PersonaId == "agent").Json, StringComparison.OrdinalIgnoreCase);
         var fan = Assert.Single(results, r => r.PersonaId == "genre-fan");
         Assert.Null(fan.Json);
         Assert.NotNull(fan.Failure);
-        Assert.NotNull(Assert.Single(results, r => r.PersonaId == "structure").Json);
+        Assert.NotNull(Assert.Single(results, r => r.PersonaId == "length").Json);
     }
 
     [Fact]

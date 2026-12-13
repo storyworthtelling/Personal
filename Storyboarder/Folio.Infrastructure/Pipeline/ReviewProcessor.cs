@@ -1353,11 +1353,11 @@ public sealed class ReviewProcessor : IPipelineStep
             // A batch is running (polled and not ended, or polled a moment ago): carry on with the reads.
         }
 
-        // 2g) The sixteen passes. Eight whole-book sections on the standard model, then six readers
-        // on the strong one, then the two synthesis passes that read the other fourteen.
+        // 2g) The fourteen passes. Six whole-book sections on the standard model, then seven readers
+        // on the strong one, then the plan's synthesis pass, which reads the other thirteen.
         //
         // One pass per turn, each persisted the moment it succeeds, because each is a separate model
-        // call costing real money: a reader that comes back short must not re-bill the fourteen that
+        // call costing real money: a reader that comes back short must not re-bill the twelve that
         // were fine. The ORDER is not cosmetic — sections are grouped before readers so the manuscript
         // is written to the cache once per model rather than once per alternation (F50), and the cheap
         // model goes first so a failing key fails cheaply.
@@ -1834,7 +1834,7 @@ public sealed class ReviewProcessor : IPipelineStep
         return ProcessResult.Waiting(delay, novel.Id);
     }
 
-    // Records a failed once-per-manuscript call (a reduction, one of the sixteen passes, the jacket) and
+    // Records a failed once-per-manuscript call (a reduction, one of the fourteen passes, the jacket) and
     // decides what happens next. These calls each send the whole book, so a failure that is simply
     // retried is a failure that is simply re-billed:
     //  - it is LOGGED, by name, with the attempt it was and the cause all the way down the inner chain;
@@ -2346,7 +2346,7 @@ public sealed class ReviewProcessor : IPipelineStep
             ? SeriesContinuity.Empty
             : JsonSerializer.Deserialize<SeriesContinuity>(analysis.SeriesContinuityJson, JsonResponse.CaseInsensitive) ?? SeriesContinuity.Empty;
 
-        // The sixteen passes, folded last so the readers replace the omnibus reduce's reviews
+        // The fourteen passes, folded last so the readers replace the omnibus reduce's reviews
         // rather than sitting beside them.
         var sections = await ReadSections(db, novel.Id, cancellationToken);
         var readers = await ReadReaders(db, novel.Id, cancellationToken);
@@ -2363,7 +2363,7 @@ public sealed class ReviewProcessor : IPipelineStep
             .WithReads(
                 readers,
                 sections.Where(section => section.HasContent).ToList(),
-                synthesis.RevisionPlan,
+                Folio.Domain.Markup.NoteFold.Plan(synthesis.RevisionPlan),
                 synthesis.Verdict);
 
         // What the last draft's plan asked for that no read raises now (R19).

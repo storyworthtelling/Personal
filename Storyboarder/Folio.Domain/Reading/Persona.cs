@@ -5,7 +5,7 @@ namespace Folio.Domain.Reading;
 /// <summary>What a persona is for. The two kinds are read and printed differently.</summary>
 public enum PersonaKind
 {
-    /// <summary>One of the eight whole-book sections. Prints as a section; silent when it has nothing to say.</summary>
+    /// <summary>One of the six whole-book sections. Prints as a section; silent when it has nothing to say.</summary>
     Section,
 
     /// <summary>One of the seven readers. Gets a page of its own, in character.</summary>

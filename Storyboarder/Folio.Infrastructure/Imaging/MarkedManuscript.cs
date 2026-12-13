@@ -122,8 +122,8 @@ internal static class MarkedManuscript
 
         writer.Gap(PageGeometry.BlockGap / 2);
         writer.KeepTogether(italic.Spacing + (small.Spacing * 3));
-        foreach (var item in chapter.Notes)
-            writer.MarkPlace(item.FindingKey, PageGeometry.ContentLeft, writer.Y);
+        foreach (var key in chapter.Notes.SelectMany(item => item.AlsoKeys.Prepend(item.FindingKey)))
+            writer.MarkPlace(key, PageGeometry.ContentLeft, writer.Y);
         writer.Paragraph(chapter.Heading, italic, ReportPalette.InkMuted);
         foreach (var item in chapter.Notes)
         {
