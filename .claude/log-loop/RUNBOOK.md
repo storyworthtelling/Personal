@@ -142,6 +142,10 @@ For **each** Fix fingerprint, two commits, both ending with the trailer:
 Log-Loop-Fingerprint: <the 64-hex fingerprint from the digest>
 ```
 
+When one fix covers several fingerprints of the same shape, both of its commits carry one trailer line **per
+fingerprint** (several `Log-Loop-Fingerprint:` lines are fine): the gate holds a PR for any fingerprint in its body
+that no commit names, and history cannot be reworded once pushed.
+
 Every commit on the branch carries a trailer naming one of the PR's fingerprints. A commit without one — a
 refactor riding along, a tidy-up — holds the whole PR for the owner. Never merge `main` into the branch;
 rebase if you must (a merge commit holds the PR too).
