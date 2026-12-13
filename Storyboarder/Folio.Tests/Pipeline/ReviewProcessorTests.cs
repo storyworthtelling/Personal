@@ -483,6 +483,34 @@ public class ReviewProcessorTests : IDisposable
         Assert.Equal([2], judgedScenes.Select(scene => scene.Number));
     }
 
+    /// <summary>
+    /// A batch that could not be submitted because the phone was offline is not a refusal: nothing is recorded
+    /// for its kind, the pipeline waits, and once the network is back the batch is submitted after all, so the
+    /// scenes are not judged one at a time at full price for the rest of the draft.
+    /// </summary>
+    [Fact]
+    public async Task ABatchSubmitThatFoundThePhoneOfflineIsSubmittedAgainLater()
+    {
+        var submits = 0;
+        claude.Setup(c => c.SubmitSceneJudgements(It.IsAny<IReadOnlyList<SceneToJudge>>(), It.IsAny<DesignBible>(), It.IsAny<CancellationToken>()))
+            .Returns(() => ++submits <= 2 ? Task.FromException<string?>(Offline()) : Task.FromResult<string?>("batch-judgements"));
+        claude.Setup(c => c.BatchEnded("batch-judgements", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        claude.Setup(c => c.SceneJudgementResults("batch-judgements", It.IsAny<IReadOnlyDictionary<int, string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, IReadOnlyDictionary<int, string> chapters, CancellationToken _) =>
+                chapters.Keys.Select(number => new BatchItem<SceneJudgement>(number,
+                    new SceneJudgement(number, chapters[number], "Batched.", SceneCall.Keep, 0.5, "v", []), null)).ToList());
+
+        var id = SeedManuscript(TwoScenes);
+        await DriveToCompletion(NewProcessor());
+
+        Assert.Equal(3, submits);
+        Assert.Empty(judgedScenes);
+        using var context = database.NewContext();
+        var batch = Assert.Single(context.ModelBatches, row => row.NovelId == id && row.Kind == BatchKinds.SceneJudgements);
+        Assert.Equal("batch-judgements", batch.BatchId);
+        Assert.Equal(ProjectStage.Completed, context.Novels.Single(n => n.Id == id).Stage);
+    }
+
     /// <summary>The image prompts go in one batch too; each prompt lands on its own scene and drives its render.</summary>
     [Fact]
     public async Task ImagePromptsAreBatchedAndRenderTheirOwnScenes()
