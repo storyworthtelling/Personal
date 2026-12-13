@@ -153,20 +153,30 @@ public static class WatchTokens
     /// </summary>
     public static class Face
     {
-        /// <summary>Red in OKLCH: the hue at the top of the hour, so the wheel turns red, yellow, green, blue, violet (WD §4.1).</summary>
-        public const double RedHue = 29.23;
+        /// <summary>
+        /// The painter's wheel the minute goes round once an hour (WD §4.1; the owner's approved mock-up, "brighter"):
+        /// red, yellow and blue at :00, :20 and :40, and their complements orange (blue's), green (red's) and purple
+        /// (yellow's) at :10, :30 and :50. True colours, so each keeps its own lightness. Drawn as #FF2B1C, #FF8A00,
+        /// #FFE500, #1FC24A, #2A63FF and #9B3CFF.
+        /// </summary>
+        public static IReadOnlyList<Oklch> Wheel { get; } =
+        [
+            new(0.64238, 0.24363, 29.628),
+            new(0.74736, 0.18012, 57.364),
+            new(0.91475, 0.19085, 101.027),
+            new(0.71184, 0.20526, 146.589),
+            new(0.56444, 0.23906, 264.399),
+            new(0.59161, 0.26544, 300.259),
+        ];
 
-        /// <summary>The lit shape's body (mock: hsl 75% 52%).</summary>
-        public static Oklch Glass { get; } = new(0.66, 0.16, 0);
+        /// <summary>The thin bright rim, and the after-noon ring: the shape's colour mixed with white (mock: 55% white).</summary>
+        public const double RimWhiteShare = 0.55;
 
-        /// <summary>The thin bright rim (mock: hsl 90% 85%).</summary>
-        public static Oklch Rim { get; } = new(0.90, 0.08, 0);
+        /// <summary>The grey the date is mixed toward (mock: #8A8A8A).</summary>
+        public static Oklch DateGrey { get; } = new(0.63343, 0, 0);
 
-        /// <summary>The after-noon ring (mock: hsl 85% 80%).</summary>
-        public static Oklch Ring { get; } = new(0.86, 0.09, 0);
-
-        /// <summary>The date, the shape's colour at low saturation (mock: hsl 18% 62%).</summary>
-        public static Oklch Date { get; } = new(0.68, 0.035, 0);
+        /// <summary>The date, the shape's colour mostly grey (mock: 70% grey).</summary>
+        public const double DateGreyShare = 0.7;
 
         /// <summary>Always-on keeps about a third of the lit lightness (WD §2).</summary>
         public const double AlwaysOnShare = 1.0 / 3;
