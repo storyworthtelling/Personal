@@ -41,7 +41,11 @@ public record PolicyContext(
     // Apps the approved-apps rule holds back (AppAllowlist.Unapproved): installed, not the system's or the
     // owner's, and either not yet approved in Admin mode or not from Play. Suspended like a never-visible
     // app, but Admin mode releases one by approving it.
-    IReadOnlySet<string>? UnapprovedPackages = null)
+    IReadOnlySet<string>? UnapprovedPackages = null,
+    // The sign-in sites the owner added in Admin mode (SignInSites): a bank's own sign-in page, say, which
+    // Plaid sends Chrome to. Kept on the phone, never in code, since which banks the household uses is not
+    // the public repository's to say.
+    IReadOnlyList<string>? SignInSites = null)
 {
     // Every first-party app the owner ships lives under this namespace. Anything
     // matching it is known-good: the categorizer clears it outright so a
@@ -197,9 +201,20 @@ public record PolicyContext(
         "remarkable.com",
         // Plaid Hosted Link (Index's bank connection) — hosted.plaid.com serves the page and
         // cdn.plaid.com its assets. Without this, Admin-mode Chrome's URLBlocklist "*" refuses the
-        // very first hop, before any bank page. The banks' own OAuth hosts are not listed here: the
-        // owner's institutions are not known in code, so they are added once the owner names them.
+        // very first hop, before any bank page. The banks' own sign-in hosts are never listed here: which
+        // banks the household uses is not the public repository's to say, so the owner adds them on the
+        // phone in Admin mode (SignInSites).
         "plaid.com",
+        // Human checks. A bank, or Plaid itself for a bank it signs into directly, may ask "are you a
+        // person?" before the sign-in goes through, and the check is served by a captcha provider, not
+        // by the bank. reCAPTCHA (its scripts also come from gstatic.com, above) is limited to its own
+        // path so the rest of google.com, search included, stays blocked.
+        "google.com/recaptcha",
+        "recaptcha.net",
+        "hcaptcha.com",
+        "challenges.cloudflare.com",
+        "arkoselabs.com",
+        "funcaptcha.com",
         // TIDAL sign-in. login.tidal.com is the page the owner types a password into;
         // auth.tidal.com issues the tokens. Score has to use this browser flow because
         // TIDAL reserves its device-code flow for its own apps.

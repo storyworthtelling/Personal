@@ -189,6 +189,7 @@ public class UnlockActivity : Activity
         AddContentButton(PaperUi.SecondaryButton(this, "Unblock apps…", ShowBlockedApps));
         AddContentButton(PaperUi.SecondaryButton(this, "Approve apps…", ShowApproveApps));
         AddContentButton(PaperUi.SecondaryButton(this, "Reset protection…", ShowResetProtection));
+        AddContentButton(PaperUi.SecondaryButton(this, "Sign-in sites…", ShowSignInSites));
         AddContentButton(PaperUi.SecondaryButton(this, "Review policy log…", ShowPolicyLog));
         AddContentButton(PaperUi.SecondaryButton(this, "Set update token…", ShowUpdateTokenPrompt));
         // "Install from GitHub now" moved to the non-admin Settings panel (LauncherSettingsActivity) —
@@ -340,6 +341,28 @@ public class UnlockActivity : Activity
                 store.ResetProtectionAccounts = ids;
                 PolicyManager.ApplyCurrentPolicy(this);
                 inlineStatus = ids.Count == 0 ? "Reset protection is off." : "Reset protection is on.";
+                Render();
+                return null;
+            });
+    }
+
+    // Sites Chrome may open in Admin mode besides the built-in sign-in list: a bank's own sign-in page, which
+    // Plaid sends Chrome to when Index connects it. Blank clears the list.
+    private void ShowSignInSites()
+    {
+        var store = new BlocklistStore(this);
+        ActionCard.AskText(this, overlay, "Sign-in sites", "Sites Chrome may open in Admin mode, such as a bank’s sign-in page. Separate them with commas. Leave it blank to remove them all.",
+            "Sites", string.Join(", ", store.SignInSites), "Save", text =>
+            {
+                var read = Codex.Domain.Policy.SignInSites.Read(text);
+                if (read.Problem is not null)
+                {
+                    return read.Problem;
+                }
+
+                store.SignInSites = read.Sites;
+                PolicyManager.ApplyCurrentPolicy(this);
+                inlineStatus = read.Sites.Count == 0 ? "No sign-in sites added." : "Chrome can open the sign-in sites now.";
                 Render();
                 return null;
             });

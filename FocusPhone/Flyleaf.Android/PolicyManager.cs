@@ -67,7 +67,8 @@ public static class PolicyManager
             BlockedPackages: store.Load().BlockedPackages.ToHashSet(StringComparer.Ordinal),
             // Every pass is a look at the hotspot gate (HotspotWatch keeps its memory between looks).
             HotspotOpen: HotspotWatch.Observe(context).Open,
-            UnapprovedPackages: QueryUnapprovedPackages(context));
+            UnapprovedPackages: QueryUnapprovedPackages(context),
+            SignInSites: store.SignInSites);
     }
 
     // The approved-apps rule: what is installed with a launcher entry, where it came from, and what the owner

@@ -14,7 +14,8 @@ public class PolicyPlanBuilderTests
         IEnumerable<string>? blockedPackages = null,
         string? systemRecentsPackage = null,
         bool hotspotOpen = false,
-        IEnumerable<string>? unapprovedPackages = null) =>
+        IEnumerable<string>? unapprovedPackages = null,
+        IEnumerable<string>? signInSites = null) =>
         new(
             OwnPackages: PolicyContext.FocusPhonePackages,
             BrowserPackages: (browserPackages ?? ["com.android.chrome"]).ToHashSet(),
@@ -25,7 +26,8 @@ public class PolicyPlanBuilderTests
             SystemRecentsPackage: systemRecentsPackage,
             BlockedPackages: blockedPackages?.ToHashSet(),
             HotspotOpen: hotspotOpen,
-            UnapprovedPackages: unapprovedPackages?.ToHashSet());
+            UnapprovedPackages: unapprovedPackages?.ToHashSet(),
+            SignInSites: signInSites?.ToList());
 
     [Fact]
     public void AnUnapprovedAppIsSuspended()
@@ -323,6 +325,23 @@ public class PolicyPlanBuilderTests
         // The one window Chrome actually runs in is locked to the identity-provider hosts, so it
         // stays a sign-in surface rather than becoming free general browsing.
         Assert.True(plan.LoginBrowser.BlockNonAllowlisted);
+    }
+
+    [Fact]
+    public void LoginBrowser_AllowsTheSignInSitesTheOwnerAdded()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(adminModeActive: true, signInSites: ["examplebank.com"]));
+
+        Assert.Contains("examplebank.com", plan.LoginBrowser.AllowedUrlPatterns);
+        Assert.Contains("plaid.com", plan.LoginBrowser.AllowedUrlPatterns);
+    }
+
+    [Fact]
+    public void LoginBrowser_WithNoSitesAdded_IsTheBuiltInList()
+    {
+        var plan = PolicyPlanBuilder.Build(DefaultContext(adminModeActive: true));
+
+        Assert.Equal(PolicyContext.LoginBrowserUrlAllowlist, plan.LoginBrowser.AllowedUrlPatterns);
     }
 
     [Fact]
