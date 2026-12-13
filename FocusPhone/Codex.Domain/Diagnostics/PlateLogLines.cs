@@ -18,6 +18,16 @@ public static class PlateLogLines
     public static string Delivered(ScanDestination destination, bool delivered, string? reason) =>
         delivered ? $"SCAN {destination}: handed over" : $"SCAN {destination}: not delivered — {reason ?? "no reason given"}";
 
+    /// <summary>How one try at a place a scan is owed ended (Phase 2, release 1): the place and the problem's name only.</summary>
+    public static string Leg(ScanLeg leg, ScanSendProblem? problem, bool letGo) =>
+        problem is not { } failed ? $"SCAN {leg}: landed"
+        : letGo ? $"SCAN {leg}: let go ({failed})"
+        : $"SCAN {leg}: not yet ({failed})";
+
+    /// <summary>One run over what scans are owed, counts only.</summary>
+    public static string Errands(int landed, int notYet, int letGo, int waiting) =>
+        string.Create(CultureInfo.InvariantCulture, $"SCAN ERRANDS {landed} landed, {notYet} not yet, {letGo} let go, {waiting} waiting");
+
     public static string Recognised(int faces, FaceMatch nearest)
     {
         if (faces == 0)

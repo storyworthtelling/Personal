@@ -84,7 +84,9 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
             heldTray = value;
             trayRead = true;
             var edit = TrayPreferences().Edit()!;
-            if (value is { HasPages: true })
+            // Kept with its door even before a page is in it: an empty tray is exactly what Android kills behind the
+            // scanner, and losing it brought the scan back through the Drive door (Phase 2, release 1).
+            if (value is not null)
             {
                 edit.PutString(TrayKey, ScanTrayCodec.Write(value));
             }
@@ -99,6 +101,8 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
     private static ISharedPreferences TrayPreferences() =>
         Application.Context.GetSharedPreferences(TrayPrefs, FileCreationMode.Private)!;
     private TextView? statusLine;
+    // What the status line says, kept so it survives the screen being rebuilt.
+    private string? status;
     private PreviewView? codePreview;
     private QrReading reading;
 
@@ -108,7 +112,7 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
         var gap = PaperTheme.Dp(Host, DesignTokens.Space.X3);
 
         // A tray that survived the process being killed behind the scanner opens where it was left.
-        if (face == Face.Doors && Tray is { HasPages: true })
+        if (face == Face.Doors && Tray is not null)
         {
             face = Face.Tray;
         }
@@ -126,8 +130,8 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
                 break;
         }
 
-        statusLine = PaperUi.Secondary(Host, "");
-        statusLine.Visibility = ViewStates.Gone;
+        statusLine = PaperUi.Secondary(Host, status ?? "");
+        statusLine.Visibility = status is null ? ViewStates.Gone : ViewStates.Visible;
         statusLine.SetPadding(0, gap, 0, gap);
         column.AddView(statusLine);
         return column;
@@ -135,9 +139,9 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
 
     private void BuildDoors(LinearLayout column)
     {
-        column.AddView(Door("Scan to Drive", "Filed beside your other paper", ScanDestination.Drive));
+        column.AddView(Door("Scan to Drive", "Found again by the words on its pages", ScanDestination.Drive));
         column.AddView(Door("Scan to Post", "Attached to a new message", ScanDestination.Post));
-        column.AddView(Door("Scan to the reMarkable", "Straight to the tablet",
+        column.AddView(Door("Scan to the reMarkable", "Straight to the tablet, with a copy in Drive",
             ScanDestination.Remarkable));
 
         // Set apart from the three, because a code belongs to no other app and it acts
@@ -299,7 +303,7 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
     private static string DestinationSentence(ScanDestination destination) => destination switch
     {
         ScanDestination.Drive => "This one is going to Drive.",
-        ScanDestination.Post => "This one is going to Post.",
+        ScanDestination.Post => "This one is going to Post, with a copy in Drive.",
         _ => "This one is going to the reMarkable.",
     };
 
@@ -384,7 +388,7 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
         // long enough to notice, and the sentence is what says so. The work is off the UI
         // thread: every page plus the PDF are in memory at once, and a long document on the
         // main thread froze the screen or took the app down with it (error-handling §8).
-        ShowStatus($"Composing {held.Count} pages…");
+        ShowStatus($"Reading and putting together {Storyworthtelling.Time.Quantities.Count(held.Count, "page")}…");
 
         FiledScan? filed;
         try
@@ -397,7 +401,7 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
             HeadLog.Warn("Plate", "A scan could not be composed", e);
             ShowStatus(e is OutOfMemoryException || e.GetType().Name.Contains("OutOfMemory", StringComparison.Ordinal)
                 ? "That scan is too large to put together at once. The pages are still here; remove some and try again."
-                : $"That scan couldn’t be put together ({e.GetType().Name}). The pages are still here; try again.");
+                : "That scan couldn’t be put together. The pages are still here; try again.");
             return;
         }
 
@@ -407,26 +411,31 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
             return;
         }
 
-        Hand(held.Destination, filed.Document, filed.Title, filed.Pdf);
+        Hand(held.Destination, filed);
     }
 
-    private sealed record FiledScan(Android.Net.Uri Document, string Title, byte[] Pdf);
+    private sealed record FiledScan(string Id, Android.Net.Uri Document, string Title, string? SearchText);
 
     // Off the UI thread. The MediaStore row is inserted pending, so a write that fails part way leaves no empty
-    // "Scan" document behind, and is deleted if the write does not finish.
+    // "Scan" document behind, and is deleted if the write does not finish. The PDF goes no further than its file:
+    // every place it is owed reads it from there (ScanCourier), so a long scan is not held twice over in memory.
     private FiledScan? ComposeAndFile(ScanTray held)
     {
         var pageImages = new List<byte[]>(held.Count);
+        var words = new List<string?>(held.Count);
         foreach (var page in held.Pages)
         {
-            using var input = Host.ContentResolver!.OpenInputStream(Android.Net.Uri.Parse(page.Reference)!)
+            var uri = Android.Net.Uri.Parse(page.Reference)!;
+            using var input = Host.ContentResolver!.OpenInputStream(uri)
                 ?? throw new FileNotFoundException("A scanned page is no longer on the phone.");
             using var buffer = new MemoryStream();
             input.CopyTo(buffer);
             pageImages.Add(buffer.ToArray());
+            words.Add(ReadWords(uri));
         }
 
         var pdf = new PdfVolumeComposer().Compose(pageImages, ScanDpi);
+        pageImages.Clear();
 
         // The other half of the live bug: this used to write into MediaStore.Downloads,
         // which the owner reported as "scans vanish into Downloads". A scan is a document
@@ -463,27 +472,73 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
             throw;
         }
 
-        return new FiledScan(target, entry.DisplayName, pdf);
+        return new FiledScan(Guid.NewGuid().ToString("N"), target, entry.DisplayName, ScanSearchText.Join(words));
+    }
+
+    // The words on one page, read on the phone by ML Kit, for Drive's search (Phase 2, release 1). Off the UI thread,
+    // so the recognizer's task is waited for here; a page that won't read gives no words and the scan still files.
+    private string? ReadWords(Android.Net.Uri page)
+    {
+        try
+        {
+            var image = InputImage.FromFilePath(Host, page);
+            var recognizer = Xamarin.Google.MLKit.Vision.Text.TextRecognition.GetClient(
+                Xamarin.Google.MLKit.Vision.Text.Latin.TextRecognizerOptions.DefaultOptions!);
+            var read = Android.Gms.Tasks.TasksClass.Await(
+                recognizer.Process(image), 30, Java.Util.Concurrent.TimeUnit.Seconds!) as Xamarin.Google.MLKit.Vision.Text.Text;
+            var lines = new List<string>();
+            foreach (var block in read?.TextBlocks ?? [])
+            {
+                foreach (var line in block?.Lines ?? [])
+                {
+                    if (!string.IsNullOrWhiteSpace(line?.Text))
+                    {
+                        lines.Add(line.Text!);
+                    }
+                }
+            }
+            return string.Join('\n', lines);
+        }
+        catch (Exception e)
+        {
+            // Kept by its shape, never its message: the message could carry the page's words.
+            HeadLog.Quiet("Plate", "A scanned page’s words couldn’t be read", e);
+            return null;
+        }
     }
 
     // MediaStore.MediaColumns.IS_PENDING, by its value: the row is hidden from other apps until it is complete.
     private const string IsPendingColumn = "is_pending";
 
-    // The delivery is hybrid, and which half applies is decided in Codex.Domain
-    // (ScanDelivery) rather than here.
-    private void Hand(ScanDestination destination, Android.Net.Uri document, string title, byte[] pdf)
+    // Post is handed the document as a share; everything else is owed and sent by ScanCourier, which can say whether
+    // it arrived. Every scan is owed Drive too (ScanDelivery.Legs). Which applies is decided in Codex.Domain.
+    private void Hand(ScanDestination destination, FiledScan filed)
     {
-        var delivering = TapWatch.Action(PlateKeyActions.Deliver, TimeSpan.FromMinutes(2));
-        if (ScanDelivery.RouteFor(destination) != DeliveryRoute.ShareIntent)
+        if (ScanDelivery.RouteFor(destination) == DeliveryRoute.ShareIntent)
         {
-            SendToRemarkable(title, pdf, delivering);
-            return;
+            ShareToPost(destination, filed);
         }
 
+        ScanCourier.KeepText(filed.Id, filed.SearchText);
+        ScanCourier.Update(errands => errands.Owe(
+            filed.Id, filed.Document.ToString()!, filed.Title, ScanDelivery.Legs(destination), DateTime.Now));
+        Tray = null;
+        face = Face.Doors;
+        if (destination != ScanDestination.Post)
+        {
+            // §8: loading is a status sentence, not a spinner.
+            ShowStatus(destination == ScanDestination.Remarkable ? "Sending to the reMarkable…" : "Sending to Drive…");
+        }
+        Invalidate();
+        SendOwed(TapWatch.Action(PlateKeyActions.Deliver, TimeSpan.FromMinutes(2)), destination);
+    }
+
+    private void ShareToPost(ScanDestination destination, FiledScan filed)
+    {
         var share = new Intent(Intent.ActionSend);
         share.SetType("application/pdf");
-        share.PutExtra(Intent.ExtraStream, document);
-        share.PutExtra(Intent.ExtraSubject, title);
+        share.PutExtra(Intent.ExtraStream, filed.Document);
+        share.PutExtra(Intent.ExtraSubject, filed.Title);
         share.AddFlags(ActivityFlags.GrantReadUriPermission);
         // Aimed at one app rather than a chooser: a chooser on a locked phone offers
         // whatever survived the lockdown instead of the door the owner picked.
@@ -492,80 +547,78 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
         try
         {
             Host.StartActivity(share);
-            Delivered(delivering, destination, true, null);
-            ShowStatus($"Handed over · {TimeFormats.Clock12(DateTime.Now)}");
-            Tray = null;
-            face = Face.Doors;
-            Invalidate();
+            HeadLog.Info("Plate", PlateLogLines.Delivered(destination, true, null));
+            ShowStatus($"Handed to Post · {TimeFormats.Clock12(DateTime.Now)}. A copy is going to Drive.");
         }
         catch (ActivityNotFoundException)
         {
-            Delivered(delivering, destination, false, "that app isn’t installed");
-            ShowStatus($"Saved to Documents · {TimeFormats.Clock12(DateTime.Now)}. "
-                + "That app isn’t installed.");
+            HeadLog.Info("Plate", PlateLogLines.Delivered(destination, false, "that app isn’t installed"));
+            ShowStatus($"Saved to Documents · {TimeFormats.Clock12(DateTime.Now)}. Post isn’t installed; a copy is going to Drive.");
         }
     }
 
-    private static void Delivered(KeyAction delivering, ScanDestination destination, bool delivered, string? reason)
+    // Takes every owed scan where it is going, then says what landed and shows what hasn't on the dog-ear. The tap
+    // that sent a scan succeeds once the place the owner picked took it.
+    private async void SendOwed(KeyAction? delivering = null, ScanDestination? sent = null)
     {
-        HeadLog.Info("Plate", PlateLogLines.Delivered(destination, delivered, reason));
-        if (delivered)
+        var landed = await Task.Run(() => ScanCourier.RunAsync(shell.Account, shell.Remarkable));
+        var picked = sent is ScanDestination.Remarkable ? ScanLeg.Remarkable : ScanLeg.Drive;
+        var quiet = sent is null or ScanDestination.Post;
+        if (landed.Contains(picked))
         {
-            delivering.Succeeded();
+            if (!quiet)
+            {
+                ShowStatus($"{ScanSendWords.Landed(picked)} · {TimeFormats.Clock12(DateTime.Now)}");
+            }
+            delivering?.Succeeded();
         }
         else
         {
-            delivering.Failed(reason ?? "not delivered");
+            if (!quiet)
+            {
+                HideStatus();
+            }
+            delivering?.Failed("still owed");
         }
+        ShowOwedNotice();
     }
 
-    // The one destination that is not another app on the phone. It is also the only one
-    // that can say whether it arrived: a share intent is fire-and-forget, so Drive and Post
-    // get "handed over" while this gets a real answer either way.
-    private async void SendToRemarkable(string title, byte[] pdf, KeyAction delivering)
+    // §13: a scan that hasn't arrived is a notice behind the fold, where it stays until it lands or the owner
+    // dismisses what Plate stopped trying — never a passing status line.
+    private void ShowOwedNotice()
     {
-        if (!PlateRemarkable.IsPaired)
+        if (Overlay is null)
         {
-            Delivered(delivering, ScanDestination.Remarkable, false, "the reMarkable isn’t paired");
-            ShowStatus($"Saved to Documents · {TimeFormats.Clock12(DateTime.Now)}. "
-                + "Pair the reMarkable in Settings to send it there.");
             return;
         }
 
-        // Over the tablet's limit is refused before a byte is read or sent (Folio's pre-check, audit 11 §21): trying
-        // again changes nothing, so the sentence says why and offers no retry.
-        if (Storyworthtelling.Remarkable.RemarkableLimits.TooLarge(pdf.Length) is { } tooLarge)
-        {
-            Delivered(delivering, ScanDestination.Remarkable, false, "too large for the reMarkable");
-            ShowStatus(ScanSendWords.NotSent(ScanSendProblem.TooLarge, tooLarge.Sentence));
-            return;
-        }
-
-        // §8: loading is a status sentence, not a spinner.
-        ShowStatus("Sending to the reMarkable…");
-        try
-        {
-            await shell.Remarkable.DeliverToRoot(title, pdf);
-            Delivered(delivering, ScanDestination.Remarkable, true, null);
-            ShowStatus($"On the reMarkable · {TimeFormats.Clock12(DateTime.Now)}");
-            Tray = null;
-            face = Face.Doors;
-            Invalidate();
-        }
-        catch (Exception e)
-        {
-            // The PDF is already filed under Documents, so nothing is lost — which is what makes it safe to say plainly
-            // what went wrong. No network is not the tablet's fault (audit 11 §21), and a raw message is not a sentence.
-            var problem = e switch
+        var notice = ScanSendWords.Notice(ScanCourier.Load());
+        DogEar.SetNotice(Host, Overlay, OwedNoticeKey, notice is null ? null : new DogEar.Notice(
+            notice.Headline,
+            notice.Detail,
+            notice.Action == ScanNoticeAction.Dismiss ? DogEar.Hues.Problem : DogEar.Hues.Caution,
+            notice.Action == ScanNoticeAction.Dismiss ? "Dismiss" : "Try again",
+            () =>
             {
-                _ when Storyworthtelling.Voice.Health.NetworkFailure.IsOffline(e) => ScanSendProblem.NoNetwork,
-                Storyworthtelling.Remarkable.RemarkableRefusedException => ScanSendProblem.TabletRefused,
-                _ => ScanSendProblem.Failed,
-            };
-            HeadLog.Warn("Plate", $"A scan did not reach the reMarkable ({problem})", e);
-            Delivered(delivering, ScanDestination.Remarkable, false, problem.ToString());
-            ShowStatus(ScanSendWords.NotSent(problem, (e as Storyworthtelling.Remarkable.RemarkableRefusedException)?.Sentence));
-        }
+                if (notice.Action == ScanNoticeAction.Dismiss)
+                {
+                    ScanCourier.Update(errands => errands.Forget());
+                    ShowOwedNotice();
+                }
+                else
+                {
+                    ScanCourier.Update(errands => errands.TryNow(DateTime.Now));
+                    SendOwed();
+                }
+            }));
+    }
+
+    private const string OwedNoticeKey = "scans-owed"; // not copy: a dog-ear key
+
+    /// <summary>Plate came back to the front: anything owed and due is tried again, and the fold says what waits.</summary>
+    public override void Resume()
+    {
+        SendOwed();
     }
 
     // These bindings expose the ML Kit barcode *processing* API (not the turnkey GMS
@@ -667,6 +720,7 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
 
     private void ShowStatus(string message)
     {
+        status = message;
         if (statusLine is null)
         {
             return;
@@ -677,6 +731,7 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
 
     private void HideStatus()
     {
+        status = null;
         if (statusLine is not null)
         {
             statusLine.Visibility = ViewStates.Gone;

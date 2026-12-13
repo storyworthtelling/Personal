@@ -24,6 +24,21 @@ public class PlateLogLinesTests
         Assert.Equal(line, PlateLogLines.Delivered(destination, delivered, reason));
     }
 
+    [Theory]
+    [InlineData(ScanLeg.Remarkable, null, false, "SCAN Remarkable: landed")]
+    [InlineData(ScanLeg.Drive, ScanSendProblem.NoNetwork, false, "SCAN Drive: not yet (NoNetwork)")]
+    [InlineData(ScanLeg.Drive, ScanSendProblem.Gone, true, "SCAN Drive: let go (Gone)")]
+    public void EachPlaceAScanIsOwedSaysHowItsTryEnded(ScanLeg leg, ScanSendProblem? problem, bool letGo, string line)
+    {
+        Assert.Equal(line, PlateLogLines.Leg(leg, problem, letGo));
+    }
+
+    [Fact]
+    public void ARunOverWhatScansAreOwedIsOneLineOfCounts()
+    {
+        Assert.Equal("SCAN ERRANDS 1 landed, 2 not yet, 0 let go, 3 waiting", PlateLogLines.Errands(1, 2, 0, 3));
+    }
+
     [Fact]
     public void ARecognitionLogsTheClosenessAndTheDecisionButNoName()
     {

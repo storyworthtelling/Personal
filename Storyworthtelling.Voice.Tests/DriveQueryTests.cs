@@ -101,4 +101,11 @@ public class DriveQueryTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             DrivePaging.ListAllAsync<int>((_, _) => Task.FromResult(new DrivePage<int>([1], "next")), cancel.Token));
     }
+
+    [Fact]
+    public void AnAppPropertyIsMatchedByKeyAndValueWithBothQuoted()
+    {
+        // Plate marks each scan it uploads, so a retry finds the copy that already landed instead of making a second.
+        Assert.Equal(@"appProperties has { key='plateScan' and value='it\'s' }", DriveQuery.AppPropertyIs("plateScan", "it's"));
+    }
 }
