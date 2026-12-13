@@ -4,7 +4,8 @@ using Storyworthtelling.Paper;
 namespace Folio.Android.Pages;
 
 /// <summary>
-/// A book lying face-up on the desk: its painted jacket, with the title banded across the foot.
+/// A book lying face-up on the desk: its painted jacket, with the title banded across the foot unless
+/// the jacket letters its own title (Phase 2, release 1), when it is shown as it is.
 ///
 /// <para>This is the one composition in the app where the jackets are the main thing you see, which
 /// is the whole reason the desk is drawn from above. A book with no painted cover falls back to
@@ -12,7 +13,7 @@ namespace Folio.Android.Pages;
 /// </summary>
 public sealed class FlatBook : Border
 {
-    public FlatBook(string title, ImageSource? jacket, double width, double height, double tilt)
+    public FlatBook(string title, ImageSource? jacket, double width, double height, double tilt, bool lettered = false)
     {
         WidthRequest = width;
         HeightRequest = height;
@@ -76,7 +77,10 @@ public sealed class FlatBook : Border
                 new Point(0, 0), new Point(0, 1));
         }
 
-        layers.Children.Add(band);
+        if (painted && lettered)
+            SemanticProperties.SetDescription(this, title); // the jacket says it; TalkBack still hears it
+        else
+            layers.Children.Add(band);
         Content = layers;
     }
 }

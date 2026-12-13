@@ -21,6 +21,9 @@ public static class ModelPrices
     /// <summary>One picture from the Gemini image model at its standard rate.</summary>
     public const decimal Picture = 0.039m;
 
+    /// <summary>One jacket from the jacket model (gemini-3-pro-image), which can letter a title.</summary>
+    public const decimal JacketPicture = 0.134m;
+
     public const decimal BatchShare = 0.5m;
 
     /// <summary>What a draft is meant to cost at most (the owner's aim for Folio, Phase 2).</summary>

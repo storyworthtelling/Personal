@@ -33,29 +33,26 @@ public sealed class GeminiImageClient : IGeminiImageClient
     }
 
     /// <summary>
-    /// The book's jacket.
+    /// The book's jacket, painted from its brief on the jacket model.
     ///
-    /// <para><b>Wordless, deliberately.</b> Image models letter badly — a cover that says
-    /// "The Salt Line" with one letter wrong is worse than one that says nothing, and it is the one
-    /// mistake nobody notices until the book has been on the shelf for a week. The title is set in
-    /// type over the art by the app, where it is spelt from the manuscript.</para>
+    /// <para><b>Lettered</b> (owner's ruling, Phase 2, release 1): the jacket model sets the title into the
+    /// design and is told to spell it exactly and add nothing, and the caller reads it back and paints
+    /// again on a miss. <b>Wordless</b> is the fallback once the lettering will not come right: it names
+    /// no title at all, so the model has nothing to letter.</para>
     ///
     /// <para>Portrait, because a book is: 2:3 is the shape of the slot on the desk and the shelf.</para>
     /// </summary>
-    public Task<byte[]> GenerateJacket(
-        string title, string genre, string logline, string artStyle, CancellationToken cancellationToken)
+    public Task<byte[]> GenerateJacket(string title, string brief, bool lettered, CancellationToken cancellationToken)
     {
-        var subject = string.IsNullOrWhiteSpace(logline) ? title : logline;
-        var kind = string.IsNullOrWhiteSpace(genre) ? "literary novel" : genre;
-
         var prompt =
-            $"Book jacket illustration for a {kind}, in this style: {artStyle}. " +
-            $"The book is about: {subject}. " +
-            "Compose it as cover art: one strong image that reads at a glance and at thumbnail size, " +
-            "with a calm area of low detail in the lower third where a title will be set over it. " +
-            "Absolutely no text, lettering, words, letters or numbers anywhere in the image.";
+            $"Design a complete book jacket front, as a professional jacket designer would. {brief} " +
+            "One strong image that reads at a glance and at thumbnail size, framed for a 2:3 portrait jacket. " +
+            (lettered
+                ? $"Letter the title \"{title}\" as part of the design, in a typeface that suits the genre and the brief. " +
+                  "Spell the title exactly as given, letter for letter. No other text anywhere: no author, no tagline, no quote."
+                : "Leave room for a title but letter nothing: no text, lettering, words, letters or numbers anywhere in the image.");
 
-        return Generate(prompt, referenceImages: [], aspectRatio: 2.0 / 3.0, cancellationToken);
+        return Generate(prompt, referenceImages: [], aspectRatio: 2.0 / 3.0, cancellationToken, options.JacketModel);
     }
 
     public Task<byte[]> GenerateSceneImage(
@@ -208,7 +205,7 @@ public sealed class GeminiImageClient : IGeminiImageClient
 
     private async Task<byte[]> Generate(
         string prompt, IReadOnlyList<byte[]> referenceImages, double? aspectRatio,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, string? model = null)
     {
         var parts = new JsonArray { new JsonObject { ["text"] = prompt } };
         foreach (var referenceImage in referenceImages)
@@ -233,7 +230,7 @@ public sealed class GeminiImageClient : IGeminiImageClient
             ["generationConfig"] = generationConfig
         };
 
-        var url = $"{BaseUrl}/{options.Model}:generateContent?key={Uri.EscapeDataString(options.ApiKey)}";
+        var url = $"{BaseUrl}/{(string.IsNullOrWhiteSpace(model) ? options.Model : model)}:generateContent?key={Uri.EscapeDataString(options.ApiKey)}";
         using var request = new HttpRequestMessage(HttpMethod.Post, url)
         {
             Content = new StringContent(payload.ToJsonString(), System.Text.Encoding.UTF8, "application/json")

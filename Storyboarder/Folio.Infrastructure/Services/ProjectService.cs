@@ -509,20 +509,21 @@ public sealed class ProjectService
     /// Records a jacket the <b>owner</b> chose.
     /// </summary>
     public Task ReplaceCoverAsync(Guid id, byte[] jacket, CancellationToken cancellationToken) =>
-        SetCoverAsync(id, jacket, owners: true, cancellationToken);
+        SetCoverAsync(id, jacket, owners: true, lettered: false, cancellationToken);
 
     /// <summary>
-    /// Records a jacket the app <b>painted</b>.
+    /// Records a jacket the app <b>painted</b>, and whether its title is lettered on it.
     /// </summary>
-    public Task SetPaintedCoverAsync(Guid id, byte[] jacket, CancellationToken cancellationToken) =>
-        SetCoverAsync(id, jacket, owners: false, cancellationToken);
+    public Task SetPaintedCoverAsync(Guid id, byte[] jacket, bool lettered, CancellationToken cancellationToken) =>
+        SetCoverAsync(id, jacket, owners: false, lettered, cancellationToken);
 
     /// <summary>
     /// Puts a previous jacket back — the undo behind a repaint, and the reason repainting asks
     /// nothing first. <paramref name="path"/> of null restores having had no jacket at all, which
     /// is where the first repaint came from.
     /// </summary>
-    public async Task RestoreCoverAsync(Guid id, string? path, bool wasOwners, CancellationToken cancellationToken)
+    public async Task RestoreCoverAsync(
+        Guid id, string? path, bool wasOwners, bool wasLettered, CancellationToken cancellationToken)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var novel = await db.Novels.FirstOrDefaultAsync(n => n.Id == id, cancellationToken);
@@ -533,6 +534,7 @@ public sealed class ProjectService
 
         novel.CoverPath = path;
         novel.CoverIsOwners = wasOwners;
+        novel.JacketLettered = wasLettered;
         novel.UpdatedAtUtc = clock.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -543,7 +545,8 @@ public sealed class ProjectService
     /// <para>Never overwrites: the previous jacket stays on disk so the fold can restore it. They
     /// live under the book's own folder, so deleting the book takes them with it.</para>
     /// </summary>
-    private async Task SetCoverAsync(Guid id, byte[] jacket, bool owners, CancellationToken cancellationToken)
+    private async Task SetCoverAsync(
+        Guid id, byte[] jacket, bool owners, bool lettered, CancellationToken cancellationToken)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         var novel = await db.Novels.FirstOrDefaultAsync(n => n.Id == id, cancellationToken);
@@ -556,6 +559,7 @@ public sealed class ProjectService
         novel.CoverPath = imageStore.Save(
             Path.Combine(id.ToString(), "covers", $"{Guid.NewGuid():N}.png"), jacket);
         novel.CoverIsOwners = owners;
+        novel.JacketLettered = lettered;
         novel.UpdatedAtUtc = clock.UtcNow;
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -893,6 +897,7 @@ public sealed class ProjectService
                 n.WordCount,
                 n.Title,
                 n.CoverPath,
+                n.JacketLettered,
                 n.Stage,
                 n.SeriesName,
                 n.SeriesId,
@@ -993,6 +998,7 @@ public sealed class ProjectService
             ScoredDraftNumber = scoredDraft,
             Placement = latest.SeriesId is null ? null : StoryPlacementCodec.Read(latestPlacement),
             OtherBooks = otherBooks,
+            JacketLettered = latest.JacketLettered,
         };
     }
 
@@ -1243,7 +1249,7 @@ public sealed class ProjectService
             await SeriesNameOf(db, novel, cancellationToken),
             novel.ShelvedAtUtc is not null, novel.WordCount,
             novel.CoverPath, novel.CoverIsOwners,
-            reads, step, novel.StageAttempts, limits.MaxAttempts, deliveryNote);
+            reads, step, novel.StageAttempts, limits.MaxAttempts, deliveryNote, novel.JacketLettered);
     }
 
     // Where the book is inside the revision report: how many of the whole-book reads are done and which

@@ -50,11 +50,14 @@ public sealed record DraftSpend(
         };
     }
 
-    public DraftSpend AddPicture(bool batched) => this with
+    public DraftSpend AddPicture(bool batched) => AddPicture(batched, ModelPrices.Picture);
+
+    /// <summary>One picture at a given model's price (a jacket costs more than a scene picture).</summary>
+    public DraftSpend AddPicture(bool batched, decimal price) => this with
     {
         Pictures = Pictures + 1,
         BatchedPictures = BatchedPictures + (batched ? 1 : 0),
-        PictureDollars = PictureDollars + (batched ? ModelPrices.Picture * ModelPrices.BatchShare : ModelPrices.Picture),
+        PictureDollars = PictureDollars + (batched ? price * ModelPrices.BatchShare : price),
     };
 
     public DraftSpend Plus(DraftSpend other) => new(

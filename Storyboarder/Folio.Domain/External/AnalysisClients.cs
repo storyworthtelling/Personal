@@ -20,6 +20,17 @@ public interface IClaudeAnalysisClient
         DesignBible bible,
         CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Writes the brief a jacket is painted from: how the book's genre dresses its jackets, the one image,
+    /// the palette, where the title sits and the lettering's style. From the book's frame alone, never the
+    /// manuscript. Empty when the reply carries none, and the caller paints from the genre instead.
+    /// </summary>
+    Task<string> WriteJacketBrief(
+        string title, string genre, string logline, string synopsis, CancellationToken cancellationToken);
+
+    /// <summary>Reads back every word lettered on a painted jacket, exactly as it is spelt there.</summary>
+    Task<string> ReadJacketLettering(byte[] jacket, CancellationToken cancellationToken);
+
     // Describes ONE wordless illustration of a scene's emotional peak — the beat the prose is measured
     // against in the fidelity check. Given the scene's text and the cast/settings, it returns a plain-text
     // visual prompt for the image model (no lettering). Best-effort: empty when it can't be derived, so a
@@ -229,15 +240,16 @@ public interface IGeminiImageClient
     // so the ~1MP output fills the slot instead of being letterboxed. Null requests the model's default
     // (portrait) framing. Reference images keep recurring characters/settings on-model.
     /// <summary>
-    /// Paints a book's jacket: the cover art the shelf and the desk show, and the report's own
-    /// front. Wordless, like the scene images — the title is set in type over it by the app, because
-    /// image models letter badly and a jacket with a misspelt title is worse than a plain one.
+    /// Paints a book's jacket: the cover the shelf, the desk and the report's front all show, painted
+    /// from a brief in the manner of the book's genre (owner's ruling, Phase 2, release 1). Lettered, the
+    /// jacket model sets the title into the design and is told to spell it exactly; the caller reads it
+    /// back (<see cref="IClaudeAnalysisClient.ReadJacketLettering"/>) and paints again on a miss. Wordless,
+    /// it names no title and carries no text, for when the lettering would not come right.
     /// </summary>
     Task<byte[]> GenerateJacket(
         string title,
-        string genre,
-        string logline,
-        string artStyle,
+        string brief,
+        bool lettered,
         CancellationToken cancellationToken);
 
     Task<byte[]> GenerateSceneImage(

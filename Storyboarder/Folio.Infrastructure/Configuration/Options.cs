@@ -85,6 +85,12 @@ public sealed class GeminiOptions
     public const string SectionName = "Gemini";
     public string ApiKey { get; set; } = string.Empty;
     public string Model { get; set; } = "gemini-2.5-flash-image";
+
+    /// <summary>
+    /// The model that paints jackets: it can letter a title, which the scene model cannot be trusted to
+    /// (owner's ruling, Phase 2, release 1). Priced in <c>ModelPrices.JacketPicture</c>.
+    /// </summary>
+    public string JacketModel { get; set; } = "gemini-3-pro-image";
 }
 
 // Browser-side Google credentials surfaced to the status page for the Drive Picker.

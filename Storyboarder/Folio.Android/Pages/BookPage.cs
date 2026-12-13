@@ -39,6 +39,9 @@ public sealed record BookPageModel(
     /// <summary>The newest scored draft's readers, in reading order, each with how it moved.</summary>
     public IReadOnlyList<ScoreRow> Scores { get; init; } = [];
 
+    /// <summary>Whether the jacket carries its own title, so the cover draws no band over it.</summary>
+    public bool JacketLettered { get; init; }
+
     /// <summary>
     /// The read, phrased. Every sentence here is assembled by a tested function in Domain
     /// (<see cref="BookLines"/>, <see cref="LengthGap"/>) and this only puts the pieces on the page —
@@ -56,6 +59,7 @@ public sealed record BookPageModel(
         // author is working on belongs at the top of it.
         [.. book.Drafts.OrderByDescending(draft => draft.Number).Select(Row)])
     {
+        JacketLettered = book.JacketLettered,
         ScoresHeading = book.ScoredDraftNumber is { } number ? $"Readers · draft {number}" : null,
         Scores = [.. book.ReaderScores.Select(score => new ScoreRow(
             score.Name, $"{score.Role} · {score.Question}", ReaderScores.Line(score.Score, score.Previous), score.Reason)
@@ -301,7 +305,7 @@ public class BookPage : FolioBinderPage
             ColumnSpacing = 16,
         };
 
-        var cover = new FlatBook(book.Title, book.Jacket, 104, 130, tilt: 0)
+        var cover = new FlatBook(book.Title, book.Jacket, 104, 130, tilt: 0, lettered: book.JacketLettered)
         {
             VerticalOptions = LayoutOptions.Start,
         };

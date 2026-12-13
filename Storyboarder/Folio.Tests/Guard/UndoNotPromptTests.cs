@@ -61,8 +61,9 @@ public class UndoNotPromptTests
     {
         var body = Body(Source(), act);
 
-        Assert.Matches(new Regex(@"\(was,\s*wasOwners\)\s*=\s*\(status\.CoverPath,\s*status\.CoverIsOwners\)"), body);
-        Assert.Contains("RestoreCover(status.Id, was, wasOwners)", body, StringComparison.Ordinal);
+        // The jacket, whose it was, and whether it carried its own title: all three come back with the undo.
+        Assert.Matches(new Regex(@"\(was,\s*wasOwners,\s*wasLettered\)\s*=\s*\(status\.CoverPath,\s*status\.CoverIsOwners,\s*status\.JacketLettered\)"), body);
+        Assert.Contains("RestoreCover(status.Id, was, wasOwners, wasLettered)", body, StringComparison.Ordinal);
     }
 
     private static string Source() =>
