@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Folio.Domain.Analysis;
+using Folio.Domain.Cost;
 using Folio.Domain.Markup;
 using Folio.Domain.Reading;
 using Folio.Domain.Series;
@@ -304,10 +305,13 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
     private readonly ICredentialHealthSink? healthSink;
     private readonly ILogger<ClaudeAnalysisClient>? logger;
 
+    private readonly SpendMeter? spend;
+
     public ClaudeAnalysisClient(
         HttpClient httpClient, IOptions<ClaudeOptions> options, ICredentialHealthSink? healthSink = null,
-        ILogger<ClaudeAnalysisClient>? logger = null)
+        ILogger<ClaudeAnalysisClient>? logger = null, SpendMeter? spend = null)
     {
+        this.spend = spend;
         this.httpClient = httpClient;
         this.options = options.Value;
         this.healthSink = healthSink;
@@ -553,6 +557,10 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
                     .Where(block => block.TryGetProperty("type", out var kind) && kind.GetString() == "text")
                     .Select(block => block.GetProperty("text").GetString()));
                 var usage = message.TryGetProperty("usage", out var u) ? u : default;
+                spend?.Record(new CallCost(
+                    message.TryGetProperty("model", out var itemModel) ? itemModel.GetString() ?? string.Empty : string.Empty,
+                    true, Tokens(usage, "input_tokens"), Tokens(usage, "cache_creation_input_tokens"),
+                    Tokens(usage, "cache_read_input_tokens"), Tokens(usage, "output_tokens")));
                 logger?.LogInformation(
                     "Claude batch {BatchId} item {CustomId} ({Call}) succeeded: input={Input} cacheWrite={CacheWrite} cacheRead={CacheRead} output={Output}",
                     batchId, customId, call, Tokens(usage, "input_tokens"), Tokens(usage, "cache_creation_input_tokens"),
@@ -1364,6 +1372,10 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
         // from one that is paying for the same read again and again.
         var usage = new CallUsage();
         var started = Stopwatch.GetTimestamp();
+        // Whatever happens below, what the call used is the draft's (SpendMeter): a reply cut off or a
+        // worker stopped mid-stream was still billed for its input.
+        using var counted = new Counted(() => spend?.Record(
+            new CallCost(model, false, usage.Input, usage.CacheWrite, usage.CacheRead, usage.Output)));
         try
         {
             var text = await SendRawCore(system, userText, effectiveMaxTokens, model, effort, usage, cancellationToken);
@@ -1396,6 +1408,11 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
                 usage.StopReason, usage.RequestId, usage.Characters, ErrorText.Describe(exception));
             throw;
         }
+    }
+
+    private sealed class Counted(Action done) : IDisposable
+    {
+        public void Dispose() => done();
     }
 
     private static double Elapsed(long started) => Stopwatch.GetElapsedTime(started).TotalSeconds;

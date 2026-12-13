@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Folio.Domain.Analysis;
+using Folio.Domain.Cost;
 using Folio.Domain.Reading;
 using Folio.Domain.Scenes;
 using Folio.Domain.Series;
@@ -84,6 +85,7 @@ public sealed class ReviewProcessor : IPipelineStep
     private readonly DesignBibleMerger merger = new();
 
     private readonly IOptions<ArchiveOptions> archiveOptions;
+    private readonly SpendMeter? spend;
 
     public ReviewProcessor(
         IDbContextFactory<FolioDbContext> dbContextFactory,
@@ -97,8 +99,10 @@ public sealed class ReviewProcessor : IPipelineStep
         ILogger<ReviewProcessor> logger,
         IPaperDelivery? delivery = null,
         IVoiceClient? voiceClient = null,
-        IVoiceProfileStore? voiceStore = null)
+        IVoiceProfileStore? voiceStore = null,
+        SpendMeter? spend = null)
     {
+        this.spend = spend;
         this.dbContextFactory = dbContextFactory;
         this.claude = claude;
         this.gemini = gemini;
@@ -137,7 +141,7 @@ public sealed class ReviewProcessor : IPipelineStep
         ProcessResult? soonestWait = null;
         foreach (var novel in novels)
         {
-            var result = await Dispatch(db, novel, cancellationToken);
+            var result = await DispatchCounted(db, novel, cancellationToken);
             if (result.Outcome == ProcessOutcome.DidWork)
                 return result;
             if (result.Outcome == ProcessOutcome.Waiting &&
@@ -147,6 +151,40 @@ public sealed class ReviewProcessor : IPipelineStep
 
         return soonestWait ?? ProcessResult.Idle;
     }
+
+    // Every Claude call made while working on a draft is the draft's (SpendMeter), folded into what the draft
+    // has cost so far once the cycle's work is done, and logged as one line when the draft settles, so the
+    // weekly log loop can say whether a draft came in under the owner's aim (Phase 2, release 1).
+    private async Task<ProcessResult> DispatchCounted(FolioDbContext db, Novel novel, CancellationToken cancellationToken)
+    {
+        var before = novel.Stage;
+        try
+        {
+            using (spend?.For(novel.Id))
+                return await Dispatch(db, novel, cancellationToken);
+        }
+        finally
+        {
+            await KeepSpend(db, novel, before);
+        }
+    }
+
+    private async Task KeepSpend(FolioDbContext db, Novel novel, ProjectStage before)
+    {
+        var taken = spend?.Take(novel.Id) ?? DraftSpend.None;
+        if (!taken.IsNone)
+        {
+            novel.SpendJson = DraftSpendCodec.Write(DraftSpendCodec.Read(novel.SpendJson).Plus(taken));
+            // Not the cycle's token: a call billed before a cancellation is still the draft's.
+            await db.SaveChangesAsync(CancellationToken.None);
+        }
+
+        if (before != novel.Stage && novel.Stage is ProjectStage.Completed or ProjectStage.Failed)
+            logger.LogInformation("{Line}", DraftSpendCodec.Read(novel.SpendJson).Line(novel.DraftNumber, novel.Stage));
+    }
+
+    private void SpentOnPicture(Novel novel, bool batched) =>
+        novel.SpendJson = DraftSpendCodec.Write(DraftSpendCodec.Read(novel.SpendJson).AddPicture(batched));
 
     private async Task<ProcessResult> Dispatch(FolioDbContext db, Novel novel, CancellationToken cancellationToken)
     {
@@ -614,6 +652,7 @@ public sealed class ReviewProcessor : IPipelineStep
                 var image = await gemini.GenerateSceneImage(
                     scene.ImagePrompt, novel.ArtStyle, references, PortraitAspectRatio, cancellationToken);
                 scene.ImagePath = imageStore.Save($"{novel.Id}/scenes/scene-{scene.Number}.png", image);
+                SpentOnPicture(novel, batched: false);
                 scene.ImageStatus = WorkStatus.Completed;
                 scene.LastError = null;
             }
@@ -719,6 +758,7 @@ public sealed class ReviewProcessor : IPipelineStep
         }
 
         novel.RegenerationReset = true;
+        novel.SpendJson = null;
         novel.StageAttempts = 0;
         novel.LastError = null;
         SetStage(novel, ProjectStage.ComposingAnalysis);
@@ -1409,6 +1449,7 @@ public sealed class ReviewProcessor : IPipelineStep
                 var jacket = await gemini.GenerateJacket(novel.Title, report.Genre, report.Logline, novel.ArtStyle, cancellationToken);
                 novel.CoverPath = imageStore.Save(
                     Path.Combine(novel.Id.ToString(), "covers", $"{Guid.NewGuid():N}.png"), jacket);
+                SpentOnPicture(novel, batched: false);
                 novel.CoverIsOwners = false;
                 ClearCallFailures(novel);
             }
@@ -2553,6 +2594,7 @@ public sealed class ReviewProcessor : IPipelineStep
             if (scenes.FirstOrDefault(s => s.Number == item.SceneNumber && s.ImageStatus != WorkStatus.Completed) is not { } painting)
                 continue;
             painting.ImagePath = imageStore.Save($"{novel.Id}/scenes/scene-{painting.Number}.png", item.Value!);
+            SpentOnPicture(novel, batched: true);
             painting.ImageStatus = WorkStatus.Completed;
             painting.LastError = null;
             painted++;

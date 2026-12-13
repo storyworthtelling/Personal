@@ -173,6 +173,11 @@ public class Novel
     // re-sends the whole book at once. Cleared on success and on a manual retry.
     public DateTimeOffset? RetryNotBeforeUtc { get; set; }
 
+    // What this draft has cost so far (DraftSpend, as JSON): every Claude call made for it and every picture
+    // painted for it, folded in after each worker cycle and logged as one SPEND line when the draft settles.
+    // A regeneration starts it again, so the line says what the regeneration cost.
+    public string? SpendJson { get; set; }
+
     // The Drive folder the finished report was archived into (the folder holding the source
     // manuscript), and when the archive completed. Set by the Archiving stage; null until then.
     public string? ArchiveFolderId { get; set; }

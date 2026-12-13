@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using Moq;
 using PdfSharp.Pdf.IO;
 using Folio.Domain.Analysis;
+using Folio.Domain.Cost;
 using Folio.Domain.Reading;
 using Folio.Domain.Scenes;
 using Folio.Domain.Series;
@@ -234,7 +235,8 @@ public class ReviewProcessorTests : IDisposable
     private ReviewProcessor NewProcessor(
         ArchiveOptions? archiveOptions = null, IRemarkableClient? remarkable = null,
         IPaperDriveArchive? driveArchive = null, ILogger<ReviewProcessor>? logger = null, IImageStore? store = null,
-        Storyworthtelling.Voice.IVoiceClient? voiceClient = null, Storyworthtelling.Voice.IVoiceProfileStore? voiceStore = null) => new(
+        Storyworthtelling.Voice.IVoiceClient? voiceClient = null, Storyworthtelling.Voice.IVoiceProfileStore? voiceStore = null,
+        SpendMeter? spend = null) => new(
         database,
         claude.Object,
         gemini.Object,
@@ -253,7 +255,8 @@ public class ReviewProcessorTests : IDisposable
             ? null
             : new PaperDelivery(remarkable, driveArchive),
         voiceClient: voiceClient,
-        voiceStore: voiceStore);
+        voiceStore: voiceStore,
+        spend: spend);
 
     private Guid SeedManuscript(string? fullText = null)
     {
@@ -364,6 +367,39 @@ public class ReviewProcessorTests : IDisposable
         Assert.Equal(PersonaCatalogue.Readers.Count, readerGenres.Count);
         Assert.All(readerGenres, genre =>
             Assert.Equal(new GenreFrame("Upmarket fantasy", "90,000-120,000"), genre));
+    }
+
+    /// <summary>
+    /// Phase 2, release 1: what a draft cost is logged when it finishes, for the weekly log loop. Every
+    /// Claude call made while the pipeline works on the draft is the draft's, and so is every picture.
+    /// </summary>
+    [Fact]
+    public async Task AFinishedDraftLogsWhatItCost()
+    {
+        var spend = new SpendMeter();
+        claude.Setup(c => c.ExtractEntities(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                spend.Record(new CallCost("claude-sonnet-5-5", false, 1_000_000, 0, 0, 0));
+                return Task.FromResult(new DesignBibleFragment(
+                    [new EntityMention("Hero", "a brave knight in silver armor")],
+                    [new EntityMention("Castle", "a grey stone fortress")]));
+            });
+        var logger = new CapturingLogger<ReviewProcessor>();
+        var id = SeedManuscript();
+
+        await DriveToCompletion(NewProcessor(logger: logger, spend: spend));
+
+        using var context = database.NewContext();
+        var novel = context.Novels.Single(n => n.Id == id);
+        var kept = DraftSpendCodec.Read(novel.SpendJson);
+        Assert.True(kept.Calls >= 1);
+        Assert.True(kept.ClaudeDollars >= 2m);
+        Assert.Equal(1, kept.Pictures); // the jacket; a short tale paints no scene
+        var line = Assert.Single(logger.Entries, e => e.Message.StartsWith("SPEND"));
+        Assert.Equal(LogLevel.Information, line.Level);
+        Assert.Contains("draft 1 Completed", line.Message);
+        Assert.DoesNotContain(novel.Title, line.Message);
     }
 
     /// <summary>
