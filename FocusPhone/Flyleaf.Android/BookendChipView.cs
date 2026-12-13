@@ -32,6 +32,11 @@ public sealed class BookendChipView : View
             return;
         }
 
+        if (BookendGlyphPainter.DrawPainted(canvas, Context!, new RectF(0, 0, Width, Height), glyph))
+        {
+            return;
+        }
+
         var wallWidth = Width * WallWidthFraction;
         var wall = new RectF(Width - wallWidth, Height * (1 - WallHeightFraction), Width, Height);
         BookendGlyphPainter.DrawWall(canvas, wall);

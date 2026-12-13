@@ -79,6 +79,7 @@ public static class PaperTheme
     public static readonly Color WalnutLight = Color.ParseColor(DesignTokens.Shelf.WalnutLight);
     public static readonly Color Firelight = Color.ParseColor(DesignTokens.Shelf.Firelight);
     public static readonly Color Bronze = Color.ParseColor(DesignTokens.Shelf.Bronze);
+    public static readonly Color ClockHand = Color.ParseColor(DesignTokens.Shelf.ClockHand);
     public static readonly Color BronzeDeep = Color.ParseColor(DesignTokens.Shelf.BronzeDeep);
 
     private static Typeface? serifRegular;

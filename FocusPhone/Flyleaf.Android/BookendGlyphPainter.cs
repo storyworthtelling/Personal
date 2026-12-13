@@ -21,6 +21,43 @@ namespace Flyleaf;
 /// </summary>
 public static class BookendGlyphPainter
 {
+    // Each painting is decoded once a process and kept: the shelf bakes its tiles from it, and the
+    // Settings chips draw the same one.
+    private static readonly Dictionary<string, Bitmap?> Paintings = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// A built-in shelf's painted bookend (<see cref="PaintedBookends"/>): the statue cast with its brace,
+    /// drawn at its own shape into <paramref name="area"/>, as tall as fits and standing on its floor, the
+    /// brace against the right edge where the books are. False when the shelf has no painting (one the
+    /// owner added) or it would not decode, so the caller draws the wall and statue instead.
+    /// </summary>
+    public static bool DrawPainted(Canvas canvas, Context context, RectF area, string? glyph)
+    {
+        if (PaintedBookends.For(glyph) is not { } painted || Painting(context, painted.Drawable) is not { } art)
+        {
+            return false;
+        }
+        var height = Math.Min(area.Height(), area.Width() / painted.Aspect);
+        var width = height * painted.Aspect;
+        using var paint = new Paint(PaintFlags.AntiAlias | PaintFlags.FilterBitmap);
+        canvas.DrawBitmap(art, null, new RectF(area.Right - width, area.Bottom - height, area.Right, area.Bottom), paint);
+        return true;
+    }
+
+    private static Bitmap? Painting(Context context, string drawable)
+    {
+        lock (Paintings)
+        {
+            if (!Paintings.TryGetValue(drawable, out var art))
+            {
+                var id = context.Resources!.GetIdentifier(drawable, "drawable", context.PackageName);
+                art = id == 0 ? null : BitmapFactory.DecodeResource(context.Resources, id);
+                Paintings[drawable] = art;
+            }
+            return art;
+        }
+    }
+
     /// <summary>The upright wall: a cast-bronze plate with a vertical metal gradient and a bevel
     /// highlight/shadow for relief, flush against the first book.</summary>
     public static void DrawWall(Canvas canvas, RectF wall)
@@ -75,7 +112,10 @@ public static class BookendGlyphPainter
         {
             return;
         }
-        drawable.SetBounds((int)area.Left, (int)area.Top, (int)area.Right, (int)area.Bottom);
+        // Square, at its own shape and standing on the shelf, never stretched to the statue's box.
+        var side = Math.Min(area.Width(), area.Height());
+        var left = area.CenterX() - side / 2f;
+        drawable.SetBounds((int)left, (int)(area.Bottom - side), (int)(left + side), (int)area.Bottom);
         drawable.SetTint(PaperTheme.BronzeDeep.ToArgb());
         drawable.Draw(canvas);
     }
@@ -91,13 +131,17 @@ public static class BookendGlyphPainter
         {
             return; // unparseable — leave the wall standing alone
         }
+        // One scale both ways and the glyph's own lowest point on the shelf (GlyphFit), so the figure is
+        // never squashed into the statue's box nor left floating on the air under it.
+        var fit = GlyphFit.Into(
+            subpaths.SelectMany(polyline => polyline.Select(point => ((float)point.X, (float)point.Y))),
+            new LayoutRect(area.Left, area.Top, area.Right, area.Bottom));
         using var path = new Android.Graphics.Path();
         foreach (var polyline in subpaths)
         {
             for (var i = 0; i < polyline.Count; i++)
             {
-                var x = area.Left + polyline[i].X / SvgGlyph.ViewBox * area.Width();
-                var y = area.Top + polyline[i].Y / SvgGlyph.ViewBox * area.Height();
+                var (x, y) = fit.Map((float)polyline[i].X, (float)polyline[i].Y);
                 if (i == 0)
                 {
                     path.MoveTo(x, y);
@@ -124,6 +168,7 @@ public static class BookendGlyphPainter
         };
         text.SetShader(new LinearGradient(0, area.Top, 0, area.Bottom, PaperTheme.Bronze, PaperTheme.BronzeDeep, Shader.TileMode.Clamp!));
         text.SetTypeface(PaperTheme.SerifSemibold(context));
-        canvas.DrawText(letters, area.CenterX(), area.CenterY() + text.TextSize / 3f, text);
+        // Standing on the shelf: the letters' baseline is the floor.
+        canvas.DrawText(letters, area.CenterX(), area.Bottom - text.Descent() * 0.2f, text);
     }
 }
