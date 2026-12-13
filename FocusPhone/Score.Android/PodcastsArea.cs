@@ -726,6 +726,8 @@ public sealed class PodcastsArea : ScoreArea
     private void PlayQueue(string startId)
     {
         status = null;
+        // Judged by whether playback starts, as the music library's play is, not by what moved on the screen.
+        var playing = TapWatch.Action(ScoreKeyActions.Play, TimeSpan.FromSeconds(20));
 
         // The controller is built asynchronously on cold start; a tap before it
         // connects can't play, so say so (the episode is already queued) rather
@@ -734,6 +736,7 @@ public sealed class PodcastsArea : ScoreArea
         {
             AudioDiagnostics.LogWarning("Playback", "Play requested before the media controller was ready.");
             Say(PodcastPlaybackDiagnostics.ControllerNotReady);
+            playing.Failed("controller not ready");
             return;
         }
 
@@ -753,6 +756,7 @@ public sealed class PodcastsArea : ScoreArea
             var title = episodes.FirstOrDefault(episode => episode.Id == startId)?.Title;
             AudioDiagnostics.LogWarning("Playback", $"Episode has no playable audio: id={startId}.");
             Say(PodcastPlaybackDiagnostics.NoPlayableAudio(title));
+            playing.Failed("no playable audio");
             return;
         }
 
@@ -768,12 +772,14 @@ public sealed class PodcastsArea : ScoreArea
 
             playback.Start(MediaKind.Podcast, items, start.Index, startMs, showSettings.Speed, showSettings.SkipSilence,
                 settingsKey: startEpisode.FeedId);
+            playing.Succeeded();
         }
         catch (Exception e)
         {
             // Never let a media-stack fault die silently — capture the stack trace
             // to the rolling log and give the user a brief, honest message.
             AudioDiagnostics.LogWarning("Playback", "Starting playback failed.", e);
+            playing.Failed(e.GetType().Name);
             Say("Couldn’t start playback. Try again; Settings → Diagnostics → Recent failures has the details.");
         }
     }
