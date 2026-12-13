@@ -32,33 +32,25 @@ public class HouseholdGateSourceTests
         Assert.Contains("new DriveSecretsVaultStore(new DriveTextFile(", program, StringComparison.Ordinal);
     }
 
-    // ---- R-G5: her Snowball render survives the Extra field's change event ----
+    // ---- R-G5: her Snowball render survives a weekly payment's change event ----
 
     /// <summary>
-    /// <c>extraEntry.TextChanged</c> runs <c>OnExtraPaymentTypedAsync</c>, which re-renders the loans
-    /// from the LOCAL database. On her phone that database is empty, so an unsuppressed assignment in
-    /// the household render replaces the household figures with nothing. Every assignment to the
-    /// field's text must therefore sit inside the suppression flag, in both renders.
+    /// A weekly payment field's events re-render the loans from the LOCAL database. On her phone that
+    /// database is empty, so the household render must never build the list, and the handler must step
+    /// aside whenever the household is what's showing, or it replaces the household figures with nothing.
     /// </summary>
     [Fact]
-    public void EveryExtraEntryTextAssignmentSitsInsideTheSuppressionGuard()
+    public void HerRenderNeverBuildsTheWeeklyPaymentsList_AndTheirHandlerStepsAside()
     {
         var snowball = Source("Ledger.Android/Pages/SnowballPage.xaml.cs");
 
-        var assignments = Regex.Matches(snowball, @"extraEntry\.Text\s*=[^=]");
-        Assert.NotEmpty(assignments);
+        var household = Regex.Match(snowball, @"private async Task RenderLoansFromHouseholdAsync[\s\S]*?\n    }\n").Value;
+        Assert.NotEmpty(household);
+        Assert.DoesNotContain("BuildWeeklyList(", household, StringComparison.Ordinal);
 
-        var guarded = Regex.Matches(
-            snowball,
-            @"suppressExtraEntryTextChanged = true;\s*extraEntry\.Text = [^;]+;\s*suppressExtraEntryTextChanged = false;");
-
-        Assert.True(
-            assignments.Count == guarded.Count,
-            $"{assignments.Count} assignments to extraEntry.Text but only {guarded.Count} are wrapped in "
-            + "suppressExtraEntryTextChanged — an unwrapped one fires OnExtraPaymentTypedAsync against "
-            + "the local (empty, on her phone) database and overwrites the household render.");
+        var handler = Regex.Match(snowball, @"private async Task OnWeeklyTypedAsync[\s\S]*?\n    }\n").Value;
+        Assert.Contains("if (lastHouseholdSnowball is not null)", handler, StringComparison.Ordinal);
     }
-
 
     // ---- R-G2 (wiring): the launch does only what the role's plan allows ----
 

@@ -43,13 +43,14 @@ public class ScreenFixesTests
     }
 
     [Fact]
-    public void TheSnowballSaysWhereTheExtraGoes()
+    public void TheSnowballSaysWhatTheWeeklyPaymentsDo()
     {
-        // Mockup 6: the caption under "Extra each week". The audit found it missing; it had since landed as
-        // PlanText.ExtraHint (its wording held by Ledger.Tests' PlanTextTests), so this holds the page to it.
+        // Phase 2, release 1: "Extra each week" gave way to each loan's weekly payment, and the caption under
+        // the list (PlanText.WeeklyHint, its wording held by Ledger.Tests' PlanTextTests) says the dates follow.
         var page = Read("Ledger/Ledger.Android/Pages/SnowballPage.xaml.cs");
-        Assert.Contains("Text = PlanText.ExtraHint", page, StringComparison.Ordinal);
-        Assert.Contains("loansSideRoot.Children.Add(extraHintLabel)", page, StringComparison.Ordinal);
+        Assert.Contains("Text = PlanText.WeeklyHint", page, StringComparison.Ordinal);
+        Assert.Contains("loansSideRoot.Children.Add(weeklyHintLabel)", page, StringComparison.Ordinal);
+        Assert.DoesNotContain("extraEntry", page, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -85,6 +85,9 @@ namespace Index.Infrastructure.Migrations
                     b.Property<string>("Subtype")
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal?>("WeeklyMinimum")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("InstitutionId", "AccountId");

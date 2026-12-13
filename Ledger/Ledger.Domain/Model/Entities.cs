@@ -117,6 +117,11 @@ public sealed class Account
     // (D108) — an account without a cadence still shows a balance, it just isn't in the Snowball yet.
     public PaymentCadence? PaymentCadence { get; set; }
 
+    // Phase 2, release 1: the owner's own weekly payment for a loan, typed on Snowball's Weekly payments
+    // list. It is the sheet's column D (SnowballPayments.Weekly); null falls back to the statement's
+    // payment made weekly.
+    public decimal? WeeklyMinimum { get; set; }
+
     // D56/D159: the owner's override of whether a CONNECTED account counts as Savings. Null means "use
     // Plaid's own Subtype" (the default); set means the owner has flipped the post-it's switch either
     // way. Only meaningful when Source == Plaid — a hand-entered account has no Subtype to default
