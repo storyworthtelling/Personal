@@ -38,3 +38,7 @@ using Android;
 // in a browser). A WebView can only be granted what the app itself holds, so the app declares it;
 // the owner is asked once at the phone's own prompt when the first page asks.
 [assembly: UsesPermission(Manifest.Permission.Camera)]
+
+// Flyleaf's answer screen answers and declines a ringing call through Telecom (Phase 2, release 1); the policy pass
+// grants it to Flyleaf as device owner.
+[assembly: UsesPermission(Manifest.Permission.AnswerPhoneCalls)]

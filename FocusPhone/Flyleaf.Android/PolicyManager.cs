@@ -281,6 +281,7 @@ public static class PolicyManager
         ApplyLoginBrowserConfig(context, dpm, admin, plan.LoginBrowser, events);
         GrantPermissions(dpm, admin, plan, events);
         GrantSelfBluetoothPermission(dpm, admin, context, events);
+        GrantSelfCallAnswering(dpm, admin, context, events);
         GrantSelfLocationForHotspotGate(dpm, admin, context, events);
         ApplyResetProtection(dpm, admin, context, events);
         PinHomeActivity(dpm, admin, context);
@@ -442,6 +443,28 @@ public static class PolicyManager
         {
             HeadLog.Warn(Tag, $"Could not self-grant BLUETOOTH_CONNECT yet: {e.Message}");
             events.Add(Event(PolicyEventKind.GrantFailed, $"Couldn’t self-grant BLUETOOTH_CONNECT yet: {e.Message}"));
+        }
+    }
+
+    /// <summary>
+    /// Self-grants ANSWER_PHONE_CALLS so Flyleaf's answer screen can answer and decline a ringing call (Phase 2,
+    /// release 1). Refused, a ringing call opens the phone app's own screen as before.
+    /// </summary>
+    private static void GrantSelfCallAnswering(DevicePolicyManager dpm, ComponentName admin, Context context, List<PolicyEvent> events)
+    {
+        try
+        {
+            if (!dpm.SetPermissionGrantState(admin, context.PackageName!, Manifest.Permission.AnswerPhoneCalls,
+                    PermissionGrantState.Granted))
+            {
+                HeadLog.Warn(Tag, "Could not self-grant ANSWER_PHONE_CALLS yet; will retry next policy pass.");
+                events.Add(Event(PolicyEventKind.GrantFailed, "Couldn’t self-grant ANSWER_PHONE_CALLS yet (will retry)."));
+            }
+        }
+        catch (Java.Lang.Exception e)
+        {
+            HeadLog.Warn(Tag, $"Could not self-grant ANSWER_PHONE_CALLS yet: {e.GetType().Name}");
+            events.Add(Event(PolicyEventKind.GrantFailed, "Couldn’t self-grant ANSWER_PHONE_CALLS yet."));
         }
     }
 

@@ -1,5 +1,8 @@
 using Codex.Ui;
+using Android;
 using Android.App;
+using Android.Content;
+using Android.Content.PM;
 using Android.OS;
 using Android.Service.Notification;
 using Android.Util;
@@ -29,6 +32,41 @@ public static class CallScreen
     /// broadcasts while it is in front, and a call can start while it is not.
     /// </summary>
     public static (CallNoticeKind Kind, PendingIntent? Target) Current { get; private set; }
+
+    /// <summary>The caller the strongest call's notification names (its title: a name or a number), never logged.</summary>
+    public static string Caller { get; private set; } = AnswerScreen.UnknownCaller;
+
+    /// <summary>
+    /// Whether Flyleaf may answer and decline calls itself (ANSWER_PHONE_CALLS, which the policy pass grants it as
+    /// device owner). Without it a ringing call opens the phone app's own screen, as before.
+    /// </summary>
+    public static bool CanAnswer(Context context) =>
+        context.CheckSelfPermission(Manifest.Permission.AnswerPhoneCalls) == Permission.Granted;
+
+    /// <summary>
+    /// Brings a ringing call forward: Flyleaf's own answer screen when it may answer (Phase 2, release 1; the phone
+    /// app's screen shrinks to a strip at the top while the phone is in use, and the lockdown hides the strip), else
+    /// the phone app's full-screen intent. Flyleaf is the device owner, so starting its own screen from the
+    /// background is allowed.
+    /// </summary>
+    public static bool Ring(Context context, PendingIntent? dialerScreen)
+    {
+        if (AnswerScreen.Route(CanAnswer(context)) == AnswerRoute.FlyleafScreen)
+        {
+            try
+            {
+                var intent = new Intent(context, typeof(CallAnswerActivity));
+                intent.AddFlags(ActivityFlags.NewTask | ActivityFlags.SingleTop | ActivityFlags.NoUserAction);
+                context.StartActivity(intent);
+                return true;
+            }
+            catch (Exception e)
+            {
+                HeadLog.Warn(Tag, $"Flyleaf’s answer screen didn’t open ({e.GetType().Name}); opening the phone app’s.");
+            }
+        }
+        return dialerScreen is not null && Open(dialerScreen);
+    }
 
     public static CallNoticeKind Classify(Notification? notification)
     {
@@ -62,6 +100,7 @@ public static class CallScreen
         var strongest = CallNotice.Strongest(calls.Select(call => call.Kind));
         var notification = calls.FirstOrDefault(call => call.Kind == strongest).Notification;
         Current = notification is null ? (CallNoticeKind.None, null) : (strongest, Target(notification, strongest));
+        Caller = AnswerScreen.Caller(notification?.Extras?.GetCharSequence(Notification.ExtraTitle)?.ToString());
     }
 
     /// <summary>

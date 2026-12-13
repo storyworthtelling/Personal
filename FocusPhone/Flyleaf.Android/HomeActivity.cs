@@ -350,7 +350,11 @@ public class HomeActivity : Activity
     private void OpenCurrentCall()
     {
         var answering = TapWatch.Action(FlyleafKeyActions.AnswerCall, KeyActs.Local);
-        if (CallScreen.Current.Target is not { } target || !CallScreen.Open(target))
+        var (kind, target) = CallScreen.Current;
+        var opened = kind == CallNoticeKind.Incoming
+            ? CallScreen.Ring(this, target)
+            : target is not null && CallScreen.Open(target);
+        if (!opened)
         {
             // The call ended between the bar being drawn and the tap.
             answering.Failed("the call screen didn’t open");

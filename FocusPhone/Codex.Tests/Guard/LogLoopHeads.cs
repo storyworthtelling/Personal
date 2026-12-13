@@ -23,7 +23,7 @@ internal static class LogLoopHeads
         [
             "flyleaf.install-from-github", "flyleaf.install-apk", "flyleaf.admin-unlock", "flyleaf.move-to-shelf",
             "flyleaf.feature", "flyleaf.block", "flyleaf.uninstall", "flyleaf.connectivity", "flyleaf.answer-call",
-            "flyleaf.send-logs-now",
+            "flyleaf.send-logs-now", "flyleaf.call-answer", "flyleaf.call-decline",
         ]),
         new("score", "FocusPhone/Score.Android", "FocusPhone/Codex.Domain/Diagnostics/ScoreKeyActions.cs", "ScoreKeyActions",
         [
