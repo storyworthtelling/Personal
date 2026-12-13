@@ -29,4 +29,18 @@ public static class BudgetNotices
         }
         return notices;
     }
+
+    /// <summary>
+    /// Phase 2, release 1: the dog-ear while this month's worksheet hasn't reached the tablet — the last
+    /// day's delivery failed, or none has gone out yet — and nothing once it has. The worker tries again
+    /// each morning (<c>WorksheetDeliverySchedule.MonthOwed</c>), so the fold says so.
+    /// </summary>
+    public static AccountNotice? WorksheetNotSent(BudgetMonthStatus? thisMonthsStatus) =>
+        Index.Domain.Worksheet.WorksheetDeliverySchedule.HasGoneOut(thisMonthsStatus)
+            ? null
+            : new AccountNotice(
+                "This month’s worksheet hasn’t reached the reMarkable",
+                "Index tries again each morning.",
+                NoticeSeverity.Caution,
+                ActionLabel: null);
 }
