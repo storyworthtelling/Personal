@@ -25,7 +25,7 @@ namespace Index.Android.Pages;
 /// materials, and following its own pattern exactly: both sides' static widget trees are built ONCE (in
 /// the constructor) and kept alive by fields; a render only updates label text and swaps an inner
 /// <see cref="ContentView"/>'s content, never rebuilds or reparents the stable chrome — which is what
-/// keeps the Extra field from losing focus or its cursor position on every keystroke.</para>
+/// keeps a weekly payment field from losing focus or its cursor position on every keystroke.</para>
 /// </summary>
 public partial class SnowballPage : LedgerBinderPage
 {
@@ -60,15 +60,17 @@ public partial class SnowballPage : LedgerBinderPage
         Style = PaperResources.Token<Style>("SecondaryLabel"),
         TextColor = PaperResources.Colour("InkSoft"),
     };
-    // D90: named so her install can hide the whole "Extra each week" group entirely — no field,
-    // no reordering — matching D09's own "hidden, not shown disabled" pattern.
-    private readonly Label extraHeadingLabel = new() { Text = "Extra each week", Style = PaperResources.Token<Style>("FieldLabel") };
-    private readonly Entry extraEntry = new() { Keyboard = Keyboard.Numeric };
-    // Mockup 6: a boxed mono field, 150 wide, the "$" drawn as a prefix rather than typed into the text.
-    private FieldBox? extraBox;
-    private readonly Label extraHintLabel = new()
+    // Phase 2, release 1: each loan's weekly payment, in place of mockup 6's "Extra each week". D90: named
+    // so her install can hide the whole group — no field, no reordering — "hidden, not shown disabled".
+    private readonly Label weeklyHeadingLabel = new() { Text = "Weekly payments", Style = PaperResources.Token<Style>("FieldLabel") };
+    private readonly VerticalStackLayout weeklyListHost = new() { Spacing = 8 };
+    // The loans the list was built for: it is rebuilt only when they change, so a field keeps its focus.
+    private IReadOnlyList<Guid> weeklyListLoans = [];
+    // What is being typed, by loan, until a field loses focus and its figure is saved.
+    private readonly Dictionary<Guid, decimal> typedWeekly = new();
+    private readonly Label weeklyHintLabel = new()
     {
-        Text = PlanText.ExtraHint,
+        Text = PlanText.WeeklyHint,
         Style = PaperResources.Token<Style>("SecondaryLabel"),
         TextColor = PaperResources.Colour("InkSoft"),
     };
@@ -99,7 +101,6 @@ public partial class SnowballPage : LedgerBinderPage
     private readonly SnowballSmallMultiplesChart smallMultiplesChart = new();
 
     private Guid? expandedLoanId;
-    private bool suppressExtraEntryTextChanged;
 
     // Non-null exactly when this appearance rendered from the household snapshot (her install) —
     // OnSideChanged reads it so switching sides stays on the same data source without re-resolving
@@ -142,19 +143,16 @@ public partial class SnowballPage : LedgerBinderPage
         base.OnAppearing();
 
         // Release I (D09/D90): her install reads the debt-free date, loan list and this week's
-        // payments from the household snapshot, never Plaid/EF — and hides the extra-payment field
+        // payments from the household snapshot, never Plaid/EF — and hides the weekly payments list
         // and reordering entirely, not shown-and-disabled.
         var household = await HouseholdPages.LoadAsync(roles, householdReader);
         lastHousehold = household.Snapshot;
         lastHouseholdSnowball = household.Snapshot?.Snowball;
         showingNewerFile = household.FileIsNewer;
         var isHers = lastHouseholdSnowball is not null || showingNewerFile;
-        extraHeadingLabel.IsVisible = !isHers;
-        if (extraBox is not null)
-        {
-            extraBox.IsVisible = !isHers;
-        }
-        extraHintLabel.IsVisible = !isHers;
+        weeklyHeadingLabel.IsVisible = !isHers;
+        weeklyListHost.IsVisible = !isHers;
+        weeklyHintLabel.IsVisible = !isHers;
 
         if (showingNewerFile)
         {
@@ -262,11 +260,6 @@ public partial class SnowballPage : LedgerBinderPage
     {
         debtFreeDateLabel.Text = PlanText.DebtFreeDate(summary.DebtFreeDate);
         debtFreeSubLabel.Text = $"{summary.TotalWeeks} weeks · {PlanMoney.Balance(summary.TotalOwed)} to go";
-        // Guarded exactly as the owner render does: the field's TextChanged re-renders the loans from
-        // the LOCAL database, which is empty on her phone, and would replace this household render.
-        suppressExtraEntryTextChanged = true;
-        extraEntry.Text = summary.ExtraPaymentAmount.ToString("0.00", CultureInfo.InvariantCulture);
-        suppressExtraEntryTextChanged = false;
 
         var column = new VerticalStackLayout { Spacing = PlanSpacing.CardGapDp };
         foreach (var loan in summary.LoansInDisplayOrder)
@@ -309,7 +302,8 @@ public partial class SnowballPage : LedgerBinderPage
     private static SnowballLoanView ToLoanView(HouseholdSnowballLoan loan) => new(
         StableLoanId(loan.Name), loan.Name, loan.DisplayNumber, loan.IsFocus, loan.IsPaidOff,
         loan.Balance, loan.Apr, loan.WeeklyPaymentNow, loan.FocusedWeeklyPayment,
-        loan.WeeksBeforeFocused, loan.AmountBeforeFocused, loan.WeeksToPayoff, loan.PayoffDate);
+        loan.WeeksBeforeFocused, loan.AmountBeforeFocused, loan.WeeksToPayoff, loan.PayoffDate,
+        PaidOffOn: loan.IsPaidOff ? loan.PayoffDate : null);
 
     // ---- chrome: the segmented control (D139) + the swappable body ----
 
@@ -368,18 +362,14 @@ public partial class SnowballPage : LedgerBinderPage
 
     private void BuildLoansSideRoot()
     {
-        extraEntry.TextChanged += (_, _) => _ = OnExtraPaymentTypedAsync(persist: false);
-        extraEntry.Unfocused += (_, _) => _ = OnExtraPaymentTypedAsync(persist: true);
-
         loansSideRoot.Children.Add(voiceLabel);
         loansSideRoot.Children.Add(new Label { Text = "Debt-free", Style = PaperResources.Token<Style>("FieldLabel") });
         loansSideRoot.Children.Add(debtFreeDateLabel);
         loansSideRoot.Children.Add(debtFreeSubLabel);
-        extraHeadingLabel.Margin = new Thickness(0, GroupGapDp, 0, 0);
-        loansSideRoot.Children.Add(extraHeadingLabel);
-        extraBox = new FieldBox(extraEntry, mono: true, prefix: "$") { WidthRequest = 150, HorizontalOptions = LayoutOptions.Start };
-        loansSideRoot.Children.Add(extraBox);
-        loansSideRoot.Children.Add(extraHintLabel);
+        weeklyHeadingLabel.Margin = new Thickness(0, GroupGapDp, 0, 0);
+        loansSideRoot.Children.Add(weeklyHeadingLabel);
+        loansSideRoot.Children.Add(weeklyListHost);
+        loansSideRoot.Children.Add(weeklyHintLabel);
         loansSideRoot.Children.Add(new Label
         {
             Text = "In payoff order", Style = PaperResources.Token<Style>("FieldLabel"),
@@ -395,23 +385,24 @@ public partial class SnowballPage : LedgerBinderPage
     private const double LoansSideSpacing = 4;
     private const double GroupGapDp = PlanSpacing.GroupMarginDp - LoansSideSpacing;
 
-    private async Task RenderLoansAsync(decimal? liveExtraOverride = null)
+    private async Task RenderLoansAsync()
     {
-        var summary = liveExtraOverride is { } typed
-            ? await snowball.GetSummaryWithLiveExtraAsync(typed, CancellationToken.None)
+        var summary = typedWeekly.Count > 0
+            ? await snowball.GetSummaryWithLiveWeeklyAsync(typedWeekly, CancellationToken.None)
             : await snowball.GetSummaryAsync(CancellationToken.None);
 
-        debtFreeDateLabel.Text = PlanText.DebtFreeDate(summary.DebtFreeDate);
-        debtFreeSubLabel.Text = $"{summary.TotalWeeks} weeks · {PlanMoney.Balance(summary.TotalOwed)} to go";
-
-        // Only set from the PERSISTED value (never from a live keystroke), so typing doesn't fight
-        // with itself by resetting the entry's own text and cursor position mid-edit.
-        if (liveExtraOverride is null)
+        if (summary.NeverDebtFree)
         {
-            suppressExtraEntryTextChanged = true;
-            extraEntry.Text = summary.ExtraPaymentAmount.ToString("0.00", CultureInfo.InvariantCulture);
-            suppressExtraEntryTextChanged = false;
+            debtFreeDateLabel.Text = PlanText.NeverDebtFree;
+            debtFreeSubLabel.Text = $"{PlanMoney.Balance(summary.TotalOwed)} to go";
         }
+        else
+        {
+            debtFreeDateLabel.Text = PlanText.DebtFreeDate(summary.DebtFreeDate);
+            debtFreeSubLabel.Text = $"{summary.TotalWeeks} weeks · {PlanMoney.Balance(summary.TotalOwed)} to go";
+        }
+
+        BuildWeeklyList(summary);
 
         var column = new VerticalStackLayout { Spacing = PlanSpacing.CardGapDp };
         foreach (var loan in summary.LoansInDisplayOrder)
@@ -425,6 +416,38 @@ public partial class SnowballPage : LedgerBinderPage
         loanCardsHost.Content = summary.LoansInDisplayOrder.Count == 0 ? BuildEmptyLoans() : column;
     }
 
+    // Phase 2, release 1: one row per loan still owing, its name and its weekly payment in a boxed mono
+    // field with the "$" drawn as a prefix. Built again only when the loans change, never on a keystroke.
+    private void BuildWeeklyList(SnowballSummary summary)
+    {
+        var active = summary.LoansInDisplayOrder.Where(l => !l.IsPaidOff).ToList();
+        var ids = active.Select(l => l.AccountId).ToList();
+        if (ids.SequenceEqual(weeklyListLoans))
+        {
+            return;
+        }
+        weeklyListLoans = ids;
+        weeklyListHost.Children.Clear();
+        foreach (var loan in active)
+        {
+            var entry = new Entry
+            {
+                Keyboard = Keyboard.Numeric,
+                Text = loan.OwnWeeklyPayment.ToString("0.00", CultureInfo.InvariantCulture),
+            };
+            var loanId = loan.AccountId;
+            entry.TextChanged += (_, _) => _ = OnWeeklyTypedAsync(loanId, entry, persist: false);
+            entry.Unfocused += (_, _) => _ = OnWeeklyTypedAsync(loanId, entry, persist: true);
+
+            var row = new Grid { ColumnSpacing = 12 };
+            row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            row.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+            row.Add(new Label { Text = loan.Name, VerticalOptions = LayoutOptions.Center }, 0, 0);
+            row.Add(new FieldBox(entry, mono: true, prefix: "$") { WidthRequest = 130 }, 1, 0);
+            weeklyListHost.Children.Add(row);
+        }
+    }
+
     // No loans in the plan yet: say so, in the kit's empty-state voice, under the (zero) debt-free figures.
     private static View BuildEmptyLoans() => new Label
     {
@@ -434,34 +457,38 @@ public partial class SnowballPage : LedgerBinderPage
         Margin = new Thickness(24, 24, 24, 0),
     };
 
-    private async Task OnExtraPaymentTypedAsync(bool persist)
+    private async Task OnWeeklyTypedAsync(Guid loanId, Entry entry, bool persist)
     {
-        if (suppressExtraEntryTextChanged)
-        {
-            return;
-        }
-
-        // Her install shows the household's figure and has no say in it: the field is hidden there,
+        // Her install shows the household's figures and has no say in them: the list is hidden there,
         // but nothing typed or focused may ever re-render from, or write to, her empty local database.
         if (lastHouseholdSnowball is not null)
         {
             return;
         }
 
-        var amount = decimal.TryParse(extraEntry.Text, NumberStyles.Number, CultureInfo.InvariantCulture, out var value)
-            ? value
-            : 0m;
+        var text = entry.Text?.Trim();
+        decimal? amount = null;
+        if (!string.IsNullOrEmpty(text))
+        {
+            if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var value) || value < 0m)
+            {
+                return; // not a figure yet (a lone "." mid-typing): nothing to recompute or save
+            }
+            amount = value;
+        }
 
         if (persist)
         {
-            await snowball.SetExtraPaymentAmountAsync(amount, CancellationToken.None);
+            // A blank field clears the loan's own figure, and the statement's payment made weekly stands in.
+            typedWeekly.Remove(loanId);
+            await snowball.SetWeeklyMinimumAsync(loanId, amount, CancellationToken.None);
             await RenderLoansAsync();
         }
-        else
+        else if (amount is { } typed)
         {
-            // Mockup 6's own note: "every date recalculates as you type" — recomputed purely in
-            // memory, never written to the database on a keystroke.
-            await RenderLoansAsync(liveExtraOverride: amount);
+            // "Every date recalculates as you type" — in memory only, never written on a keystroke.
+            typedWeekly[loanId] = typed;
+            await RenderLoansAsync();
         }
     }
 
@@ -478,11 +505,11 @@ public partial class SnowballPage : LedgerBinderPage
         IReadOnlyList<IndexCardRow> rows = loan.IsPaidOff
             ?
             [
-                new IndexCardRow(PlanText.PaidOff(loan.PayoffDate), PlanMoney.Balance(loan.Balance)),
+                new IndexCardRow(PlanText.PaidOff(loan.PaidOffOn), PlanMoney.Balance(loan.Balance)),
             ]
             :
             [
-                new IndexCardRow(PlanText.PaidOff(loan.PayoffDate), PlanMoney.Balance(loan.Balance)),
+                new IndexCardRow(loan.NeverClears ? PlanText.NeverPaidOff : PlanText.PaidOff(loan.PayoffDate), PlanMoney.Balance(loan.Balance)),
                 new IndexCardRow(PlanText.WeeklyNow(loan.WeeklyPaymentNow), string.Empty, Muted: true),
             ];
 

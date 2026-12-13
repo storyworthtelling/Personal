@@ -41,6 +41,11 @@ public class HistoryImportGateTests
         await context.SaveChangesAsync();
     }
 
+    // The weeks between the history's last recorded Friday and the app's own week, which the import fills
+    // the way the sheet filled a missed week, so the whole history joins up (Phase 2, release 1).
+    private static int WeeksJoined =>
+        (SnowballWeek.Of(DateOnly.FromDateTime(Now.Date)).DayNumber - SyntheticSnowballHistory.LastWeek.DayNumber) / 7 - 1;
+
     private static int SnapshotCount(TestDatabase db)
     {
         using var context = db.CreateDbContext();
@@ -77,7 +82,7 @@ public class HistoryImportGateTests
         harness.Clock.Advance(TimeSpan.FromHours(1));
         await harness.Service.ImportHistoryIfNeededAsync(default);
 
-        Assert.Equal(10 + 700, SnapshotCount(db));
+        Assert.Equal(10 + 700 + 10 * WeeksJoined, SnapshotCount(db)); // the whole stretch between them is filled
         Assert.True(harness.Memory.Imported);
     }
 
@@ -96,7 +101,7 @@ public class HistoryImportGateTests
 
         await harness.Service.ImportHistoryIfNeededAsync(default);
 
-        Assert.Equal(10 + 700, SnapshotCount(db));
+        Assert.Equal(10 + 700 + 10 * WeeksJoined, SnapshotCount(db)); // the whole stretch between them is filled
     }
 
     // ---- the gate itself ----

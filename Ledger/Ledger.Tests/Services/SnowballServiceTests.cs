@@ -23,6 +23,7 @@ public class SnowballServiceTests
             CurrentBalance = balance,
             Apr = apr,
             NextPaymentAmount = weeklyPayment,
+            WeeklyMinimum = weeklyPayment,
         };
         institution.Accounts.Add(account);
         context.Institutions.Add(institution);
@@ -242,5 +243,131 @@ public class SnowballServiceTests
 
         Assert.Equal(TintedColour, summary.LoansInDisplayOrder.Single(l => l.Name == "Tinted").BankPrimaryColorHex);
         Assert.Null(summary.LoansInDisplayOrder.Single(l => l.Name == "Plain").BankPrimaryColorHex);
+    }
+
+    // ---- Phase 2, release 1: the snowball tells the truth ----
+
+    // A Wednesday: the sheet's week is the Friday before, Sep 25.
+    private static readonly DateTimeOffset Wednesday = new(2026, 9, 30, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public async Task TheDatesCountWholeWeeksFromThisWeeksFriday_NotFromToday()
+    {
+        using var db = new TestDatabase();
+        await SeedLoanAsync(db, "Meridian Card", 1900m, 0.10m, 100m);
+
+        var summary = await new SnowballService(db, new FakeClock(Wednesday)).GetSummaryAsync(default);
+
+        var loan = Assert.Single(summary.LoansInDisplayOrder);
+        Assert.Equal(new DateOnly(2026, 9, 25).AddDays(7 * loan.WeeksToPayoff), loan.PayoffDate);
+        Assert.Equal(DayOfWeek.Friday, summary.DebtFreeDate.DayOfWeek);
+    }
+
+    [Fact]
+    public async Task TheExtraFigureNoLongerMovesAnyDate()
+    {
+        using var db = new TestDatabase();
+        await SeedLoanAsync(db, "Meridian Card", 1900m, 0.10m, 100m);
+        var service = Create(db);
+        var before = await service.GetSummaryAsync(default);
+
+        await service.SetExtraPaymentAmountAsync(500m, default);
+        var after = await service.GetSummaryAsync(default);
+
+        Assert.Equal(before.DebtFreeDate, after.DebtFreeDate);
+        Assert.Equal(100m, after.LoansInDisplayOrder[0].WeeklyPaymentNow);
+    }
+
+    [Fact]
+    public async Task AWeeklyMinimumEnteredForALoan_IsItsWeeklyPayment()
+    {
+        using var db = new TestDatabase();
+        var loan = await SeedLoanAsync(db, "Harbor Auto Finance", 9000m, 0.069m, 140m);
+        var service = Create(db);
+
+        await service.SetWeeklyMinimumAsync(loan.Id, 155m, default);
+
+        var view = Assert.Single((await service.GetSummaryAsync(default)).LoansInDisplayOrder);
+        Assert.Equal(155m, view.OwnWeeklyPayment);
+        Assert.True(view.WeeklyMinimumEntered);
+    }
+
+    [Fact]
+    public async Task ClearingAWeeklyMinimum_FallsBackToTheStatementsPaymentSpreadWeekly()
+    {
+        using var db = new TestDatabase();
+        var loan = await SeedLoanAsync(db, "Harbor Auto Finance", 9000m, 0.069m, 260m);
+        var service = Create(db);
+
+        await service.SetWeeklyMinimumAsync(loan.Id, null, default);
+
+        var view = Assert.Single((await service.GetSummaryAsync(default)).LoansInDisplayOrder);
+        Assert.Equal(60m, view.OwnWeeklyPayment);
+        Assert.False(view.WeeklyMinimumEntered);
+    }
+
+    [Fact]
+    public async Task TypedWeeklyPayments_RecomputeTheDates_WithoutBeingSaved()
+    {
+        using var db = new TestDatabase();
+        var loan = await SeedLoanAsync(db, "Meridian Card", 1900m, 0.10m, 100m);
+        var service = Create(db);
+        var saved = await service.GetSummaryAsync(default);
+
+        var typed = await service.GetSummaryWithLiveWeeklyAsync(new Dictionary<Guid, decimal> { [loan.Id] = 200m }, default);
+
+        Assert.True(typed.DebtFreeDate < saved.DebtFreeDate);
+        Assert.Equal(saved.DebtFreeDate, (await service.GetSummaryAsync(default)).DebtFreeDate);
+    }
+
+    [Fact]
+    public async Task ALoanItsPaymentNeverClears_SaysSo_AndThePlanHasNoDebtFreeDate()
+    {
+        using var db = new TestDatabase();
+        await SeedLoanAsync(db, "Meridian Card", 5000m, 0.265m, 20m);
+
+        var summary = await Create(db).GetSummaryAsync(default);
+
+        Assert.True(Assert.Single(summary.LoansInDisplayOrder).NeverClears);
+        Assert.True(summary.NeverDebtFree);
+    }
+
+    [Fact]
+    public async Task APaidOffLoan_CarriesTheWeekItsHistoryReachedZero()
+    {
+        using var db = new TestDatabase();
+        var paid = await SeedLoanAsync(db, "Northfield Student Loans", 0m, 0.055m, 150m);
+        await SeedLoanAsync(db, "Meridian Card", 1900m, 0.10m, 100m);
+        await using (var context = db.CreateDbContext())
+        {
+            context.SnowballSnapshots.Add(new SnowballSnapshot { AccountId = paid.Id, WeekOf = new DateOnly(2026, 5, 8), Balance = 150m });
+            context.SnowballSnapshots.Add(new SnowballSnapshot { AccountId = paid.Id, WeekOf = new DateOnly(2026, 5, 15), Balance = 0m });
+            await context.SaveChangesAsync();
+        }
+
+        var summary = await Create(db).GetSummaryAsync(default);
+
+        var view = summary.LoansInDisplayOrder.Single(l => l.Name == "Northfield Student Loans");
+        Assert.Equal(new DateOnly(2026, 5, 15), view.PaidOffOn);
+    }
+
+    [Fact]
+    public async Task AWeekTheAppWasNotOpened_IsFilledByTheSheetsArithmetic_WhenTheNextWeekIsRecorded()
+    {
+        using var db = new TestDatabase();
+        var loan = await SeedLoanAsync(db, "Meridian Card", 900m, 0.10m, 100m);
+        await using (var context = db.CreateDbContext())
+        {
+            // The last recorded week (an imported one, say), two Fridays before this one.
+            context.SnowballSnapshots.Add(new SnowballSnapshot { AccountId = loan.Id, WeekOf = new DateOnly(2026, 9, 11), Balance = 1000m });
+            await context.SaveChangesAsync();
+        }
+
+        await Create(db).RecordCurrentWeekSnapshotAsync(default);
+
+        await using var read = db.CreateDbContext();
+        var weeks = read.SnowballSnapshots.Where(s => s.AccountId == loan.Id).OrderBy(s => s.WeekOf).ToList();
+        Assert.Equal([new DateOnly(2026, 9, 11), new DateOnly(2026, 9, 18), new DateOnly(2026, 9, 25)], weeks.Select(w => w.WeekOf));
+        Assert.Equal([1000m, 950m, 900m], weeks.Select(w => w.Balance));
     }
 }

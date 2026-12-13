@@ -24,7 +24,11 @@ public sealed record SnowballLoanView(
     decimal AmountBeforeFocused,
     int WeeksToPayoff,
     DateOnly PayoffDate,
-    string? BankPrimaryColorHex = null);
+    string? BankPrimaryColorHex = null,
+    decimal OwnWeeklyPayment = 0m,
+    bool WeeklyMinimumEntered = false,
+    bool NeverClears = false,
+    DateOnly? PaidOffOn = null);
 
 /// <summary>The Loans side's header facts plus every loan, in DISPLAY order (active loans first, in
 /// payoff order; paid-off loans last).</summary>
@@ -33,10 +37,8 @@ public sealed record SnowballSummary(
     DateOnly DebtFreeDate,
     int TotalWeeks,
     decimal TotalOwed,
-    decimal ExtraPaymentAmount);
-
-/// <summary>One week's balance for one loan, for the History charts.</summary>
-public sealed record SnowballHistoryPoint(DateOnly WeekOf, decimal Balance);
+    decimal ExtraPaymentAmount,
+    bool NeverDebtFree = false);
 
 /// <summary>One loan's whole recorded history — every week it has a snapshot for, plus its own peak
 /// balance (each small-multiple panel runs $0 to its OWN loan's peak, mockup 6's own foot note).</summary>
@@ -80,10 +82,12 @@ public sealed class SnowballService
     // condition MainPage's manual post-it already states in words ("Not in the Snowball until it has
     // an APR and a payment."). A Plaid-connected card/loan qualifies the same way once Liabilities has
     // reported both.
+    // Phase 2, release 1: "a payment" is a weekly one now — the owner's weekly minimum, else the
+    // statement's payment made weekly (SnowballPayments.Weekly).
     private static bool IsSnowballLoan(Account account) =>
         account.Kind is AccountKind.Credit or AccountKind.Loan
         && account.Apr is not null
-        && account.NextPaymentAmount is not null;
+        && SnowballPayments.Weekly(account) is not null;
 
     // ---- focus order (D04, D43) ----
 
@@ -183,53 +187,90 @@ public sealed class SnowballService
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    // ---- each loan's weekly payment (Phase 2, release 1) ----
+
+    /// <summary>Sets, or with null clears, the owner's weekly minimum for one loan
+    /// (<see cref="Account.WeeklyMinimum"/>). A negative figure is refused, since no payment runs backwards.</summary>
+    public async Task SetWeeklyMinimumAsync(Guid loanAccountId, decimal? amount, CancellationToken cancellationToken)
+    {
+        if (amount < 0m)
+        {
+            throw new ArgumentOutOfRangeException(nameof(amount), "A weekly payment can’t be negative.");
+        }
+        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var account = await db.Accounts.FirstOrDefaultAsync(a => a.Id == loanAccountId, cancellationToken)
+            ?? throw new InvalidOperationException($"No account {loanAccountId} to set a weekly payment on.");
+        account.WeeklyMinimum = amount;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     // ---- the Loans side (mockup 6) ----
 
     public async Task<SnowballSummary> GetSummaryAsync(CancellationToken cancellationToken)
     {
         var loansInFocusOrder = await GetLoansInFocusOrderAsync(cancellationToken);
-        var extra = loansInFocusOrder.Count > 0 ? loansInFocusOrder[0].Plan.ExtraPaymentAmount : 0m;
-        return await BuildSummaryAsync(loansInFocusOrder, extra, cancellationToken);
+        return await BuildSummaryAsync(loansInFocusOrder, typedWeekly: null, cancellationToken);
     }
 
     /// <summary>
-    /// The same summary, but computed against <paramref name="liveExtraOverride"/> rather than the
-    /// persisted plan — never written to the database. Mockup 6's own note is "every date recalculates
-    /// as you type": <c>SnowballPage</c> calls this on every keystroke in the Extra field and only
-    /// calls <see cref="SetExtraPaymentAmountAsync"/> (which DOES persist) once the field loses focus,
-    /// so a keystroke never triggers a database write.
+    /// The same summary, with the weekly payments being typed on the Weekly payments list in place of the
+    /// saved ones — never written to the database. "Every date recalculates as you type": <c>SnowballPage</c>
+    /// calls this on every keystroke and only calls <see cref="SetWeeklyMinimumAsync"/> once a field loses
+    /// focus, so a keystroke never triggers a database write.
     /// </summary>
-    public async Task<SnowballSummary> GetSummaryWithLiveExtraAsync(decimal liveExtraOverride, CancellationToken cancellationToken)
+    public async Task<SnowballSummary> GetSummaryWithLiveWeeklyAsync(
+        IReadOnlyDictionary<Guid, decimal> typedWeekly, CancellationToken cancellationToken)
     {
         var loansInFocusOrder = await GetLoansInFocusOrderAsync(cancellationToken);
-        return await BuildSummaryAsync(loansInFocusOrder, liveExtraOverride, cancellationToken);
+        return await BuildSummaryAsync(loansInFocusOrder, typedWeekly, cancellationToken);
     }
 
     private async Task<SnowballSummary> BuildSummaryAsync(
-        IReadOnlyList<(Account Account, SnowballPlan Plan)> loansInFocusOrder, decimal extra, CancellationToken cancellationToken)
+        IReadOnlyList<(Account Account, SnowballPlan Plan)> loansInFocusOrder,
+        IReadOnlyDictionary<Guid, decimal>? typedWeekly,
+        CancellationToken cancellationToken)
     {
+        // Phase 2, release 1: "extra" no longer moves a date. Each loan's own weekly payment is the plan;
+        // the stored figure is still carried (the worksheet's set-aside line prints it).
+        var extra = loansInFocusOrder.Count > 0 ? loansInFocusOrder[0].Plan.ExtraPaymentAmount : 0m;
+        decimal WeeklyOf(Account account) =>
+            typedWeekly is not null && typedWeekly.TryGetValue(account.Id, out var typed)
+                ? typed
+                : SnowballPayments.Weekly(account) ?? 0m;
+
         // Each loan's post-it is tinted from the bank that holds it (1.3c), so the view carries the
         // institution's colour. A loan has only the institution's id, so the small id → colour map is
         // read here rather than widening GetLoansInFocusOrderAsync's tuple, which a dozen callers destructure.
         Dictionary<Guid, string?> colourByInstitutionId;
+        ILookup<Guid, SnowballSnapshot> paidOffHistory;
         await using (var db = await dbContextFactory.CreateDbContextAsync(cancellationToken))
         {
             colourByInstitutionId = await db.Institutions.AsNoTracking()
                 .ToDictionaryAsync(i => i.Id, i => i.PrimaryColorHex, cancellationToken);
+
+            // A paid-off card is dated the week its history reached zero (SnowballHistoryWeeks.PaidOffOn).
+            var paidOffIds = loansInFocusOrder.Where(x => AccountStatus.IsPaidOff(x.Account)).Select(x => x.Account.Id).ToList();
+            paidOffHistory = (await db.SnowballSnapshots.AsNoTracking()
+                    .Where(s => paidOffIds.Contains(s.AccountId))
+                    .ToListAsync(cancellationToken))
+                .ToLookup(s => s.AccountId);
         }
+        DateOnly? PaidOffOn(Account account) => SnowballHistoryWeeks.PaidOffOn(
+            paidOffHistory[account.Id].OrderBy(s => s.WeekOf).Select(s => new SnowballHistoryPoint(s.WeekOf, s.Balance)).ToList());
         string? ColourOf(Account account) => colourByInstitutionId.GetValueOrDefault(account.InstitutionId);
 
         var inputs = loansInFocusOrder
-            .Select(x => new SnowballLoanInput(x.Account.Name, x.Account.CurrentBalance ?? 0m, x.Account.Apr ?? 0m, x.Account.NextPaymentAmount ?? 0m))
+            .Select(x => new SnowballLoanInput(x.Account.Name, x.Account.CurrentBalance ?? 0m, x.Account.Apr ?? 0m, WeeklyOf(x.Account)))
             .ToList();
 
-        // The sheet's own anchor (M1) was the date of its last recorded payment; a live app has no
-        // such fixed date to read, so "now" is the anchor every time the page opens — which is exactly
-        // what lets every date recalculate live as the extra payment is typed (mockup 6's own note).
-        var anchorDate = DateOnly.FromDateTime(clock.UtcNow.LocalDateTime.Date);
-        var rows = SnowballEngine.Calculate(inputs, extra, anchorDate);
+        // The sheet's own anchor (M1) is the date of its last payment, and its weeks are Fridays
+        // (SnowballWeek). Phase 2, release 1: this week's Friday, so every date is a payment Friday and
+        // stays put through the week, rather than today plus whole weeks, which moved every day.
+        var anchorDate = SnowballWeek.Of(DateOnly.FromDateTime(clock.UtcNow.LocalDateTime.Date));
+        var rows = SnowballEngine.Calculate(inputs, 0m, anchorDate);
 
-        var debtFreeDate = rows.Count > 0 ? rows[^1].PayoffDate : anchorDate;
+        var debtFreeDate = rows.Count > 0 ? rows.Max(r => r.PayoffDate) : anchorDate;
+        var neverDebtFree = rows.Any(r => r.NeverClears);
         var totalWeeks = rows.Count > 0 ? rows[^1].WeeksBeforeFocused + rows[^1].WeeksToPayoff : 0;
         var totalOwed = rows.Sum(r => r.Balance);
 
@@ -254,7 +295,7 @@ public sealed class SnowballService
                 account.Id, account.Name, DisplayNumber: i + 1, isFocus, IsPaidOff: false,
                 row.Balance, row.Apr, weeklyPaymentNow,
                 row.FocusedWeeklyPayment, row.WeeksBeforeFocused, row.AmountBeforeFocused, row.WeeksToPayoff, row.PayoffDate,
-                ColourOf(account)));
+                ColourOf(account), row.WeeklyPayment, account.WeeklyMinimum is not null, row.NeverClears));
         }
         foreach (var (account, row) in paidOff)
         {
@@ -262,10 +303,10 @@ public sealed class SnowballService
                 account.Id, account.Name, DisplayNumber: null, IsFocus: false, IsPaidOff: true,
                 row.Balance, row.Apr, WeeklyPaymentNow: 0m,
                 row.FocusedWeeklyPayment, row.WeeksBeforeFocused, row.AmountBeforeFocused, row.WeeksToPayoff, row.PayoffDate,
-                ColourOf(account)));
+                ColourOf(account), row.WeeklyPayment, account.WeeklyMinimum is not null, PaidOffOn: PaidOffOn(account)));
         }
 
-        return new SnowballSummary(views, debtFreeDate, totalWeeks, totalOwed, extra);
+        return new SnowballSummary(views, debtFreeDate, totalWeeks, totalOwed, extra, neverDebtFree);
     }
 
     // ---- the one-time history import (D03, D78, Guard G8) ----
@@ -381,6 +422,28 @@ public sealed class SnowballService
             });
         }
 
+        // Phase 2, release 1: weeks the app recorded before the history arrived are joined to it the way
+        // the sheet filled a missed week (SnowballHistoryWeeks.Between), so History has no hole between them.
+        var laterWeeks = (await db.SnowballSnapshots.AsNoTracking()
+                .Where(s => s.WeekOf > history.LastWeek)
+                .ToListAsync(cancellationToken))
+            .ToLookup(s => s.AccountId);
+        foreach (var accountId in matchedAccountIdByLoanName.Values.Distinct())
+        {
+            var lastImported = db.SnowballSnapshots.Local
+                .Where(s => s.AccountId == accountId)
+                .MaxBy(s => s.WeekOf);
+            var firstLater = laterWeeks[accountId].MinBy(s => s.WeekOf);
+            if (lastImported is null || firstLater is null)
+            {
+                continue;
+            }
+            foreach (var missed in SnowballHistoryWeeks.Between(lastImported.WeekOf, lastImported.Balance, firstLater.WeekOf, firstLater.Balance))
+            {
+                db.SnowballSnapshots.Add(new SnowballSnapshot { WeekOf = missed.WeekOf, AccountId = accountId, Balance = missed.Balance });
+            }
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         historyImport.Memory.MarkImported();
         return true;
@@ -437,6 +500,16 @@ public sealed class SnowballService
                 .ToListAsync(cancellationToken))
             .ToHashSet();
 
+        // Phase 2, release 1: the weeks since each loan's last recorded week (an imported week, or a week
+        // the app was last opened in) are filled the way the sheet filled a missed week
+        // (SnowballHistoryWeeks.Between), so History has no hole where nobody looked.
+        var accountIds = loanAccounts.Select(a => a.Id).ToList();
+        var lastRecorded = (await db.SnowballSnapshots
+                .Where(s => accountIds.Contains(s.AccountId) && s.WeekOf < weekOf)
+                .ToListAsync(cancellationToken))
+            .GroupBy(s => s.AccountId)
+            .ToDictionary(g => g.Key, g => g.MaxBy(s => s.WeekOf)!);
+
         var added = false;
         foreach (var account in loanAccounts)
         {
@@ -444,7 +517,15 @@ public sealed class SnowballService
             {
                 continue;
             }
-            db.SnowballSnapshots.Add(new SnowballSnapshot { WeekOf = weekOf, AccountId = account.Id, Balance = account.CurrentBalance ?? 0m });
+            var balance = account.CurrentBalance ?? 0m;
+            if (lastRecorded.TryGetValue(account.Id, out var last))
+            {
+                foreach (var missed in SnowballHistoryWeeks.Between(last.WeekOf, last.Balance, weekOf, balance))
+                {
+                    db.SnowballSnapshots.Add(new SnowballSnapshot { WeekOf = missed.WeekOf, AccountId = account.Id, Balance = missed.Balance });
+                }
+            }
+            db.SnowballSnapshots.Add(new SnowballSnapshot { WeekOf = weekOf, AccountId = account.Id, Balance = balance });
             added = true;
         }
 

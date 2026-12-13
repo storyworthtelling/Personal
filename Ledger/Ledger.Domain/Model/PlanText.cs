@@ -11,8 +11,15 @@ namespace Index.Domain.Model;
 /// </summary>
 public static class PlanText
 {
-    /// <summary>Snowball's hint under "Extra each week" (mockup 6).</summary>
-    public const string ExtraHint = "Added to the focus loan’s payment.";
+    /// <summary>Snowball's hint under its Weekly payments list (Phase 2, release 1, in place of mockup 6's
+    /// "Extra each week").</summary>
+    public const string WeeklyHint = "What each loan is paid every week. Every date follows from these.";
+
+    /// <summary>A loan card's first line when its payment never outruns its interest, where a date was.</summary>
+    public const string NeverPaidOff = "Not paid off at this payment";
+
+    /// <summary>The debt-free figure when some loan is never paid off at the payments as they stand.</summary>
+    public const string NeverDebtFree = "Not at these payments";
 
     /// <summary>Savings' Growth footnote under a chart that has a goal (mockup 9).</summary>
     public const string GrowthFootnote =
@@ -26,6 +33,9 @@ public static class PlanText
 
     /// <summary>"Paid off Jul 16, 2027": a loan card's first line.</summary>
     public static string PaidOff(DateOnly date) => $"Paid off {date.ToString("MMM d, yyyy", Invariant)}";
+
+    /// <summary>A paid-off loan's line: dated the week its history reached zero, else just "Paid off".</summary>
+    public static string PaidOff(DateOnly? date) => date is { } day ? PaidOff(day) : "Paid off";
 
     /// <summary>"$466 a week now" for 465.38: what a loan is paid each week today, rounded up.</summary>
     public static string WeeklyNow(decimal weeklyPayment) => $"{PlanMoney.Payment(weeklyPayment)} a week now";

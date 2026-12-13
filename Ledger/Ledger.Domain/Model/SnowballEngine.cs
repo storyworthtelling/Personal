@@ -21,7 +21,8 @@ public sealed record SnowballRow(
     int WeeksBeforeFocused,
     decimal AmountBeforeFocused,
     int WeeksToPayoff,
-    DateOnly PayoffDate);
+    DateOnly PayoffDate,
+    bool NeverClears = false);
 
 /// <summary>
 /// Guard G7 (D134): the sheet's own predictive formulas ("Loans Today", Appendix A), reproduced exactly
@@ -49,6 +50,7 @@ public static class SnowballEngine
         var focusedWeeklyPayment = 0m; // E, cumulative
         var weeksBeforeFocused = 0;    // F, for the row about to be built
         var payoffDate = lastPaymentDate; // running I
+        var neverClears = false; // once one loan never clears, the focus never reaches the rest
 
         for (var n = 0; n < loansInFocusOrder.Count; n++)
         {
@@ -67,9 +69,46 @@ public static class SnowballEngine
             var amountBeforeFocused = Math.Round(
                 loan.Balance - loan.WeeklyPayment * f * (1 - loan.Apr), 2, MidpointRounding.AwayFromZero);
 
-            var weeksToPayoff = amountBeforeFocused == 0m
-                ? 0
-                : WeeksToPayoffFrom(amountBeforeFocused, loan.Apr, focusedWeeklyPayment);
+            if (neverClears)
+            {
+                rows.Add(new SnowballRow(
+                    loan.Name, loan.Balance, loan.Apr, loan.WeeklyPayment,
+                    focusedWeeklyPayment, f, amountBeforeFocused, 0, payoffDate, NeverClears: true));
+                continue;
+            }
+
+            if (amountBeforeFocused < 0m)
+            {
+                // Phase 2, release 1, a departure from the sheet: the loan's own payments clear it before
+                // its turn. NPER of a negative balance is a negative number of weeks, which ran the sheet's
+                // dates backwards; instead it is dated the week its own payments, at the sheet's
+                // payment × (1 − APR), clear it, and the dates after it carry on from the focus's.
+                var ownWeeks = (int)Math.Ceiling(loan.Balance / (loan.WeeklyPayment * (1 - loan.Apr)));
+                rows.Add(new SnowballRow(
+                    loan.Name, loan.Balance, loan.Apr, loan.WeeklyPayment,
+                    focusedWeeklyPayment, f, amountBeforeFocused, 0, lastPaymentDate.AddDays(7 * ownWeeks)));
+                continue; // F for the next row is unchanged: this loan took none of the focus's weeks
+            }
+
+            int weeksToPayoff;
+            if (amountBeforeFocused == 0m)
+            {
+                weeksToPayoff = 0;
+            }
+            else if (WeeksToPayoffFrom(amountBeforeFocused, loan.Apr, focusedWeeklyPayment) is { } weeks)
+            {
+                weeksToPayoff = weeks;
+            }
+            else
+            {
+                // The payment never outruns the interest (or there is no payment): no date at all, rather
+                // than the zero weeks a NaN used to become, which printed the anchor as a payoff date.
+                neverClears = true;
+                rows.Add(new SnowballRow(
+                    loan.Name, loan.Balance, loan.Apr, loan.WeeklyPayment,
+                    focusedWeeklyPayment, f, amountBeforeFocused, 0, payoffDate, NeverClears: true));
+                continue;
+            }
 
             payoffDate = payoffDate.AddDays(7 * weeksToPayoff);
 
@@ -93,8 +132,13 @@ public static class SnowballEngine
     /// worked out as plain division rather than through the rate-based formula, which would divide by
     /// <c>ln(1)=0</c>.
     /// </summary>
-    private static int WeeksToPayoffFrom(decimal presentValue, decimal apr, decimal payment)
+    private static int? WeeksToPayoffFrom(decimal presentValue, decimal apr, decimal payment)
     {
+        if (payment <= 0m)
+        {
+            return null;
+        }
+
         var rate = (double)(apr / 52m);
         var pv = (double)presentValue;
         var pmt = (double)payment;
@@ -106,6 +150,7 @@ public static class SnowballEngine
         // CEILING.MATH: round UP to the next whole week, never down, never to nearest. Subtracting a
         // tiny epsilon first keeps floating-point dust just below an exact integer (e.g.
         // 17.000000002) from ceiling-ing to the wrong next week.
-        return (int)Math.Ceiling(weeks - 1e-9);
+        // A payment at or under the week's interest takes the logarithm of zero or less: never.
+        return double.IsFinite(weeks) ? (int)Math.Ceiling(weeks - 1e-9) : null;
     }
 }

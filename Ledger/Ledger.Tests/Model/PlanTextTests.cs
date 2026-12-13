@@ -52,9 +52,23 @@ public class PlanTextTests
     }
 
     [Fact]
-    public void TheExtraPaymentHintUsesACurlyApostrophe()
+    public void TheWeeklyPaymentsHintSaysTheDatesFollowFromThem()
     {
-        Assert.Equal("Added to the focus loan’s payment.", PlanText.ExtraHint);
+        Assert.Equal("What each loan is paid every week. Every date follows from these.", PlanText.WeeklyHint);
+    }
+
+    [Fact]
+    public void ALoanItsPaymentNeverClears_SaysSo_InsteadOfADate()
+    {
+        Assert.Equal("Not paid off at this payment", PlanText.NeverPaidOff);
+        Assert.Equal("Not at these payments", PlanText.NeverDebtFree);
+    }
+
+    [Fact]
+    public void APaidOffLoanWithNoRecordedWeek_IsJustPaidOff()
+    {
+        Assert.Equal("Paid off", PlanText.PaidOff((DateOnly?)null));
+        Assert.Equal("Paid off May 15, 2026", PlanText.PaidOff((DateOnly?)new DateOnly(2026, 5, 15)));
     }
 
     // ---- mockups 7 and 8 (Budget) ----

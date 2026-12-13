@@ -162,7 +162,7 @@ public sealed class HouseholdSnapshotPublisher
             snowballSummary.ExtraPaymentAmount,
             snowballSummary.LoansInDisplayOrder.Select(loan => new HouseholdSnowballLoan(
                 loan.Name, loan.DisplayNumber, loan.IsFocus, loan.IsPaidOff,
-                loan.Balance, loan.Apr, loan.WeeklyPaymentNow, loan.PayoffDate,
+                loan.Balance, loan.Apr, loan.WeeklyPaymentNow, loan.PaidOffOn ?? loan.PayoffDate,
                 loan.FocusedWeeklyPayment, loan.WeeksBeforeFocused, loan.AmountBeforeFocused, loan.WeeksToPayoff)).ToList());
 
         var budgetDto = await BuildBudgetSummaryAsync(cancellationToken);

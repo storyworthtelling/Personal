@@ -72,6 +72,32 @@ public class HistoryImportTests
     }
 
     [Fact]
+    public async Task TheWeeksBetweenTheHistoryAndTheAppsFirstWeek_AreFilledByTheSheetsArithmetic()
+    {
+        // Phase 2, release 1: the history ends on a Friday; the app recorded its own week two Fridays on,
+        // before the import could land. The week between is the average of the two, as the sheet filled one.
+        using var db = new TestDatabase();
+        await SeedAllTenAsync(db);
+        var lastWeek = SyntheticSnowballHistory.Weeks.Max();
+        var mortgage = SyntheticSnowballHistory.MortgageName;
+        var lastRecorded = SyntheticSnowballHistory.Rows.Single(r => r.Loan == mortgage && r.Week == lastWeek).Balance;
+        await using (var seed = db.CreateDbContext())
+        {
+            var mortgageId = seed.Accounts.Single(a => a.Name == mortgage).Id;
+            seed.SnowballSnapshots.Add(new SnowballSnapshot { AccountId = mortgageId, WeekOf = lastWeek.AddDays(14), Balance = lastRecorded - 1000m });
+            await seed.SaveChangesAsync();
+        }
+        var harness = new HistoryImportHarness(db, Now);
+
+        await harness.Service.ImportHistoryIfNeededAsync(default);
+
+        await using var context = db.CreateDbContext();
+        var id = context.Accounts.Single(a => a.Name == mortgage).Id;
+        var between = context.SnowballSnapshots.Single(s => s.AccountId == id && s.WeekOf == lastWeek.AddDays(7));
+        Assert.Equal(lastRecorded - 500m, between.Balance);
+    }
+
+    [Fact]
     public async Task TheInterpolatedWeekIsKeptAsRecorded_NotDroppedAsMissing()
     {
         using var db = new TestDatabase();
