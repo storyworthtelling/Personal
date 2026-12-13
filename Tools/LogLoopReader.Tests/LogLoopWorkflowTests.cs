@@ -49,24 +49,37 @@ public class LogLoopWorkflowTests
         Assert.Contains("LogLoopReader --no-build -- gate --input", gate);
     }
 
+    // Every workflow that runs on a log-fix branch or its PR must wake the gate when it finishes: the gate waits for
+    // every check on the head commit, so the last one to finish has to be one that wakes it. On 2026-12-13 the last
+    // checks were "PR build check" and "Test FocusPhone", neither listed (the old guard read only build-*.yml), and
+    // four green log-fix PRs waited for the owner. Workflows the gate cannot see are named, with the reason.
+    private static readonly HashSet<string> NotOnALogFixBranch = new(StringComparer.Ordinal)
+    {
+        "log-loop-automerge.yml", // the gate itself
+        "cleanup-merged-branch.yml", // runs after a merge, never on an open PR
+    };
+
     [Fact]
-    public void TheGateWaitsForEveryAppWorkflowThatHasATestJob()
+    public void TheGateWakesForEveryWorkflowThatRunsOnALogFixBranch()
     {
         var gate = Workflow("log-loop-automerge.yml");
         var folder = Path.Combine(Support.RepoRoot(), ".github", "workflows");
 
-        foreach (var file in Directory.EnumerateFiles(folder, "build-*.yml"))
+        foreach (var file in Directory.EnumerateFiles(folder, "*.yml"))
         {
             var text = File.ReadAllText(file);
-            if (!text.Contains("\n  test:", StringComparison.Ordinal) && !text.Contains("dotnet test", StringComparison.Ordinal))
+            var runsOnBranchOrPr = text.Contains("'claude/**'", StringComparison.Ordinal)
+                || text.Contains("\n  pull_request:", StringComparison.Ordinal);
+            if (!runsOnBranchOrPr || NotOnALogFixBranch.Contains(Path.GetFileName(file)))
             {
                 continue;
             }
             var name = text.Split('\n').First(l => l.StartsWith("name: ", StringComparison.Ordinal))["name: ".Length..].Trim();
             Assert.True(gate.Contains("      - " + name + "\n", StringComparison.Ordinal),
-                $"{Path.GetFileName(file)} ({name}) finishing does not wake the gate, so a PR it tests would wait for another event.");
+                $"{Path.GetFileName(file)} ({name}) finishing does not wake the gate, so a PR it checks would wait for another event.");
         }
         Assert.Contains("      - Log loop guard\n", gate);
+        Assert.Contains("      - PR build check\n", gate);
     }
 
     [Fact]
