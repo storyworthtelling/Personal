@@ -28,7 +28,8 @@ public sealed record SnowballLoanView(
     decimal OwnWeeklyPayment = 0m,
     bool WeeklyMinimumEntered = false,
     bool NeverClears = false,
-    DateOnly? PaidOffOn = null);
+    DateOnly? PaidOffOn = null,
+    bool NeedsWeeklyPayment = false);
 
 /// <summary>The Loans side's header facts plus every loan, in DISPLAY order (active loans first, in
 /// payoff order; paid-off loans last).</summary>
@@ -38,7 +39,12 @@ public sealed record SnowballSummary(
     int TotalWeeks,
     decimal TotalOwed,
     decimal ExtraPaymentAmount,
-    bool NeverDebtFree = false);
+    bool NeverDebtFree = false,
+    IReadOnlyList<string>? LoansNeedingWeekly = null)
+{
+    /// <summary>The loans still owing with no weekly payment typed, in payoff order: the dog-ear names them.</summary>
+    public IReadOnlyList<string> LoansNeedingWeeklyPayment => LoansNeedingWeekly ?? [];
+}
 
 /// <summary>One loan's whole recorded history — every week it has a snapshot for, plus its own peak
 /// balance (each small-multiple panel runs $0 to its OWN loan's peak, mockup 6's own foot note).</summary>
@@ -82,12 +88,12 @@ public sealed class SnowballService
     // condition MainPage's manual post-it already states in words ("Not in the Snowball until it has
     // an APR and a payment."). A Plaid-connected card/loan qualifies the same way once Liabilities has
     // reported both.
-    // Phase 2, release 1: "a payment" is a weekly one now — the owner's weekly minimum, else the
-    // statement's payment made weekly (SnowballPayments.Weekly).
+    // Phase 2, release 1: a payment is either the owner's weekly one or the statement's. A loan with only
+    // the statement's is in the plan with no weekly payment, and the page's dog-ear asks for one.
     private static bool IsSnowballLoan(Account account) =>
         account.Kind is AccountKind.Credit or AccountKind.Loan
         && account.Apr is not null
-        && SnowballPayments.Weekly(account) is not null;
+        && (account.WeeklyMinimum is not null || account.NextPaymentAmount is not null);
 
     // ---- focus order (D04, D43) ----
 
@@ -230,13 +236,15 @@ public sealed class SnowballService
         IReadOnlyDictionary<Guid, decimal>? typedWeekly,
         CancellationToken cancellationToken)
     {
-        // Phase 2, release 1: "extra" no longer moves a date. Each loan's own weekly payment is the plan;
-        // the stored figure is still carried (the worksheet's set-aside line prints it).
+        // Phase 2, release 1: "extra" no longer moves a date. Each loan's own weekly payment is the plan, and
+        // paying more is raising the first loan's; the stored figure is only carried for older worksheets.
         var extra = loansInFocusOrder.Count > 0 ? loansInFocusOrder[0].Plan.ExtraPaymentAmount : 0m;
-        decimal WeeklyOf(Account account) =>
+        decimal? TypedOrSaved(Account account) =>
             typedWeekly is not null && typedWeekly.TryGetValue(account.Id, out var typed)
                 ? typed
-                : SnowballPayments.Weekly(account) ?? 0m;
+                : SnowballPayments.Weekly(account);
+        // A loan with no weekly payment pays nothing in the arithmetic; the page says it needs one.
+        decimal WeeklyOf(Account account) => TypedOrSaved(account) ?? 0m;
 
         // Each loan's post-it is tinted from the bank that holds it (1.3c), so the view carries the
         // institution's colour. A loan has only the institution's id, so the small id → colour map is
@@ -295,7 +303,8 @@ public sealed class SnowballService
                 account.Id, account.Name, DisplayNumber: i + 1, isFocus, IsPaidOff: false,
                 row.Balance, row.Apr, weeklyPaymentNow,
                 row.FocusedWeeklyPayment, row.WeeksBeforeFocused, row.AmountBeforeFocused, row.WeeksToPayoff, row.PayoffDate,
-                ColourOf(account), row.WeeklyPayment, account.WeeklyMinimum is not null, row.NeverClears));
+                ColourOf(account), row.WeeklyPayment, account.WeeklyMinimum is not null, row.NeverClears,
+                NeedsWeeklyPayment: TypedOrSaved(account) is null));
         }
         foreach (var (account, row) in paidOff)
         {
@@ -306,7 +315,8 @@ public sealed class SnowballService
                 ColourOf(account), row.WeeklyPayment, account.WeeklyMinimum is not null, PaidOffOn: PaidOffOn(account)));
         }
 
-        return new SnowballSummary(views, debtFreeDate, totalWeeks, totalOwed, extra, neverDebtFree);
+        var needingWeekly = views.Where(v => v.NeedsWeeklyPayment).Select(v => v.Name).ToList();
+        return new SnowballSummary(views, debtFreeDate, totalWeeks, totalOwed, extra, neverDebtFree, needingWeekly);
     }
 
     // ---- the one-time history import (D03, D78, Guard G8) ----

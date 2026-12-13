@@ -11,40 +11,47 @@ public class SnowballTruthTests
 {
     private static readonly DateOnly Friday = new(2027, 3, 19);
 
-    // ---- the weekly payment: the owner's weekly minimum, else the statement's payment made weekly ----
+    // ---- the weekly payment: only ever the owner's own figure ----
 
     [Fact]
     public void AWeeklyMinimumEnteredForTheAccountIsTheWeeklyPayment()
     {
-        Assert.Equal(85m, SnowballPayments.Weekly(weeklyMinimum: 85m, nextPaymentAmount: 400m, cadence: PaymentCadence.Month));
+        Assert.Equal(85m, SnowballPayments.Weekly(new Account { WeeklyMinimum = 85m, NextPaymentAmount = 400m, PaymentCadence = PaymentCadence.Month }));
     }
 
     [Fact]
-    public void WithoutOne_AMonthlyPaymentIsSpreadOverTheWeeks_NotTakenAsWeekly()
+    public void AStatementsPaymentAlone_IsNoWeeklyPayment_TheOwnerMustTypeOne()
     {
-        // 260 a month is 260 × 12 ÷ 52 = 60 a week, never 260 a week.
-        Assert.Equal(60m, SnowballPayments.Weekly(null, 260m, PaymentCadence.Month));
-        // Plaid's minimum payment carries no cadence; a statement's payment is monthly.
-        Assert.Equal(60m, SnowballPayments.Weekly(null, 260m, null));
+        // Owner's ruling: no figure is guessed from the statement; the page asks for one instead.
+        Assert.Null(SnowballPayments.Weekly(new Account { NextPaymentAmount = 260m, PaymentCadence = PaymentCadence.Month }));
+        Assert.Null(SnowballPayments.Weekly(new Account { NextPaymentAmount = 45m, PaymentCadence = PaymentCadence.Week }));
+    }
+
+    // ---- the dog-ear while a loan has no weekly payment ----
+
+    [Fact]
+    public void EveryLoanWithAWeeklyPayment_RaisesNoNotice()
+    {
+        Assert.Null(SnowballNotices.WeeklyMissing([]));
     }
 
     [Fact]
-    public void WithoutOne_AWeeklyPaymentIsTakenAsItIs()
+    public void OneLoanWithout_IsNamed()
     {
-        Assert.Equal(45m, SnowballPayments.Weekly(null, 45m, PaymentCadence.Week));
+        var notice = SnowballNotices.WeeklyMissing(["Meridian Card"]);
+
+        Assert.NotNull(notice);
+        Assert.Equal("Meridian Card needs a weekly payment", notice!.Headline);
+        Assert.Equal("Type it under Weekly payments. No date is worked out without it.", notice.Detail);
+        Assert.Equal(NoticeSeverity.Caution, notice.Severity);
     }
 
     [Fact]
-    public void ASpreadPaymentKeepsItsCents()
+    public void SeveralLoansWithout_AreCounted()
     {
-        // 100 × 12 ÷ 52 = 23.0769… → 23.08
-        Assert.Equal(23.08m, SnowballPayments.Weekly(null, 100m, PaymentCadence.Month));
-    }
+        var notice = SnowballNotices.WeeklyMissing(["Meridian Card", "Harbor Auto Finance"]);
 
-    [Fact]
-    public void NoPaymentAtAllIsNoWeeklyPayment()
-    {
-        Assert.Null(SnowballPayments.Weekly(null, null, null));
+        Assert.Equal("2 loans need a weekly payment", notice!.Headline);
     }
 
     // ---- the engine: a date is a real date or no date ----

@@ -90,7 +90,9 @@ public class WorksheetPlanBuilderTests
             var institution = new Institution { Name = "Harbor Credit", AccessToken = string.Empty, CreatedAtUtc = Now.UtcDateTime };
             institution.Accounts.Add(new Account
             {
-                Name = "Harbor Plus", Kind = AccountKind.Loan, CurrentBalance = 4_000m, Apr = 0.12m, NextPaymentAmount = 285.42m,
+                Name = "Harbor Plus", Kind = AccountKind.Loan, CurrentBalance = 4_000m, Apr = 0.12m,
+                // The weekly payment the owner typed is the sheet's column D; the statement's figure is not.
+                NextPaymentAmount = 1_000m, WeeklyMinimum = 285.42m,
             });
             context.Institutions.Add(institution);
             await context.SaveChangesAsync();
@@ -106,6 +108,40 @@ public class WorksheetPlanBuilderTests
         var words = document.GetPages().SelectMany(p => p.GetWords()).Select(w => w.Text).ToList();
         Assert.Contains("\u2212$1,428", words);
         Assert.DoesNotContain("\u2212$1,427", words);
+
+        db.Dispose();
+    }
+
+    [Fact]
+    public async Task TheWorksheetHasNoExtraDebtPaymentLine_TheFirstLoansWeeklyPaymentIsRaisedInstead()
+    {
+        // Owner's ruling (Phase 2, release 1): paying more is raising the top loan's weekly payment, so
+        // the worksheet no longer sets an extra aside.
+        var (builder, _, db) = Create(new IncomeEstimate(9_350.60m, true, null, []));
+        await using (var context = db.CreateDbContext())
+        {
+            var institution = new Institution { Name = "Harbor Credit", AccessToken = string.Empty, CreatedAtUtc = Now.UtcDateTime };
+            institution.Accounts.Add(new Account
+            {
+                Name = "Harbor Plus", Kind = AccountKind.Loan, CurrentBalance = 4_000m, Apr = 0.12m, NextPaymentAmount = 300m, WeeklyMinimum = 200m,
+            });
+            institution.Accounts.Add(new Account
+            {
+                // No weekly payment typed: in the Snowball (the page asks for one), counted as nothing here.
+                Name = "Meridian Card", Kind = AccountKind.Credit, CurrentBalance = 900m, Apr = 0.2m, NextPaymentAmount = 400m,
+            });
+            context.Institutions.Add(institution);
+            await context.SaveChangesAsync();
+        }
+        var snowball = new SnowballService(db, new FakeClock(Now));
+        await snowball.SetExtraPaymentAmountAsync(350m, default);
+
+        var plan = await builder.BuildAsync("2026-10", default);
+
+        Assert.DoesNotContain(plan.SetAsideLinesOrEmpty, l => l.Kind == SetAsideLineKind.ExtraDebtPayment);
+        Assert.Equal(1_000, plan.SnowballPaymentsWholeDollars);
+        using var document = PdfDocument.Open(new MemoryStream(WorksheetPainter.Paint(plan)));
+        Assert.DoesNotContain("Extra debt payment", string.Concat(document.GetPages().Select(p => p.Text)), StringComparison.Ordinal);
 
         db.Dispose();
     }

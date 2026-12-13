@@ -118,8 +118,8 @@ public sealed class Account
     public PaymentCadence? PaymentCadence { get; set; }
 
     // Phase 2, release 1: the owner's own weekly payment for a loan, typed on Snowball's Weekly payments
-    // list. It is the sheet's column D (SnowballPayments.Weekly); null falls back to the statement's
-    // payment made weekly.
+    // list. It is the sheet's column D (SnowballPayments.Weekly); null is no weekly payment, and Snowball's
+    // dog-ear asks for one.
     public decimal? WeeklyMinimum { get; set; }
 
     // D56/D159: the owner's override of whether a CONNECTED account counts as Savings. Null means "use

@@ -31,15 +31,24 @@ public class ZeroBasedWorkedExampleTests
         ("Utilities", 286m), ("Subscriptions", 68m), ("Medical", 85m), ("Clothing", 64m), ("Gifts", 43m),
     ];
 
-    // What the owner wrote in the Extra debt payment box on each page: the (a) page's $690 and the (b)
-    // page's $490, both inside the $3,100 (last month's actual was $350).
-    private const decimal ExtraOver = 690m;
-    private const decimal ExtraUnder = 490m;
+    // Mockup 13 drew an Extra debt payment box ($690 on the (b) page, $490 on the (c) page). Phase 2,
+    // release 1 took the box away (owner's ruling): paying more is raising the first loan's weekly
+    // payment, so the same money is now on Meridian Plus's weekly figure before the sheet prints, and the
+    // printed target is that much smaller. Over five Fridays: $690 is $138 a week, $490 is $98.
+    private const decimal MeridianWeekly = 100m;
+    private const decimal RaisedOver = MeridianWeekly + 138m;
+    private const decimal RaisedUnder = MeridianWeekly + 98m;
+
+    private static async Task RaiseTheFirstLoanAsync(WorkedExample example, decimal weekly)
+    {
+        var meridian = (await example.Snowball.GetLoansInFocusOrderAsync(default)).Single(x => x.Account.Name == "Meridian Plus").Account;
+        await example.Snowball.SetWeeklyMinimumAsync(meridian.Id, weekly, default);
+    }
 
     // ---- finding 8: is the extra payment counted twice? ----
 
     [Fact]
-    public async Task MockupThirteenA_TheTargetIsIncomeLessTheLoansPaymentsOnly_TheExtraPaymentIsInsideIt()
+    public async Task MockupThirteenA_TheTargetIsIncomeLessTheLoansPaymentsOnly_AndThereIsNoExtraPaymentBox()
     {
         // Mockup 13(a): $9,350 income, "Snowball payments, 5 Fridays  -$6,250", "Left to assign $1,194",
         // and the intro's "$3,100". 6,250 = 5 x 1,250, Appendix A's D13 (the loans' own weekly payments,
@@ -52,29 +61,31 @@ public class ZeroBasedWorkedExampleTests
         Assert.Equal(6_250, plan.SnowballPaymentsWholeDollars);
         Assert.Equal(1_194, plan.LeftToAssignWholeDollars);
         Assert.Equal(3_100, plan.ZeroBasedTargetWholeDollars);
-        Assert.Equal(350m, plan.SetAsideLinesOrEmpty.Single(l => l.Kind == SetAsideLineKind.ExtraDebtPayment).LastMonthActual);
+        Assert.DoesNotContain(plan.SetAsideLinesOrEmpty, l => l.Kind == SetAsideLineKind.ExtraDebtPayment);
     }
 
     [Fact]
-    public async Task MockupThirteenC_WhatWasWrittenCountsTheExtraPaymentOnce_AndMatchesThePrintedFigures()
+    public async Task MockupThirteenC_ARaisedFirstLoanComesOffTheTarget_AndTheUnderFigureIsTheMockups()
     {
         using var example = await WorkedExample.CreateAsync(Sep30.ToDateTimeOffset());
+        await RaiseTheFirstLoanAsync(example, RaisedUnder);
         await example.RunCycleOnAsync(Sep30);
         await example.WriteCategoryLimitsAsync("2026-10", MockupC);
-        await example.Snowball.SetExtraPaymentAmountAsync(ExtraUnder, default);
 
         var month = await example.MonthAsync("2026-10");
-        Assert.Equal(3_100, month.PrintedZeroBasedTargetWholeDollars);
+        Assert.Equal(3_100 - 490, month.PrintedZeroBasedTargetWholeDollars);
         var plan = await example.FollowUpBuilder.BuildAsync(month, default);
 
-        // "What we wrote comes to $2,711 ... so $389 has none yet", with the $490 inside the 3,100.
+        // The mockup's "$389 has none yet", now with the $490 on the loan rather than in a box.
         Assert.NotNull(plan);
         Assert.False(plan!.IsOver);
-        Assert.Equal(2_711, plan.WrittenTotalWholeDollars);
+        Assert.Equal(2_711 - 490, plan.WrittenTotalWholeDollars);
         Assert.Equal(389, plan.DifferenceWholeDollars);
-        Assert.Equal(3_100, plan.TargetWholeDollars);
-        Assert.Equal(879, plan.ActionableLines.Single(l => l.Key == WorksheetRegions.SetAsideExtraPayment).SuggestedWholeDollars);
-        Assert.True(plan.WithSuggestionsBalances);
+        Assert.Equal(3_100 - 490, plan.TargetWholeDollars);
+        // With no extra box there is nowhere to suggest the $389 goes; the owner assigns it, as on any
+        // sheet without one.
+        Assert.DoesNotContain(plan.ActionableLines, l => l.Key == WorksheetRegions.SetAsideExtraPayment);
+        Assert.False(plan.RemainderGoesToExtraPayment);
     }
 
     // ---- finding 3, guard R-G14: a blank savings box keeps last month's figure ----
@@ -98,7 +109,6 @@ public class ZeroBasedWorkedExampleTests
 
         // Mockup 13(c): the "Wrote" column shows $225 and $135, not $0.
         await example.WriteCategoryLimitsAsync("2026-10", MockupC);
-        await example.Snowball.SetExtraPaymentAmountAsync(ExtraUnder, default);
         var plan = await example.FollowUpBuilder.BuildAsync(await example.MonthAsync("2026-10"), default);
         var emergency = plan!.ActionableLines.Single(l => l.Key == WorksheetRegions.SetAsideSavings(example.EmergencyId));
         var summer = plan.ActionableLines.Single(l => l.Key == WorksheetRegions.SetAsideSavings(example.SummerId));
@@ -198,18 +208,19 @@ public class ZeroBasedWorkedExampleTests
     public async Task MockupThirteenB_TheOverCaseListsClothingGroceriesGifts_LargestRiseFirst()
     {
         using var example = await WorkedExample.CreateAsync(Sep30.ToDateTimeOffset());
+        await RaiseTheFirstLoanAsync(example, RaisedOver);
         await example.RunCycleOnAsync(Sep30);
         await example.WriteCategoryLimitsAsync("2026-10", MockupB);
-        await example.Snowball.SetExtraPaymentAmountAsync(ExtraOver, default);
 
         var plan = await example.FollowUpBuilder.BuildAsync(await example.MonthAsync("2026-10"), default);
 
-        // Wrote 2,383 across the ten categories + 690 + 225 + 135 = 3,433, which is 333 over the 3,100.
+        // Wrote 2,383 across the ten categories + 225 + 135 = 2,743, which is 333 over the 2,410 (the
+        // mockup's 3,100 less the 690 now on the first loan).
         // Largest rise over September first: Clothing (+144) back to 104, Groceries (+142) back to 548,
         // then Gifts takes only what is left of the 333: 158 - (333 - 144 - 142) = 111.
         Assert.True(plan!.IsOver);
         Assert.Equal(333, plan.DifferenceWholeDollars);
-        Assert.Equal(3_433, plan.WrittenTotalWholeDollars);
+        Assert.Equal(2_743, plan.WrittenTotalWholeDollars);
         Assert.Equal(["Clothing", "Groceries", "Gifts"], plan.ActionableLines.Select(l => l.Name));
         Assert.Equal([104L, 548L, 111L], plan.ActionableLines.Select(l => l.SuggestedWholeDollars!.Value));
     }
@@ -220,9 +231,9 @@ public class ZeroBasedWorkedExampleTests
     public async Task MockupThirteenB_TheReferenceListNamesTheSavingsAccounts_NotSavingsTwice()
     {
         using var example = await WorkedExample.CreateAsync(Sep30.ToDateTimeOffset());
+        await RaiseTheFirstLoanAsync(example, RaisedOver);
         await example.RunCycleOnAsync(Sep30);
         await example.WriteCategoryLimitsAsync("2026-10", MockupB);
-        await example.Snowball.SetExtraPaymentAmountAsync(ExtraOver, default);
         var plan = await example.FollowUpBuilder.BuildAsync(await example.MonthAsync("2026-10"), default);
 
         using var document = PdfDocument.Open(new MemoryStream(FollowUpPainter.Paint(plan!)));
