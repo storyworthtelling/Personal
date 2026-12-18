@@ -69,6 +69,14 @@ public class TimeFormatsTests
     }
 
     [Fact]
+    public void DayShortCarriesTheYearOnlyWhenItIsNotThisYears()
+    {
+        var now = new DateTime(2026, 12, 18, 9, 0, 0);
+        Assert.Equal("Nov 28", TimeFormats.DayShort(new DateTime(2026, 11, 28, 15, 0, 0), now));
+        Assert.Equal("Nov 28, 2025", TimeFormats.DayShort(new DateTime(2025, 11, 28), now));
+    }
+
+    [Fact]
     public void StampCombinesDateAndClock()
     {
         Assert.Equal("Jun 30, 7:42 pm", TimeFormats.Stamp(new DateTime(2026, 6, 30, 19, 42, 0)));

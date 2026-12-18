@@ -94,6 +94,32 @@ public class FiledSearchTests
         Assert.False(answer.Garbled);
     }
 
+    // The pencilled note under each result says why it fits, in Claude's few words: one line, no full stop, cut
+    // between words if it runs long. A pick with none, or with something that is not words, still stands.
+    [Fact]
+    public void APickCarriesAFewWordsOnWhyItFits()
+    {
+        var answer = FiledAnswer.Parse(
+            """{"matches":[{"line":1,"fit":"strong","why":" water bill,\nlate November. "},{"line":2,"fit":"weak","why":7},{"line":3,"why":"one two three four five six seven eight nine ten eleven twelve thirteen fourteen"}]}""",
+            Three(), shown: []);
+
+        Assert.Equal("water bill, late November", answer.Picks[0].Why);
+        Assert.Null(answer.Picks[1].Why);
+        var cut = answer.Picks[2].Why!;
+        Assert.True(cut.Length <= FiledAnswer.WhyLimit + 1);
+        Assert.EndsWith("…", cut);
+        Assert.DoesNotContain("  ", cut);
+    }
+
+    [Fact]
+    public void AWordMatchSaysWhichOfTheQuerysWordsItFound()
+    {
+        var entry = Entry("a", who: "Greenway Water", subject: "Your November bill", excerpt: "Amount due");
+
+        Assert.Equal("water, bill", FiledWords.Matching(entry, "the water bill from before Thanksgiving"));
+        Assert.Null(FiledWords.Matching(entry, "plumber"));
+    }
+
     // Each of these is the model doing its job badly, so each is counted for the log rather
     // than silently dropped: a line that is not there, a line already shown, a repeat, and
     // anything past five.
@@ -210,6 +236,7 @@ public class FiledSearchTests
 
         Assert.EndsWith(catalogue.Text, system);
         Assert.Contains("at most 5", system);
+        Assert.Contains("\"why\"", system);
         Assert.Contains("2026-11-05", ask);
         Assert.Contains("Thursday", ask);
         Assert.Contains("the plumber’s quote", ask);
