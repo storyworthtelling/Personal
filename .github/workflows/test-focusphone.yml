@@ -12,6 +12,7 @@ on:
       # change anywhere under FocusPhone can trip it.
       - 'FocusPhone/**'
       - 'Storyworthtelling.Updates/**'
+      - 'Storyworthtelling.Lockdown/**'
       - 'Storyworthtelling.Voice/**'
       - 'Storyworthtelling.Diagnostics/**'
       - 'Storyworthtelling.Time/**'

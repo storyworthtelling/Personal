@@ -20,6 +20,7 @@ on:
       - 'FocusPhone/Codex.Infrastructure/**'
       - 'FocusPhone/Codex.Tests/**'
       - 'Storyworthtelling.Updates/**'
+      - 'Storyworthtelling.Lockdown/**'
       # Flyleaf and Score ship the vault through Codex.Ui.Android, so a vault change must rebuild
       # them, or their old copy stays on the phone and erases newer fields (contracts H1).
       - 'Storyworthtelling.Voice/**'

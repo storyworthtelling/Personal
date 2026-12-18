@@ -22,8 +22,8 @@ public static class FlyleafKeyActions
     /// <summary>A book's action card: Feature on home.</summary>
     public const string Feature = "flyleaf.feature";
 
-    /// <summary>A book's action card: Block.</summary>
-    public const string Block = "flyleaf.block";
+    /// <summary>A book's action card: Unshelf (was Block, Hardcover plan release 1).</summary>
+    public const string Unshelf = "flyleaf.unshelf";
 
     /// <summary>A book's action card: Uninstall, answered by the platform's result.</summary>
     public const string Uninstall = "flyleaf.uninstall";
@@ -44,5 +44,5 @@ public static class FlyleafKeyActions
     public const string SendLogsNow = "flyleaf.send-logs-now";
 
     public static IReadOnlyList<string> All { get; } =
-        [InstallFromGitHub, InstallApk, AdminUnlock, MoveToShelf, Feature, Block, Uninstall, Connectivity, AnswerCall, SendLogsNow];
+        [InstallFromGitHub, InstallApk, AdminUnlock, MoveToShelf, Feature, Unshelf, Uninstall, Connectivity, AnswerCall, SendLogsNow];
 }

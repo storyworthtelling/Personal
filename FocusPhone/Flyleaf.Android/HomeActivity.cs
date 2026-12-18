@@ -22,7 +22,7 @@ namespace Flyleaf;
 /// The top is the mantel-clock shelf over the six cover-out home books; scrolling down reveals
 /// the tray on the same shelf — the owner's sibling apps (cover-out), the category shelves
 /// (spine-out, bronze bookends), and the loose apps. Tap a book to open it; long-press for the
-/// Paper action card (Move to shelf / Feature on home / Block / Uninstall); long-press the clock
+/// Paper action card (Move to shelf / Feature on home / Unshelf / Uninstall); long-press the clock
 /// for Settings. A book with a notification flies a bookmark tab. Fully immersive — no bars.
 /// </summary>
 [Activity(
@@ -408,7 +408,7 @@ public class HomeActivity : Activity
             actions.Add(("Move to shelf…", () => ShowShelfPicker(package, label)));
         }
         actions.Add(("Feature on home", () => ShowFeaturePicker(package, label)));
-        actions.Add(("Block", () => BlockWithUndo(package, label)));
+        actions.Add(("Unshelf", () => UnshelveWithUndo(package, label)));
         if (package != PackageName)
         {
             // Every app can be removed except Flyleaf itself, the device owner holding the lockdown.
@@ -545,18 +545,23 @@ public class HomeActivity : Activity
         ShowPaperMenu($"Feature {label} — replace which book?", actions);
     }
 
-    private void BlockWithUndo(string package, string label)
+    private void UnshelveWithUndo(string package, string label)
     {
-        KeyActs.Run(TapWatch.Action(FlyleafKeyActions.Block, KeyActs.Local), () => SetBlocked(package, blocked: true));
-        // A folded page-corner (book metaphor), not a toast/bar: tap the dog-ear to turn back the block.
-        DogEar.Show(this, root!, $"Undo blocking {label}", onUndo: () => SetBlocked(package, blocked: false));
+        KeyActs.Run(TapWatch.Action(FlyleafKeyActions.Unshelf, KeyActs.Local), () => SetUnshelved(package, unshelved: true));
+        // A folded page-corner (book metaphor), not a toast/bar: tap the dog-ear to put the book back.
+        DogEar.Show(this, root!, $"Undo unshelving {label}", onUndo: () => SetUnshelved(package, unshelved: false));
     }
 
-    private void SetBlocked(string package, bool blocked)
+    // Unshelf takes the book off the shelf and, until Hardcover holds the suspend (Hardcover plan, release 3),
+    // still blocks it as Block did, so the lockdown is unchanged by the rename.
+    private void SetUnshelved(string package, bool unshelved)
     {
+        var shelf = new UnshelvedStore(this);
+        var list = shelf.Load();
+        shelf.Save(unshelved ? list.Unshelve(package) : list.PutBack(package));
         var store = new BlocklistStore(this);
         var categorizer = new AppCategorizer(store.Load());
-        if (blocked)
+        if (unshelved)
         {
             categorizer.Block(package);
         }
@@ -566,8 +571,8 @@ public class HomeActivity : Activity
         }
         store.Save(categorizer.Export());
         new PolicyAuditStore(this).Record(
-            blocked ? Codex.Domain.Policy.PolicyEventKind.AppBlocked : Codex.Domain.Policy.PolicyEventKind.AppUnblocked,
-            $"{(blocked ? "Blocked" : "Unblocked")} {package}");
+            unshelved ? Codex.Domain.Policy.PolicyEventKind.AppBlocked : Codex.Domain.Policy.PolicyEventKind.AppUnblocked,
+            $"{(unshelved ? "Unshelved" : "Put back")} {package}");
         PolicyManager.ApplyCurrentPolicy(this);
         ReloadScene();
     }
