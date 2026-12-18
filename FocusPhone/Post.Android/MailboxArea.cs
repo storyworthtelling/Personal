@@ -434,6 +434,9 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
             all.AddRange(live);
             all.AddRange(priorCache);
             all.AddRange(page);
+            // A one-time access code is gone ten minutes after it came, even before its delete lands (owner's ruling).
+            var now = DateTimeOffset.UtcNow;
+            all.RemoveAll(item => AccessCodes.IsSpent(item, now));
 
             // Drop items the owner deleted (permanently, or still inside a bulk delete's
             // undo window via the shared delete buffer), merge by resolved person identity,
