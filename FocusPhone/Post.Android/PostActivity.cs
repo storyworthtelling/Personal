@@ -352,7 +352,17 @@ public class PostActivity : Activity
     public void RefreshHeader()
     {
         headerSlot.RemoveAllViews();
-        headerSlot.AddView(PaperUi.ScreenHeader(this, Active.Title, Active.Tab.Hue));
+        var header = PaperUi.ScreenHeader(this, Active.Title, Active.Tab.Hue);
+        if (Active.HeaderLead() is not { } lead)
+        {
+            headerSlot.AddView(header);
+            return;
+        }
+        var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        row.SetGravity(GravityFlags.CenterVertical);
+        row.AddView(lead, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent));
+        row.AddView(header, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+        headerSlot.AddView(row);
     }
 
     protected override void OnResume()

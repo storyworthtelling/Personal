@@ -282,6 +282,9 @@ public static class DesignTokens
         public const string BandEdge = "#CDBF95";
         public const string Desk = "#CE9457";
 
+        /// <summary>The owner's own postcard in a correspondence: the card tinted a breath of Post's indigo.</summary>
+        public const string Sent = "#EEEDF6";
+
         /// <summary>A piece's corner: paper is nearly square.</summary>
         public const int RadiusDp = 2;
 
@@ -295,6 +298,12 @@ public static class DesignTokens
         public const int PostmarkHeightDp = 28;
         public const int AvatarDp = 40;
         public const int KindMarkDp = 16;
+
+        /// <summary>How far a piece stops short of the far side of the desk, so the two sides of a correspondence read apart.</summary>
+        public const int PieceInsetDp = 48;
+
+        /// <summary>A picture postcard's picture half: its height.</summary>
+        public const int PictureHeightDp = 120;
     }
 
     /// <summary>

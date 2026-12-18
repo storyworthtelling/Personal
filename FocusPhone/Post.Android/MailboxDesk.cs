@@ -49,7 +49,8 @@ internal static class MailboxDesk
     /// <summary>A plain paper slip: the empty Mailbox's line and the businesses pile's label lie on one.</summary>
     public static Drawable Slip(Context context) => Sheet(context, Card, CardEdge);
 
-    private static Drawable Sheet(Context context, Color fill, Color edge) =>
+    /// <summary>A sheet of any paper, grained, nearly square.</summary>
+    public static Drawable Sheet(Context context, Color fill, Color edge) =>
         new PaperCardDrawable(fill, true, edge, DesignTokens.Stationery.RadiusDp, DesignTokens.Shape.HairlineDp, 0, Density(context));
 
     /// <summary>One bundle: older corners behind, then the band and the top piece.</summary>
@@ -204,7 +205,8 @@ internal static class MailboxDesk
         return frame;
     }
 
-    private static View Avatar(Context context, string name, Bitmap? photo)
+    /// <summary>Their photo cut round, or their initials on a round card.</summary>
+    public static View Avatar(Context context, string name, Bitmap? photo)
     {
         if (photo is not null)
         {

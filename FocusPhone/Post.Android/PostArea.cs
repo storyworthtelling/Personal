@@ -37,6 +37,9 @@ public abstract class PostArea(Activity host)
     /// <summary>The in-page Serif header (§7). Usually the area's own name.</summary>
     public virtual string Title => Tab.Label;
 
+    /// <summary>What stands before the in-page header, if anything: an open correspondence's way back and its portrait.</summary>
+    public virtual View? HeaderLead() => null;
+
     /// <summary>The area's content, built fresh on every render.</summary>
     public abstract View BuildView();
 
