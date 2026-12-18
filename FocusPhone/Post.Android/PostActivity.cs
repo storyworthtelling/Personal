@@ -283,28 +283,7 @@ public class PostActivity : Activity
 
         binder = new BinderTabs(this);
         binder.SetAreas(areas.Select(area => area.Tab), activeIndex);
-        binder.AreaSelected += index =>
-        {
-            // Tapping the tab you are already on returns that area to its root, which is
-            // why this is not guarded on the index having changed.
-            if (index == activeIndex)
-            {
-                while (Active.GoBack())
-                {
-                }
-            }
-
-            activeIndex = index;
-            binder.SetActive(index);
-            // Resume() is documented to run on every area "showing or not" precisely so a
-            // change made on another tab is not left stale when you switch to it — but it was
-            // only ever invoked from whole-Activity OnResume, never from a tab switch within one
-            // session. That gap is why un-filing (or filing) something in Filed and switching to
-            // Mailbox kept showing the stale in-memory snapshot until the whole Activity was
-            // backgrounded and foregrounded again.
-            Active.Resume();
-            RenderContent();
-        };
+        binder.AreaSelected += TurnTo;
         spread.AddView(binder, new LinearLayout.LayoutParams(
             PaperTheme.Dp(this, BinderTabs.WidthDp), ViewGroup.LayoutParams.MatchParent));
 
@@ -317,6 +296,32 @@ public class PostActivity : Activity
         // Under the page, not the spread: the strip beside it runs to the foot (owner's ruling, audit W8.3b).
         page.AddView(bottomBarSlot);
         return root;
+    }
+
+    /// <summary>
+    /// Turns to an area, as a tap on its tab does; the Mailbox's "Write to someone" turns to the Rolodex through here.
+    /// </summary>
+    internal void TurnTo(int index)
+    {
+        // Tapping the tab you are already on returns that area to its root, which is
+        // why this is not guarded on the index having changed.
+        if (index == activeIndex)
+        {
+            while (Active.GoBack())
+            {
+            }
+        }
+
+        activeIndex = index;
+        binder.SetActive(index);
+        // Resume() is documented to run on every area "showing or not" precisely so a
+        // change made on another tab is not left stale when you switch to it — but it was
+        // only ever invoked from whole-Activity OnResume, never from a tab switch within one
+        // session. That gap is why un-filing (or filing) something in Filed and switching to
+        // Mailbox kept showing the stale in-memory snapshot until the whole Activity was
+        // backgrounded and foregrounded again.
+        Active.Resume();
+        RenderContent();
     }
 
     private void RenderContent()

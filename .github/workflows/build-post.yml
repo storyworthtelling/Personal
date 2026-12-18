@@ -30,6 +30,8 @@ on:
       - 'Watch/Watch.Domain/**'
       # Codex.Tests reads Dash's capability on the watch, where Post finds the wrist (WorkflowReadsTests).
       - 'Watch/Dash.Wear/Resources/values/wear.xml'
+      # The Mailbox's desk is Folio's drawn wood, linked into the APK.
+      - 'Storyboarder/Folio.Android/Assets/desk-wood-tile.png'
       - '.github/actions/dotnet/**'
       - '.github/workflows/build-post.yml'
 

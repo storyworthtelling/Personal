@@ -49,6 +49,12 @@
     <PackageReference Include="Xamarin.AndroidX.Lifecycle.LiveData" VersionOverride="2.11.0.1" />
   </ItemGroup>
 
+  <!-- The Mailbox's desk (MailboxDesk's DeskGround) is the owner's own drawn wood, the one Folio's desk tiles: linked
+       from Folio's assets rather than copied, so there is one file. -->
+  <ItemGroup>
+    <AndroidAsset Include="..\..\Storyboarder\Folio.Android\Assets\desk-wood-tile.png" Link="Assets\desk-wood-tile.png" />
+  </ItemGroup>
+
   <!-- Preserve SQLitePCLRaw from the Release IL trimmer. Its provider is wired
        up by a module initializer and reflection; trimming it makes the first
        SqliteConnection.Open() fail at runtime (the app crashed on launch). -->
