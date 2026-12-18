@@ -23,7 +23,7 @@ namespace Pulp.Vault;
 /// <summary>
 /// The Vault (D142, D272 — built from the Paper anatomy, no mockup): the Google account the vault is
 /// found through, the passphrase that opens it (in the clear — it is the one secret not kept in the
-/// vault, and has to be read back letter by letter against the other apps), and Pulp's three keys,
+/// vault, and has to be read back letter by letter against the other apps), and Pulp's two keys,
 /// each through <see cref="CredentialFieldState"/>: a missing key is a field; a rejected one is a field
 /// with one plain sentence; a working one collapses to its status with Replace. Save publishes Pulp's
 /// section alone and has the services take the keys up. Success is the page changing; a failure folds

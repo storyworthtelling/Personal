@@ -14,7 +14,6 @@ public class KeyConsolesTests
     [InlineData("nyt-api-key", "https://developer.nytimes.com/my-apps")]
     [InlineData("plaid", "https://dashboard.plaid.com/developers/keys")]
     [InlineData("streaming-availability", "https://developers.movieofthenight.com/")]
-    [InlineData("omdb", "https://www.omdbapi.com/apikey.aspx")]
     [InlineData("github-update-token", "https://github.com/settings/personal-access-tokens/new")]
     [InlineData("gmail-app-password", "https://myaccount.google.com/apppasswords")]
     [InlineData("tidal", "https://developer.tidal.com/dashboard")]

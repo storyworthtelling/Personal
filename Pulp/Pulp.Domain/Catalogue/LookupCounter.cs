@@ -5,6 +5,7 @@ public enum LookupSource
 {
     StreamingAvailability,
     TvMaze,
+    /// <summary>Retired with its key (D374); kept so an older count still reads.</summary>
     Omdb,
     YouTube,
 
@@ -16,6 +17,9 @@ public enum LookupSource
 
     /// <summary>The calendar file the PWHL's own site offers for syncing to a calendar (D354).</summary>
     PwhlCalendar,
+
+    /// <summary>Wikidata's public SPARQL endpoint, for a film's published US certification (D374).</summary>
+    Wikidata,
 }
 
 /// <summary>

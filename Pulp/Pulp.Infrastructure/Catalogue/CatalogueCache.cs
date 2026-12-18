@@ -142,6 +142,10 @@ public sealed class CatalogueCache
             OptionalNumber(writer, "seasonCount", title.SeasonCount);
             OptionalNumber(writer, "episodeCount", title.EpisodeCount);
             writer.WriteString("rating", title.Rating.Code);
+            if (title.Rating.IsGuess)
+            {
+                writer.WriteBoolean("ratingGuess", true);
+            }
             WriteOffers(writer, title.Offers);
             if (title.Ended is { } ended)
             {
@@ -256,7 +260,9 @@ public sealed class CatalogueCache
             RuntimeMinutes = Number(t, "runtimeMinutes"),
             SeasonCount = Number(t, "seasonCount"),
             EpisodeCount = Number(t, "episodeCount"),
-            Rating = ContentRating.Parse(t.GetProperty("rating").GetString()),
+            Rating = t.TryGetProperty("ratingGuess", out var guessed) && guessed.ValueKind == JsonValueKind.True
+                ? ContentRating.Parse(t.GetProperty("rating").GetString()).AsGuess()
+                : ContentRating.Parse(t.GetProperty("rating").GetString()),
             Offers = ReadOffers(t),
             Ended = t.TryGetProperty("ended", out var ended) ? ended.GetBoolean() : null,
             Seasons = t.GetProperty("seasons").EnumerateArray().Select(season => new CatalogueSeason(

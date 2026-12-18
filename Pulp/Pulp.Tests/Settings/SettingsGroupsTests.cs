@@ -45,7 +45,7 @@ public class SettingsGroupsTests
     [Theory]
     [InlineData("Streaming Availability")]
     [InlineData("TVmaze")]
-    [InlineData("OMDb")]
+    [InlineData("Wikidata")]
     [InlineData("YouTube")]
     public void AboutCreditsEverySourceThatAsks(string source)
     {

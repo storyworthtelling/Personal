@@ -83,7 +83,7 @@ public sealed class PulpServices
     private readonly StreamingAvailabilityClient availability;
     private readonly DiagnosticsLookupCounter lookups;
     private readonly TvMazeClient episodes;
-    private readonly OmdbClient ratings;
+    private readonly RatingLookup ratings;
     private readonly DriveVoiceOptions voiceOptions;
     private readonly SportsFeeds sportsFeeds;
     private readonly SpoilerPeeks peeks = new();
@@ -111,7 +111,6 @@ public sealed class PulpServices
         Catalogue = ServiceCatalogue.Public;
         availability = new StreamingAvailabilityClient(http, Keys, Catalogue, counter, health, StreamingAvailabilityRoute.Direct);
         episodes = new TvMazeClient(http, counter);
-        ratings = new OmdbClient(http, Keys, counter, health);
         Trailers = new YouTubeClient(http, Keys, counter, health);
         FilmReleaseSource = new CachedFilmReleaseSource(
             new HouseholdFilmDates(this),
@@ -121,6 +120,9 @@ public sealed class PulpServices
 
         voiceOptions = VoiceOptionsAccess.ForHead(account.GetAccessToken, "Pulp");
         Mood = new MoodClient(http, voiceOptions, health);
+
+        // D374: Wikidata's published certification, else Claude's guess on the shared key, marked as one.
+        ratings = new RatingLookup(new WikidataRatingClient(http, counter), new ClaudeRatingGuesser(http, voiceOptions, health));
 
         // The nightly calendar writer (D145, D149). Its Google account asks for only the two scopes the client
         // names; the consent lives on the Vault page (CalendarConnection). The hooks are set here so the worker,
@@ -1084,7 +1086,7 @@ public sealed class PulpServices
     // is logged with its stack, the rest are counted and said once (audit 08 §33), so they cannot roll the log.
     private readonly RepeatedFailures catalogueFailures = new(TimeSpan.FromMinutes(15));
 
-    private void CatalogueFailure(string kind, string message, Exception exception)
+    private void CatalogueFailure(string kind, string message, Exception? exception)
     {
         var (inFull, summary) = catalogueFailures.Note(kind, DateTimeOffset.UtcNow);
         if (inFull)
@@ -1095,20 +1097,18 @@ public sealed class PulpServices
 
     private async Task<CatalogueTitle> WithRatingAsync(CatalogueTitle title, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(title.ImdbId))
+        var rated = await ratings.RateAsync(title, cancellationToken);
+        if (rated.PublishedFailure is { } failure)
         {
-            return title;
+            CatalogueFailure($"rating:{failure}", $"Wikidata couldn’t give a rating ({failure}); asked Claude instead (D374).", null);
         }
 
-        try
+        if (rated.Route == RatingRoute.None)
         {
-            return title with { Rating = await ratings.GetRatingAsync(title.ImdbId, cancellationToken) };
+            CatalogueFailure($"rating:guess:{rated.GuessOutcome}", $"A title has no rating (guess {rated.GuessOutcome}); it stays unrated, which hides it from a child (D128).", null);
         }
-        catch (CatalogueLookupException exception)
-        {
-            CatalogueFailure($"rating:{exception.Failure}", $"A title has no rating ({exception.Failure}); it stays unrated, which hides it from a child (D128).", exception);
-            return title;
-        }
+
+        return title with { Rating = rated.Rating };
     }
 
     private async Task<CatalogueTitle> WithAirDatesAsync(CatalogueTitle title, CancellationToken cancellationToken)

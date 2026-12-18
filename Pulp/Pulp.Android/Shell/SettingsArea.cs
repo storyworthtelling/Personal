@@ -308,7 +308,7 @@ public sealed class SettingsArea(Activity host) : PulpAreaPage(host, PulpArea.Se
         });
     }
 
-    /// <summary>For each of Pulp's three keys, whether its field would show (missing, or just rejected) — credential health's own rule.</summary>
+    /// <summary>For each of Pulp's two keys, whether its field would show (missing, or just rejected) — credential health's own rule.</summary>
     private static IReadOnlyList<bool> KeysNeedingEntry(PulpServices services)
     {
         var keys = services.Keys.Keys;
@@ -316,7 +316,6 @@ public sealed class SettingsArea(Activity host) : PulpAreaPage(host, PulpArea.Se
         return
         [
             CredentialFieldState.Decide(!string.IsNullOrWhiteSpace(keys.StreamingAvailabilityKey), health.Get(PulpCredentialIds.StreamingAvailability)).ShowEntry,
-            CredentialFieldState.Decide(!string.IsNullOrWhiteSpace(keys.OmdbKey), health.Get(PulpCredentialIds.Omdb)).ShowEntry,
             CredentialFieldState.Decide(!string.IsNullOrWhiteSpace(keys.YouTubeKey), health.Get(PulpCredentialIds.YouTube)).ShowEntry,
         ];
     }

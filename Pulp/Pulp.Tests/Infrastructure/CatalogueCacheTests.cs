@@ -108,6 +108,18 @@ public sealed class CatalogueCacheTests : IDisposable
     }
 
     [Fact]
+    public void AGuessedRatingStaysAGuess()
+    {
+        var cache = new CatalogueCache(directory);
+        cache.Store(Film() with { Rating = ContentRating.Parse("PG").AsGuess() }, Fetched);
+
+        var back = cache.Read(Film().Id).Entry!.Title;
+
+        Assert.True(back.Rating.IsGuess);
+        Assert.Equal("PG", back.Rating.Code);
+    }
+
+    [Fact]
     public void AFilmWithNothingOptionalRoundTrips()
     {
         var cache = new CatalogueCache(directory);

@@ -26,7 +26,6 @@ public static class KeyConsoles
         Entry("nyt-api-key", "Get a key from NYT Developers", "https://developer.nytimes.com/my-apps"),
         Entry("plaid", "Get keys from the Plaid Dashboard", "https://dashboard.plaid.com/developers/keys"),
         Entry("streaming-availability", "Get a key from Movie of the Night", "https://developers.movieofthenight.com/"),
-        Entry("omdb", "Get a key from OMDb", "https://www.omdbapi.com/apikey.aspx"),
         Entry(SharedCredentialIds.GitHubUpdateToken, "Make a token on GitHub", "https://github.com/settings/personal-access-tokens/new"),
         Entry("gmail-app-password", "Make an app password in your Google Account", "https://myaccount.google.com/apppasswords"),
         Entry("tidal", "Open the TIDAL developer dashboard", "https://developer.tidal.com/dashboard"),

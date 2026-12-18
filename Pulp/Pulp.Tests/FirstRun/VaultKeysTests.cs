@@ -4,8 +4,8 @@ using Pulp.Infrastructure.Catalogue;
 namespace Pulp.Tests.FirstRun;
 
 /// <summary>
-/// The three keys the Vault page lists (D285: Streaming Availability direct, the rating source, the
-/// trailer source), how an entry merges into the vault's Pulp section, and when a rejection still
+/// The two keys the Vault page lists (D285: Streaming Availability direct and the trailer source; the
+/// rating source needs none since D374), how an entry merges into the vault's Pulp section, and when a rejection still
 /// stands. Key values here are invented placeholders, never the shape of a real key.
 /// </summary>
 public class VaultKeysTests
@@ -15,7 +15,7 @@ public class VaultKeysTests
     [Fact]
     public void ThePageListsThePulpCredentialsInOrder() =>
         Assert.Equal(
-            [PulpCredentialIds.StreamingAvailability, PulpCredentialIds.Omdb, PulpCredentialIds.YouTube],
+            [PulpCredentialIds.StreamingAvailability, PulpCredentialIds.YouTube],
             VaultKeys.All.Select(key => key.CredentialId));
 
     [Fact]
@@ -53,9 +53,9 @@ public class VaultKeysTests
     [Fact]
     public void TheRejectedSentenceNamesTheKeyPlainly()
     {
-        var sentence = VaultKeys.Rejected("OMDb");
+        var sentence = VaultKeys.Rejected("YouTube");
 
-        Assert.Contains("OMDb", sentence);
+        Assert.Contains("YouTube", sentence);
         Assert.EndsWith(".", sentence);
         Assert.DoesNotContain("401", sentence);
     }

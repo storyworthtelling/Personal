@@ -308,14 +308,13 @@ public partial class ContractPermissionsTests
     private static string Evaluate(string type, string member, int depth)
     {
         Assert.True(depth < 8, $"{type}.{member} doesn’t resolve.");
-        // The member is read after the type's own declaration: a file can hold several types with a const of the same name.
-        var declaration = new Regex(@"\b(class|record|struct)\s+" + Regex.Escape(type) + @"\b");
         var definition = new Regex(@"const string " + Regex.Escape(member) + @"\s*=\s*(?<expr>[^;]+);");
+        // Read inside the type's own body: a file may hold several types, each with its own Package, and
+        // two types of one name live in two heads, so a match outside the body depends on file order.
         var expression = AllSources()
             .Select(File.ReadAllText)
-            .Select(text => (Text: text, Declared: declaration.Match(text)))
-            .Where(file => file.Declared.Success)
-            .Select(file => definition.Match(file.Text, file.Declared.Index))
+            .SelectMany(text => Bodies(text, type))
+            .Select(body => definition.Match(body))
             .FirstOrDefault(match => match.Success)?.Groups["expr"].Value;
         Assert.True(expression is not null, $"No const {type}.{member} found.");
 
@@ -323,6 +322,30 @@ public partial class ContractPermissionsTests
             part.StartsWith('"') ? part.Trim('"')
             : part.Contains('.') ? Evaluate(part[..part.LastIndexOf('.')].Split('.')[^1], part[(part.LastIndexOf('.') + 1)..], depth + 1)
             : Evaluate(type, part, depth + 1)));
+    }
+
+    // Every body of a class, record or struct with this name in a file, braces counted from its opening one.
+    private static IEnumerable<string> Bodies(string text, string type)
+    {
+        foreach (Match declaration in Regex.Matches(text, @"\b(class|record|struct)\s+" + Regex.Escape(type) + @"\b"))
+        {
+            var open = text.IndexOf('{', declaration.Index);
+            if (open < 0)
+            {
+                continue;
+            }
+
+            var depth = 0;
+            for (var i = open; i < text.Length; i++)
+            {
+                depth += text[i] == '{' ? 1 : text[i] == '}' ? -1 : 0;
+                if (depth == 0)
+                {
+                    yield return text[open..(i + 1)];
+                    break;
+                }
+            }
+        }
     }
 
     private static List<string>? allSources;

@@ -30,7 +30,7 @@ public class FirstRunPlanTests
 
     [Fact]
     public void AnOpenedVaultMissingAKeyStaysOnTheVaultStep() =>
-        Assert.Equal(FirstRunStep.Vault, FirstRunPlan.Next(Settled with { KeysPresent = 2 }));
+        Assert.Equal(FirstRunStep.Vault, FirstRunPlan.Next(Settled with { KeysPresent = 1 }));
 
     [Fact]
     public void WithTheVaultOpenAndNoRosterTheHouseholdIsNext() =>
