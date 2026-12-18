@@ -49,6 +49,7 @@ public sealed class FiledArea(Activity host) : PostArea(host)
 
     private FiledSearchSession? session;
     private readonly List<Ghost> results = [];
+    private readonly Dictionary<string, string?> whys = new(StringComparer.Ordinal);
     private IReadOnlyList<FiledEntry>? entries;
     private FiledCatalogue? catalogue;
 
@@ -77,8 +78,21 @@ public sealed class FiledArea(Activity host) : PostArea(host)
     public override View BuildView()
     {
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        var pad = PaperTheme.Dp(Host, DesignTokens.Space.X3);
 
-        var field = PaperUi.Field(Host, "Describe what you’re looking for");
+        var said = status ?? (results.Count > 0 ? FiledCards.Heading(results.Count) : null);
+        if (said is not null)
+        {
+            var line = PaperUi.BodyMuted(Host, said);
+            line.SetPadding(0, 0, 0, pad);
+            column.AddView(line);
+        }
+
+        var label = PaperUi.Label(Host, "What are you looking for?");
+        label.SetPadding(0, 0, 0, PaperTheme.Dp(Host, DesignTokens.Space.X1));
+        column.AddView(label);
+        var field = PaperUi.Field(Host, "Describe it in your own words");
+        label.LabelFor = field.Id = View.GenerateViewId();
         field.Text = draft;
         field.SetSelection(field.Text?.Length ?? 0);
         field.SetSingleLine(true);
@@ -93,26 +107,19 @@ public sealed class FiledArea(Activity host) : PostArea(host)
         column.AddView(field, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
-        if (status is not null)
-        {
-            var line = PaperUi.BodyMuted(Host, status);
-            var pad = PaperTheme.Dp(Host, DesignTokens.Space.X3);
-            line.SetPadding(0, pad, 0, pad);
-            column.AddView(line);
-        }
-
         if (results.Count > 0)
         {
             var list = new ListView(Host);
             PaperUi.StylePaperList(Host, list);
-            list.Adapter = new PaperListAdapter(Host, results.Select(Row).ToList());
-            list.ItemLongClick += (_, e) =>
-            {
-                if (e.Position >= 0 && e.Position < results.Count)
-                {
-                    ShowGhostActions(results[e.Position]);
-                }
-            };
+            list.Divider = null;
+            list.SetPadding(0, pad, 0, 0);
+            list.SetClipToPadding(false);
+            var now = DateTimeOffset.Now;
+            var cards = results.Select(ghost => FiledCards.For(
+                ghost, Who(ghost), whys.GetValueOrDefault(ghost.Item.SourceId), now, TimeZoneInfo.Local)).ToList();
+            list.Adapter = new FiledAdapter(cards, card => FiledDesk.Result(
+                Host, card, Who(card.Ghost), ContactPhotos.Known(card.Ghost.Item.ContactKey),
+                open: () => ShowGhostActions(card.Ghost), putBack: () => Unfile(card.Ghost)));
             column.AddView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
         }
         return column;
@@ -120,11 +127,11 @@ public sealed class FiledArea(Activity host) : PostArea(host)
 
     public override View? BuildBottomBar() => stage switch
     {
-        Stage.Asking => PaperUi.BottomBar(Host, PaperUi.PrimaryButton(Host, "Find", Find)),
+        Stage.Asking => PaperUi.BottomBar(Host, PaperUi.PrimaryButton(Host, "Ask", Find)),
         Stage.Results when session is { Exhausted: false } => PaperUi.BottomBar(Host,
-            PaperUi.PrimaryButton(Host, "Show more", ShowMore),
-            PaperUi.SecondaryButton(Host, "New search", NewSearch)),
-        Stage.Results => PaperUi.BottomBar(Host, PaperUi.SecondaryButton(Host, "New search", NewSearch)),
+            PaperUi.SecondaryButton(Host, "Show more", ShowMore),
+            PaperUi.PrimaryButton(Host, "Ask", Find)),
+        Stage.Results => PaperUi.BottomBar(Host, PaperUi.PrimaryButton(Host, "Ask", Find)),
         _ => null,
     };
 
@@ -138,6 +145,7 @@ public sealed class FiledArea(Activity host) : PostArea(host)
         EndSearch(FiledSearchEnd.NewSearch);
         session = FiledSearchSession.Start(query);
         results.Clear();
+        whys.Clear();
         entries = null;
         catalogue = null;
         used = null;
@@ -159,6 +167,7 @@ public sealed class FiledArea(Activity host) : PostArea(host)
         EndSearch(FiledSearchEnd.NewSearch);
         session = null;
         results.Clear();
+        whys.Clear();
         entries = null;
         catalogue = null;
         draft = string.Empty;
@@ -216,7 +225,8 @@ public sealed class FiledArea(Activity host) : PostArea(host)
         });
     }
 
-    private sealed record Outcome(FiledSearchSession Session, IReadOnlyList<Ghost> Found, string? WhyWords);
+    private sealed record Outcome(
+        FiledSearchSession Session, IReadOnlyList<Ghost> Found, IReadOnlyDictionary<string, string?> Whys, string? WhyWords);
 
     private async Task<Outcome> AskAsync(FiledSearchSession current)
     {
@@ -259,11 +269,16 @@ public sealed class FiledArea(Activity host) : PostArea(host)
         }
 
         IReadOnlyList<string> found;
+        var why = new Dictionary<string, string?>(StringComparer.Ordinal);
         FiledRound round;
         var queryWords = current.Query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         if (whyWords is null)
         {
             found = answer!.Picks.Select(pick => pick.SourceId).ToList();
+            foreach (var pick in answer.Picks)
+            {
+                why[pick.SourceId] = pick.Why;
+            }
             var wordsTop = FiledWords.Find(everything, current.Query, current.Shown, take: 20);
             var skipped = FiledWords.Complete(everything, current.Query)
                 .Count(id => !found.Contains(id) && !current.Shown.Contains(id));
@@ -276,6 +291,10 @@ public sealed class FiledArea(Activity host) : PostArea(host)
         else
         {
             found = FiledWords.Find(everything, current.Query, current.Shown, take: FiledAnswer.MaxPicks);
+            foreach (var entry in everything.Where(entry => found.Contains(entry.SourceId)))
+            {
+                why[entry.SourceId] = FiledWords.Matching(entry, current.Query);
+            }
             round = new FiledRound(
                 current.Round + 1, ByClaude: false, whyWords, queryWords, sent.Sent, sent.Total,
                 found.Count, 0, 0, 0, 0, clock.ElapsedMilliseconds, null, null, null);
@@ -283,7 +302,12 @@ public sealed class FiledArea(Activity host) : PostArea(host)
         PostDiagnostics.LogInfo("FiledSearch", FiledSearchTrail.Round(round));
 
         using var database = TimelineDatabase.Open(Host);
-        return new Outcome(current.Record(found), database.Filing.LoadGhosts(found), whyWords);
+        var ghosts = database.Filing.LoadGhosts(found);
+        foreach (var ghost in ghosts)
+        {
+            ContactPhotos.Read(Host, ghost.Item.ContactKey);
+        }
+        return new Outcome(current.Record(found), ghosts, why, whyWords);
     }
 
     private void Show(FiledSearchSession asked, Outcome outcome)
@@ -294,6 +318,10 @@ public sealed class FiledArea(Activity host) : PostArea(host)
         }
         session = outcome.Session;
         results.AddRange(outcome.Found.Where(ghost => results.All(shown => shown.Item.SourceId != ghost.Item.SourceId)));
+        foreach (var (id, why) in outcome.Whys)
+        {
+            whys.TryAdd(id, why);
+        }
         stage = Stage.Results;
         status = outcome.Found.Count == 0
             ? (results.Count == 0 ? "Nothing filed fits that." : "Nothing else fits.")
@@ -365,12 +393,7 @@ public sealed class FiledArea(Activity host) : PostArea(host)
         }
     }
 
-    private PaperListRow Row(Ghost ghost)
-    {
-        var title = ContactNameResolver.DisplayName(Host, ghost.Item.ContactKey);
-        var sent = RelativeTime.Format(ghost.Item.TimestampUtc.LocalDateTime, DateTime.Now);
-        return new PaperListRow(title, $"{sent} · {TimelineItemFormatter.Describe(ghost.Item)}");
-    }
+    private string Who(Ghost ghost) => ContactNameResolver.DisplayName(Host, ghost.Item.ContactKey);
 
     private void NoteUse(Ghost ghost, FiledSearchEnd how)
     {

@@ -47,6 +47,10 @@ public static class TimeFormats
     public static string DateLong(DateTime moment) =>
         moment.ToString("dddd, MMMM d", CultureInfo.InvariantCulture);
 
+    /// <summary>"Nov 28", with the year only when it is not <paramref name="now"/>'s: "Nov 28, 2025".</summary>
+    public static string DayShort(DateTime moment, DateTime now) =>
+        moment.ToString(moment.Year == now.Year ? "MMM d" : "MMM d, yyyy", CultureInfo.InvariantCulture);
+
     public static string Stamp(DateTime moment) =>
         moment.ToString("MMM d", CultureInfo.InvariantCulture) + ", " + Clock12(moment);
 }

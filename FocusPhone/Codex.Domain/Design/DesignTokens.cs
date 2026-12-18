@@ -302,6 +302,9 @@ public static class DesignTokens
         /// <summary>How far a piece stops short of the far side of the desk, so the two sides of a correspondence read apart.</summary>
         public const int PieceInsetDp = 48;
 
+        /// <summary>How far Filed's stamp is turned on its piece, in degrees: struck by hand, a little askew.</summary>
+        public const float FiledStampTurnDegrees = -4f;
+
         /// <summary>A picture postcard's picture half: its height.</summary>
         public const int PictureHeightDp = 120;
     }

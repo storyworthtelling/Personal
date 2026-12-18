@@ -126,8 +126,11 @@ public sealed class FiledCatalogue
     }
 }
 
-/// <summary>One result Claude picked, and whether it said the fit was strong or only possible.</summary>
-public sealed record FiledPick(string SourceId, bool Strong);
+/// <summary>
+/// One result Claude picked, whether it said the fit was strong or only possible, and its few words on why, which the
+/// result's pencilled note shows (none when it gave none).
+/// </summary>
+public sealed record FiledPick(string SourceId, bool Strong, string? Why = null);
 
 /// <summary>
 /// What Claude answered, read strictly. A line that is not in the catalogue, one already shown,
@@ -137,6 +140,9 @@ public sealed record FiledPick(string SourceId, bool Strong);
 public sealed record FiledAnswer(IReadOnlyList<FiledPick> Picks, int Rejected, bool Garbled)
 {
     public const int MaxPicks = 5;
+
+    /// <summary>The most of Claude's why a note shows, cut between words past it.</summary>
+    public const int WhyLimit = 60;
 
     public static FiledAnswer Parse(string? reply, FiledCatalogue catalogue, IReadOnlyCollection<string> shown)
     {
@@ -178,7 +184,10 @@ public sealed record FiledAnswer(IReadOnlyList<FiledPick> Picks, int Rejected, b
                 var strong = match.TryGetProperty("fit", out var fit)
                     && fit.ValueKind == JsonValueKind.String
                     && string.Equals(fit.GetString(), "strong", StringComparison.OrdinalIgnoreCase);
-                picks.Add(new FiledPick(id, strong));
+                var why = match.TryGetProperty("why", out var reason) && reason.ValueKind == JsonValueKind.String
+                    ? Why(reason.GetString())
+                    : null;
+                picks.Add(new FiledPick(id, strong, why));
             }
             return new FiledAnswer(picks, rejected, Garbled: false);
         }
@@ -186,6 +195,23 @@ public sealed record FiledAnswer(IReadOnlyList<FiledPick> Picks, int Rejected, b
         {
             return garbled;
         }
+    }
+
+    // One line, no closing full stop, cut between words past the limit.
+    private static string? Why(string? reason)
+    {
+        var flat = string.Join(' ', (reason ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            .TrimEnd('.', ' ');
+        if (flat.Length == 0)
+        {
+            return null;
+        }
+        if (flat.Length <= WhyLimit)
+        {
+            return flat;
+        }
+        var cut = flat.LastIndexOf(' ', WhyLimit);
+        return flat[..(cut > 0 ? cut : WhyLimit)].TrimEnd(',', ';', ':', ' ') + "…";
     }
 }
 
@@ -236,6 +262,17 @@ public static class FiledWords
             .Take(take)
             .Select(pair => pair.entry.SourceId)
             .ToList();
+    }
+
+    /// <summary>
+    /// The query's words a word match found in <paramref name="entry"/>, in the query's order ("water, bill"), for the
+    /// result's note; null when it found none.
+    /// </summary>
+    public static string? Matching(FiledEntry entry, string query)
+    {
+        var haystack = FilterMatch.Fold($"{entry.Who} {entry.ContactKey} {entry.Subject} {entry.Excerpt}");
+        var found = Of(query).Where(word => haystack.Contains(word, StringComparison.Ordinal)).ToList();
+        return found.Count == 0 ? null : string.Join(", ", found);
     }
 
     /// <summary>Entries every content word of the query appears in.</summary>
@@ -304,7 +341,9 @@ public static class FiledSearchPrompt
         + "or only what the message was for. Pick the lines that fit, best first, at most 5. Pick fewer, or none, "
         + "when nothing else fits well: an empty answer is better than a padded one. Mark each pick \"strong\" when "
         + "it clearly is what they describe and \"weak\" when it only might be. Never pick a line listed as already "
-        + "shown. Reply with ONLY JSON: {\"matches\":[{\"line\":12,\"fit\":\"strong\"}]}\n\nCatalogue:\n"
+        + "shown. Give each pick a few words, at most six, on why it fits, as \"why\": what it is and when, in plain words "
+        + "(\"water bill, late November\"). Reply with ONLY JSON: "
+        + "{\"matches\":[{\"line\":12,\"fit\":\"strong\",\"why\":\"water bill, late November\"}]}\n\nCatalogue:\n"
         + catalogue.Text;
 
     public static string Ask(string query, IReadOnlyList<int> shownLines, DateOnly today) =>
