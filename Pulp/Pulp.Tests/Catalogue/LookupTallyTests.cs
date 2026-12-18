@@ -11,10 +11,10 @@ public class LookupTallyTests
 
         tally.Counted(LookupSource.StreamingAvailability);
         tally.Counted(LookupSource.StreamingAvailability);
-        tally.Counted(LookupSource.Omdb);
+        tally.Counted(LookupSource.Wikidata);
 
         Assert.Equal(2, tally.Count(LookupSource.StreamingAvailability));
-        Assert.Equal(1, tally.Count(LookupSource.Omdb));
+        Assert.Equal(1, tally.Count(LookupSource.Wikidata));
         Assert.Equal(0, tally.Count(LookupSource.YouTube));
         Assert.Equal(3, tally.Total);
     }

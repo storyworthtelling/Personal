@@ -61,7 +61,7 @@ public static class SettingsGroups
     [
         "Where to watch: Streaming Availability, by Movie of the Night.",
         "Episode air dates: TVmaze, used under CC BY-SA.",
-        "Ratings: OMDb, the Open Movie Database.",
+        "Ratings: Wikidata, used under CC0, else a guess by Claude.",
         "Trailers: YouTube.",
     ];
 

@@ -17,16 +17,20 @@ public enum ChipRole
 /// <summary>
 /// What the rating chip shows (D215, amended by D276): the rating's own code as its label, filled in
 /// its step's role — kids positive, family resolved, teen reference, mature problem — or, unrated, a
-/// hairline outline with no fill. Every step differs by label, so the chip reads without colour.
+/// hairline outline with no fill. Every step differs by label, so the chip reads without colour. A rating
+/// Claude guessed reads "Likely PG-13" (D374).
 /// </summary>
 public sealed record RatingChip(string Label, RatingStep? Step, ChipRole? Role, bool Outlined)
 {
     /// <summary>The label an unrated title's outline carries.</summary>
     public const string UnratedLabel = "Unrated";
 
+    /// <summary>The word a guessed rating's label leads with (D374), so a guess never reads as published.</summary>
+    public const string GuessWord = "Likely";
+
     public static RatingChip For(ContentRating rating) =>
         rating.Step is { } step
-            ? new RatingChip(rating.Code, step, RoleOf(step), Outlined: false)
+            ? new RatingChip(rating.IsGuess ? $"{GuessWord} {rating.Code}" : rating.Code, step, RoleOf(step), Outlined: false)
             : new RatingChip(UnratedLabel, null, null, Outlined: true);
 
     public static ChipRole RoleOf(RatingStep step) => step switch

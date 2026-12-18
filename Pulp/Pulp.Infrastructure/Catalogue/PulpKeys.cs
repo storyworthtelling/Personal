@@ -17,7 +17,5 @@ public static class PulpCredentialIds
 {
     public const string StreamingAvailability = "streaming-availability";
 
-    public const string Omdb = "omdb";
-
     public const string YouTube = "youtube";
 }
