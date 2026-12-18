@@ -2,6 +2,7 @@ using Android.App;
 using Android.Content;
 using Android.Graphics;
 using Android.OS;
+using Android.Provider;
 using Android.Views;
 using Android.Widget;
 using Codex.Domain.Design;
@@ -17,7 +18,7 @@ namespace Post;
 
 /// <summary>
 /// A picture or clip from a text, seen full size inside Post (Phase 2, release 1), with what can be done with it in the
-/// bar: share it, save it to Drive, send it to Plate's darkroom, or forward it to someone chosen in the Rolodex. What
+/// bar: share it, save it (to Google Photos, Plate's darkroom, Drive or this phone), or forward it to someone chosen in the Rolodex. What
 /// the bar offers is <see cref="MediaActs"/>; the bytes are fetched once into the cache, as an opened attachment always
 /// was, and nothing is kept beside the timeline.
 /// </summary>
@@ -36,8 +37,10 @@ public class MediaViewerActivity : Activity
     private AttachmentRef attachment = null!;
     private FrameLayout stage = null!;
     private FrameLayout statusSlot = null!;
+    private FrameLayout overlay = null!;
     private Android.Net.Uri? fetched;
     private readonly List<(MediaAct Act, Button Button)> buttons = [];
+    private MediaActs.Installed installed = new(false, false, false);
     private VideoView? video;
 
     protected override void OnCreate(Bundle? savedInstanceState)
@@ -71,9 +74,10 @@ public class MediaViewerActivity : Activity
             PostShellAreas.All, PostShellAreas.Mailbox, SwitchArea);
         BinderFrame.SetBar(framed, Bar());
 
-        var root = new LinearLayout(this) { Orientation = Orientation.Vertical };
-        root.AddView(framed, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
-        SetContentView(root);
+        // A frame over the page, so the Save card can lie on it.
+        overlay = new FrameLayout(this);
+        overlay.AddView(framed, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        SetContentView(overlay);
 
         Fetch();
     }
@@ -87,9 +91,10 @@ public class MediaViewerActivity : Activity
     // Each act waits, unable to be pressed, until the picture is here: there is nothing to hand on before that.
     private View Bar()
     {
-        var installed = new MediaActs.Installed(
+        installed = new MediaActs.Installed(
             Drive: IsInstalled(PolicyContext.DrivePackage),
-            Plate: IsInstalled(PolicyContext.PlatePackage));
+            Plate: IsInstalled(PolicyContext.PlatePackage),
+            Photos: IsInstalled(PolicyContext.PhotosPackage));
         foreach (var act in MediaActs.For(attachment, installed))
         {
             var button = act == MediaAct.Forward
@@ -193,8 +198,18 @@ public class MediaViewerActivity : Activity
             case MediaAct.Share:
                 StartActivity(Intent.CreateChooser(Send(uri), MediaActs.Label(act)));
                 break;
+            case MediaAct.Save:
+                ActionCard.Show(this, overlay, MediaActs.SaveTitle(attachment), null,
+                    [.. MediaActs.Places(attachment, installed).Select(place => new CardAction(MediaActs.Label(place), () => Do(place)))]);
+                break;
+            case MediaAct.SaveToPhotos:
+                HandTo(Send(uri).SetPackage(PolicyContext.PhotosPackage)!, "Google Photos");
+                break;
             case MediaAct.SaveToDrive:
                 HandTo(Send(uri).SetPackage(PolicyContext.DrivePackage)!, "Drive");
+                break;
+            case MediaAct.SaveToPhone:
+                SaveToPhone(uri);
                 break;
             case MediaAct.SendToPlate:
                 var toPlate = Send(uri);
@@ -247,19 +262,71 @@ public class MediaViewerActivity : Activity
         {
             return;
         }
-        var plate = buttons.FirstOrDefault(pair => pair.Act == MediaAct.SendToPlate).Button;
         if (resultCode == Result.Ok)
         {
             PostDiagnostics.LogInfo("MediaViewer", "A picture went to Plate’s darkroom");
-            if (plate is not null)
-            {
-                plate.Text = "In Plate";
-                plate.Enabled = false;
-            }
+            Saved("In Plate");
             return;
         }
         PostDiagnostics.LogWarning("MediaViewer", "Plate didn’t keep a picture from Post");
         Problem("Plate didn’t keep the picture. Try again.");
+    }
+
+    // Into the phone's own pictures or movies, in Post's folder; no permission is needed to add to the shared store.
+    private void SaveToPhone(Android.Net.Uri uri)
+    {
+        var isVideo = MediaActs.IsVideo(attachment);
+        var values = new ContentValues();
+        values.Put(MediaStore.IMediaColumns.DisplayName, MediaActs.PhoneName(attachment, DateTime.Now));
+        values.Put(MediaStore.IMediaColumns.MimeType, attachment.MimeType);
+        values.Put(MediaStore.IMediaColumns.RelativePath, MediaActs.PhoneFolder(attachment));
+        values.Put(MediaStore.IMediaColumns.IsPending, 1);
+        var collection = isVideo
+            ? MediaStore.Video.Media.GetContentUri(MediaStore.VolumeExternalPrimary)!
+            : MediaStore.Images.Media.GetContentUri(MediaStore.VolumeExternalPrimary)!;
+        var resolver = ContentResolver!;
+        Task.Run(() =>
+        {
+            Android.Net.Uri? saved = null;
+            try
+            {
+                saved = resolver.Insert(collection, values)
+                    ?? throw new InvalidOperationException("The phone's media store would not take a new file.");
+                using (var input = resolver.OpenInputStream(uri) ?? throw new InvalidOperationException("The fetched copy could not be read."))
+                using (var output = resolver.OpenOutputStream(saved) ?? throw new InvalidOperationException("The new file could not be written."))
+                {
+                    input.CopyTo(output);
+                }
+                var done = new ContentValues();
+                done.Put(MediaStore.IMediaColumns.IsPending, 0);
+                resolver.Update(saved, done, null, null);
+                PostDiagnostics.LogInfo("MediaViewer", $"A {(isVideo ? "clip" : "picture")} was saved to the phone");
+                RunOnUiThread(() => Saved(isVideo ? "Video saved to this phone" : "Picture saved to this phone"));
+            }
+            catch (Exception e)
+            {
+                if (saved is not null)
+                {
+                    try
+                    {
+                        resolver.Delete(saved, null, null);
+                    }
+                    catch (Exception cleanup)
+                    {
+                        PostDiagnostics.LogWarning("MediaViewer", "A half-saved file could not be taken back", cleanup);
+                    }
+                }
+                PostDiagnostics.LogWarning("MediaViewer", $"Could not save a {(isVideo ? "clip" : "picture")} to the phone", e);
+                RunOnUiThread(() => Problem(PlainError.Describe(e)));
+            }
+        });
+    }
+
+    // Success is the screen changing: the status line says where it went.
+    private void Saved(string words)
+    {
+        statusSlot.RemoveAllViews();
+        statusSlot.AddView(PaperUi.StatusLine(this, words));
     }
 
     private void SwitchArea(int index)
