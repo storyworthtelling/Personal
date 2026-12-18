@@ -96,6 +96,22 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
 
     public override View BuildView() => openContactKey is not null ? BuildThreadView() : BuildThreadListView();
 
+    // An open correspondence's header: the way back to the Mailbox, then their photo or initials (the approved mock-up).
+    public override View? HeaderLead()
+    {
+        if (openContactKey is not { } key)
+        {
+            return null;
+        }
+        var lead = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
+        lead.SetGravity(GravityFlags.CenterVertical);
+        lead.AddView(PaperUi.IconButton(Host, "‹", "Back to the Mailbox", CloseThread));
+        var size = PaperTheme.Dp(Host, DesignTokens.Stationery.AvatarDp);
+        lead.AddView(MailboxDesk.Avatar(Host, openTitle, openIsGroup ? null : ContactPhotos.Known(key)),
+            new LinearLayout.LayoutParams(size, size) { RightMargin = PaperTheme.Dp(Host, DesignTokens.Space.X3) });
+        return lead;
+    }
+
     private View BuildThreadListView()
     {
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
@@ -350,12 +366,9 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
 
         if (!openSelection.IsActive)
         {
-            // An open correspondence acts on the whole of it, as the list row's card does.
-            return openItems.Count == 0
-                ? null
-                : PaperUi.BottomBar(Host,
-                    PaperUi.SecondaryButton(Host, "File", FileOpenCorrespondence),
-                    PaperUi.SecondaryButton(Host, "Delete", DeleteOpenCorrespondence));
+            // Every way the owner has to reach them (owner's ruling, the approved mock-up); filing or deleting the whole
+            // correspondence is on a piece's long press.
+            return ReachBar();
         }
 
         return PaperUi.BottomBar(Host,
@@ -1062,8 +1075,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     private View? openView;
     private ListView? openListView;
     private LinearLayout? openChooserRow;
-    private LinearLayout? openActionRow;
     private List<TimelineItem> openItems = [];
+    private IReadOnlyList<CorrespondenceLine> openLines = [];
     private IReadOnlyList<string> openMemberKeys = [];
     private IReadOnlyList<string> openParticipants = [];
     private IReadOnlyList<string> openParticipantAddresses = [];
@@ -1106,13 +1119,14 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         openView = null;
         openListView = null;
         openChooserRow = null;
-        openActionRow = null;
         openItems = [];
+        openLines = [];
         openMemberKeys = [];
         openIsGroup = false;
         openGroupKey = null;
         openBridgeConversationId = null;
         openSelection.Cancel();
+        Task.Run(() => ContactPhotos.Read(Host, contactKey));
         Invalidate();
         LoadOpenThread();
         ShowAnyProposedDate();
@@ -1135,8 +1149,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         openView = null;
         openListView = null;
         openChooserRow = null;
-        openActionRow = null;
         openItems = [];
+        openLines = [];
         openMemberKeys = [];
         openIsGroup = false;
         openGroupKey = null;
@@ -1160,50 +1174,53 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
 
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
 
-        // The way into Choose mode, and — once in it — the running count and an
-        // All/None toggle over what the correspondence holds. Built once here and
-        // repainted in place by BuildChooserRow, same as the channel-action row below.
+        // While choosing: the running count and an All/None toggle over what the correspondence holds. Choose itself
+        // begins from a piece's long press (owner's ruling), so out of the mode this row is empty and takes no room.
         openChooserRow = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
         openChooserRow.SetGravity(GravityFlags.CenterVertical);
-        var chooserVertical = PaperTheme.Dp(Host, DesignTokens.Space.X3);
-        openChooserRow.SetPadding(0, chooserVertical, 0, chooserVertical);
         column.AddView(openChooserRow, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
+        // The desk: the pieces lie on the owner's drawn wood, as the bundles do (the approved mock-up).
+        var frame = new FrameLayout(Host) { Background = new DeskGround(Host) };
         openListView = new ListView(Host);
         PaperUi.StylePaperList(Host, openListView);
+        openListView.Divider = null;
+        openListView.DividerHeight = 0;
+        openListView.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X2), 0, PaperTheme.Dp(Host, DesignTokens.Space.X4));
+        openListView.SetClipToPadding(false);
+        // The newest piece is at the foot, where a correspondence is read from.
+        openListView.StackFromBottom = true;
         openListView.ItemLongClick += (_, e) =>
         {
-            if (e.Position < 0 || e.Position >= openItems.Count)
+            if (PieceAt(e.Position) is not { } item)
             {
                 return;
             }
             if (openSelection.IsActive)
             {
                 // Already choosing — a long-press is just another pick.
-                openSelection.Toggle(openItems[e.Position].SourceId);
+                openSelection.Toggle(item.SourceId);
                 RefreshOpenView();
                 return;
             }
-            ShowItemActions(openItems[e.Position]);
+            ShowItemActions(item);
         };
 
-        // Email in a stream is a subject and a snippet; the message itself is its own page.
-        // While choosing, a tap picks and nothing opens — the list is one control for as
-        // long as the mode is on.
+        // A letter reads on in its own page; a picture postcard opens its picture. While choosing, a tap picks and
+        // nothing opens — the desk is one control for as long as the mode is on.
         openListView.ItemClick += (_, e) =>
         {
-            if (e.Position < 0 || e.Position >= openItems.Count)
+            if (PieceAt(e.Position) is not { } tapped)
             {
                 return;
             }
             if (openSelection.IsActive)
             {
-                openSelection.Toggle(openItems[e.Position].SourceId);
+                openSelection.Toggle(tapped.SourceId);
                 RefreshOpenView();
                 return;
             }
-            var tapped = openItems[e.Position];
             if (tapped.Kind != TimelineItemKind.Email)
             {
                 // A text with a picture or video opens it; anything else has nothing to open.
@@ -1214,19 +1231,18 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
             reader.PutExtra(MailReaderActivity.ExtraSourceId, tapped.SourceId);
             Host.StartActivity(reader);
         };
-        column.AddView(openListView, new LinearLayout.LayoutParams(
+        frame.AddView(openListView, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        column.AddView(frame, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
-
-        openActionRow = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
-        var vertical = PaperTheme.Dp(Host, DesignTokens.Space.X4);
-        openActionRow.SetPadding(0, vertical, 0, vertical);
-        column.AddView(openActionRow, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
         openView = column;
         BindOpenThread(null);
         return openView;
     }
+
+    private TimelineItem? PieceAt(int position) =>
+        position >= 0 && position < openLines.Count ? openLines[position].Piece?.Item : null;
 
     // Gathering the live logs and merging the cache is I/O-heavy, so it runs off
     // the UI thread; only the bind touches views. Refreshes (send, delete, undo)
@@ -1317,10 +1333,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         openBridgeConversationId = ReplyTarget.ConversationOf(openItems)
             ?? KnownConversationStore.Load(Host).ForThreadKey(openContactKey)?.ConversationId;
 
-        if (openListView is not null)
-        {
-            openListView.Adapter = new PaperListAdapter(Host, BuildOpenRows(), openSelection.IsActive, url => LinkOpener.Open(Host, url), LoadMedia);
-        }
+        BindPieces();
 
         // The shell reads Title fresh only on a render, so a rename mid-load (the contact
         // resolved, or a group's members changed) needs its own header repaint.
@@ -1330,35 +1343,37 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         }
 
         BuildChooserRow();
-        BuildActionRow();
-    }
-
-    // In a group the arrow does not say which member spoke, so the name leads.
-    private string SenderPrefix(TimelineItem item)
-    {
-        if (!openIsGroup || item.Kind != TimelineItemKind.Message)
-        {
-            return "";
-        }
-        var sender = GroupSender.Label(item, key => ContactNameResolver.DisplayName(Host, key));
-        return sender is null ? "" : sender + " · ";
+        // The bar holds the ways to reach them, which the load has only now learned.
+        Invalidate();
     }
 
     // What each drawn picture or clip belongs to, by slot key, so the adapter's loader can find its message.
     private readonly Dictionary<string, (TimelineItem Item, AttachmentRef Attachment)> openMedia = new(StringComparer.Ordinal);
 
-    private List<PaperListRow> BuildOpenRows()
+    // The pieces on the desk, laid out by the Domain (day labels, kinds, signatures) and drawn as stationery.
+    private void BindPieces()
     {
+        if (openListView is null)
+        {
+            return;
+        }
         openMedia.Clear();
-        return openItems
-            .Select(item => new PaperListRow(
-                TimelineItemFormatter.Describe(item),
-                SenderPrefix(item)
-                + $"{(item.Incoming ? "←" : "→")} {RelativeTime.Format(item.TimestampUtc.LocalDateTime, DateTime.Now)}",
-                Picked: openSelection.Contains(item.SourceId),
-                Links: item.Kind != TimelineItemKind.Email,
-                Media: MediaSlotsFor(item)))
-            .ToList();
+        openLines = CorrespondenceLayout.Lay(
+            openItems, openIsGroup, DateTimeOffset.Now, TimeZoneInfo.Local,
+            key => ContactNameResolver.DisplayName(Host, key));
+        openListView.Adapter = new CorrespondenceAdapter(openLines, line => line.Piece is { } piece
+            ? CorrespondenceDesk.Piece(Host, piece, openSelection.Contains(piece.Item.SourceId), PictureLoader(piece.Item))
+            : CorrespondenceDesk.DayLabel(Host, line.Day!));
+    }
+
+    // A picture postcard's picture: the first picture or clip it carries.
+    private Action<Action<Android.Graphics.Bitmap?>>? PictureLoader(TimelineItem item)
+    {
+        if (MediaSlotsFor(item) is not { Count: > 0 } slots)
+        {
+            return null;
+        }
+        return done => LoadMedia(slots[0], done);
     }
 
     // A text's pictures and clips draw under it; an email's attachments stay behind its own page.
@@ -1394,12 +1409,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     // a mere selection change never needs.
     private void RefreshOpenView()
     {
-        if (openListView is not null)
-        {
-            openListView.Adapter = new PaperListAdapter(Host, BuildOpenRows(), openSelection.IsActive, url => LinkOpener.Open(Host, url), LoadMedia);
-        }
+        BindPieces();
         BuildChooserRow();
-        BuildActionRow();
         // The shell's pinned bottom bar (File N / Delete N) is only rebuilt on a render.
         Invalidate();
     }
@@ -1417,13 +1428,11 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
 
         if (!openSelection.IsActive)
         {
-            openChooserRow.AddView(PaperUi.QuietButton(Host, "Choose", () =>
-            {
-                openSelection.Begin();
-                RefreshOpenView();
-            }));
-            return;
+            openChooserRow.SetPadding(0, 0, 0, 0);
+            return; // Choose begins from a piece's long press.
         }
+        var chooserVertical = PaperTheme.Dp(Host, DesignTokens.Space.X3);
+        openChooserRow.SetPadding(0, chooserVertical, 0, chooserVertical);
 
         openChooserRow.AddView(
             PaperUi.Secondary(Host, openSelection.Count == 0 ? "Nothing chosen" : $"{openSelection.Count} chosen"),
@@ -1628,54 +1637,31 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         return ContactNameResolver.DisplayName(Host, thread.ContactKey);
     }
 
-    private void BuildActionRow()
+    // Call, Email and Text, as far as the correspondence holds a number and an address; Text leads where there is a
+    // number. A group is texted into its own conversation, and only once every member is known.
+    private View? ReachBar()
     {
-        if (openActionRow is null)
+        var phone = openIsGroup ? null : ReplyTarget.PhoneOf(openMemberKeys, openContactKey!);
+        var email = openIsGroup ? null : openMemberKeys.FirstOrDefault(IsEmail) ?? (IsEmail(openContactKey!) ? openContactKey : null);
+        var groupRecipients = openIsGroup ? ReplyTarget.GroupRecipients(openParticipantAddresses, openParticipants) : [];
+        var reach = CorrespondenceLayout.Reach(openIsGroup, openGroupMembershipKnown, openIsGroup ? groupRecipients.Count > 0 : phone is not null, email is not null);
+        if (reach.Ways.Count == 0)
         {
-            return;
+            return null;
         }
-        openActionRow.RemoveAllViews();
-        if (openSelection.IsActive)
+
+        var buttons = reach.Ways.Select(way =>
         {
-            return; // Choosing takes over the row's job; the channel actions come back when it ends.
-        }
-        if (openIsGroup)
-        {
-            // A group has no single number to call or email, but it does have a group MMS
-            // to reply into — the same recipient set every message in it already carries.
-            // ParticipantAddresses (raw, country code intact) is what actually has to reach
-            // each number; Participants is the normalized fallback for an older cached
-            // thread that predates the raw-address column.
-            var groupRecipients = ReplyTarget.GroupRecipients(openParticipantAddresses, openParticipants);
-            if (groupRecipients.Count > 0 && openGroupMembershipKnown)
+            Action act = way switch
             {
-                AddAction("Text", () => ShowGroupCompose(groupRecipients));
-            }
-            return;
-        }
-
-        var phone = ReplyTarget.PhoneOf(openMemberKeys, openContactKey!);
-        var email = openMemberKeys.FirstOrDefault(IsEmail) ?? (IsEmail(openContactKey!) ? openContactKey : null);
-
-        if (phone is not null)
-        {
-            AddAction("Call", () => PlaceCall(phone));
-            AddAction("Text", () => SendText(phone));
-        }
-        if (email is not null)
-        {
-            AddAction("Email", () => EmailComposeDialog.Show(Host, email, openTitle));
-        }
-    }
-
-    private void AddAction(string label, Action onClick)
-    {
-        var button = PaperUi.SecondaryButton(Host, label, onClick);
-        openActionRow!.AddView(button, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent)
-        {
-            Weight = 1,
-            MarginEnd = PaperTheme.Dp(Host, DesignTokens.Space.X3),
-        });
+                ReachWay.Call => () => PlaceCall(phone!),
+                ReachWay.Email => () => EmailComposeDialog.Show(Host, email!, openTitle),
+                _ => openIsGroup ? () => ShowGroupCompose(groupRecipients) : () => SendText(phone!),
+            };
+            var label = way.ToString(); // The enum's names are the bar's words: Call, Email, Text.
+            return way == reach.Primary ? PaperUi.PrimaryButton(Host, label, act) : PaperUi.SecondaryButton(Host, label, act);
+        }).ToArray<View>();
+        return PaperUi.BottomBar(Host, buttons);
     }
 
     // Long-press: what can be done to this one message. The shared action card rather than
@@ -1722,6 +1708,12 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
 
         actions.Add(new CardAction("File", () => FileWithUndo(item)));
         actions.Add(new CardAction("Delete", () => DeleteWithUndo(item)));
+        // The whole correspondence, as a bundle's long press on the Mailbox offers it (owner's ruling).
+        if (openItems.Count > 1)
+        {
+            actions.Add(new CardAction("File the correspondence", FileOpenCorrespondence));
+            actions.Add(new CardAction("Delete the correspondence", DeleteOpenCorrespondence));
+        }
         // How Choose actually begins: you see the one you meant first, exactly as a
         // long-press starts Plate's Darkroom cull with that picture already picked.
         actions.Add(new CardAction("Choose", () => BeginChoosingWith(item)));

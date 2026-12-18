@@ -100,6 +100,10 @@ public record PolicyContext(
     // API client and a write scope of its own.
     public const string DrivePackage = "com.google.android.apps.docs";
 
+    // Google Photos, here only as a share target: Post hands it a picture or clip from a text to keep (owner's
+    // request, Dec 2026).
+    public const string PhotosPackage = "com.google.android.apps.photos";
+
     // The two hard-restricted permissions the Communication app needs to read
     // the system text and call-log stores. These are the canonical Android
     // permission strings (matching Android.Manifest.Permission.ReadSms /
