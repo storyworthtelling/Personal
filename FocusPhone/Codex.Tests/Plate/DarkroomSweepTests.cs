@@ -40,4 +40,43 @@ public class DarkroomSweepTests
 
         Assert.Same(room, DarkroomSweep.Recover(room, [new SweptFile("a.jpg", Shot)]));
     }
+
+    // A video's listing can be lost the same way a picture's can, and it is the only copy just the same.
+    [Theory]
+    [InlineData("20261108_093500_002.mp4")]
+    [InlineData("20261108_093500_002_post.3gp")]
+    [InlineData("20261108_093500_002_post.webm")]
+    [InlineData("20261108_093500_002_post.mov")]
+    [InlineData("20261108_093500_002_post.mkv")]
+    public void AVideoTheRoomDoesNotListIsPutBackAsAVideo(string name)
+    {
+        var recovered = Assert.Single(DarkroomSweep.Recover(Darkroom.Empty, [new SweptFile(name, Shot)]).Items);
+
+        Assert.Equal(DarkroomKind.Video, recovered.Kind);
+        Assert.Equal(TimeSpan.Zero, recovered.Length);
+    }
+
+    // Post writes what it sent into the stored listing while a running Plate holds its own room in memory. The running
+    // Plate takes the stored entry, with the video's length and who sent it, rather than a bare one dated by its file.
+    [Fact]
+    public void AnArrivalListedOnDiskComesInWithEverythingItsListingKnows()
+    {
+        var stored = Darkroom.Empty.Add(
+            DarkroomItem.Video("20261108_093500_002_post.mp4", Shot, TimeSpan.FromSeconds(42)) with { From = "Marta Quill" });
+
+        var swept = DarkroomSweep.Recover(Darkroom.Empty, [new SweptFile("20261108_093500_002_post.mp4", Shot.AddMinutes(1))], stored);
+
+        var item = Assert.Single(swept.Items);
+        Assert.Equal(TimeSpan.FromSeconds(42), item.Length);
+        Assert.Equal("Marta Quill", item.From);
+        Assert.Equal(Shot, item.CapturedAt);
+    }
+
+    [Fact]
+    public void AStoredEntryWhoseFileIsGoneIsNotBroughtIn()
+    {
+        var stored = Darkroom.Empty.Add(DarkroomItem.Photo("gone.jpg", Shot));
+
+        Assert.Same(Darkroom.Empty, DarkroomSweep.Recover(Darkroom.Empty, [], stored));
+    }
 }

@@ -92,4 +92,20 @@ public class CaptureFilingTests
         // insert fail outright on some volumes.
         Assert.Equal($"{expected} — 2026-09-04.pdf", CaptureFiling.Scan(title, Noon).DisplayName);
     }
+
+    // A video from the Darkroom goes to the camera roll under its own kind, whatever Post sent it as.
+    [Theory]
+    [InlineData("20261212_093005_250.mp4", "Plate_20260904_123456.mp4", "video/mp4")]
+    [InlineData("20261212_093005_250_post.3gp", "Plate_20260904_123456.3gp", "video/3gpp")]
+    [InlineData("20261212_093005_250_post.webm", "Plate_20260904_123456.webm", "video/webm")]
+    [InlineData("20261212_093005_250_post.mov", "Plate_20260904_123456.mov", "video/quicktime")]
+    [InlineData("20261212_093005_250_post.mkv", "Plate_20260904_123456.mkv", "video/x-matroska")]
+    public void AVideoFromTheDarkroomFilesUnderItsOwnKind(string id, string name, string mime)
+    {
+        var entry = CaptureFiling.Video(Noon, 0, id);
+
+        Assert.Equal(name, entry.DisplayName);
+        Assert.Equal(mime, entry.MimeType);
+        Assert.Equal("DCIM/Camera", entry.RelativePath);
+    }
 }

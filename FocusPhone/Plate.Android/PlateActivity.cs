@@ -221,13 +221,20 @@ public class PlateActivity : AppCompatActivity
 
             try
             {
-                var entry = CaptureFiling.Photo(item.CapturedAt, sent);
+                // A video goes to the same roll under its own kind, into the phone's video collection.
+                var isVideo = item.Kind == DarkroomKind.Video;
+                var entry = isVideo
+                    ? CaptureFiling.Video(item.CapturedAt, sent, item.Id)
+                    : CaptureFiling.Photo(item.CapturedAt, sent);
                 var values = new ContentValues();
                 values.Put(Android.Provider.MediaStore.IMediaColumns.DisplayName, entry.DisplayName);
                 values.Put(Android.Provider.MediaStore.IMediaColumns.MimeType, entry.MimeType);
                 values.Put(Android.Provider.MediaStore.IMediaColumns.RelativePath, entry.RelativePath);
                 var target = ContentResolver!.Insert(
-                    Android.Provider.MediaStore.Images.Media.ExternalContentUri!, values);
+                    isVideo
+                        ? Android.Provider.MediaStore.Video.Media.ExternalContentUri!
+                        : Android.Provider.MediaStore.Images.Media.ExternalContentUri!,
+                    values);
                 if (target is null)
                 {
                     // Put it back rather than lose it: the room is the only copy.
@@ -287,7 +294,8 @@ public class PlateActivity : AppCompatActivity
     /// </summary>
     public void OpenEditor(DarkroomItem item)
     {
-        var intent = new Intent(this, typeof(EditorActivity));
+        // A video opens in its player, a picture in the editor; both answer with the editor's results.
+        var intent = new Intent(this, item.Kind == DarkroomKind.Video ? typeof(ClipActivity) : typeof(EditorActivity));
         intent.PutExtra(EditorActivity.ItemExtra, item.Id);
         intent.PutExtra(EditorActivity.CaptionExtra, item.Caption);
         StartActivityForResult(intent, EditorRequest);

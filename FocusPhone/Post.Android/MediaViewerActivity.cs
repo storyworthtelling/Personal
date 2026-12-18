@@ -200,7 +200,7 @@ public class MediaViewerActivity : Activity
                 break;
             case MediaAct.Save:
                 ActionCard.Show(this, overlay, MediaActs.SaveTitle(attachment), null,
-                    [.. MediaActs.Places(attachment, installed).Select(place => new CardAction(MediaActs.Label(place), () => Do(place)))]);
+                    [.. MediaActs.Places(attachment, installed).Select(place => new CardAction(MediaActs.Label(place), () => Do(place), Detail: MediaActs.Detail(place)))]);
                 break;
             case MediaAct.SaveToPhotos:
                 HandTo(Send(uri).SetPackage(PolicyContext.PhotosPackage)!, "Google Photos");
@@ -215,13 +215,15 @@ public class MediaViewerActivity : Activity
                 var toPlate = Send(uri);
                 toPlate.SetClassName(PolicyContext.PlatePackage, DarkroomIntake.Activity);
                 toPlate.PutExtra(DarkroomIntake.VersionExtra, DarkroomIntake.Version);
+                // Who sent it, so the Darkroom can say so; it stays on this phone, in Plate's own listing.
+                toPlate.PutExtra(DarkroomIntake.FromExtra, ContactNameResolver.DisplayName(this, item.ContactKey));
                 try
                 {
                     StartActivityForResult(toPlate, PlateRequest);
                 }
                 catch (Exception e)
                 {
-                    PostDiagnostics.LogWarning("MediaViewer", "Plate couldn’t be reached to keep a picture", e);
+                    PostDiagnostics.LogWarning("MediaViewer", "Plate couldn’t be reached", e);
                     Problem("Plate couldn’t be reached.");
                 }
                 break;
@@ -254,7 +256,7 @@ public class MediaViewerActivity : Activity
         }
     }
 
-    // Plate answers once the picture is in its darkroom; the button says so, which is the whole of the success.
+    // Plate answers once the picture or video is in its darkroom; the button says so, which is the whole of the success.
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
@@ -264,12 +266,12 @@ public class MediaViewerActivity : Activity
         }
         if (resultCode == Result.Ok)
         {
-            PostDiagnostics.LogInfo("MediaViewer", "A picture went to Plate’s darkroom");
+            PostDiagnostics.LogInfo("MediaViewer", MediaActs.IsVideo(attachment) ? "A video went to Plate’s darkroom" : "A picture went to Plate’s darkroom");
             Saved("In Plate");
             return;
         }
-        PostDiagnostics.LogWarning("MediaViewer", "Plate didn’t keep a picture from Post");
-        Problem("Plate didn’t keep the picture. Try again.");
+        PostDiagnostics.LogWarning("MediaViewer", "Plate didn’t keep what Post sent");
+        Problem(MediaActs.IsVideo(attachment) ? "Plate didn’t keep the video. Try again." : "Plate didn’t keep the picture. Try again.");
     }
 
     // Into the phone's own pictures or movies, in Post's folder; no permission is needed to add to the shared store.

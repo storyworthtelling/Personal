@@ -31,13 +31,22 @@ public class MediaActsTests
             MediaActs.Places(Media("dog.jpg", "image/jpeg"), Everything));
     }
 
-    // Plate's darkroom keeps pictures; a clip has nowhere to wait there.
+    // Plate's darkroom keeps videos too now (owner's approval, Dec 2026), so a clip goes everywhere a picture does.
     [Fact]
-    public void AClipCanBeSavedToPhotosDriveOrThisPhone()
+    public void AClipCanBeSavedToPhotosPlateDriveOrThisPhone()
     {
         Assert.Equal(
-            [MediaAct.SaveToPhotos, MediaAct.SaveToDrive, MediaAct.SaveToPhone],
+            [MediaAct.SaveToPhotos, MediaAct.SendToPlate, MediaAct.SaveToDrive, MediaAct.SaveToPhone],
             MediaActs.Places(Media("clip.mp4", "video/mp4"), Everything));
+    }
+
+    // The approved card says what Plate does with it, since Plate is the one place that doesn't keep it at once.
+    [Fact]
+    public void OnlyPlateExplainsItselfOnTheCard()
+    {
+        Assert.Equal("Waits in the Darkroom until you send it", MediaActs.Detail(MediaAct.SendToPlate));
+        Assert.Null(MediaActs.Detail(MediaAct.SaveToPhotos));
+        Assert.Null(MediaActs.Detail(MediaAct.SaveToPhone));
     }
 
     [Fact]

@@ -8,7 +8,7 @@ using Codex.Ui;
 namespace Plate;
 
 /// <summary>
-/// A picture sent from Post (Phase 2, release 1) goes into the darkroom, where it waits like a capture to be edited,
+/// A picture or video sent from Post (Phase 2, release 1; videos since Dec 2026) goes into the darkroom, where it waits like a capture to be edited,
 /// sent or deleted. Behind its own door like the card read: only a caller holding
 /// <see cref="DarkroomIntake.Permission"/>, declared at signature level, may start it, by the registered name
 /// <see cref="DarkroomIntake.Activity"/>. It draws nothing: it keeps the picture, answers OK, and goes. Post says it
@@ -36,26 +36,31 @@ public class DarkroomIntakeActivity : Activity
         var kind = DarkroomIntake.Plan(Intent?.Type);
         if (!DarkroomIntake.Reads(version) || source is null || kind == IntakeKind.Refuse)
         {
-            HeadLog.Warn(Tag, $"Refused a picture: version {version}, stream {(source is null ? "missing" : "present")}, {kind}"); // not copy: a log line
+            HeadLog.Warn(Tag, $"Refused a send: version {version}, stream {(source is null ? "missing" : "present")}, {kind}"); // not copy: a log line
             Answer(Result.Canceled);
             return;
         }
 
+        var from = (Intent?.GetStringExtra(DarkroomIntake.FromExtra) ?? string.Empty).Trim();
         var store = new DarkroomStore(this);
         Task.Run(() =>
         {
             try
             {
-                var file = new Java.IO.File(store.Directory(), DarkroomIntake.FileName(DateTime.Now));
+                var arrived = DateTime.Now;
+                var file = new Java.IO.File(store.Directory(), DarkroomIntake.FileName(arrived, Intent?.Type));
                 Keep(source, kind, file.AbsolutePath!);
+                var item = kind == IntakeKind.KeepVideo
+                    ? DarkroomItem.Video(file.Name!, arrived, ClipLength.Read(file.AbsolutePath!))
+                    : DarkroomItem.Photo(file.Name!, arrived);
                 // Listed at once for a Plate that isn't running; a running one sweeps it in as it comes back to front.
-                store.Save(store.Load().Add(DarkroomItem.Photo(file.Name!, DateTime.Now)));
-                HeadLog.Info(Tag, $"A picture arrived from Post ({kind})"); // not copy: a log line
+                store.Save(store.Load().Add(item with { From = from }));
+                HeadLog.Info(Tag, $"Something arrived from Post ({kind})"); // not copy: a log line
                 RunOnUiThread(() => Answer(Result.Ok));
             }
             catch (Exception e)
             {
-                HeadLog.Warn(Tag, "Could not keep a picture from Post", e); // not copy: a log line
+                HeadLog.Warn(Tag, "Could not keep what Post sent", e); // not copy: a log line
                 RunOnUiThread(() => Answer(Result.Canceled));
             }
         });
@@ -65,7 +70,7 @@ public class DarkroomIntakeActivity : Activity
     {
         using var input = ContentResolver!.OpenInputStream(source)
             ?? throw new InvalidOperationException("The picture could not be read.");
-        if (kind == IntakeKind.Keep)
+        if (kind is IntakeKind.Keep or IntakeKind.KeepVideo)
         {
             using var output = System.IO.File.Create(path);
             input.CopyTo(output);

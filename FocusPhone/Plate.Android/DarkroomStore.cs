@@ -54,11 +54,12 @@ public sealed class DarkroomStore
         var files = Directory().ListFiles() ?? [];
         var swept = DarkroomSweep.Recover(room, files
             .Where(file => file.IsFile)
-            .Select(file => new SweptFile(file.Name!, DateTimeOffset.FromUnixTimeMilliseconds(file.LastModified()).LocalDateTime)));
+            .Select(file => new SweptFile(file.Name!, DateTimeOffset.FromUnixTimeMilliseconds(file.LastModified()).LocalDateTime)),
+            Load());
         if (!ReferenceEquals(swept, room))
         {
             Save(swept);
-            Android.Util.Log.Warn("Plate", $"The Darkroom sweep put back {swept.Items.Count - room.Items.Count} unlisted pictures.");
+            Android.Util.Log.Warn("Plate", $"The Darkroom sweep put back {swept.Items.Count - room.Items.Count} unlisted pictures or videos.");
         }
 
         return swept;

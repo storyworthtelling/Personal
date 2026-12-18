@@ -47,6 +47,20 @@ public static class Quantities
         return rest == 0 ? $"{Number(hours)} hr" : $"{Number(hours)} hr {rest} min";
     }
 
+    /// <summary>
+    /// A clip's length: "42 seconds" under a minute, "1 min 5 sec" under ten, then to the nearest minute, since a
+    /// second more or less stops mattering once a clip is that long.
+    /// </summary>
+    public static string Clip(TimeSpan length)
+    {
+        var seconds = (long)Math.Round(length.TotalSeconds, MidpointRounding.AwayFromZero);
+        if (seconds < 60)
+            return Count(seconds, "second");
+        if (seconds < 600)
+            return seconds % 60 == 0 ? Minutes(seconds / 60) : $"{Minutes(seconds / 60)} {seconds % 60} sec";
+        return Duration(TimeSpan.FromSeconds(seconds));
+    }
+
     /// <summary>A span said to the nearest minute.</summary>
     public static string Duration(TimeSpan span) => Minutes((long)Math.Round(span.TotalMinutes, MidpointRounding.AwayFromZero));
 

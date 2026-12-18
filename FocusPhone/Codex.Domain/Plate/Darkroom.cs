@@ -10,6 +10,12 @@ public enum DarkroomKind
 
     /// <summary>A scan that has been handed over but not confirmed as arrived.</summary>
     Scan,
+
+    /// <summary>
+    /// A video Plate recorded or Post sent (owner's approval, Dec 2026): it waits with the pictures, chosen, sent or
+    /// deleted the same way, until it is sent to the camera roll.
+    /// </summary>
+    Video,
 }
 
 /// <summary>
@@ -36,6 +42,13 @@ public sealed record DarkroomItem
     public static DarkroomItem Photo(string id, DateTime capturedAt) =>
         new(id, DarkroomKind.Photo, capturedAt);
 
+    /// <summary>
+    /// A video. <paramref name="length"/> is how long it plays; <see cref="TimeSpan.Zero"/> when nobody could read it,
+    /// as for one the sweep put back.
+    /// </summary>
+    public static DarkroomItem Video(string id, DateTime capturedAt, TimeSpan length) =>
+        new(id, DarkroomKind.Video, capturedAt) { Length = length };
+
     /// <summary>A scan waiting on a handoff nobody has confirmed.</summary>
     public static DarkroomItem Scan(
         string id, DateTime capturedAt, string title, int pages, ScanDestination destination) =>
@@ -54,6 +67,12 @@ public sealed record DarkroomItem
 
     /// <summary>The owner's voice, written from what the vision call saw. Empty until it lands.</summary>
     public string Caption { get; init; } = string.Empty;
+
+    /// <summary>How long a video plays. Zero on anything else, or when nobody could read it.</summary>
+    public TimeSpan Length { get; init; }
+
+    /// <summary>Who sent it through Post, named as Post names them. Empty for Plate's own captures.</summary>
+    public string From { get; init; } = string.Empty;
 
     /// <summary>A scan's name. Empty on a photo.</summary>
     public string Title { get; init; } = string.Empty;
@@ -99,6 +118,9 @@ public sealed record Darkroom
     public IReadOnlyList<DarkroomItem> Items { get; }
 
     public bool HasAnything => Items.Count > 0;
+
+    /// <summary>What the grid shows: pictures and videos together, newest first. A scan is a row of its own.</summary>
+    public IReadOnlyList<DarkroomItem> Grid => [.. Items.Where(item => item.Kind != DarkroomKind.Scan)];
 
     public int ChosenCount => chosen.Count;
 

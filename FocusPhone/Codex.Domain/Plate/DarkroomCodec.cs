@@ -34,7 +34,9 @@ public static class DarkroomCodec
         string? Title,
         int Pages,
         int Destination,
-        int Attempts);
+        int Attempts,
+        long LengthMilliseconds = 0,
+        string? From = null);
 
     private sealed record StoredRoom(List<StoredItem> Items);
 
@@ -48,7 +50,9 @@ public static class DarkroomCodec
                 item.Title,
                 item.Pages,
                 (int)item.Destination,
-                item.Attempts))]),
+                item.Attempts,
+                (long)item.Length.TotalMilliseconds,
+                item.From))]),
             Options);
 
     public static Darkroom Read(string? stored)
@@ -84,12 +88,16 @@ public static class DarkroomCodec
             // DateTimeKind.Local because that is what the clock on the row is read in, and
             // ticks alone do not carry it.
             var capturedAt = new DateTime(item.CapturedAtTicks, DateTimeKind.Local);
-            var restored = (DarkroomKind)item.Kind == DarkroomKind.Scan
-                ? DarkroomItem.Scan(item.Id, capturedAt, item.Title ?? string.Empty, item.Pages,
-                    (ScanDestination)item.Destination) with { Attempts = item.Attempts }
-                : DarkroomItem.Photo(item.Id, capturedAt);
+            var restored = (DarkroomKind)item.Kind switch
+            {
+                DarkroomKind.Scan => DarkroomItem.Scan(item.Id, capturedAt, item.Title ?? string.Empty, item.Pages,
+                    (ScanDestination)item.Destination) with { Attempts = item.Attempts },
+                DarkroomKind.Video => DarkroomItem.Video(item.Id, capturedAt,
+                    TimeSpan.FromMilliseconds(Math.Max(0, item.LengthMilliseconds))),
+                _ => DarkroomItem.Photo(item.Id, capturedAt),
+            };
 
-            room = room.Add(restored with { Caption = item.Caption ?? string.Empty });
+            room = room.Add(restored with { Caption = item.Caption ?? string.Empty, From = item.From ?? string.Empty });
         }
         return room;
     }
