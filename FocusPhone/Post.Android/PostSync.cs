@@ -54,6 +54,8 @@ public static class PostSync
 
         // Before the mail: a text with no mail account is still owed its retry.
         MmsStubSweep.Run(context);
+        // Codes whose ten minutes are up, in case an alarm was lost to a reboot.
+        AccessCodeSweep.Run(context);
 
         var account = new AccountStore(context);
         var route = MailRoute.Choose(VoiceGoogleAccount.IsSignedIn, account.IsConfigured);

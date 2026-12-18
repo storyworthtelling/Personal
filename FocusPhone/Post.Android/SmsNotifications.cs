@@ -74,6 +74,10 @@ internal static class SmsNotifications
 
     private static void Post(Context context, string threadKey, string title, string line, Codex.Domain.Timeline.TimelineItem arriving)
     {
+        // A one-time access code is deleted ten minutes after it arrives (owner's ruling): its alarm is armed here,
+        // where every route that brings a text alerts.
+        AccessCodeSweep.Arrived(context, arriving);
+
         // The wrist's two short taps (P14 B8): told where the phone alerts, after the spam check, and only that.
         WristArrivals.Tell(context, arriving);
 
