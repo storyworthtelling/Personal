@@ -308,11 +308,14 @@ public partial class ContractPermissionsTests
     private static string Evaluate(string type, string member, int depth)
     {
         Assert.True(depth < 8, $"{type}.{member} doesn’t resolve.");
+        // The member is read after the type's own declaration: a file can hold several types with a const of the same name.
+        var declaration = new Regex(@"\b(class|record|struct)\s+" + Regex.Escape(type) + @"\b");
         var definition = new Regex(@"const string " + Regex.Escape(member) + @"\s*=\s*(?<expr>[^;]+);");
         var expression = AllSources()
             .Select(File.ReadAllText)
-            .Where(text => Regex.IsMatch(text, @"\b(class|record|struct)\s+" + Regex.Escape(type) + @"\b"))
-            .Select(text => definition.Match(text))
+            .Select(text => (Text: text, Declared: declaration.Match(text)))
+            .Where(file => file.Declared.Success)
+            .Select(file => definition.Match(file.Text, file.Declared.Index))
             .FirstOrDefault(match => match.Success)?.Groups["expr"].Value;
         Assert.True(expression is not null, $"No const {type}.{member} found.");
 
