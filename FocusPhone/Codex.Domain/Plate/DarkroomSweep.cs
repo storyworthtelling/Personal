@@ -14,16 +14,41 @@ public static class DarkroomSweep
 {
     private static readonly string[] PictureExtensions = [".jpg", ".jpeg"];
 
-    public static Darkroom Recover(Darkroom room, IEnumerable<SweptFile> files)
+    private static readonly string[] VideoExtensions = [.. DarkroomIntake.VideoExtensions.Select(extension => "." + extension)];
+
+    public static Darkroom Recover(Darkroom room, IEnumerable<SweptFile> files) => Recover(room, files, Darkroom.Empty);
+
+    /// <summary>
+    /// The same, taking what <paramref name="stored"/> (the listing on disk) knows about a file the room in memory
+    /// doesn't list: Post writes an arrival there while a running Plate holds its own room, and the listing carries a
+    /// video's length and who sent it, which a file alone doesn't.
+    /// </summary>
+    public static Darkroom Recover(Darkroom room, IEnumerable<SweptFile> files, Darkroom stored)
     {
+        var known = stored.Items.ToDictionary(item => item.Id, StringComparer.Ordinal);
         var listed = room.Items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var recovered = room;
         foreach (var file in files)
         {
-            if (!listed.Contains(file.Name)
-                && PictureExtensions.Any(extension => file.Name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)))
+            if (listed.Contains(file.Name))
+            {
+                continue;
+            }
+
+            if (known.TryGetValue(file.Name, out var entry))
+            {
+                recovered = recovered.Add(entry);
+                continue;
+            }
+
+            if (PictureExtensions.Any(extension => file.Name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)))
             {
                 recovered = recovered.Add(DarkroomItem.Photo(file.Name, file.LastModified));
+            }
+            else if (VideoExtensions.Any(extension => file.Name.EndsWith(extension, StringComparison.OrdinalIgnoreCase)))
+            {
+                // Its length isn't on record; the tile shows none rather than a guess.
+                recovered = recovered.Add(DarkroomItem.Video(file.Name, file.LastModified, TimeSpan.Zero));
             }
         }
 

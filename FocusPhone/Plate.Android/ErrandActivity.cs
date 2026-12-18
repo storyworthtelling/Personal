@@ -405,7 +405,7 @@ public class ErrandActivity : AppCompatActivity
 
     private const string VideoFileName = "errand-video.mp4";
 
-    private static VideoRecordingEnd EndOf(VideoRecordEvent.Finalize finished) => finished.Error switch
+    internal static VideoRecordingEnd EndOf(VideoRecordEvent.Finalize finished) => finished.Error switch
     {
         VideoRecordEvent.Finalize.ErrorNone => VideoRecordingEnd.Finished,
         VideoRecordEvent.Finalize.ErrorDurationLimitReached => VideoRecordingEnd.DurationLimit,

@@ -76,4 +76,26 @@ public class DarkroomCodecTests
 
         Assert.Equal(0, DarkroomCodec.Read(DarkroomCodec.Write(room)).ChosenCount);
     }
+
+    [Fact]
+    public void AVideoRoundTripsWithItsLengthAndWhoSentIt()
+    {
+        var room = Darkroom.Empty.Add(
+            DarkroomItem.Video("v.mp4", Noon, TimeSpan.FromSeconds(42)) with { From = "Marta Quill" });
+
+        var read = Assert.Single(DarkroomCodec.Read(DarkroomCodec.Write(room)).Items);
+
+        Assert.Equal(DarkroomKind.Video, read.Kind);
+        Assert.Equal(TimeSpan.FromSeconds(42), read.Length);
+        Assert.Equal("Marta Quill", read.From);
+        Assert.Equal(Noon, read.CapturedAt);
+    }
+
+    [Fact]
+    public void APictureFromPostKeepsWhoSentIt()
+    {
+        var room = Darkroom.Empty.Add(DarkroomItem.Photo("a.jpg", Noon) with { From = "Robin Hale" });
+
+        Assert.Equal("Robin Hale", Assert.Single(DarkroomCodec.Read(DarkroomCodec.Write(room)).Items).From);
+    }
 }

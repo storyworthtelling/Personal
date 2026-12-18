@@ -181,21 +181,10 @@ public sealed class CameraArea(PlateActivity host) : PlateArea(host)
             return;
         }
 
-        // A video is a moment like any other, so it files in the same camera roll the photos
-        // do — splitting it out would put half of what Plate captures outside the folder
-        // Google Photos actually backs up.
-        var entry = CaptureFiling.Video(DateTime.Now);
-        var values = new ContentValues();
-        values.Put(Android.Provider.MediaStore.IMediaColumns.DisplayName, entry.DisplayName);
-        values.Put(Android.Provider.MediaStore.IMediaColumns.MimeType, entry.MimeType);
-        values.Put(Android.Provider.MediaStore.IMediaColumns.RelativePath, entry.RelativePath);
-
-        var options = new MediaStoreOutputOptions.Builder(
-            Host.ContentResolver!, Android.Provider.MediaStore.Video.Media.ExternalContentUri!)
-            .SetContentValues(values)
-            .Build();
-
-        var pending = ((Recorder)video.Output!).PrepareRecording(Host, options);
+        // The reversed spine holds for a video too (owner's ruling, Dec 2026): it records into Plate's private folder
+        // and waits in the Darkroom with the pictures, going to the camera roll only when it is sent.
+        var file = shell.DarkroomFiles.NewFile("mp4");
+        var pending = ((Recorder)video.Output!).PrepareRecording(Host, new FileOutputOptions.Builder(file).Build());
         if (Host.CheckSelfPermission(Android.Manifest.Permission.RecordAudio)
             == Android.Content.PM.Permission.Granted)
         {
@@ -205,7 +194,7 @@ public sealed class CameraArea(PlateActivity host) : PlateArea(host)
         }
 
         shell.Camera.Recording = pending.Start(
-            ContextCompat.GetMainExecutor(Host), new RecordListener(this));
+            ContextCompat.GetMainExecutor(Host), new RecordListener(this, file));
         ShowStatus("Recording…");
         Invalidate();
     }
@@ -238,7 +227,7 @@ public sealed class CameraArea(PlateActivity host) : PlateArea(host)
         statusLine.Visibility = ViewStates.Visible;
     }
 
-    private sealed class RecordListener(CameraArea area)
+    private sealed class RecordListener(CameraArea area, Java.IO.File file)
         : Java.Lang.Object, AndroidX.Core.Util.IConsumer
     {
         public void Accept(Java.Lang.Object? value)
@@ -248,12 +237,29 @@ public sealed class CameraArea(PlateActivity host) : PlateArea(host)
                 return;
             }
 
+            var end = ErrandActivity.EndOf(finished);
+            var usable = VideoErrand.IsUsable(end) && file.Exists() && file.Length() > 0;
+            var length = usable ? ClipLength.Read(file.AbsolutePath!) : TimeSpan.Zero;
             area.Host.RunOnUiThread(() =>
             {
                 area.shell.Camera.Recording = null;
-                area.ShowStatus(finished.HasError
-                    ? $"That recording didn’t save: {finished.Cause?.Message}"
-                    : $"Video saved to your camera roll · {TimeFormats.Clock12(DateTime.Now)}");
+                if (usable)
+                {
+                    area.shell.Kept(DarkroomItem.Video(file.Name!, DateTime.Now, length));
+                    area.ShowStatus($"In the Darkroom · {TimeFormats.Clock12(DateTime.Now)}");
+                }
+                else
+                {
+                    // Nothing half-written is left in the room's folder for the sweep to bring back as a video.
+                    if (file.Exists())
+                    {
+                        file.Delete();
+                    }
+                    HeadLog.Warn("Plate", $"A recording didn’t save: {end}"); // not copy: a log line
+                    area.ShowStatus(end == VideoRecordingEnd.NothingRecorded
+                        ? "Nothing was recorded. Try again."
+                        : "That recording didn’t save. Try again.");
+                }
                 area.Invalidate();
             });
         }

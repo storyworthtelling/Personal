@@ -71,6 +71,22 @@ public class QuantitiesTests
     public void ADurationRoundsToTheMinute() =>
         Assert.Equal("3 min", Quantities.Duration(TimeSpan.FromSeconds(170)));
 
+    // A clip's length on its tile: seconds under a minute, then minutes and seconds, then minutes alone past ten.
+    [Theory]
+    [InlineData(1, "1 second")]
+    [InlineData(42, "42 seconds")]
+    [InlineData(60, "1 min")]
+    [InlineData(65, "1 min 5 sec")]
+    [InlineData(599, "9 min 59 sec")]
+    [InlineData(610, "10 min")]
+    [InlineData(3900, "1 hr 5 min")]
+    public void AClipSaysItsLengthToTheSecondWhileItIsShort(int seconds, string expected) =>
+        Assert.Equal(expected, Quantities.Clip(TimeSpan.FromSeconds(seconds)));
+
+    [Fact]
+    public void AClipRoundsToTheSecond() =>
+        Assert.Equal("42 seconds", Quantities.Clip(TimeSpan.FromMilliseconds(41_600)));
+
     [Theory]
     [InlineData(60, "60 Hz")]
     [InlineData(1000, "1 kHz")]

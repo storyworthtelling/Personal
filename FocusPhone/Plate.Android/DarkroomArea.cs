@@ -61,7 +61,8 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
             column.AddView(PaperUi.Voice(Host, caption.Caption));
         }
 
-        var photos = room.Items.Where(item => item.Kind == DarkroomKind.Photo).ToList();
+        // Pictures and videos share the grid, in the order they came (owner's approval, Dec 2026).
+        var photos = room.Grid;
         if (photos.Count > 0)
         {
             column.AddView(Grid(photos), new LinearLayout.LayoutParams(
@@ -114,9 +115,16 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
 
         var image = new ImageView(Host);
         image.SetScaleType(ImageView.ScaleType.CenterCrop);
-        image.SetImageURI(Android.Net.Uri.FromFile(shell.DarkroomFiles.FileFor(item)));
         frame.AddView(image, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        if (item.Kind == DarkroomKind.Video)
+        {
+            ShowVideo(frame, image, item);
+        }
+        else
+        {
+            image.SetImageURI(Android.Net.Uri.FromFile(shell.DarkroomFiles.FileFor(item)));
+        }
 
         if (shell.Room.IsChosen(item.Id))
         {
@@ -158,7 +166,7 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
         // A long-press starts the cull with that picture already picked, which is how it
         // actually begins: you see the bad one first.
         frame.LongClickable = true;
-        PaperUi.NameLongPress(frame, "Actions for this picture");
+        PaperUi.NameLongPress(frame, item.Kind == DarkroomKind.Video ? "Actions for this video" : "Actions for this picture");
         frame.LongClick += (_, _) =>
         {
             if (choosing)
@@ -173,8 +181,52 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
         return frame;
     }
 
+    // A video's tile (owner's choice B, Dec 2026): a frame from it, pencilled film-strip edges, and its length on a slip.
+    // The frame is drawn off the UI thread, since reading a video is slow; the tile is paper until it lands.
+    private void ShowVideo(FrameLayout frame, ImageView image, DarkroomItem item)
+    {
+        frame.AddView(new FilmStripView(Host), new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        if (item.Length > TimeSpan.Zero)
+        {
+            var inset = PaperTheme.Dp(Host, DesignTokens.Space.X1) + PaperTheme.Dp(Host, (int)FilmStrip.WidthDp);
+            frame.AddView(LengthSlip.For(Host, item.Length), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.Start)
+            {
+                LeftMargin = inset,
+                BottomMargin = PaperTheme.Dp(Host, DesignTokens.Space.X1),
+            });
+        }
+
+        var file = shell.DarkroomFiles.FileFor(item);
+        var side = Host.Resources!.DisplayMetrics!.WidthPixels / 3;
+        Task.Run(() =>
+        {
+            var frameOf = ClipLength.Thumbnail(file, side);
+            if (frameOf is not null)
+            {
+                Host.RunOnUiThread(() => image.SetImageBitmap(frameOf));
+            }
+        });
+    }
+
     private void ShowPhotoActions(DarkroomItem item)
     {
+        if (item.Kind == DarkroomKind.Video)
+        {
+            // A video has no caption to write: the voice reads pictures only.
+            ActionCard.Show(Host, Overlay, "This one",
+                TimeFormats.Clock12(item.CapturedAt),
+                new CardAction("Open it", () => Open(item), Lead: true),
+                new CardAction("Start choosing", () =>
+                {
+                    choosing = true;
+                    shell.Room = shell.Room.Choose(item.Id);
+                    Invalidate();
+                }));
+            return;
+        }
+
         ActionCard.Show(Host, Overlay, "This one",
             TimeFormats.Clock12(item.CapturedAt),
             new CardAction("Open it", () => Open(item), Lead: true),

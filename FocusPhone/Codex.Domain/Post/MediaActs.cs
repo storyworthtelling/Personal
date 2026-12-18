@@ -29,8 +29,8 @@ public enum MediaAct
 
 /// <summary>
 /// The viewer's bar (Phase 2, release 1): Share, Save and Forward, Forward last (the one that stays inside Post). Save
-/// opens a card of the places a picture or clip can be kept (owner's request, Dec 2026): Google Photos, Plate (pictures
-/// only: the darkroom keeps pictures), Drive, each only where it is installed, and this phone, always.
+/// opens a card of the places a picture or clip can be kept (owner's request, Dec 2026): Google Photos, Plate (its
+/// darkroom keeps pictures and videos), Drive, each only where it is installed, and this phone, always.
 /// </summary>
 public static class MediaActs
 {
@@ -54,7 +54,7 @@ public static class MediaActs
         {
             places.Add(MediaAct.SaveToPhotos);
         }
-        if (installed.Plate && !IsVideo(attachment))
+        if (installed.Plate)
         {
             places.Add(MediaAct.SendToPlate);
         }
@@ -65,6 +65,10 @@ public static class MediaActs
         places.Add(MediaAct.SaveToPhone);
         return places;
     }
+
+    /// <summary>The quiet line under a place on the Save card; only Plate needs one, since it alone doesn't keep it at once.</summary>
+    public static string? Detail(MediaAct act) =>
+        act == MediaAct.SendToPlate ? "Waits in the Darkroom until you send it" : null;
 
     public static string Label(MediaAct act) => act switch
     {

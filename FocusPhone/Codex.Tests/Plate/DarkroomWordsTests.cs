@@ -18,4 +18,25 @@ public class DarkroomWordsTests
     [Fact]
     public void AChosenPictureSaysSo() =>
         Assert.EndsWith(", chosen", DarkroomWords.Cell(DarkroomItem.Photo("a", Now.AddHours(-2)), chosen: true, Now));
+
+    [Fact]
+    public void AVideoSaysItsLength() =>
+        Assert.Equal("Video, 42 seconds, 2h ago",
+            DarkroomWords.Cell(DarkroomItem.Video("v", Now.AddHours(-2), TimeSpan.FromSeconds(42)), chosen: false, Now));
+
+    // A video the sweep put back has no length on record: it is still a video.
+    [Fact]
+    public void AVideoWithNoLengthSaysNone() =>
+        Assert.Equal("Video, 2h ago",
+            DarkroomWords.Cell(DarkroomItem.Video("v", Now.AddHours(-2), TimeSpan.Zero), chosen: false, Now));
+
+    [Fact]
+    public void FromPostSaysWhoSentIt() =>
+        Assert.Equal("From Post · Marta Quill · 4:12 pm",
+            DarkroomWords.Origin(DarkroomItem.Video("v.mp4", new DateTime(2026, 3, 4, 16, 12, 0), TimeSpan.Zero) with { From = "Marta Quill" }));
+
+    [Fact]
+    public void PlatesOwnCaptureSaysOnlyWhen() =>
+        Assert.Equal("4:12 pm",
+            DarkroomWords.Origin(DarkroomItem.Video("v.mp4", new DateTime(2026, 3, 4, 16, 12, 0), TimeSpan.Zero)));
 }

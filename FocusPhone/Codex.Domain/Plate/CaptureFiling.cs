@@ -47,6 +47,17 @@ public static class CaptureFiling
         new(Name(takenAt, sequence, "mp4"), "video/mp4", CameraRoll);
 
     /// <summary>
+    /// A video leaving the Darkroom (owner's approval, Dec 2026): the same roll, under the kind its file already is,
+    /// since Post may have sent a 3GP or a WebM and the bytes go across unchanged.
+    /// </summary>
+    public static MediaStoreEntry Video(DateTime takenAt, int sequence, string id)
+    {
+        var extension = Path.GetExtension(id).TrimStart('.').ToLowerInvariant();
+        var mime = DarkroomIntake.VideoMime(extension);
+        return new(Name(takenAt, sequence, mime == "video/mp4" ? "mp4" : extension), mime, CameraRoll);
+    }
+
+    /// <summary>
     /// A finished scan. Titled rather than timestamped, because the owner named it and a
     /// document is looked for by name; the date disambiguates two claims for the same thing.
     /// </summary>

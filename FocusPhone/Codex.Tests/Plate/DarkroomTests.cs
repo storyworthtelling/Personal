@@ -180,4 +180,28 @@ public class DarkroomTests
         Assert.Empty(members);
         Assert.True(room.HasAnything);
     }
+
+    // The grid holds pictures and videos together, newest first, in the order they came; a scan is a row of its own.
+    [Fact]
+    public void TheGridHoldsPicturesAndVideosInTheOrderTheyCame()
+    {
+        var room = Darkroom.Empty
+            .Add(Photo("a", 0))
+            .Add(DarkroomItem.Video("v", Noon.AddMinutes(3), TimeSpan.FromSeconds(42)))
+            .Add(DarkroomItem.Scan("s", Noon.AddMinutes(5), "Receipt", 1, ScanDestination.Drive))
+            .Add(Photo("b", 1));
+
+        Assert.Equal(["v", "b", "a"], room.Grid.Select(item => item.Id));
+    }
+
+    [Fact]
+    public void AVideoIsChosenAndTakenLikeAPicture()
+    {
+        var room = Darkroom.Empty.Add(Photo("a")).Add(DarkroomItem.Video("v", Noon.AddMinutes(1), TimeSpan.FromSeconds(9))).Choose("v");
+
+        var (remaining, taken) = room.TakeChosen();
+
+        Assert.Equal("v", Assert.Single(taken).Id);
+        Assert.Equal("a", Assert.Single(remaining.Items).Id);
+    }
 }
