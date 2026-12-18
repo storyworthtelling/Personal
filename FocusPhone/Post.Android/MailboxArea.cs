@@ -17,13 +17,13 @@ using Storyworthtelling.Materials;
 namespace Post;
 
 /// <summary>
-/// The Mailbox: everything that has arrived and is not yet dealt with, newest first, in
-/// one undivided list — calls, texts and email merged into a row per person (§D2/D4).
+/// The Mailbox: everything that has arrived and is not yet dealt with — calls, texts and email merged into one
+/// correspondence a person (§D2/D4) — laid on the desk as bundles of stationery, people first and businesses and lists
+/// in a quieter pile below (<see cref="MailboxDesk"/>, <see cref="MailboxBundles"/>, the owner's approved mock-up).
 /// This is Post's home area, so its tab takes the app's identity hue (§9).
 ///
-/// The list has <b>no pinned action bar</b>: what you do here you do to a row, not to
-/// the screen. Errors do not appear on the page either — they fold into the dog-ear and
-/// wait to be turned to (§13).
+/// Its bar is Search and "Write to someone" (to the Rolodex); what you do to a correspondence you do from its long
+/// press. Errors do not appear on the page — they fold into the dog-ear and wait to be turned to (§13).
 ///
 /// The Mailbox has a second "screen" folded in alongside the thread list: one open
 /// correspondence, opened by <see cref="OpenThread"/> and closed by <see cref="GoBack"/>.
@@ -77,8 +77,15 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     // Items rides along too — filing/deleting the whole row needs the thread's own resolved
     // membership, not a re-derived guess from ContactKey, which for a group is "group:<id>"
     // and matches no individual item's own ContactKey at all.
+    // Bundle is the row as it lies on the desk (the owner's approved Mailbox, Phase 2 design); IsBusiness puts it in the
+    // quieter pile below the people.
     private sealed record ThreadRow(
-        string ContactKey, string Title, string Subtitle, bool HasUnread, IReadOnlyList<TimelineItem> Items);
+        string ContactKey, string Title, string Subtitle, bool HasUnread, IReadOnlyList<TimelineItem> Items,
+        MailboxBundle? Bundle = null, bool IsBusiness = false);
+
+    // What the list shows, in order, over shownRows: the people's bundles, then the pile's label and its lines.
+    private IReadOnlyList<DeskEntry> deskEntries = [];
+    private bool searching;
 
     public override BinderArea Tab =>
         new("Mailbox", TabGlyphs.Mailbox, PaperTheme.PostMark, PaperTheme.PostFill);
@@ -93,7 +100,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     {
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
 
-        // A find-a-person filter, offered only once the list outruns a screen.
+        // A find-a-person filter, opened by the bar's Search.
         filter = new FilterField(Host, "Find a person", PaperTheme.PostMark);
         filter.SetQuery(query);
         filter.QueryChanged += text =>
@@ -111,25 +118,30 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         column.AddView(statusLine, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
-        var frame = new FrameLayout(Host);
+        // The desk: the owner's drawn wood under the bundles, below the paper header (the approved mock-up).
+        var frame = new FrameLayout(Host) { Background = new DeskGround(Host) };
         threadList = new ListView(Host);
         PaperUi.StylePaperList(Host, threadList);
+        // Bundles lie apart on the wood; there is no rule between them.
+        threadList.Divider = null;
+        threadList.DividerHeight = 0;
+        threadList.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X2), 0, PaperTheme.Dp(Host, DesignTokens.Space.X4));
+        threadList.SetClipToPadding(false);
         threadList.ItemClick += (_, e) =>
         {
-            if (e.Position < 0 || e.Position >= shownRows.Count)
+            if (RowAt(e.Position) is { } row)
             {
-                return;
+                OpenThread(row.ContactKey);
             }
-            OpenThread(shownRows[e.Position].ContactKey);
         };
 
         // Filing is the Mailbox's one destructive act, and it is undo-first: the
         // correspondence goes at once and the corner folds (§7).
         threadList.ItemLongClick += (_, e) =>
         {
-            if (e.Position >= 0 && e.Position < shownRows.Count)
+            if (RowAt(e.Position) is { } row)
             {
-                ShowRowActions(shownRows[e.Position]);
+                ShowRowActions(row);
             }
         };
 
@@ -147,10 +159,19 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
 
         // The empty Mailbox is Post's one voiced seat (EmptyMailbox): its lines are the owner's own, so they are set
         // in the owner's hand, Italianno in ink-blue (DESIGN.md §4, §14), centred where the list would be.
+        // It lies on a paper slip over the desk, since nothing is lettered on the wood.
         emptyView = PaperUi.Voice(Host, emptyLine);
         emptyView.Gravity = GravityFlags.Center;
+        emptyView.Background = MailboxDesk.Slip(Host);
+        var slipX = PaperTheme.Dp(Host, DesignTokens.Space.X6);
+        var slipY = PaperTheme.Dp(Host, DesignTokens.Space.X4);
+        emptyView.SetPadding(slipX, slipY, slipX, slipY);
         frame.AddView(emptyView, new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+            ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Center)
+        {
+            LeftMargin = slipX,
+            RightMargin = slipX,
+        });
         threadList.EmptyView = emptyView;
 
         column.AddView(frame, new LinearLayout.LayoutParams(
@@ -164,8 +185,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     {
         // The cache paints first so the Mailbox is never blank while the network is
         // consulted, then the sync brings it up to date behind that. Refresh on every open
-        // plus the 30-minute worker; no last-synced line, and no Sync button — the Mailbox
-        // has no pinned actions because what you do here you do to a row.
+        // plus the 30-minute worker; no last-synced line, and no Sync button.
         ReloadThreads();
         SyncInBackground();
         CheckPendingMmsSendFailure();
@@ -322,7 +342,10 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     {
         if (openContactKey is null)
         {
-            return null;
+            // The desk's bar (the approved mock-up): find someone, or start a new correspondence from the Rolodex.
+            return PaperUi.BottomBar(Host,
+                PaperUi.SecondaryButton(Host, "Search", OpenSearch),
+                PaperUi.PrimaryButton(Host, "Write to someone", () => (Host as PostActivity)?.TurnTo(PostShellAreas.Rolodex)));
         }
 
         if (!openSelection.IsActive)
@@ -460,8 +483,10 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         }
 
         var groupNames = GroupNameStore.Load(Host);
-        var rows = InboxOrdering.UnreadFirstThenRecent(merged)
-            .Select(thread => BuildRow(thread, titleSeed, groupNames))
+        // People first, businesses and lists below, each in the triage order (the approved mock-up).
+        var piles = MailboxBundles.PeopleFirst(InboxOrdering.UnreadFirstThenRecent(merged));
+        var rows = piles.People.Select(thread => BuildRow(thread, titleSeed, groupNames, business: false))
+            .Concat(piles.Businesses.Select(thread => BuildRow(thread, titleSeed, groupNames, business: true)))
             .ToList();
         return (page, rows);
     }
@@ -487,7 +512,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         return keys;
     }
 
-    private ThreadRow BuildRow(ContactThread thread, Dictionary<string, string> titleSeed, GroupNames groupNames)
+    private ThreadRow BuildRow(ContactThread thread, Dictionary<string, string> titleSeed, GroupNames groupNames, bool business)
     {
         // A group's title is worked out fresh rather than taken from the seed, which exists
         // to spare contact lookups and would otherwise hold the old title after a rename.
@@ -503,7 +528,12 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         var latest = thread.Items[^1];
         var subtitle =
             $"{RelativeTime.Format(latest.TimestampUtc.LocalDateTime, DateTime.Now)} · {TimelineItemFormatter.Describe(latest)}";
-        return new ThreadRow(thread.ContactKey, title, subtitle, thread.HasUnread, thread.Items);
+        var bundle = MailboxBundles.For(thread, key => ContactNameResolver.DisplayName(Host, key));
+        if (!thread.IsGroup && !business)
+        {
+            ContactPhotos.Read(Host, thread.ContactKey);
+        }
+        return new ThreadRow(thread.ContactKey, title, subtitle, thread.HasUnread, thread.Items, bundle, business);
     }
 
     private string ThreadTitle(ContactThread thread, GroupNames groupNames) =>
@@ -521,14 +551,47 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
             : allRows.Where(row =>
                 row.Title.Contains(trimmed, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        threadList.Adapter = new PaperListAdapter(Host, shownRows
-            // A subtle leading dot marks unread (a mark, not a badge).
-            .Select(row => new PaperListRow((row.HasUnread ? "• " : "") + row.Title, row.Subtitle))
-            .ToList());
+        var entries = new List<DeskEntry>(shownRows.Count + 1);
+        var pileStarted = false;
+        for (var index = 0; index < shownRows.Count; index++)
+        {
+            if (shownRows[index].IsBusiness && !pileStarted)
+            {
+                entries.Add(new DeskEntry(DeskEntryKind.PileLabel, -1));
+                pileStarted = true;
+            }
+            entries.Add(new DeskEntry(shownRows[index].IsBusiness ? DeskEntryKind.Business : DeskEntryKind.Bundle, index));
+        }
+        deskEntries = entries;
+        var rows = shownRows;
+        threadList.Adapter = new BundleAdapter(entries, (index, _, kind) => kind switch
+        {
+            DeskEntryKind.PileLabel => MailboxDesk.PileLabel(Host),
+            DeskEntryKind.Business => MailboxDesk.BusinessLine(Host, rows[index].Bundle!, rows[index].Title, MailboxDesk.When(rows[index].Bundle!.Newest)),
+            _ => MailboxDesk.Bundle(Host, rows[index].Bundle!, rows[index].Title, ContactPhotos.Known(rows[index].ContactKey),
+                MailboxDesk.When(rows[index].Bundle!.Newest)),
+        });
 
         if (filter is not null)
         {
-            filter.Visibility = FilterMatch.IsWarranted(allRows.Count) ? ViewStates.Visible : ViewStates.Gone;
+            // Search opens the find-a-person field; it stays while it holds words.
+            filter.Visibility = searching || trimmed.Length > 0 ? ViewStates.Visible : ViewStates.Gone;
+        }
+    }
+
+    // The row a list position shows, or null for the pile's label or a stale position.
+    private ThreadRow? RowAt(int position) =>
+        position >= 0 && position < deskEntries.Count && deskEntries[position].Row is var row and >= 0 && row < shownRows.Count
+            ? shownRows[row]
+            : null;
+
+    private void OpenSearch()
+    {
+        searching = true;
+        if (filter is not null)
+        {
+            filter.Visibility = ViewStates.Visible;
+            filter.Focus();
         }
     }
 

@@ -97,6 +97,16 @@ public class FilterField : LinearLayout
     /// Empties the field. Clearing is a decision, not an edit in progress, so it commits at
     /// once rather than waiting for focus to leave.
     /// </summary>
+    /// <summary>Puts the cursor in the field and raises the keyboard, for a screen's Search.</summary>
+    public void Focus()
+    {
+        input.RequestFocus();
+        if (Context?.GetSystemService(Context.InputMethodService) is Android.Views.InputMethods.InputMethodManager keyboard)
+        {
+            keyboard.ShowSoftInput(input, Android.Views.InputMethods.ShowFlags.Implicit);
+        }
+    }
+
     public void Clear()
     {
         input.Text = string.Empty;

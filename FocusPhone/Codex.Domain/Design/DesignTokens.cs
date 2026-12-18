@@ -266,6 +266,38 @@ public static class DesignTokens
     }
 
     /// <summary>
+    /// Post's stationery on the desk (the owner's approved Mailbox, Phase 2 design): each piece's paper and its edge.
+    /// The note card and the band's tape are the shared material tones (<c>Storyworthtelling.Paper.MaterialTokens</c>);
+    /// manila and kraft are new. The desk under them is the owner's drawn wood, with a flat fallback here.
+    /// </summary>
+    public static class Stationery
+    {
+        public const string Card = "#FFFEF8";
+        public const string CardEdge = "#D9D0BC";
+        public const string Manila = "#F0E0BC";
+        public const string ManilaEdge = "#CDB27A";
+        public const string Kraft = "#DFC59D";
+        public const string KraftEdge = "#BFA071";
+        public const string Band = "#F4ECCE";
+        public const string BandEdge = "#CDBF95";
+        public const string Desk = "#CE9457";
+
+        /// <summary>A piece's corner: paper is nearly square.</summary>
+        public const int RadiusDp = 2;
+
+        /// <summary>How far an older piece behind the top one is turned, in degrees, alternating either way.</summary>
+        public const float CornerTurnDegrees = 2f;
+
+        /// <summary>The postmark's ink: Post's mark at a little under half strength, so it stamps without shouting.</summary>
+        public const byte PostmarkAlpha = 115;
+
+        public const int PostmarkWidthDp = 40;
+        public const int PostmarkHeightDp = 28;
+        public const int AvatarDp = 40;
+        public const int KindMarkDp = 16;
+    }
+
+    /// <summary>
     /// Type scale in Android scaled pixels (sp), per DESIGN.md §4's reworked scale —
     /// bigger, with more contrast at the top. Display is Serif <b>Black</b> and is the
     /// largest thing on a screen; Countdown and CoverTitle sit outside the reading

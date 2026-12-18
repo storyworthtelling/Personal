@@ -124,6 +124,22 @@ public static class TabGlyphs
     public const string BookShelf =
         "M3 21H21M5 4H8.5V21H5ZM10.5 6H14V21H10.5ZM15.5 7.5L18.5 6.5L21.5 19.5L18.5 20.5Z";
 
+    /// <summary>Post's Mailbox: a text, as a postcard with its dividing line (the owner's approved mock-up, Dec 2026).</summary>
+    public const string Postcard =
+        "M2.5 5H21.5V19H2.5ZM14 9V15";
+
+    /// <summary>Post's Mailbox: a mail, as a written letter.</summary>
+    public const string Letter =
+        "M5 2.5H19V21.5H5ZM8 7.5H16M8 12H16M8 16.5H12.5";
+
+    /// <summary>Post's Mailbox: a call or a voicemail, as a sealed envelope.</summary>
+    public const string Envelope =
+        "M2.5 5H21.5V19H2.5ZM2.5 6L12 13.5L21.5 6";
+
+    /// <summary>Post's Mailbox: a mail carrying a file, as a tied parcel.</summary>
+    public const string Parcel =
+        "M3 4.5H21V19.5H3ZM12 4.5V19.5M3 12H21";
+
     /// <summary>Foreword's Today.</summary>
     public const string Sunrise =
         "M3 16.5H21M7 20.5H17M7 16.5A5 5 0 0 1 17 16.5M12 4V7M5 8.5L7 10.5M19 8.5L17 10.5";
@@ -164,5 +180,9 @@ public static class TabGlyphs
         [nameof(BookShelf)] = BookShelf,
         [nameof(Sunrise)] = Sunrise,
         [nameof(Checklist)] = Checklist,
+        [nameof(Postcard)] = Postcard,
+        [nameof(Letter)] = Letter,
+        [nameof(Envelope)] = Envelope,
+        [nameof(Parcel)] = Parcel,
     };
 }
