@@ -44,6 +44,8 @@ public static class PolicyManager
         var policyContext = BuildPolicyContext(context);
 
         Apply(context, PolicyPlanBuilder.Build(policyContext));
+        // The owner's choices go to Drive for Hardcover (Hardcover plan, release 1), only when they changed.
+        LockdownBackup.AfterPolicyPass(context);
     }
 
     private static PolicyContext BuildPolicyContext(Context context)

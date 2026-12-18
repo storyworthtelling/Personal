@@ -16,6 +16,12 @@ public static class SuiteApps
     /// </summary>
     public const string OwnerPackagePrefix = "com.storyworthtelling.";
 
+    /// <summary>
+    /// Hardcover, the device owner that holds the lockdown once it moves out of Flyleaf (Hardcover/HARDCOVER-PLAN.md).
+    /// Frozen from its first build: Android recognises an update only by an unchanged package.
+    /// </summary>
+    public const string HardcoverPackage = "com.storyworthtelling.hardcover";
+
     public static bool IsOwnApp(string package) =>
         package.StartsWith(OwnerPackagePrefix, StringComparison.Ordinal);
 }

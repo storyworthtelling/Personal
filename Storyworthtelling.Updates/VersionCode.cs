@@ -133,6 +133,10 @@ public static class SuiteVersionBands
         // above that and lets it upgrade in place. Its display version is 2.0.x regardless.
         new("com.storyworthtelling.dailyloader", 7, 609_999_999, ApkForm.Phone),
 
+        // Hardcover takes the lockdown out of Flyleaf (Hardcover/HARDCOVER-PLAN.md, H35). A new package with nothing
+        // shipped before; band 2 is unused by any other app.
+        new(SuiteApps.HardcoverPackage, 2, 0, ApkForm.Phone),
+
         // Pulp (P12) is a new package with nothing shipped before; band 9 is unused by any other app.
         new("com.storyworthtelling.pulp", 9, 0, ApkForm.Phone),
 
@@ -148,5 +152,9 @@ public static class SuiteVersionBands
         new("com.storyworthtelling.focusphone.audio", WatchBand, 0, ApkForm.Watch),
         new("com.storyworthtelling.constitution", WatchBand, 0, ApkForm.Watch),
         new("com.storyworthtelling.watch.point", WatchBand, 0, ApkForm.Watch),
+
+        // The Point installer moves to Hardcover's package in its release 2 (H8), so the watch channel follows the device
+        // owner. Registered with Hardcover's phone band so the two land together.
+        new(SuiteApps.HardcoverPackage, WatchBand, 0, ApkForm.Watch),
     ];
 }

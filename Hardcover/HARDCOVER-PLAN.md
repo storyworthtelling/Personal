@@ -103,19 +103,31 @@ Shared constants (component names, actions, authority, permissions) live in one 
 
 ---
 
-## 4. Release 1 — Flyleaf prepares (Flyleaf only)
+## 4. Release 1 — Flyleaf prepares (Flyleaf only) — **built, 18 Dec 2026**
 
-Nothing visible changes. Flyleaf becomes able to hand over.
+Nothing visible changes except the shelf's Block, which is now Unshelf. Flyleaf becomes able to hand over.
 
-1. **Transfer support.** `Resources/xml/device_admin.xml` gains `<support-transfer-ownership/>`. The receiver gains `OnTransferOwnershipComplete` (log only). Guard: `FrozenInvariantsTests` reads it.
-2. **The sealed lockdown file.** A new `Codex.Infrastructure/Lockdown/LockdownFile` over `SealedDriveFile` writes `storyworthtelling-hardcover-sealed.json` after every policy pass whose inputs changed. It carries the unlock delay and state, the approved apps, the owner's suspend list (today's blocklist, with Google and suite apps filtered out by `HardBlock.OwnerBlocks`), sign-in sites, reset-protection ids, the Play rating book and the hotspot-gate memory, and holds a `Schema` number. Under G14, it never writes over a file it cannot open. The pure codec (`LockdownSnapshot`, `LockdownSnapshotCodec`) lives in a new root library, `Storyworthtelling.Lockdown` (net10.0, BCL only, with its own `.Tests`), so both apps compile one codec. Tests first: round trip, an unknown field kept (`[JsonExtensionData]`), a newer schema refused, an empty list kept as empty and not as missing.
-3. **Unshelf.** Flyleaf's long-press **Block** becomes **Unshelf**. It goes into a new `UnshelvedStore` (prefs `unshelved`) and hides at once, undo-first. In this release it still writes the old blocklist too, so the lockdown is unchanged. Copy follows §15 (sentence case, no glyphs). `FixedWordingTests` reads it.
-4. **Band 2 registered** in `SuiteVersionBands` for `com.storyworthtelling.hardcover`, phone form. Add the watch-form row for Hardcover's package at band 11 now, so release 3's installer lands cleanly.
-5. **The update channel accepts Hardcover.** No code: it is a `com.storyworthtelling.` phone APK, so `SiblingUpdatePlan` installs it once published. A test pins that a not-yet-installed Hardcover is a candidate.
+1. **Transfer support (correction).** Android requires `<support-transfer-ownership/>` on the admin that *receives* ownership, not the one that gives it away. So Hardcover's receiver declares it in release 2. Flyleaf declares it now so that Hardcover can hand ownership **back** if release 3 has to be undone. `FocusDeviceAdminReceiver.OnTransferOwnershipComplete` logs `TRANSFER received device ownership` and re-applies the whole policy. Guard: `Codex.Tests/Guard/OwnershipTransferReadyTests`.
+2. **The sealed lockdown file.** `Storyworthtelling.Lockdown` (a new root library over `Storyworthtelling.Voice`, tests in `Storyworthtelling.Lockdown.Tests`) holds:
+   - `LockdownSnapshot`, its codec and its fingerprint. Lists are sorted and written once; a newer build's fields are kept on the way back; a newer schema is refused; the fingerprint leaves out when the file was written.
+   - `LockdownFile` over `SealedDriveFile`. It never writes over a file that won't open, a newer one, or one that isn't a lockdown. It skips the write when Drive already holds the same lockdown, and reads again after a conflict.
 
-**Done when:** Flyleaf's tests are green, the head compiles here, and the device check (group A) shows the sealed file in Drive opening with the passphrase.
+   The snapshot carries:
+   - the Admin delay;
+   - whether debugging has been locked down;
+   - the approved apps and whether they were seeded;
+   - the suspended apps (`HardBlock.OwnerBlocks` of the blocklist);
+   - sign-in sites and reset-protection ids;
+   - the Play rating book, as its own codec wrote it.
 
----
+   **It deliberately leaves out** whether an Admin session is open or counting down (a session must never cross to another app or phone), the hotspot gate's memory (per boot, rebuilt in two minutes) and the shelf.
+
+   `Codex.Infrastructure/Lockdown/LockdownBackupPlan` builds the snapshot and decides whether it is due. `Flyleaf.Android/LockdownBackup` runs after every policy pass and after an Admin-delay change: only on the device owner, only when signed in, one run at a time. It logs one line in words (`LOCKDOWN backup written`) and remembers the fingerprint Drive confirmed (prefs `lockdown-backup`).
+3. **Unshelf.** The long-press **Block** is now **Unshelf** (key action `flyleaf.unshelf`), undone from the dog-ear ("Undo unshelving …"). `Codex.Domain/Apps/Unshelving` is the list, kept by `UnshelvedStore` (prefs `unshelved`). The first read seeds it once from the blocklist, so every book already off the shelf stays off. The shelf hides what either list holds. In this release Unshelf still blocks, and Admin's Unblock also puts the book back, so the lockdown is unchanged.
+4. **Bands.** `SuiteApps.HardcoverPackage` is `com.storyworthtelling.hardcover`. `SuiteVersionBands` has it at band 2 (phone) and band 11 (watch). Guard: `Storyworthtelling.Updates.Tests/HardcoverChannelTests`, including that Flyleaf's custodian installs a first Hardcover APK.
+5. **CI.** The new suite runs in `build-shared-libs.yml`. `Storyworthtelling.Lockdown/**` is in the path filters of `build-flyleaf`, `build-post`, `build-plate` and `test-focusphone`.
+
+**Verified here:** every suite that reaches the change (Lockdown 25, Updates 207, Codex 4,435, RepoGuards 555, Watch 3,056), the leak scan, and Flyleaf's C# compiling. The Java step could not run, because dl.google.com is blocked in this sandbox; CI's PR build check covers it. **Device check (group A):** the sealed file appears in Drive after a policy pass, opens with the passphrase, and isn't rewritten while nothing changes; Unshelf and its undo; a book blocked before the update is still off the shelf after it.
 
 ## 5. Release 2 — Hardcover ships passive
 

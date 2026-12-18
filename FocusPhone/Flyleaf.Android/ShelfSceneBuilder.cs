@@ -20,7 +20,9 @@ public class ShelfSceneBuilder(Context context)
         var launcherIntent = new Intent(Intent.ActionMain);
         launcherIntent.AddCategory(Intent.CategoryLauncher);
 
-        var blocked = new BlocklistStore(context).Load().BlockedPackages.ToHashSet();
+        // Off the shelf: what the owner unshelved and, until Hardcover holds the suspend, what is blocked.
+        var blocked = Unshelving.OffTheShelf(new UnshelvedStore(context).Load(), new BlocklistStore(context).Load().BlockedPackages)
+            .ToHashSet();
         var browsers = BrowserPackages(packageManager);
 
         var trayApps = new List<TrayApp>();

@@ -294,6 +294,7 @@ public class UnlockActivity : Activity
             return;
         }
         store!.Save(machine);
+        LockdownBackup.AfterPolicyPass(this);
         inlineStatus = $"Admin mode delay set to {UnlockDelayText.Format(delay)}. It applies to the next request.";
         Render();
     }
@@ -386,6 +387,9 @@ public class UnlockActivity : Activity
                 var categorizer = new AppCategorizer(data);
                 categorizer.Unblock(package);
                 blocklistStore.Save(categorizer.Export());
+                // Unblocking puts the book back on the shelf too: the two were one act before Unshelf.
+                var shelf = new UnshelvedStore(this);
+                shelf.Save(shelf.Load().PutBack(package));
                 new PolicyAuditStore(this).Record(
                     Codex.Domain.Policy.PolicyEventKind.AppUnblocked, $"Unblocked {package}");
                 PolicyManager.ApplyCurrentPolicy(this);

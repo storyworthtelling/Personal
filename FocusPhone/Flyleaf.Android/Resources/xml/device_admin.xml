@@ -4,4 +4,7 @@
     <wipe-data />
     <disable-camera />
   </uses-policies>
+  <!-- Lets Hardcover hand device ownership back to Flyleaf if the move has to be undone (Hardcover plan,
+       release 1). Android refuses a transfer to an admin without this, and says so only then. -->
+  <support-transfer-ownership />
 </device-admin>
