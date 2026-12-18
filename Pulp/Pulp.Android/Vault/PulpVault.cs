@@ -107,10 +107,12 @@ internal sealed class PulpVault
         {
             result = await Access().Service.PublishAsync(vault => vault with
             {
-                Pulp = new PulpSecrets(
-                    VaultKeys.Merge(vault.Pulp.StreamingAvailabilityKey, Typed(PulpCredentialIds.StreamingAvailability)),
-                    VaultKeys.Merge(vault.Pulp.OmdbKey, Typed(PulpCredentialIds.Omdb)),
-                    VaultKeys.Merge(vault.Pulp.YouTubeKey, Typed(PulpCredentialIds.YouTube))),
+                // An edit of the section, so the retired rating key and anything a newer build wrote are kept.
+                Pulp = vault.Pulp with
+                {
+                    StreamingAvailabilityKey = VaultKeys.Merge(vault.Pulp.StreamingAvailabilityKey, Typed(PulpCredentialIds.StreamingAvailability)),
+                    YouTubeKey = VaultKeys.Merge(vault.Pulp.YouTubeKey, Typed(PulpCredentialIds.YouTube)),
+                },
             }, cancellationToken);
         }
         catch (Exception exception) when (!CancellationVerdict.IsUserCancel(exception, cancellationToken))
@@ -173,7 +175,6 @@ internal sealed class PulpVault
     private static string ValueOf(PulpSecrets keys, string credentialId) => credentialId switch
     {
         PulpCredentialIds.StreamingAvailability => keys.StreamingAvailabilityKey,
-        PulpCredentialIds.Omdb => keys.OmdbKey,
         PulpCredentialIds.YouTube => keys.YouTubeKey,
         _ => throw new ArgumentOutOfRangeException(nameof(credentialId), credentialId, "Not one of Pulp’s keys."),
     };

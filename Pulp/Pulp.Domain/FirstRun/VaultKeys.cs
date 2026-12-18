@@ -4,7 +4,7 @@ namespace Pulp.Domain.FirstRun;
 public sealed record VaultKey(string CredentialId, string Name);
 
 /// <summary>
-/// The three household keys the Vault page shows (D142, D285), how what the owner types merges into
+/// The two household keys the Vault page shows (D142, D285; the rating key retired by D374), how what the owner types merges into
 /// the vault's Pulp section, and when a rejection still stands. The ids are the ones the clients report
 /// health under (<c>PulpCredentialIds</c>), restated here because the Domain references nothing; a test
 /// holds the two together.
@@ -14,7 +14,6 @@ public static class VaultKeys
     public static IReadOnlyList<VaultKey> All { get; } =
     [
         new("streaming-availability", "Streaming Availability"),
-        new("omdb", "OMDb"),
         new("youtube", "YouTube"),
     ];
 

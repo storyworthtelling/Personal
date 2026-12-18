@@ -288,8 +288,9 @@ public sealed record TidalSecrets(
     public Dictionary<string, JsonElement>? ExtensionData { get; init; }
 }
 
-// Pulp's household API keys: the streaming-availability service, the rating service behind the
-// rating chip, and the video service for trailers and league highlights. Written to Drive under the
+// Pulp's household API keys: the streaming-availability service and the video service for trailers
+// and league highlights. OmdbKey is retired (Pulp's D374: ratings need no key now) and kept only so a
+// vault written before it still round-trips; Pulp writes back whatever it holds. Written to Drive under the
 // key "Pulp", with these three inner names exactly — see above.
 public sealed record PulpSecrets(
     string StreamingAvailabilityKey = "",

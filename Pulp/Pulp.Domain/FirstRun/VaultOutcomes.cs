@@ -53,8 +53,8 @@ public static class VaultOutcomes
         VaultRestoreOutcome.NotSignedIn => "Sign in with Google so Pulp can find the vault in Drive.",
         VaultRestoreOutcome.NoPassphrase => "Enter the vault passphrase to bring Pulp’s keys back.",
         VaultRestoreOutcome.NoVaultYet => "There is no vault in Drive yet. Add the keys in Vault and Save to make one.",
-        VaultRestoreOutcome.Opened when keysPresent >= FirstRunPlan.KeyCount => "The vault is open, and all three keys came with it.",
-        VaultRestoreOutcome.Opened => $"The vault is open; {keysPresent} of the three keys came with it. Add the others in Vault.",
+        VaultRestoreOutcome.Opened when keysPresent >= FirstRunPlan.KeyCount => "The vault is open, and both keys came with it.",
+        VaultRestoreOutcome.Opened => $"The vault is open; {keysPresent} of the two keys came with it. Add the other in Vault.",
         _ => null,
     };
 

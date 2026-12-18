@@ -40,8 +40,8 @@ public sealed record FirstRunState(
 /// </summary>
 public static class FirstRunPlan
 {
-    /// <summary>Pulp's household keys: Streaming Availability, the rating source and the trailer source.</summary>
-    public const int KeyCount = 3;
+    /// <summary>Pulp's household keys: Streaming Availability and the trailer source (the rating source needs none since D374).</summary>
+    public const int KeyCount = 2;
 
     public static FirstRunStep Next(FirstRunState state)
     {

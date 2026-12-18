@@ -8,7 +8,7 @@ using Storyworthtelling.Voice.Secrets;
 namespace Pulp.App;
 
 /// <summary>
-/// Pulp's three keys, read from the vault's Pulp section through the FocusPhone heads' own vault
+/// Pulp's two keys, read from the vault's Pulp section through the FocusPhone heads' own vault
 /// access (<see cref="SecretsVaultAccess"/> + <see cref="VaultPassphraseStore"/> +
 /// <see cref="VoiceGoogleAccount"/>). Until a refresh finds them — no passphrase, no Google account,
 /// or no vault yet — the keys are empty and every client takes its MissingKey path, which is how a

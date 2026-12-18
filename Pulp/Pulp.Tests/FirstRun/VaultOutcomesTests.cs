@@ -42,8 +42,8 @@ public class VaultOutcomesTests
     [Fact]
     public void AnOpenedVaultCountsTheKeysItHeld()
     {
-        Assert.Equal("The vault is open, and all three keys came with it.", VaultOutcomes.Sentence(VaultRestoreOutcome.Opened, 3));
-        Assert.Equal("The vault is open; 1 of the three keys came with it. Add the others in Vault.", VaultOutcomes.Sentence(VaultRestoreOutcome.Opened, 1));
+        Assert.Equal("The vault is open, and both keys came with it.", VaultOutcomes.Sentence(VaultRestoreOutcome.Opened, 2));
+        Assert.Equal("The vault is open; 1 of the two keys came with it. Add the other in Vault.", VaultOutcomes.Sentence(VaultRestoreOutcome.Opened, 1));
     }
 
     [Theory]

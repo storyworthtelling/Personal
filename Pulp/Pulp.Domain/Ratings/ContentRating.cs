@@ -22,7 +22,8 @@ public enum RatingStep
 }
 
 /// <summary>
-/// A title's rating as the rating source gave it (OMDb's <c>Rated</c>), read into one of the two
+/// A title's rating as the rating source gave it (Wikidata's published US certification, else
+/// Claude's guess, D374), read into one of the two
 /// systems Pulp knows — MPA film and US TV — or unrated. Anything outside those two (historic
 /// "Approved", "Passed", foreign or invented codes, "N/A") is unrated rather than guessed at: an
 /// unrated title is hidden from a child (D128), which is the safe direction for a code nobody mapped.
@@ -49,11 +50,12 @@ public sealed record ContentRating
             ["TV-MA"] = (RatingSystem.UsTv, RatingStep.Mature),
         };
 
-    private ContentRating(RatingSystem system, string code, RatingStep? step)
+    private ContentRating(RatingSystem system, string code, RatingStep? step, bool isGuess = false)
     {
         System = system;
         Code = code;
         Step = step;
+        IsGuess = isGuess;
     }
 
     /// <summary>No rating either system recognises.</summary>
@@ -68,6 +70,26 @@ public sealed record ContentRating
     public RatingStep? Step { get; }
 
     public bool IsRated => Step is not null;
+
+    /// <summary>
+    /// Whether Claude guessed this rating because no published one was found (D374). A guess counts
+    /// like any rating for a child's ceiling — the parent's allow and block still win — but says it is
+    /// a guess wherever it is shown.
+    /// </summary>
+    public bool IsGuess { get; }
+
+    /// <summary>This rating marked as a guess; unrated stays unrated, since there is nothing to guess at.</summary>
+    public ContentRating AsGuess() => IsRated ? new ContentRating(System, Code, Step, isGuess: true) : Unrated;
+
+    /// <summary>
+    /// The most restrictive of several ratings (a title re-rated, or rated twice), so a child is never
+    /// shown a title on its mildest certificate; none rated is unrated.
+    /// </summary>
+    public static ContentRating MostRestrictive(IEnumerable<ContentRating> ratings)
+    {
+        ArgumentNullException.ThrowIfNull(ratings);
+        return ratings.Where(rating => rating.IsRated).MaxBy(rating => (int)rating.Step!.Value) ?? Unrated;
+    }
 
     /// <summary>Reads a raw rating whatever its casing, spacing or dash; unknown is unrated.</summary>
     public static ContentRating Parse(string? raw)
