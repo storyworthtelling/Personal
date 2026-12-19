@@ -556,6 +556,30 @@ public sealed class MusicLibrary(
         });
     }
 
+    /// <summary>Whether a music run is stored to come back to.</summary>
+    public bool HasQueue => queueStore.Load().Count > 0;
+
+    /// <summary>
+    /// Picks the stored music run back up where it was left (Playing's switch, owner's request, Dec 2026): the song
+    /// last played, at its saved position, the rest of the run behind it. Songs the library no longer holds are left out.
+    /// </summary>
+    public void ResumeQueue() => playback.WhenReady(() =>
+    {
+        Restore();
+        var songs = Catalog.Songs().ToDictionary(track => track.Id, StringComparer.Ordinal);
+        var tracks = queue.Items.Where(songs.ContainsKey).Select(id => songs[id]).ToList();
+        var saved = progress.Load();
+        if (QueueResume.Pick([.. tracks.Select(track => track.Id)], saved) is not { } point)
+        {
+            return;
+        }
+
+        var book = new PlaybackProgressBook(saved);
+        var startMs = book.Resume(point.Id) is { } at ? (long)at.TotalMilliseconds : 0L;
+        playback.Start(MediaKind.Music, [.. tracks.Select(BuildItem)], point.Index, startMs, 1.0f, skipSilence: false);
+        listening.BeginSelection(tracks, point.Index, PlaybackLaunch.Album, book.IsComplete);
+    });
+
     /// <summary>
     /// Adds to the end of the music run — the only thing that builds a queue up
     /// rather than replacing it.

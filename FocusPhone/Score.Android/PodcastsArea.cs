@@ -723,6 +723,24 @@ public sealed class PodcastsArea : ScoreArea
         Invalidate();
     }
 
+    /// <summary>Whether a run of episodes is stored to come back to.</summary>
+    public bool HasQueue => queue.Items.Count > 0;
+
+    /// <summary>
+    /// Picks the stored run of episodes back up where it was left (Playing's switch, owner's request, Dec 2026): the
+    /// episode last played, at its saved position less the catch-up rewind, as starting it from the queue does.
+    /// </summary>
+    public void ResumeQueue()
+    {
+        var playable = queue.Items
+            .Where(id => episodes.Any(episode => episode.Id == id && episode.AudioUrl is not null))
+            .ToList();
+        if (QueueResume.Pick(playable, progressStore.Load()) is { } point)
+        {
+            PlayQueue(point.Id);
+        }
+    }
+
     private void PlayQueue(string startId)
     {
         status = null;

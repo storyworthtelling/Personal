@@ -21,6 +21,9 @@ namespace Score;
 /// (lyrics following along for music, show notes for a podcast), and a long press opens a card with the whole queue,
 /// shuffle, repeat, the equalizer and choosing the art. A podcast's speed stays on the page, under where you are.
 /// </summary>
+/// <summary>The two stored queues Playing switches between, each with whether there is anything to go back to.</summary>
+public sealed record QueueSides(Func<bool> HasMusic, Action ResumeMusic, Func<bool> HasPodcasts, Action ResumePodcasts);
+
 public sealed class PlayingArea : ScoreArea
 {
     private const int PickArtCode = 7301;
@@ -28,6 +31,8 @@ public sealed class PlayingArea : ScoreArea
     private readonly ScorePlayback playback;
     private readonly Func<string?, string?> artRefFor;
     private readonly Action openMusic;
+    private readonly QueueSides sides;
+    private readonly PlaybackProgressStore progressStore;
     private readonly ArtworkOverrideStore artworkStore;
     private readonly PlaybackSettingsStore settingsStore;
     private readonly PodcastArtworkCache podcastArtwork;
@@ -62,10 +67,15 @@ public sealed class PlayingArea : ScoreArea
     /// <param name="artRefFor">A song's cover in the library, by its media id, for the up-next clippings and a
     /// song whose file carries no art of its own.</param>
     /// <param name="openMusic">Turns the binder to Music, from the empty page.</param>
-    public PlayingArea(Android.App.Activity host, ScorePlayback playback, Func<string?, string?> artRefFor, Action openMusic)
+    /// <param name="sides">The stored music and podcast queues the switch at the top moves between.</param>
+    public PlayingArea(
+        Android.App.Activity host, ScorePlayback playback, Func<string?, string?> artRefFor, Action openMusic,
+        QueueSides sides, PlaybackProgressStore progressStore)
         : base(host)
     {
         this.playback = playback;
+        this.sides = sides;
+        this.progressStore = progressStore;
         this.artRefFor = artRefFor;
         this.openMusic = openMusic;
         artworkStore = new ArtworkOverrideStore(host);
@@ -87,7 +97,10 @@ public sealed class PlayingArea : ScoreArea
         builtEmpty = !HasSomething;
         if (builtEmpty)
         {
-            page.AddView(BuildEmpty());
+            var empty = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+            empty.AddView(BuildSides());
+            empty.AddView(BuildEmpty());
+            page.AddView(empty);
             return page;
         }
 
@@ -95,7 +108,9 @@ public sealed class PlayingArea : ScoreArea
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
         column.SetPadding(0, 0, 0, PaperTheme.Dp(Host, DesignTokens.Space.X4));
 
+        column.AddView(BuildSides());
         fromView = PaperUi.Secondary(Host, string.Empty);
+        fromView.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X2), 0, 0);
         column.AddView(fromView);
 
         column.AddView(BuildCover(), new LinearLayout.LayoutParams(
@@ -139,6 +154,53 @@ public sealed class PlayingArea : ScoreArea
         scrubber = null;
         lyricsScroll = null;
         lyricViews.Clear();
+    }
+
+    /// <summary>
+    /// Music · Podcasts: which stored queue is on. The lit side is what is playing; nothing is lit when nothing is. A
+    /// side with no queue behind it is dimmed, never dropped.
+    /// </summary>
+    private View BuildSides()
+    {
+        var on = !HasSomething ? -1 : playback.Kind == MediaKind.Podcast ? 1 : 0;
+        return PaperUi.Segmented(
+            Host,
+            ["Music", "Podcasts"],
+            index =>
+            {
+                if (index == on)
+                {
+                    return;
+                }
+
+                SaveWhereWeAre();
+                if (index == 0)
+                {
+                    sides.ResumeMusic();
+                }
+                else
+                {
+                    sides.ResumePodcasts();
+                }
+            },
+            on,
+            Tab.Hue,
+            [sides.HasMusic(), sides.HasPodcasts()]);
+    }
+
+    /// <summary>The item playing and how far in, written down before the other queue replaces it.</summary>
+    private void SaveWhereWeAre()
+    {
+        if (playback.Controller is not { } controller || playback.CurrentMediaId is not { } id)
+        {
+            return;
+        }
+
+        controller.Pause();
+        var book = new PlaybackProgressBook(progressStore.Load());
+        var duration = playback.Duration;
+        book.Record(id, playback.Position, duration > TimeSpan.Zero ? duration : null, DateTimeOffset.Now);
+        progressStore.Save(book.Export());
     }
 
     /// <summary>Nothing loaded: say so, and offer the way to something to play.</summary>

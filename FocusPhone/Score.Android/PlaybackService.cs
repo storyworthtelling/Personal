@@ -367,8 +367,11 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         var duration = player.Duration > 0
             ? TimeSpan.FromMilliseconds(player.Duration)
             : (TimeSpan?)null;
+        // Read back first: Playing saves the position of the queue it switches away from (the owner's switch between
+        // the music and podcast queues), and this copy would otherwise write an older one over it.
+        book = new PlaybackProgressBook(progressStore!.Load());
         book.Record(mediaId!, position, duration, DateTimeOffset.Now);
-        progressStore!.Save(book.Export());
+        progressStore.Save(book.Export());
     }
 
     public override void OnDestroy()
