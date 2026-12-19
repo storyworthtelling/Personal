@@ -73,6 +73,19 @@ public static class CoverCache
         }
     }
 
+    /// <summary>Lets go of every size of the picture at <paramref name="path"/>, after the file was replaced.</summary>
+    public static void Forget(string path)
+    {
+        lock (Gate)
+        {
+            foreach (var key in Cached.Keys.Where(key => key.StartsWith(path + "@", StringComparison.Ordinal)).ToList())
+            {
+                Cached.Remove(key);
+                Order.Remove(key);
+            }
+        }
+    }
+
     private static Bitmap? Decode(string path, int targetPx)
     {
         try

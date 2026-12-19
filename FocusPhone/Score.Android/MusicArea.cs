@@ -36,15 +36,48 @@ public sealed class MusicArea : ScoreArea
     private readonly Selection selection = new();
     private readonly DownloadStore downloads;
     private bool naming;
+    private readonly ArtistPhotoFiles photos;
+    private string? photoFor;
+    private string? photoProblem;
+
+    private const int PickPhotoCode = 7302;
 
     public MusicArea(Activity host, MusicLibrary library) : base(host)
     {
         this.library = library;
         downloads = new DownloadStore(host);
+        photos = new ArtistPhotoFiles(host);
         library.Changed += Invalidate;
     }
 
     public override BinderArea Tab => new("Music", TabGlyphs.Note, PaperTheme.ProgressMark, PaperTheme.ProgressFill);
+
+    private bool Browsing => library.IsSignedIn && library.HasFolder && editor is null;
+
+    private string? OpenArtist => view == MusicView.Artists ? narrowed?.Name : null;
+
+    // The page is named for what is open on it (the approved boards): the album, the artist, the list.
+    public override string Title => !Browsing ? base.Title
+        : openAlbum is { } album ? album.Name
+        : narrowed is { } open ? open.Name
+        : view == MusicView.Menu ? base.Title
+        : view.ToString();
+
+    // Back is named for where it goes: the artist an album was opened from, the list, then Music.
+    public override string? HeaderBack => !Browsing || view == MusicView.Menu ? null
+        : openAlbum is not null && OpenArtist is { } artist ? artist
+        : openAlbum is not null || narrowed is not null ? view.ToString()
+        : base.Title;
+
+    public override string? HeaderLine => !Browsing ? null
+        : openAlbum is { } album ? AlbumWords.Line(album with
+        {
+            Tracks = library.Catalog.TracksInAlbum(album.AlbumArtist, album.Name),
+        })
+        : OpenArtist is { } artist ? ArtistWords.Line(
+            library.Catalog.AlbumsByArtist(artist), library.Catalog.TracksByArtist(artist))
+        : view == MusicView.Menu && !selection.IsActive ? "Pick a way in"
+        : null;
 
     public override bool GoBack()
     {
@@ -167,19 +200,8 @@ public sealed class MusicArea : ScoreArea
 
     private View BuildBrowse()
     {
-        var container = new LinearLayout(Host) { Orientation = Orientation.Vertical };
-
-        var head = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
-        head.SetGravity(GravityFlags.CenterVertical);
-        head.AddView(PaperUi.Heading(Host, view.ToString()),
-            new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
-        head.AddView(PaperUi.QuietButton(Host, "Shuffle", () => library.PlayShuffled(library.Catalog.Songs())));
-        if (AudioEffects.HasEqualizer)
-        {
-            head.AddView(PaperUi.QuietButton(Host, "EQ", () => Host.StartActivity(new Intent(Host, typeof(EqualizerActivity)))));
-        }
-
-        container.AddView(head);
+        // Score paper under every level (the approved boards); the clippings and the lists lie on it.
+        var container = new LinearLayout(Host) { Orientation = Orientation.Vertical, Background = new ScorePaperGround(Host) };
 
         if (!string.IsNullOrEmpty(library.Status))
         {
@@ -226,7 +248,7 @@ public sealed class MusicArea : ScoreArea
                 // than needing a second one drawn for it.
                 return openAlbum is { } artistAlbum
                     ? BuildAlbum(artistAlbum)
-                    : BuildArtistAlbums(artist.Name);
+                    : BuildArtist(artist.Name);
 
             case MusicView.Artists:
                 var artists = catalog.Artists();
@@ -268,15 +290,60 @@ public sealed class MusicArea : ScoreArea
                 return BuildPlaylists();
 
             default:
-                var items = new[] { "Playlists", "Artists", "Albums", "Songs", "Genres" };
-                return PaperUi.List(Host, [.. items.Select(item => new PaperListRow(item))], position =>
-                {
-                    view = Enum.Parse<MusicView>(items[position]);
-                    query = string.Empty;
-                    Invalidate();
-                });
+                return BuildMenu();
         }
     }
+
+    /// <summary>
+    /// The ways in (the approved "Music" board): Artists, Genres, Albums, Songs and Playlists, each a clipping pasted
+    /// on the score paper with its name and how many on a slip, laid where the board laid them.
+    /// </summary>
+    private View BuildMenu()
+    {
+        var playlistTracks = library.Playlists().Select(list => list.Tracks(library.Catalog.Songs())).ToList();
+        var ways = MusicMenu.Ways(library.Catalog, playlistTracks, photos.Find);
+        var page = new ClippingPage(Host, MusicMenu.HeightDp);
+        var overhang = TapedClipping.Overhang(Host);
+        foreach (var way in ways)
+        {
+            var clipping = new TapedClipping(Host, way.Label, taped: true, acrossTheTop: true,
+                tilt: MusicMenu.Place(way.Way, 1).Tilt);
+            var target = PaperTheme.Dp(Host, CoverGrid.CoverSizeDp * 2);
+            clipping.Window.SetArtwork(Picture(way.ArtRef, target));
+            clipping.Clickable = true;
+            clipping.Click += (_, _) => OpenWay(way.Way);
+            clipping.ContentDescription = $"{way.Label}, {Storyworthtelling.Time.Quantities.Number(way.Count)}";
+            page.Add(clipping, width => MusicMenu.Place(way.Way, width), overhang);
+
+            var slip = PaperSlip.For(Host, way.Label, Storyworthtelling.Time.Quantities.Number(way.Count));
+            slip.ImportantForAccessibility = ImportantForAccessibility.No; // the clipping already says it
+            page.Add(slip, width => SlipUnder(MusicMenu.Place(way.Way, width)));
+        }
+
+        return WrapScroll(page);
+    }
+
+    // A slip pasted over a clipping's lower left corner, a little past its edge, as the board laid them.
+    private static ClippingPlace SlipUnder(ClippingPlace clipping) =>
+        new(clipping.LeftDp - DesignTokens.Space.X1, clipping.TopDp + clipping.HeightDp - DesignTokens.Space.X6,
+            float.NaN, float.NaN, 0);
+
+    private void OpenWay(MusicWay way)
+    {
+        view = way switch
+        {
+            MusicWay.Artists => MusicView.Artists,
+            MusicWay.Genres => MusicView.Genres,
+            MusicWay.Albums => MusicView.Albums,
+            MusicWay.Songs => MusicView.Songs,
+            _ => MusicView.Playlists,
+        };
+        query = string.Empty;
+        Invalidate();
+    }
+
+    // A picture is a file path for a cover or an artist's photo; both decode the same way.
+    private static Android.Graphics.Bitmap? Picture(string? path, int targetPx) => CoverCache.Get(path, targetPx);
 
     /// <summary>
     /// The playlists level, and the editor that sits below it.
@@ -387,70 +454,186 @@ public sealed class MusicArea : ScoreArea
     }
 
     /// <summary>
-    /// The album, opened (the approved Screen 2, fourth frame). Tapping an album used
-    /// to start playing it, which meant the library had a browse axis you could not
-    /// browse — the tracks were only ever reachable through Songs.
-    ///
-    /// The header is the 104dp art block the owner chose over the 56dp alternative,
-    /// with the artist beside it because an album carries a second name its title does
-    /// not. The track rows carry no artwork at all: this list is already scoped to one
-    /// record, so every row would repeat the same picture (DESIGN.md §7, Artwork slot).
+    /// The album, opened (the approved "Album" board, Dec 2026): its cover taped on big at the right, the artist's
+    /// photo smaller at the left (a tap opens them), then its songs, numbered, each with its length, the one playing in
+    /// Playing's hue. The whole page scrolls as one, the pictures with it.
     /// </summary>
     private View BuildAlbum(Album album)
     {
         var tracks = library.Catalog.TracksInAlbum(album.AlbumArtist, album.Name);
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
 
-        var head = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
-        var side = PaperTheme.Dp(Host, ArtworkWindow.DetailSizeDp);
-        var art = new ArtworkWindow(Host);
-        art.SetArtwork(CoverCache.Get(album.ArtRef, side));
-        head.AddView(art, new LinearLayout.LayoutParams(side, side));
+        var head = new ClippingPage(Host, AlbumHead.HeightDp);
+        var overhang = TapedClipping.Overhang(Host);
+        var cover = new TapedClipping(Host, album.Name, taped: true, acrossTheTop: true, tilt: AlbumHead.Cover(1).Tilt);
+        cover.Window.SetArtwork(Picture(album.ArtRef, PaperTheme.Dp(Host, CoverGrid.CoverSizeDp * 2)));
+        cover.ContentDescription = $"{album.Name}, the album cover";
+        cover.LongClickable = true;
+        cover.LongClick += (_, _) => ShowAlbumActions(album.Name, tracks);
+        PaperUi.NameLongPress(cover, "More for this album");
+        head.Add(cover, AlbumHead.Cover, overhang);
 
-        var names = new LinearLayout(Host) { Orientation = Orientation.Vertical };
-        names.SetGravity(GravityFlags.CenterVertical);
-        names.SetPadding(PaperTheme.Dp(Host, DesignTokens.Space.X4), 0, 0, 0);
-        names.AddView(PaperUi.Heading(Host, album.Name));
-        names.AddView(PaperUi.Secondary(Host, album.AlbumArtist));
-        names.AddView(PaperUi.Secondary(Host, Storyworthtelling.Time.Quantities.Count(tracks.Count, "track")));
-        head.AddView(names, new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
-
-        head.SetPadding(0, 0, 0, PaperTheme.Dp(Host, DesignTokens.Space.X4));
+        var artistName = tracks.Count > 0 ? tracks[0].DisplayArtist : album.AlbumArtist;
+        var artist = new TapedClipping(Host, artistName, taped: true, acrossTheTop: true, tilt: AlbumHead.Artist(1).Tilt);
+        artist.Window.SetArtwork(Picture(photos.Find(artistName), PaperTheme.Dp(Host, CoverGrid.CoverSizeDp)));
+        artist.Clickable = true;
+        artist.Click += (_, _) => OpenArtistPage(artistName);
+        artist.ContentDescription = $"{artistName}. Opens their page.";
+        head.Add(artist, AlbumHead.Artist, overhang);
+        var slip = PaperSlip.For(Host, artistName, null);
+        slip.ImportantForAccessibility = ImportantForAccessibility.No;
+        head.Add(slip, width => SlipUnder(AlbumHead.Artist(width)));
         column.AddView(head);
 
-        column.AddView(PaperUi.List(Host,
-            [.. tracks.Select(track => new PaperListRow(track.DisplayTitle, track.DisplayArtist))],
-            position => library.PlayTracks(tracks, position),
-            position => ShowTrackActions(tracks[position])));
+        var playing = library.CurrentId;
+        for (var i = 0; i < tracks.Count; i++)
+        {
+            column.AddView(SongLine(tracks, i, tracks[i].Id == playing));
+        }
 
-        return column;
+        return WrapScroll(column);
+    }
+
+    // One song on the album page: its number, its title in the Serif, its length at the right.
+    private View SongLine(IReadOnlyList<Track> tracks, int index, bool playing)
+    {
+        var track = tracks[index];
+        var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
+        row.SetGravity(GravityFlags.CenterVertical);
+        row.SetMinimumHeight(PaperTheme.Dp(Host, DesignTokens.Shape.TouchTargetDp));
+        row.SetPadding(PaperTheme.Dp(Host, DesignTokens.Space.X1), 0, PaperTheme.Dp(Host, DesignTokens.Space.X2), 0);
+
+        var number = PaperUi.Label(Host, AlbumWords.Number(track, index));
+        row.AddView(number, new LinearLayout.LayoutParams(PaperTheme.Dp(Host, DesignTokens.Space.X8), ViewGroup.LayoutParams.WrapContent));
+
+        var title = PaperUi.Body(Host, track.DisplayTitle);
+        title.Typeface = playing ? PaperTheme.SerifSemibold(Host) : PaperTheme.SerifRegular(Host);
+        if (playing)
+        {
+            title.SetTextColor(PaperTheme.ScoreText);
+        }
+
+        row.AddView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+        row.AddView(PaperUi.Label(Host, AlbumWords.Length(track)));
+
+        row.Clickable = true;
+        row.Click += (_, _) => library.PlayTracks(tracks, index);
+        row.LongClickable = true;
+        row.LongClick += (_, _) => ShowTrackActions(track);
+        PaperUi.NameLongPress(row, "More for this song");
+        row.ContentDescription = playing ? $"{track.DisplayTitle}, playing now" : track.DisplayTitle;
+        return row;
+    }
+
+    private void OpenArtistPage(string artist)
+    {
+        view = MusicView.Artists;
+        narrowed = (MusicView.Artists, artist);
+        openAlbum = null;
+        query = string.Empty;
+        Invalidate();
     }
 
     /// <summary>
-    /// An artist, narrowed to their albums rather than a flat, unbrowsable list of every track
-    /// they appear on. Tapping one opens the same album screen <see cref="BuildAlbum"/> already
-    /// draws for the Albums tab — an artist's shelf, not a second album screen.
+    /// An artist (the approved "Artist" board, Dec 2026): their photo held on by two strips of tape, where it came
+    /// from and how to change it beside it, then their albums laid loosely two to a row, each opening the album page.
+    /// The photo is the owner's own for now; looking one up from the artist's site comes next.
     /// </summary>
-    private View BuildArtistAlbums(string artistName)
+    private View BuildArtist(string artistName)
     {
         var albums = library.Catalog.AlbumsByArtist(artistName);
-        var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
-        column.AddView(PaperUi.Heading(Host, artistName));
-        column.AddView(Browse(albums.Count,
-            [.. albums.Select(album => (new PaperListRow(album.Name, album.AlbumArtist, album.ArtRef), album))],
-            Open,
-            album => ShowAlbumActions(album.Name, album.Tracks),
-            asCovers: true), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
-        return column;
+        var overhang = TapedClipping.Overhang(Host);
+        var page = new ClippingPage(Host, width => ArtistHead.ShelfTopDp(width) + ArtistShelf.HeightDp(albums.Count, width));
+
+        var photoPath = photos.Find(artistName);
+        var photo = new TapedClipping(Host, artistName, taped: true, tilt: ArtistHead.Photo(1).Tilt);
+        photo.Window.SetArtwork(Picture(photoPath, PaperTheme.Dp(Host, CoverGrid.CoverSizeDp * 2)));
+        photo.ContentDescription = photoPath is null ? $"No photo of {artistName} yet" : $"{artistName}, your own photo";
+        page.Add(photo, ArtistHead.Photo, overhang);
+
+        var words = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        words.AddView(PaperUi.Secondary(Host, ArtistWords.PhotoSource(photoPath is not null)));
+        var change = PaperUi.QuietButton(Host, ArtistWords.PhotoAction(photoPath is not null), () => PickPhoto(artistName));
+        change.SetTextColor(Tab.Hue);
+        change.SetPadding(0, change.PaddingTop, 0, change.PaddingBottom);
+        words.AddView(change);
+        if (photoProblem is { } problem)
+        {
+            words.AddView(PaperUi.ProblemLine(Host, problem));
+        }
+
+        page.Add(words, width =>
+        {
+            var (left, wide) = ArtistHead.Words(width);
+            return new ClippingPlace(left, ArtistHead.Photo(width).TopDp + DesignTokens.Space.X4, wide, float.NaN, 0);
+        });
+
+        for (var i = 0; i < albums.Count; i++)
+        {
+            var album = albums[i];
+            var at = i;
+            var sleeve = new TapedClipping(Host, album.Name, taped: false, tilt: ArtistShelf.Place(at, 1).Tilt);
+            sleeve.Window.SetArtwork(Picture(album.ArtRef, PaperTheme.Dp(Host, CoverGrid.CoverSizeDp)));
+            sleeve.Clickable = true;
+            sleeve.Click += (_, _) => Open(album);
+            sleeve.LongClickable = true;
+            sleeve.LongClick += (_, _) => ShowAlbumActions(album.Name, album.Tracks);
+            PaperUi.NameLongPress(sleeve, "More for this album");
+            sleeve.ContentDescription = album.Name;
+            page.Add(sleeve, width => Shelved(at, width), overhang);
+
+            var name = PaperUi.Label(Host, album.Name);
+            name.SetTextColor(PaperTheme.Ink);
+            name.ImportantForAccessibility = ImportantForAccessibility.No;
+            page.Add(name, width =>
+            {
+                var shelf = Shelved(at, width);
+                return new ClippingPlace(shelf.LeftDp, shelf.TopDp + shelf.HeightDp + DesignTokens.Space.X1, shelf.WidthDp, float.NaN, 0);
+            });
+        }
+
+        return WrapScroll(page);
+
+        static ClippingPlace Shelved(int index, float width)
+        {
+            var place = ArtistShelf.Place(index, width);
+            return place with { TopDp = place.TopDp + ArtistHead.ShelfTopDp(width) };
+        }
+    }
+
+    private void PickPhoto(string artist)
+    {
+        photoFor = artist;
+        var intent = new Intent(Intent.ActionOpenDocument);
+        intent.AddCategory(Intent.CategoryOpenable!);
+        intent.SetType("image/*");
+        Host.StartActivityForResult(intent, PickPhotoCode);
+    }
+
+    public override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        if (requestCode != PickPhotoCode || resultCode != Result.Ok || data?.Data is not { } picked
+            || photoFor is not { } artist)
+        {
+            return;
+        }
+
+        photoFor = null;
+        _ = KeepPhotoAsync(artist, picked);
+    }
+
+    private async Task KeepPhotoAsync(string artist, Android.Net.Uri picked)
+    {
+        var kept = await photos.SaveAsync(artist, picked);
+        photoProblem = kept ? null : "Couldn’t keep that picture. Try another.";
+        Host.RunOnUiThread(Invalidate);
     }
 
     /// <summary>
     /// A genre, narrowed to its tracks. Deliberately the song list rather than a screen of its
     /// own: no genre screen was ever drawn, and reusing an approved surface scoped to one name
     /// is honest where inventing one is not. (Artists get their own albums shelf instead — see
-    /// <see cref="BuildArtistAlbums"/> — because a genre usually spans too many unrelated albums
+    /// <see cref="BuildArtist"/> — because a genre usually spans too many unrelated albums
     /// to read as one shelf the way an artist's discography does.)
     /// </summary>
     private View BuildNarrowed(string name, IReadOnlyList<Track> tracks)
@@ -683,12 +866,45 @@ public sealed class MusicArea : ScoreArea
     /// than stacking under it: while you are picking, the list is not playing
     /// anything, so a bar about what is playing is the wrong thing in the way.
     /// </summary>
-    public override View? BuildBottomBar() => selection.IsActive
-        ? PaperUi.BottomBar(Host,
-            PaperUi.QuietButton(Host, "Cancel", EndSelection),
-            PaperUi.SecondaryButton(Host, "Play next", () => Queue(next: true)),
-            PaperUi.PrimaryButton(Host, $"Add {selection.Count}", () => Queue(next: false)))
-        : null;
+    public override View? BuildBottomBar()
+    {
+        if (selection.IsActive)
+        {
+            return PaperUi.BottomBar(Host,
+                PaperUi.QuietButton(Host, "Cancel", EndSelection),
+                PaperUi.SecondaryButton(Host, "Play next", () => Queue(next: true)),
+                PaperUi.PrimaryButton(Host, $"Add {selection.Count}", () => Queue(next: false)));
+        }
+
+        if (!Browsing || library.Catalog.Songs().Count == 0)
+        {
+            return null;
+        }
+
+        // The boards' bars: the album's and the artist's own plays, and on the ways in, Search and everything.
+        var catalog = library.Catalog;
+        if (openAlbum is { } album)
+        {
+            var tracks = catalog.TracksInAlbum(album.AlbumArtist, album.Name);
+            return PaperUi.BottomBar(Host,
+                PaperUi.SecondaryButton(Host, "Shuffle", () => library.PlayShuffled(tracks)),
+                PaperUi.PrimaryButton(Host, "Play the album", () => library.PlayTracks(tracks, 0)));
+        }
+
+        if (OpenArtist is { } artist)
+        {
+            var tracks = catalog.TracksByArtist(artist);
+            return PaperUi.BottomBar(Host,
+                PaperUi.SecondaryButton(Host, "Shuffle", () => library.PlayShuffled(tracks)),
+                PaperUi.PrimaryButton(Host, "Play everything", () => library.PlayTracks(tracks, 0)));
+        }
+
+        return view == MusicView.Menu
+            ? PaperUi.BottomBar(Host,
+                PaperUi.SecondaryButton(Host, "Search", () => OpenWay(MusicWay.Songs)),
+                PaperUi.PrimaryButton(Host, "Shuffle everything", () => library.PlayShuffled(catalog.Songs())))
+            : null;
+    }
 
     public override bool ShowsNowPlayingBar => !selection.IsActive;
 

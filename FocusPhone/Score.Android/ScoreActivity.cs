@@ -383,7 +383,22 @@ public class ScoreActivity : Activity
     private void RenderContent()
     {
         headerSlot.RemoveAllViews();
-        headerSlot.AddView(PaperUi.ScreenHeader(this, Active.Title, Active.Tab.Hue));
+        if (Active.HeaderBack is { } back)
+        {
+            headerSlot.AddView(BackLink(back));
+        }
+
+        var header = PaperUi.ScreenHeader(this, Active.Title, Active.Tab.Hue);
+        if (Active.HeaderLine is { } line)
+        {
+            // The line sits under the rule, so the header's own foot padding goes below it instead.
+            header.SetPadding(0, 0, 0, 0);
+            var words = PaperUi.Secondary(this, line);
+            words.SetPadding(0, PaperTheme.Dp(this, DesignTokens.Space.X2), 0, PaperTheme.Dp(this, DesignTokens.Space.X3));
+            header.AddView(words);
+        }
+
+        headerSlot.AddView(header);
 
         content.RemoveAllViews();
         content.AddView(Active.BuildView(), new FrameLayout.LayoutParams(
@@ -407,6 +422,23 @@ public class ScoreActivity : Activity
             bottomBarSlot.AddView(bar);
         }
     }
+
+    // "‹ Music" over the title: the whole line takes the tap, and TalkBack reads where it goes.
+    private View BackLink(string back)
+    {
+        var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        row.SetGravity(GravityFlags.CenterVertical);
+        var label = PaperUi.Label(this, back);
+        label.SetTextColor(Active.Tab.Hue);
+        row.AddView(PaperUi.IconButton(this, "‹", "Back to " + back, GoBackInPage));
+        row.AddView(label);
+        row.Clickable = true;
+        row.Click += (_, _) => GoBackInPage();
+        row.ContentDescription = "Back to " + back;
+        return row;
+    }
+
+    private void GoBackInPage() => Active.GoBack();
 
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
