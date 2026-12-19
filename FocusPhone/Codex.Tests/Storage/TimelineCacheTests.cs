@@ -395,4 +395,24 @@ public class TimelineCacheTests : IDisposable
         Assert.Equal(Codex.Domain.Post.MailClass.Marketing, header.MailClass);
         Assert.Equal(new DateTimeOffset(2026, 6, 10, 9, 5, 0, TimeSpan.Zero), header.TimestampUtc);
     }
+
+    [Fact]
+    public void CorrespondenceCountsEachAddressAndGroupSinceAMomentWithItsNewest()
+    {
+        cache.Upsert(
+        [
+            Item("m1", minute: 1),
+            Item("m2", minute: 7),
+            Item("m3", contactKey: "bob", minute: 2) with { GroupId = "gm:9" },
+            Item("m4", contactKey: "carol", minute: 3) with { GroupId = "gm:9" },
+            new TimelineItem(TimelineItemKind.Message, "alice", new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), "old", true, "m0"),
+        ]);
+
+        var rows = cache.Correspondence(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+
+        var alice = Assert.Single(rows, row => row.ContactKey == "alice");
+        Assert.Equal(2, alice.Pieces);
+        Assert.Equal(new DateTimeOffset(2026, 6, 10, 9, 7, 0, TimeSpan.Zero), alice.Last);
+        Assert.Equal(2, rows.Where(row => row.GroupId == "gm:9").Sum(row => row.Pieces));
+    }
 }
