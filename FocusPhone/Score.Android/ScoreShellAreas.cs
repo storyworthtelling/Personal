@@ -25,8 +25,8 @@ internal static class ScoreShellAreas
 
     public static readonly IReadOnlyList<BinderArea> All =
     [
-        new("Playing", TabGlyphs.PlayCircle, PaperTheme.ProgressMark, PaperTheme.ProgressFill),
-        new("Music", TabGlyphs.Note, PaperTheme.ScoreMark, PaperTheme.ScoreFill),
+        new("Playing", TabGlyphs.PlayCircle, PaperTheme.ScoreMark, PaperTheme.ScoreFill),
+        new("Music", TabGlyphs.Note, PaperTheme.ProgressMark, PaperTheme.ProgressFill),
         new("Podcasts", TabGlyphs.Microphone, PaperTheme.ReferenceMark, PaperTheme.ReferenceFill),
         new("Discover", TabGlyphs.Compass, PaperTheme.PositiveMark, PaperTheme.PositiveFill),
         new("Workout", TabGlyphs.Metronome, PaperTheme.CautionMark, PaperTheme.CautionFill),

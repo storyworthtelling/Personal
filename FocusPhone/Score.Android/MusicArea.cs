@@ -44,7 +44,7 @@ public sealed class MusicArea : ScoreArea
         library.Changed += Invalidate;
     }
 
-    public override BinderArea Tab => new("Music", TabGlyphs.Note, PaperTheme.ScoreMark, PaperTheme.ScoreFill);
+    public override BinderArea Tab => new("Music", TabGlyphs.Note, PaperTheme.ProgressMark, PaperTheme.ProgressFill);
 
     public override bool GoBack()
     {
@@ -605,7 +605,7 @@ public sealed class MusicArea : ScoreArea
 
         if (FilterMatch.IsWarranted(totalRows))
         {
-            var field = new FilterField(Host, "Filter", PaperTheme.ScoreMark);
+            var field = new FilterField(Host, "Filter", Tab.Hue);
             field.SetQuery(query);
             // Only the rows are rebuilt, never the pane: raising Changed on every
             // keystroke would replace the field itself and take the focus, the

@@ -73,7 +73,7 @@ public sealed class PlayingArea : ScoreArea
         podcastArtwork = new PodcastArtworkCache(host);
     }
 
-    public override BinderArea Tab => new("Playing", TabGlyphs.PlayCircle, PaperTheme.ProgressMark, PaperTheme.ProgressFill);
+    public override BinderArea Tab => new("Playing", TabGlyphs.PlayCircle, PaperTheme.ScoreMark, PaperTheme.ScoreFill);
 
     /// <summary>This screen <i>is</i> the current track, so the bar would only repeat it.</summary>
     public override bool ShowsNowPlayingBar => false;
