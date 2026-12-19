@@ -16,6 +16,7 @@ public static class MaterialShaders
     private static Bitmap? markerStreaks;
     private static Bitmap? markerStreaksPressed;
     private static Bitmap? highlighterStreaks;
+    private static Bitmap? crayonWax;
 
     /// <summary>The paper grain: ink flecks at the grain alpha over transparent, one tile texel a device pixel.</summary>
     public static Bitmap PaperGrain => paperGrain ??= Ink(PaperGrainTile.Build());
@@ -37,6 +38,9 @@ public static class MaterialShaders
 
     /// <summary>The highlighter's streaks, as its own alphas.</summary>
     public static Bitmap HighlighterStreaks => highlighterStreaks ??= Rows(Streaks.Highlighter());
+
+    /// <summary>Wax crayon, alpha only: its rows run along the x axis, so a stroke drawn across lays its skips with it.</summary>
+    public static Bitmap CrayonWax => crayonWax ??= Alpha(Materials.CrayonWax.Build());
 
     /// <summary>A repeating shader over <paramref name="bitmap"/>, one texel <paramref name="texel"/> canvas units across.</summary>
     public static BitmapShader Tiled(Bitmap bitmap, float texel)

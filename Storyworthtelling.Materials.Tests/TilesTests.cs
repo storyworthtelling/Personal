@@ -48,6 +48,7 @@ public class TilesTests
         Assert.Equal(PencilTooth.Build().Values, PencilTooth.Build().Values);
         Assert.Equal(Streaks.Marker(), Streaks.Marker());
         Assert.Equal(Streaks.Highlighter(), Streaks.Highlighter());
+        Assert.Equal(CrayonWax.Build().Values, CrayonWax.Build().Values);
     }
 
     [Fact]
@@ -128,6 +129,49 @@ public class TilesTests
     }
 
     [Fact]
+    public void CrayonSkipsAFifthOfThePaperAndThinsAnotherSixth()
+    {
+        var tile = CrayonWax.Build();
+        var count = (double)tile.Values.Length;
+
+        var skipped = tile.Values.Count(value => value == 0) / count;
+        var thin = tile.Values.Count(value => value is > 0 and < 255) / count;
+
+        Assert.InRange(skipped, MaterialStrength.CrayonSkips - 0.01, MaterialStrength.CrayonSkips + 0.01);
+        Assert.InRange(thin, MaterialStrength.CrayonThins - 0.01, MaterialStrength.CrayonThins + 0.01);
+        Assert.All(tile.Values.Where(value => value is > 0 and < 255),
+            value => Assert.Equal(MaterialStrength.CrayonKeeps, value / 255.0, 2));
+    }
+
+    [Fact]
+    public void CrayonSkipsRunAlongTheStrokeNotAcrossIt()
+    {
+        // Wax catches the tops of the paper's fibre as the crayon drags along, so the bare paper it leaves runs in
+        // streaks with the stroke: a skip's neighbour along the row is far likelier bare than its neighbour below.
+        var tile = CrayonWax.Build();
+        bool Bare(int x, int y) => tile.At(x, y) == 0;
+
+        var bare = 0;
+        var alongToo = 0;
+        var belowToo = 0;
+        for (var y = 0; y < tile.Size; y++)
+        {
+            for (var x = 0; x < tile.Size; x++)
+            {
+                if (!Bare(x, y))
+                {
+                    continue;
+                }
+                bare++;
+                alongToo += Bare(x + 1, y) ? 1 : 0;
+                belowToo += Bare(x, y + 1) ? 1 : 0;
+            }
+        }
+
+        Assert.True(alongToo > belowToo * 1.5, $"along {alongToo} of {bare}, below {belowToo}");
+    }
+
+    [Fact]
     public void TheApprovedStrengthsAreTheTable()
     {
         Assert.Equal(0.3, MaterialStrength.PencilKeepsAtLeast);
@@ -141,5 +185,8 @@ public class TilesTests
         Assert.Equal(0.38, MaterialStrength.HighlighterMost);
         Assert.Equal(0.45, MaterialStrength.HighlighterPool);
         Assert.Equal(0.5, MaterialStrength.PressLift);
+        Assert.Equal(0.2, MaterialStrength.CrayonSkips);
+        Assert.Equal(0.15, MaterialStrength.CrayonThins);
+        Assert.Equal(0.55, MaterialStrength.CrayonKeeps);
     }
 }

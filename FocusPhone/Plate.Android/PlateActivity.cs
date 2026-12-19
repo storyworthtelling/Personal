@@ -513,7 +513,18 @@ public class PlateActivity : AppCompatActivity
     private void RenderContent()
     {
         headerSlot.RemoveAllViews();
-        headerSlot.AddView(PaperUi.ScreenHeader(this, Active.Title, Active.Tab.Hue));
+        var header = PaperUi.ScreenHeader(this, Active.Title, Active.Tab.Hue);
+        if (Active.BuildHeaderMark() is { } mark)
+        {
+            var holder = new FrameLayout(this);
+            holder.AddView(header);
+            holder.AddView(mark);
+            headerSlot.AddView(holder);
+        }
+        else
+        {
+            headerSlot.AddView(header);
+        }
 
         content.RemoveAllViews();
         content.AddView(Active.BuildView(), new FrameLayout.LayoutParams(

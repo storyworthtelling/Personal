@@ -98,6 +98,19 @@ public static class MaterialPainters
         return paint;
     }
 
+    /// <summary>
+    /// Readies <paramref name="paint"/> to draw in wax crayon (§2): <paramref name="ink"/> with the wax's skips, one
+    /// texel <see cref="MaterialStrength.CrayonTexelDp"/> on screen. Plate's developing tray, its line and pegs and the
+    /// safelight; the caller sets the style and width.
+    /// </summary>
+    public static Paint Crayon(Paint paint, Color ink, float canvasUnitsPerDp)
+    {
+        paint.AntiAlias = true;
+        paint.Color = ink;
+        paint.SetShader(MaterialShaders.Tiled(MaterialShaders.CrayonWax, MaterialStrength.CrayonTexelDp * canvasUnitsPerDp));
+        return paint;
+    }
+
     /// <summary>The Android path for a glyph's data, built once.</summary>
     public static Path PathFor(string data)
     {
