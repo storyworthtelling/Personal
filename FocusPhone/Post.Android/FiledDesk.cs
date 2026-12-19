@@ -87,7 +87,7 @@ internal static class FiledDesk
     }
 
     // "Filed Nov 30", struck in the Filed tab's ink inside a pencilled box, a little askew.
-    private static View Stamp(Context context, string words)
+    internal static View Stamp(Context context, string words)
     {
         var stamp = PaperUi.Label(context, words);
         stamp.SetTextColor(PaperTheme.CautionMark);

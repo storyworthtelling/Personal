@@ -298,6 +298,13 @@ public class PostActivity : Activity
         return root;
     }
 
+    /// <summary>The binder tab of <paramref name="areaType"/>, for a motion that flies into it; null before the tabs are built.</summary>
+    internal View? TabFor(Type areaType)
+    {
+        var index = Array.FindIndex(areas, area => area.GetType() == areaType);
+        return binder is null || index < 0 || index >= binder.ChildCount ? null : binder.GetChildAt(index);
+    }
+
     /// <summary>
     /// Turns to an area, as a tap on its tab does; the Mailbox's "Write to someone" turns to the Rolodex through here.
     /// </summary>

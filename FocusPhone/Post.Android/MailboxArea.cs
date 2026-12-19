@@ -157,7 +157,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         {
             if (RowAt(e.Position) is { } row)
             {
-                ShowRowActions(row);
+                ShowRowActions(row, e.View);
             }
         };
 
@@ -668,7 +668,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         }
     }
 
-    private void ShowRowActions(ThreadRow row)
+    private void ShowRowActions(ThreadRow row, View? bundleView = null)
     {
         var actions = new List<CardAction>();
 
@@ -681,7 +681,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         }
         else
         {
-            actions.Add(new CardAction("File this correspondence", () => FileCorrespondence(row), Lead: true));
+            actions.Add(new CardAction("File this correspondence", () => FileCorrespondence(row, bundleView), Lead: true));
         }
 
         if (book is not null)
@@ -708,7 +708,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
                 "Unsubscribe", () => Unsubscribe(row, ways),
                 Detail: "Asks the sender to stop, and deletes their mail, past and to come."));
         }
-        actions.Add(new CardAction("Delete this correspondence", () => DeleteCorrespondence(row)));
+        actions.Add(new CardAction("Delete this correspondence", () => DeleteCorrespondence(row, bundleView)));
 
         ActionCard.Show(Host, Overlay, row.Title, row.Subtitle, [.. actions]);
     }
@@ -936,10 +936,14 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     // source delete is owed. The owner deals with a PERSON on this screen, not with one
     // message, which is why the Mailbox's unit is the thread and the correspondence
     // screen's is the message.
-    private void FileCorrespondence(ThreadRow row) =>
-        KeyActs.Run(TapWatch.Action(PostKeyActions.File, KeyActs.Local), () => FileCorrespondenceNow(row));
+    //
+    // A bundle filed from the desk folds into a paper airplane and flies into the Filed tab, and its undo flies it
+    // back (the owner's approved mock-up, PaperFlight); filed from anywhere else, or with animations off, it simply
+    // goes.
+    private void FileCorrespondence(ThreadRow row, View? bundleView = null) =>
+        KeyActs.Run(TapWatch.Action(PostKeyActions.File, KeyActs.Local), () => FileCorrespondenceNow(row, bundleView));
 
-    private void FileCorrespondenceNow(ThreadRow row)
+    private void FileCorrespondenceNow(ThreadRow row, View? bundleView)
     {
         var now = DateTimeOffset.UtcNow;
         var filed = row.Items;
@@ -953,6 +957,10 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         // provider copy is hidden.
         var twins = NearDuplicateCollapser.Twins(liveItems.Concat(cachedItems).ToList(), filed);
 
+        var flight = bundleView is null
+            ? null
+            : PaperFlight.Capture(Host, bundleView, (Host as PostActivity)?.TabFor(typeof(FiledArea)), FiledCards.Stamp(now, now, TimeZoneInfo.Local));
+
         foreach (var item in filed)
         {
             Filing.File(Host, item, now);
@@ -960,13 +968,26 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         Filing.HideTwins(Host, twins);
 
         ReloadThreads();
+        flight?.File();
+        if (flight is not null)
+        {
+            // The pictures are kept only while the filing can still be taken back.
+            Host.Window?.DecorView?.PostDelayed(flight.Release, (long)DogEar.UndoWindow(Host).TotalMilliseconds + DesignTokens.Motion.InkMs);
+        }
         DogEar.Show(Host, Overlay, $"Filed {row.Title}.", onUndo: () =>
         {
             foreach (var item in filed)
             {
                 Filing.Unfile(Host, item.SourceId);
             }
-            ReloadThreads();
+            if (flight is null)
+            {
+                ReloadThreads();
+            }
+            else
+            {
+                flight.Undo(ReloadThreads);
+            }
         });
 
         // Filing owes a delete at the source. Carry it out as soon as the undo window
@@ -979,11 +1000,17 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     // ghost, no archive entry. It reuses the same per-kind delete-at-source routing as a
     // single-item delete (see ScheduleBulkDelete/CommitDelete), just over every item the
     // correspondence has, batched into one fold rather than one per item.
-    private void DeleteCorrespondence(ThreadRow row)
+    // A bundle deleted from the desk is lifted off the page, with no plane.
+    private void DeleteCorrespondence(ThreadRow row, View? bundleView = null)
     {
         if (row.Items.Count == 0)
         {
             return;
+        }
+
+        if (bundleView is not null)
+        {
+            PaperFlight.Lift(Host, bundleView);
         }
 
         ScheduleBulkDelete(row.Items, $"Deleted {row.Title}.", null, ReloadThreads);
