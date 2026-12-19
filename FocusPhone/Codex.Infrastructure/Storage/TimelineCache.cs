@@ -217,6 +217,23 @@ public class TimelineCache
     }
 
     /// <summary>One message by its source id, whatever its kind, or null (efficiency audit §8).</summary>
+    /// <summary>
+    /// How many pieces each address and group holds since <paramref name="since"/>, with the newest, for the Rolodex's
+    /// "this year". Only the key, group and time of each row are read, never a body.
+    /// </summary>
+    public IReadOnlyList<Codex.Domain.Post.CorrespondenceRow> Correspondence(DateTimeOffset since)
+    {
+        using var select = connection.CreateCommand();
+        select.CommandText = "SELECT contactKey, groupId, timestampUtc FROM timelineItems";
+        using var reader = select.ExecuteReader();
+        var rows = new List<(string Key, string? Group, DateTimeOffset At)>();
+        while (reader.Read())
+        {
+            rows.Add((reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), DateTimeOffset.Parse(reader.GetString(2))));
+        }
+        return CorrespondenceCount.Since(rows, since);
+    }
+
     public TimelineItem? Find(string sourceId)
     {
         using var select = connection.CreateCommand();
@@ -406,3 +423,16 @@ public readonly record struct TimelinePosition(DateTimeOffset TimestampUtc, Time
 
 /// <summary>A sorted item without its bodies, for ageing.</summary>
 public sealed record TimelineClassified(TimelineItemKind Kind, string SourceId, DateTimeOffset TimestampUtc, Codex.Domain.Post.MailClass MailClass);
+
+/// <summary>Counts rows of (address, group, time) since a moment into one row per address and group.</summary>
+internal static class CorrespondenceCount
+{
+    public static IReadOnlyList<Codex.Domain.Post.CorrespondenceRow> Since(
+        IEnumerable<(string Key, string? Group, DateTimeOffset At)> rows, DateTimeOffset since) =>
+        rows
+            .Where(row => row.At >= since)
+            .GroupBy(row => (row.Key, row.Group))
+            .Select(group => new Codex.Domain.Post.CorrespondenceRow(
+                group.Key.Key, group.Key.Group, group.Max(row => row.At), group.Count()))
+            .ToList();
+}

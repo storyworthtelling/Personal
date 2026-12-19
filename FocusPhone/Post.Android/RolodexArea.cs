@@ -21,6 +21,7 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
 {
     private IReadOnlyList<ContactPicker.Person> people = [];
     private IReadOnlyList<RolodexGroup> groups = [];
+    private IReadOnlyList<Correspondence> correspondence = [];
     private string query = string.Empty;
     private FilterField? filter;
     private (int Total, int WithoutPhoto) photos;
@@ -41,6 +42,40 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
             photos = (0, 0);
         }
         groups = Groups();
+        LoadCorrespondence();
+    }
+
+    // Who was written with this year, from the Mailbox and Filed alike, read off the UI thread with the Most often faces.
+    private void LoadCorrespondence()
+    {
+        var shownPeople = people;
+        var shownGroups = groups;
+        Task.Run(() =>
+        {
+            try
+            {
+                var since = DateTimeOffset.UtcNow - RolodexBook.Year;
+                using var database = TimelineDatabase.Open(Host);
+                var threads = RolodexBook.Threads(database.Cache.Correspondence(since).Concat(database.Filing.Correspondence(since)));
+                var page = RolodexBook.Lay(Entries(shownPeople, shownGroups), threads, string.Empty, DateTimeOffset.UtcNow);
+                foreach (var card in page.MostOften.Where(card => !card.IsGroup))
+                {
+                    if (PersonOf(shownPeople, card.Id) is { } person && KeysOf(person).FirstOrDefault() is { } key)
+                    {
+                        ContactPhotos.Read(Host, key);
+                    }
+                }
+                Host.RunOnUiThread(() =>
+                {
+                    correspondence = threads;
+                    Invalidate();
+                });
+            }
+            catch (Exception e)
+            {
+                PostDiagnostics.LogWarning("Rolodex", "Could not count this year’s correspondence", e); // not copy: a log line
+            }
+        });
     }
 
     // Every group Google Messages has, named as the Mailbox names it (Phase 2, release 1).
@@ -60,6 +95,23 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
         }
     }
 
+    // A person is filed under every way to reach them; a group under its own thread.
+    private static IReadOnlyList<RolodexEntry> Entries(IReadOnlyList<ContactPicker.Person> people, IReadOnlyList<RolodexGroup> groups) =>
+        people.Select((person, index) => new RolodexEntry(PersonId(index), person.Name, KeysOf(person)))
+            .Concat(groups.Select(group => new RolodexEntry(group.ThreadKey, group.Title, [group.ThreadKey], IsGroup: true, Also: group.Members)))
+            .ToList();
+
+    private static string PersonId(int index) => "person:" + index; // not copy: an id
+
+    private static ContactPicker.Person? PersonOf(IReadOnlyList<ContactPicker.Person> people, string id) =>
+        id.StartsWith("person:", StringComparison.Ordinal) // not copy: an id
+        && int.TryParse(id.AsSpan("person:".Length), out var index) && index >= 0 && index < people.Count // not copy: an id
+            ? people[index]
+            : null;
+
+    private static IReadOnlyList<string> KeysOf(ContactPicker.Person person) =>
+        person.Phones.Concat(person.Emails).Select(ContactKeyNormalizer.NormalizeAny).Distinct(StringComparer.Ordinal).ToList();
+
     public override void OnPermissionsResult()
     {
         Resume();
@@ -69,8 +121,13 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
     public override View BuildView()
     {
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        var gap = PaperTheme.Dp(Host, DesignTokens.Space.X3);
 
-        filter = new FilterField(Host, "Find a person", PaperTheme.PositiveMark);
+        var said = PaperUi.BodyMuted(Host, "Everyone you’ve corresponded with this year");
+        said.SetPadding(0, 0, 0, gap);
+        column.AddView(said);
+
+        filter = new FilterField(Host, "Search everyone", PaperTheme.PositiveMark);
         filter.SetQuery(query);
         // Filter on commit (focus leaves the field), not per letter: each change rebuilds this
         // view, which would otherwise tear the field down under the owner's fingers mid-word.
@@ -83,7 +140,6 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
             query = text;
             Invalidate();
         };
-        filter.Visibility = FilterMatch.IsWarranted(people.Count + groups.Count) ? ViewStates.Visible : ViewStates.Gone;
         column.AddView(filter, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
@@ -102,11 +158,6 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
                 ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         }
 
-        var shown = query.Trim().Length == 0
-            ? people
-            : people.Where(person =>
-                person.Name.Contains(query.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
-
         // The faces the Mailbox is missing. Because every row there leads with one, a gap is
         // something the owner sees constantly — so this is a countable, clearable task like
         // filing, not a setting buried somewhere. It appears only when there is something
@@ -118,46 +169,34 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
                 $"{photos.WithoutPhoto} of {photos.Total} have no photo",
                 StartPhotoPass);
             column.AddView(pass, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent) { TopMargin = gap });
+        }
+
+        var page = RolodexBook.Lay(Entries(people, groups), correspondence, query, DateTimeOffset.UtcNow);
+
+        if (page.MostOften.Count > 0)
+        {
+            column.AddView(Label("Most often", gap));
+            column.AddView(RolodexDesk.MostOften(Host, page.MostOften, PhotoOf, Open), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         }
 
-        // Groups first, since there are few of them; a tap opens the group's correspondence to text it.
-        var shownGroups = RolodexGroups.Matching(groups, query);
+        column.AddView(Label(page.Searching ? "Everyone, A to Z" : "This year, A to Z", gap));
 
         var frame = new FrameLayout(Host);
         var list = new ListView(Host);
         PaperUi.StylePaperList(Host, list);
-        list.Adapter = new PaperListAdapter(Host, shownGroups
-            .Select(group => new PaperListRow(group.Title, "Group · " + group.Members))
-            .Concat(shown.Select(person => new PaperListRow(person.Name, Reachable(person))))
-            .ToList());
-        list.ItemClick += (_, e) =>
-        {
-            if (e.Position >= 0 && e.Position < shownGroups.Count)
-            {
-                if (PostActivity.PendingForward is { } pending)
-                {
-                    ForwardToGroup(pending, shownGroups[e.Position].ThreadKey);
-                    return;
-                }
-                (Host as PostActivity)?.OpenCorrespondence(shownGroups[e.Position].ThreadKey);
-            }
-            else if (e.Position - shownGroups.Count is var at && at >= 0 && at < shown.Count)
-            {
-                if (PostActivity.PendingForward is { } pending)
-                {
-                    ForwardToPerson(pending, shown[at]);
-                    return;
-                }
-                ShowChannelChooser(shown[at]);
-            }
-        };
+        list.Divider = null;
+        list.SetPadding(0, 0, 0, gap);
+        list.SetClipToPadding(false);
+        list.Adapter = new RolodexAdapter(page.Cards, (card, ordinal, first) => RolodexDesk.Card(Host, card, ordinal, first, Open));
         frame.AddView(list, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
-        var empty = PaperUi.EmptyState(Host, people.Count + groups.Count == 0
-            ? "No contacts yet.\n\nGrant contacts access, or reach someone by typing their number below."
-            : "No one by that name.");
+        var empty = PaperUi.EmptyState(Host,
+            people.Count + groups.Count == 0 ? "No contacts yet.\n\nGrant contacts access, or add a person below."
+            : page.Searching ? "No one by that name."
+            : "No correspondence this year.\n\nSearch everyone to find someone.");
         frame.AddView(empty, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
         list.EmptyView = empty;
@@ -167,11 +206,50 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
         return column;
     }
 
+    private TextView Label(string words, int above)
+    {
+        var label = PaperUi.Label(Host, words);
+        label.SetPadding(0, above, 0, PaperTheme.Dp(Host, DesignTokens.Space.X1));
+        PaperUi.Headed(label);
+        return label;
+    }
+
+    private Android.Graphics.Bitmap? PhotoOf(RolodexCard card) =>
+        PersonOf(people, card.Id) is { } person
+            ? KeysOf(person).Select(ContactPhotos.Known).FirstOrDefault(photo => photo is not null)
+            : null;
+
+    // A tap on a card or a tile: a group opens its correspondence, a person offers the ways to reach them;
+    // while a picture is being forwarded, the tap sends it there instead.
+    private void Open(RolodexCard card)
+    {
+        if (card.IsGroup)
+        {
+            if (PostActivity.PendingForward is { } pending)
+            {
+                ForwardToGroup(pending, card.Id);
+                return;
+            }
+            (Host as PostActivity)?.OpenCorrespondence(card.Id);
+            return;
+        }
+        if (PersonOf(people, card.Id) is not { } person)
+        {
+            return;
+        }
+        if (PostActivity.PendingForward is { } forward)
+        {
+            ForwardToPerson(forward, person);
+            return;
+        }
+        ShowChannelChooser(person);
+    }
+
     // The Rolodex is the one area with a pinned primary action, because reaching someone
     // who is not in the book is a thing you do to the screen rather than to a row.
     public override View? BuildBottomBar() =>
         PaperUi.BottomBar(Host,
-            PaperUi.PrimaryButton(Host, "Reach someone new", ShowManualEntry),
+            PaperUi.PrimaryButton(Host, "New person", ShowManualEntry),
             PaperUi.SecondaryButton(Host, "Read a card", ReadCardInPlate));
 
     // A business card is read by Plate, which is the suite's camera; Post only names its guarded
@@ -302,20 +380,6 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
     }
 
     private const string PlatePackage = PolicyContext.PlatePackage;
-
-    private static string Reachable(ContactPicker.Person person)
-    {
-        var parts = new List<string>();
-        if (person.Phones.Count > 0)
-        {
-            parts.Add(person.Phones[0]);
-        }
-        if (person.Emails.Count > 0)
-        {
-            parts.Add(person.Emails[0]);
-        }
-        return string.Join(" · ", parts);
-    }
 
     private void ForwardToGroup(PendingForward pending, string threadKey)
     {
@@ -526,7 +590,7 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
 
     private void ShowManualEntry()
     {
-        var field = ActionCard.AskText(Host, Overlay, "Reach someone new", null, "Number or email", null, "Go", raw =>
+        var field = ActionCard.AskText(Host, Overlay, "New person", null, "Number or email", null, "Go", raw =>
         {
             if (raw.Contains('@') && RecipientInput.TryCreateEmail(raw, out var email))
             {

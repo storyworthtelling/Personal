@@ -185,4 +185,19 @@ public class FilingStoreTests : IDisposable
         Assert.Equal(["m3", "m1"], ghosts.Select(g => g.Item.SourceId));
         Assert.Equal("Are we still on for seven?", ghosts[0].Item.Body);
     }
+
+    [Fact]
+    public void FiledCorrespondenceCountsEachAddressSinceAMomentWithoutLoadingAGhost()
+    {
+        store.SaveGhost(new Ghost(Message("m1"), Now));
+        store.SaveGhost(new Ghost(Message("m2") with { TimestampUtc = Now.AddDays(2) }, Now));
+        store.SaveGhost(new Ghost(Message("m3") with { TimestampUtc = Now.AddYears(-2) }, Now));
+
+        var row = Assert.Single(store.Correspondence(Now.AddYears(-1)));
+
+        Assert.Equal("her@example.com", row.ContactKey);
+        Assert.Null(row.GroupId);
+        Assert.Equal(2, row.Pieces);
+        Assert.Equal(Now.AddDays(2), row.Last);
+    }
 }

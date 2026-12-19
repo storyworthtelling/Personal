@@ -196,6 +196,30 @@ public class FilingStore
         return entries;
     }
 
+    /// <summary>
+    /// How many filed pieces each address and group holds since <paramref name="since"/>, with the newest, for the
+    /// Rolodex's "this year". SQLite reads the three fields out of each ghost, so no ghost is loaded.
+    /// </summary>
+    public IReadOnlyList<CorrespondenceRow> Correspondence(DateTimeOffset since)
+    {
+        using var select = connection.CreateCommand();
+        select.CommandText = """
+            SELECT json_extract(item, '$.ContactKey'), json_extract(item, '$.GroupId'), json_extract(item, '$.TimestampUtc')
+            FROM ghosts
+            """;
+        using var reader = select.ExecuteReader();
+        var rows = new List<(string Key, string? Group, DateTimeOffset At)>();
+        while (reader.Read())
+        {
+            if (reader.IsDBNull(0) || reader.IsDBNull(2))
+            {
+                continue;
+            }
+            rows.Add((reader.GetString(0), reader.IsDBNull(1) ? null : reader.GetString(1), DateTimeOffset.Parse(reader.GetString(2))));
+        }
+        return CorrespondenceCount.Since(rows, since);
+    }
+
     /// <summary>The whole ghosts for these ids, in the order asked; an id no longer filed is skipped.</summary>
     public IReadOnlyList<Ghost> LoadGhosts(IReadOnlyList<string> sourceIds)
     {
