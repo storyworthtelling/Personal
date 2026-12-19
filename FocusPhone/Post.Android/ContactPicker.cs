@@ -13,10 +13,11 @@ public static class ContactPicker
     /// One person with every way to reach them, for the person-first New flow. Id is the
     /// device contact id (0 for a manually-typed, not-actually-in-the-book entry, which is
     /// also why such an entry reports HasPhoto true — there is no contact to attach one to).
+    /// Numbers are the phones with their kinds, for the card; Birthday is as the contacts app stores it.
     /// </summary>
     public record Person(
         string Name, IReadOnlyList<string> Phones, IReadOnlyList<string> Emails,
-        long Id = 0, bool HasPhoto = true);
+        long Id = 0, bool HasPhoto = true, IReadOnlyList<ContactNumber>? Numbers = null, string? Birthday = null);
 
     /// <summary>
     /// Device contacts grouped into people (phones + emails under one contact id),
@@ -34,14 +35,33 @@ public static class ContactPicker
             ContactsContract.CommonDataKinds.Email.Address, isEmail: true, byId);
 
         var withPhoto = PhotoIds(context);
+        var birthdays = Birthdays(context);
 
         return byId
             .Where(entry => entry.Value.Phones.Count > 0 || entry.Value.Emails.Count > 0)
             .Select(entry => new Person(
                 entry.Value.Name, RolodexNumbers.Order(entry.Value.Phones), entry.Value.Emails,
-                entry.Key, withPhoto.Contains(entry.Key)))
+                entry.Key, withPhoto.Contains(entry.Key), entry.Value.Phones, birthdays.GetValueOrDefault(entry.Key)))
             .OrderBy(person => person.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+    }
+
+    // "vnd.android.cursor.item/contact_event" is Event.CONTENT_ITEM_TYPE, "data1" its start date and "data2" its type,
+    // 3 being Event.TYPE_BIRTHDAY; the bindings name the columns only as strings.
+    private static IReadOnlyDictionary<long, string> Birthdays(Context context)
+    {
+        var birthdays = new Dictionary<long, string>();
+        using var cursor = context.ContentResolver!.Query(
+            ContactsContract.Data.ContentUri!, ["contact_id", "data1"], // not copy: column names
+            "mimetype = ? AND data2 = 3", ["vnd.android.cursor.item/contact_event"], null); // not copy: a query
+        while (cursor is not null && cursor.MoveToNext())
+        {
+            if (!cursor.IsNull(1) && cursor.GetString(1) is { Length: > 0 } date)
+            {
+                birthdays.TryAdd(cursor.GetLong(0), date);
+            }
+        }
+        return birthdays;
     }
 
     private static IReadOnlySet<long> PhotoIds(Context context)

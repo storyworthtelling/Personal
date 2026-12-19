@@ -23,24 +23,34 @@ public static class RolodexNumbers
 
     public static bool IsMobile(int type) => type is MobileType or WorkMobileType;
 
-    public static IReadOnlyList<string> Order(IEnumerable<ContactNumber> numbers)
+    public static IReadOnlyList<string> Order(IEnumerable<ContactNumber> numbers) =>
+        Listed(numbers).Select(number => number.Number).ToList();
+
+    /// <summary>
+    /// The numbers in <see cref="Order"/>'s order, each once: primary if any listing of it is, and of the first known
+    /// kind among its listings (a mobile winning), so the card can say what each is.
+    /// </summary>
+    public static IReadOnlyList<ContactNumber> Listed(IEnumerable<ContactNumber> numbers)
     {
-        var listed = new List<(string Number, bool Primary, bool Mobile)>();
+        var listed = new List<ContactNumber>();
         foreach (var number in numbers)
         {
             var known = listed.FindIndex(entry => entry.Number == number.Number);
             if (known < 0)
             {
-                listed.Add((number.Number, number.Primary, IsMobile(number.Type)));
+                listed.Add(number);
             }
             else
             {
                 var entry = listed[known];
-                listed[known] = (entry.Number, entry.Primary || number.Primary, entry.Mobile || IsMobile(number.Type));
+                var type = IsMobile(entry.Type) || number.Type == 0 ? entry.Type
+                    : IsMobile(number.Type) || entry.Type == 0 ? number.Type
+                    : entry.Type;
+                listed[known] = new ContactNumber(entry.Number, entry.Primary || number.Primary, type);
             }
         }
 
         // OrderBy is stable, so within each rank the contacts app's own order stands.
-        return listed.OrderBy(entry => entry.Primary ? 0 : entry.Mobile ? 1 : 2).Select(entry => entry.Number).ToList();
+        return listed.OrderBy(entry => entry.Primary ? 0 : IsMobile(entry.Type) ? 1 : 2).ToList();
     }
 }
