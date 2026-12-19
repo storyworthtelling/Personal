@@ -128,6 +128,29 @@ internal sealed class TapedClipping : FrameLayout
 }
 
 /// <summary>
+/// A show's logo as a sticker (the approved Podcasts board): the art with a border of bright paper cut round it,
+/// pressed on at a turn and lifted a breath off the page, so it reads as stuck on rather than taped in.
+/// </summary>
+internal sealed class Sticker : FrameLayout
+{
+    public Sticker(Context context, float tilt) : base(context)
+    {
+        var edge = PaperTheme.Dp(context, DesignTokens.Space.X1);
+        var backing = new GradientDrawable();
+        backing.SetColor(PaperTheme.PaperBright);
+        backing.SetCornerRadius(PaperTheme.Dp(context, DesignTokens.Shape.RadiusCard));
+        Background = backing;
+        SetPadding(edge, edge, edge, edge);
+        Elevation = edge / 2f;
+        Rotation = tilt;
+        Window = new ArtworkWindow(context);
+        AddView(Window, new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+    }
+
+    public ArtworkWindow Window { get; }
+}
+
+/// <summary>
 /// The scrubber's track as a pencil line (the approved mock-up): what has played drawn firmly in the tab's hue, what
 /// is left dotted in the muted ink. A <see cref="Android.Widget.SeekBar"/>'s progress drawable, read by its level, so
 /// the bar stays a slider to TalkBack and a finger.

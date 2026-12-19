@@ -4,6 +4,7 @@ using Android.Views;
 using AndroidX.Media3.Common;
 using Codex.Domain.Audio;
 using Codex.Domain.Design;
+using Codex.Domain.Music;
 using Storyworthtelling.Time;
 using Codex.Infrastructure.Podcasts;
 using Codex.Ui;
@@ -134,12 +135,37 @@ public sealed class PodcastsArea : ScoreArea
             PaperUi.QuietButton(Host, "Cancel", EndSelection),
             PaperUi.SecondaryButton(Host, "Play next", () => QueuePicked(next: true)),
             PaperUi.PrimaryButton(Host, $"Add {selection.Count}", () => QueuePicked(next: false)))
+        : OnTheShelf
+        ? PaperUi.BottomBar(Host,
+            PaperUi.QuietButton(Host, "Queue", () => { showingQueue = true; Invalidate(); }),
+            PaperUi.SecondaryButton(Host, "Find a show", () => Host.StartActivity(new Intent(Host, typeof(ManageSubscriptionsActivity)))),
+            PlayTheNewestButton())
         : PaperUi.BottomBar(Host,
             PaperUi.SecondaryButton(Host, "Shows", () => { openFeedId = null; showingQueue = false; Invalidate(); }),
             PaperUi.QuietButton(Host, "Queue", () => { showingQueue = true; Invalidate(); }),
             PaperUi.QuietButton(Host, "Manage", () => Host.StartActivity(new Intent(Host, typeof(ManageSubscriptionsActivity)))));
 
     public override bool ShowsNowPlayingBar => !selection.IsActive;
+
+    /// <summary>The board's line under the header on the shelf: how many shows have something new, and how much.</summary>
+    public override string? HeaderLine => OnTheShelf ? PodcastWords.Line(PodcastShelf.Build(episodes, feedTitles, doneIds)) : null;
+
+    private bool OnTheShelf => openFeedId is null && !showingQueue && !selection.IsActive;
+
+    // The board's primary: the newest unplayed episode across every show, started at once.
+    private Button PlayTheNewestButton()
+    {
+        var newest = PodcastWords.Newest(episodes, feedTitles, doneIds, take: 1).FirstOrDefault();
+        var button = PaperUi.PrimaryButton(Host, "Play the newest", () =>
+        {
+            if (newest is not null)
+            {
+                EnqueueAndPlay(newest.Episode);
+            }
+        });
+        button.Enabled = newest is not null;
+        return button;
+    }
 
     // The shelf only, for the same reason the music side keeps it to its root.
     public override bool ShowsVoice =>
@@ -262,16 +288,23 @@ public sealed class PodcastsArea : ScoreArea
         return openFeedId is not null ? BuildShowEpisodes(openFeedId) : BuildShelf();
     }
 
+    /// <summary>
+    /// The shelf (the approved Podcasts board, Dec 2026): each show with something new is its logo as a sticker on
+    /// score paper, two to a row, its name and how many are new under it; a tap opens the show, a long press offers
+    /// marking it all played. Under the stickers, the newest episodes across every show, newest first.
+    /// </summary>
     private View BuildShelf()
     {
+        var scroll = new ScrollView(Host) { Background = new ScorePaperGround(Host), FillViewport = true };
         var shelf = PodcastShelf.Build(episodes, feedTitles, doneIds);
         if (shelf.Count == 0)
         {
-            return PaperUi.EmptyState(Host, EmptyShelfMessage());
+            scroll.AddView(PaperUi.EmptyState(Host, EmptyShelfMessage()));
+            return scroll;
         }
 
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
-        var rows = new FrameLayout(Host);
+        var stickers = new FrameLayout(Host);
 
         void Fill()
         {
@@ -279,25 +312,17 @@ public sealed class PodcastsArea : ScoreArea
                 ? shelf
                 : shelf.Where(show => FilterMatch.Matches(show.Title, shelfQuery)).ToList();
 
-            rows.RemoveAllViews();
-            rows.AddView(matches.Count == 0
+            stickers.RemoveAllViews();
+            stickers.AddView(matches.Count == 0
                 ? PaperUi.EmptyState(Host, $"No show matches \u201c{shelfQuery}\u201d.")
-                : PaperUi.List(Host,
-                    [.. matches.Select(show => new PaperListRow(
-                        show.Title, $"{show.UnplayedCount} unplayed", artwork.ExistingPath(show.FeedId)))],
-                    position =>
-                    {
-                        openFeedId = matches[position].FeedId;
-                        Invalidate();
-                    },
-                    position => ShowShelfActions(matches[position])));
+                : StickerSheet(matches));
         }
 
         if (FilterMatch.IsWarranted(shelf.Count))
         {
             var field = new FilterField(Host, "Filter shows", Tab.Hue);
             field.SetQuery(shelfQuery);
-            // Rows only — rebuilding the pane per keystroke would take the field's
+            // The stickers only — rebuilding the pane per keystroke would take the field's
             // focus and the keyboard with it.
             field.QueryChanged += text =>
             {
@@ -308,9 +333,105 @@ public sealed class PodcastsArea : ScoreArea
         }
 
         Fill();
-        column.AddView(rows, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
-        return column;
+        column.AddView(stickers);
+        if (NewestFirst() is { } newest)
+        {
+            column.AddView(newest);
+        }
+
+        scroll.AddView(column);
+        return scroll;
+    }
+
+    private View StickerSheet(IReadOnlyList<ShowSummary> shows)
+    {
+        var page = new ClippingPage(Host, width => PodcastStickers.HeightDp(shows.Count, width));
+        for (var i = 0; i < shows.Count; i++)
+        {
+            var show = shows[i];
+            var at = i;
+            var sticker = new Sticker(Host, PodcastStickers.Place(at, 1).Tilt);
+            sticker.Window.SetArtwork(CoverCache.Get(
+                artwork.ExistingPath(show.FeedId), PaperTheme.Dp(Host, ArtworkWindow.DetailSizeDp)));
+            sticker.Clickable = true;
+            sticker.Click += (_, _) =>
+            {
+                openFeedId = show.FeedId;
+                Invalidate();
+            };
+            sticker.LongClickable = true;
+            sticker.LongClick += (_, _) => ShowShelfActions(show);
+            PaperUi.NameLongPress(sticker, "More for this show");
+            sticker.ContentDescription = $"{show.Title}. {PodcastWords.New(show)}";
+            page.Add(sticker, width => PodcastStickers.Place(at, width));
+
+            var words = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+            words.SetGravity(GravityFlags.CenterHorizontal);
+            words.ImportantForAccessibility = ImportantForAccessibility.NoHideDescendants;
+            var name = PaperUi.Body(Host, show.Title);
+            name.Typeface = PaperTheme.SerifSemibold(Host);
+            name.Gravity = GravityFlags.CenterHorizontal;
+            name.SetMaxLines(2);
+            words.AddView(name);
+            var fresh = PaperUi.Label(Host, PodcastWords.New(show));
+            fresh.SetTextColor(Tab.Hue);
+            words.AddView(fresh);
+            page.Add(words, width =>
+            {
+                var place = PodcastStickers.Place(at, width);
+                var reach = DesignTokens.Space.X2 * width / PodcastStickers.BoardWidthDp;
+                return new ClippingPlace(place.LeftDp - reach, place.TopDp + place.HeightDp + DesignTokens.Space.X1,
+                    place.WidthDp + (2 * reach), float.NaN, 0);
+            });
+        }
+
+        return page;
+    }
+
+    // How many of the newest episodes the board lists under the stickers.
+    private const int NewestShown = 3;
+
+    /// <summary>The board's "Newest first": the newest unplayed episodes across every show; a tap plays one.</summary>
+    private View? NewestFirst()
+    {
+        var newest = PodcastWords.Newest(episodes, feedTitles, doneIds, NewestShown);
+        if (newest.Count == 0)
+        {
+            return null;
+        }
+
+        var section = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        section.SetPadding(PaperTheme.Dp(Host, DesignTokens.Space.X6), PaperTheme.Dp(Host, DesignTokens.Space.X3),
+            PaperTheme.Dp(Host, DesignTokens.Space.X4), PaperTheme.Dp(Host, DesignTokens.Space.X4));
+        section.AddView(PaperUi.Heading(Host, "Newest first"));
+        foreach (var item in newest)
+        {
+            var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
+            row.SetGravity(GravityFlags.CenterVertical);
+            row.SetMinimumHeight(PaperTheme.Dp(Host, DesignTokens.Shape.TouchTargetDp));
+
+            var words = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+            words.AddView(PaperUi.Body(Host, item.Episode.Title));
+            words.AddView(PaperUi.Label(Host, item.Show));
+            row.AddView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+            if (item.Length is { } length)
+            {
+                row.AddView(PaperUi.Label(Host, length));
+            }
+
+            var episode = item.Episode;
+            row.Clickable = true;
+            row.Click += (_, _) => EnqueueAndPlay(episode);
+            row.LongClickable = true;
+            row.LongClick += (_, _) => ShowEpisodeActions(episode);
+            PaperUi.NameLongPress(row, "More for this episode");
+            row.ContentDescription = item.Length is { } said
+                ? $"{episode.Title}, {item.Show}, {said}"
+                : $"{episode.Title}, {item.Show}";
+            section.AddView(row);
+        }
+
+        return section;
     }
 
     // Long-press a show on the shelf: its one bulk action, marking every episode
