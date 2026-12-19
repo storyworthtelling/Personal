@@ -115,9 +115,19 @@ public static class ArtistWords
     public static string Line(IReadOnlyList<Album> albums, IReadOnlyList<Track> songs) =>
         $"{Quantities.Count(albums.Count, "album")} · {Quantities.Count(songs.Count, "song")}";
 
-    public static string PhotoSource(bool hasPhoto) => hasPhoto ? "Your own photo" : "No photo of them yet";
+    /// <summary>Where the photo beside their name came from, or, with none, whether Score is looking for one.</summary>
+    public static string PhotoSource(ArtistPhotoSource? source, bool looking) => source switch
+    {
+        ArtistPhotoSource.Own => "Your own photo",
+        ArtistPhotoSource.ArtistSite => "Photo from the artist’s own site",
+        ArtistPhotoSource.Tidal => "Photo from TIDAL",
+        ArtistPhotoSource.Deezer => "Photo from Deezer",
+        _ => looking ? "Looking for a photo of them" : "No photo of them yet",
+    };
 
-    public static string PhotoAction(bool hasPhoto) => hasPhoto ? "Change the photo" : "Use my own photo";
+    /// <summary>A found photo can be replaced with the owner's own; their own can be changed.</summary>
+    public static string PhotoAction(ArtistPhotoSource? source) =>
+        source == ArtistPhotoSource.Own ? "Change the photo" : "Use my own photo";
 }
 
 /// <summary>

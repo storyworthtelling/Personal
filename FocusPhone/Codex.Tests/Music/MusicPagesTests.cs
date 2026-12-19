@@ -160,10 +160,11 @@ public class MusicPagesTests
     [Fact]
     public void ThePhotoLineSaysWhoseItIsAndHowToChangeIt()
     {
-        Assert.Equal("Your own photo", ArtistWords.PhotoSource(hasPhoto: true));
-        Assert.Equal("Change the photo", ArtistWords.PhotoAction(hasPhoto: true));
-        Assert.Equal("No photo of them yet", ArtistWords.PhotoSource(hasPhoto: false));
-        Assert.Equal("Use my own photo", ArtistWords.PhotoAction(hasPhoto: false));
+        Assert.Equal("Your own photo", ArtistWords.PhotoSource(ArtistPhotoSource.Own, looking: false));
+        Assert.Equal("Change the photo", ArtistWords.PhotoAction(ArtistPhotoSource.Own));
+        Assert.Equal("No photo of them yet", ArtistWords.PhotoSource(null, looking: false));
+        Assert.Equal("Use my own photo", ArtistWords.PhotoAction(null));
+        Assert.Equal("Use my own photo", ArtistWords.PhotoAction(ArtistPhotoSource.ArtistSite));
     }
 
     [Fact]
