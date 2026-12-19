@@ -39,6 +39,8 @@ public sealed class MusicArea : ScoreArea
     private readonly ArtistPhotoFiles photos;
     private string? photoFor;
     private string? photoProblem;
+    private readonly HashSet<string> lookingFor = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> lookedFor = new(StringComparer.OrdinalIgnoreCase); // once a visit to Score
 
     private const int PickPhotoCode = 7302;
 
@@ -476,6 +478,7 @@ public sealed class MusicArea : ScoreArea
         var artistName = tracks.Count > 0 ? tracks[0].DisplayArtist : album.AlbumArtist;
         var artist = new TapedClipping(Host, artistName, taped: true, acrossTheTop: true, tilt: AlbumHead.Artist(1).Tilt);
         artist.Window.SetArtwork(Picture(photos.Find(artistName), PaperTheme.Dp(Host, CoverGrid.CoverSizeDp)));
+        LookForPhoto(artistName);
         artist.Clickable = true;
         artist.Click += (_, _) => OpenArtistPage(artistName);
         artist.ContentDescription = $"{artistName}. Opens their page.";
@@ -537,7 +540,7 @@ public sealed class MusicArea : ScoreArea
     /// <summary>
     /// An artist (the approved "Artist" board, Dec 2026): their photo held on by two strips of tape, where it came
     /// from and how to change it beside it, then their albums laid loosely two to a row, each opening the album page.
-    /// The photo is the owner's own for now; looking one up from the artist's site comes next.
+    /// With no photo, one is looked for: their official site first, otherwise the music service (owner's ruling).
     /// </summary>
     private View BuildArtist(string artistName)
     {
@@ -546,14 +549,17 @@ public sealed class MusicArea : ScoreArea
         var page = new ClippingPage(Host, width => ArtistHead.ShelfTopDp(width) + ArtistShelf.HeightDp(albums.Count, width));
 
         var photoPath = photos.Find(artistName);
+        var source = photos.SourceOf(artistName);
+        LookForPhoto(artistName);
+        var said = ArtistWords.PhotoSource(source, lookingFor.Contains(artistName));
         var photo = new TapedClipping(Host, artistName, taped: true, tilt: ArtistHead.Photo(1).Tilt);
         photo.Window.SetArtwork(Picture(photoPath, PaperTheme.Dp(Host, CoverGrid.CoverSizeDp * 2)));
-        photo.ContentDescription = photoPath is null ? $"No photo of {artistName} yet" : $"{artistName}, your own photo";
+        photo.ContentDescription = $"{artistName}. {said}";
         page.Add(photo, ArtistHead.Photo, overhang);
 
         var words = new LinearLayout(Host) { Orientation = Orientation.Vertical };
-        words.AddView(PaperUi.Secondary(Host, ArtistWords.PhotoSource(photoPath is not null)));
-        var change = PaperUi.QuietButton(Host, ArtistWords.PhotoAction(photoPath is not null), () => PickPhoto(artistName));
+        words.AddView(PaperUi.Secondary(Host, said));
+        var change = PaperUi.QuietButton(Host, ArtistWords.PhotoAction(source), () => PickPhoto(artistName));
         change.SetTextColor(Tab.Hue);
         change.SetPadding(0, change.PaddingTop, 0, change.PaddingBottom);
         words.AddView(change);
@@ -598,6 +604,29 @@ public sealed class MusicArea : ScoreArea
         {
             var place = ArtistShelf.Place(index, width);
             return place with { TopDp = place.TopDp + ArtistHead.ShelfTopDp(width) };
+        }
+    }
+
+    /// <summary>Starts a look for this artist's photo when none is kept and the last look isn't recent; the page is
+    /// drawn again when it ends, with the photo or with "No photo of them yet".</summary>
+    private void LookForPhoto(string artist)
+    {
+        if (string.IsNullOrWhiteSpace(artist) || !lookedFor.Add(artist) || !photos.Due(artist))
+        {
+            return;
+        }
+
+        lookingFor.Add(artist);
+        _ = LookAsync();
+
+        async Task LookAsync()
+        {
+            await photos.LookUpAsync(artist);
+            Host.RunOnUiThread(() =>
+            {
+                lookingFor.Remove(artist);
+                Invalidate();
+            });
         }
     }
 
