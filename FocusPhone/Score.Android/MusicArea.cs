@@ -44,12 +44,18 @@ public sealed class MusicArea : ScoreArea
 
     private const int PickPhotoCode = 7302;
 
+    // Held here so the sync's weak reference to it lives exactly as long as this page.
+    private readonly Action photosRestored;
+
     public MusicArea(Activity host, MusicLibrary library) : base(host)
     {
         this.library = library;
         downloads = new DownloadStore(host);
         photos = new ArtistPhotoFiles(host);
         library.Changed += Invalidate;
+        photosRestored = () => Host.RunOnUiThread(Invalidate);
+        ArtistPhotoSync.Watch(photosRestored);
+        ArtistPhotoSync.OnOpen(host);
     }
 
     public override BinderArea Tab => new("Music", TabGlyphs.Note, PaperTheme.ProgressMark, PaperTheme.ProgressFill);
