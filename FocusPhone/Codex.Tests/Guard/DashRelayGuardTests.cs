@@ -224,7 +224,8 @@ public class DashRelayGuardTests
         Assert.Contains("new ContactNumber(value, primary, type)", picker, StringComparison.Ordinal);
         Assert.Contains("\"is_super_primary\", \"is_primary\", \"data2\"", picker, StringComparison.Ordinal);
         Assert.Contains("ContactPicker.People(Host)", rolodex, StringComparison.Ordinal);
-        Assert.Contains("(\"Text\", Channel.Text, person.Phones[0])", rolodex, StringComparison.Ordinal);
+        Assert.Contains("case CardReach.Text when person.Phones.Count > 0:", rolodex, StringComparison.Ordinal);
+        Assert.Contains("Dispatch(Channel.Text, person.Phones[0]);", rolodex, StringComparison.Ordinal);
     }
 
     [Fact]

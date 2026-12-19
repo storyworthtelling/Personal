@@ -3,7 +3,8 @@ using Codex.Domain.Timeline;
 namespace Codex.Domain.Post;
 
 /// <summary>One group as the Rolodex lists it: the correspondence it opens, its name, and who is in it.</summary>
-public sealed record RolodexGroup(string ThreadKey, string Title, string Members);
+/// <summary>A group in the Rolodex: its thread, its name, its members' names for a find, and their addresses (normalized) for a person's card.</summary>
+public sealed record RolodexGroup(string ThreadKey, string Title, string Members, IReadOnlyList<string>? MemberKeys = null);
 
 /// <summary>
 /// The groups in the Rolodex (Phase 2, release 1): every group Google Messages has, the most recently active first,
@@ -18,7 +19,8 @@ public static class RolodexGroups
             .Select(thread => new RolodexGroup(
                 thread.ContactKey,
                 ThreadTitles.ForRow(thread, groupNames, nameOf),
-                string.Join(", ", thread.Participants.Select(nameOf))))
+                string.Join(", ", thread.Participants.Select(nameOf)),
+                thread.Participants))
             .ToList();
 
     /// <summary>The groups a find in the Rolodex matches: by the group's name or any member's.</summary>

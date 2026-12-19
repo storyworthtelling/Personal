@@ -25,6 +25,7 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
     private string query = string.Empty;
     private FilterField? filter;
     private (int Total, int WithoutPhoto) photos;
+    private ContactPicker.Person? openPerson;
 
     public override BinderArea Tab =>
         new("Rolodex", TabGlyphs.Rolodex, PaperTheme.PositiveMark, PaperTheme.PositiveFill);
@@ -42,6 +43,11 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
             photos = (0, 0);
         }
         groups = Groups();
+        // A card that was open stays open, read again so an edit in the contacts app shows.
+        if (openPerson is { Id: not 0 } open)
+        {
+            openPerson = people.FirstOrDefault(person => person.Id == open.Id);
+        }
         LoadCorrespondence();
     }
 
@@ -118,7 +124,73 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
         Invalidate();
     }
 
-    public override View BuildView()
+    // An open card's header: the way back to the card file.
+    public override View? HeaderLead() =>
+        openPerson is null ? null : PaperUi.IconButton(Host, "‹", "Back to the Rolodex", CloseCard);
+
+    public override bool GoBack()
+    {
+        if (openPerson is null)
+        {
+            return false;
+        }
+        CloseCard();
+        return true;
+    }
+
+    private void OpenCard(ContactPicker.Person person)
+    {
+        openPerson = person;
+        Invalidate();
+    }
+
+    private void CloseCard()
+    {
+        openPerson = null;
+        Invalidate();
+    }
+
+    public override View BuildView() => openPerson is { } person ? BuildCardView(person) : BuildFileView();
+
+    // A person's card (the approved mock-up): their photo or initials, the filed name, when they last wrote, every number,
+    // address and group, their birthday, and Call, Text and Email.
+    private View BuildCardView(ContactPicker.Person person)
+    {
+        var face = RolodexCardFaces.For(
+            person.Name,
+            person.Numbers ?? person.Phones.Select(phone => new ContactNumber(phone, false, 0)).ToList(),
+            person.Emails,
+            person.Birthday,
+            groups,
+            correspondence,
+            DateTimeOffset.Now,
+            TimeZoneInfo.Local);
+        var photo = KeysOf(person).Select(ContactPhotos.Known).FirstOrDefault(known => known is not null);
+        var card = RolodexDesk.Face(Host, face, person.Name, person.Id == 0 ? null : photo,
+            thread => (Host as PostActivity)?.OpenCorrespondence(thread),
+            way => Reach(person, way));
+        var scroll = new ScrollView(Host);
+        scroll.AddView(card);
+        return scroll;
+    }
+
+    private void Reach(ContactPicker.Person person, CardReach way)
+    {
+        switch (way)
+        {
+            case CardReach.Call when person.Phones.Count > 0:
+                Dispatch(Channel.Call, person.Phones[0]);
+                break;
+            case CardReach.Text when person.Phones.Count > 0:
+                Dispatch(Channel.Text, person.Phones[0]);
+                break;
+            case CardReach.Email when person.Emails.Count > 0:
+                Dispatch(Channel.Email, person.Emails[0]);
+                break;
+        }
+    }
+
+    private View BuildFileView()
     {
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
         var gap = PaperTheme.Dp(Host, DesignTokens.Space.X3);
@@ -242,15 +314,20 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
             ForwardToPerson(forward, person);
             return;
         }
-        ShowChannelChooser(person);
+        OpenCard(person);
     }
 
     // The Rolodex is the one area with a pinned primary action, because reaching someone
-    // who is not in the book is a thing you do to the screen rather than to a row.
-    public override View? BuildBottomBar() =>
-        PaperUi.BottomBar(Host,
+    // who is not in the book is a thing you do to the screen rather than to a row. An open card's
+    // bar is its edit; a number typed in, not yet in the book, is offered a place in it.
+    public override View? BuildBottomBar() => openPerson switch
+    {
+        { Id: 0 } typed => PaperUi.BottomBar(Host, PaperUi.SecondaryButton(Host, "Add to the Rolodex", () => AddToRolodex(typed))),
+        { } person => PaperUi.BottomBar(Host, PaperUi.SecondaryButton(Host, "Edit the card", () => ShowEdits(person))),
+        null => PaperUi.BottomBar(Host,
             PaperUi.PrimaryButton(Host, "New person", ShowManualEntry),
-            PaperUi.SecondaryButton(Host, "Read a card", ReadCardInPlate));
+            PaperUi.SecondaryButton(Host, "Read a card", ReadCardInPlate)),
+    };
 
     // A business card is read by Plate, which is the suite's camera; Post only names its guarded
     // reading screen and saves what comes back. Nothing is saved until the owner sends it back from Plate.
@@ -443,29 +520,17 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
 
     private enum Channel { Call, Text, Email }
 
-    private void ShowChannelChooser(ContactPicker.Person person)
+    // The card's edits: its words in the contacts app, a face from Plate for someone with none, and the Index account their
+    // statements update.
+    private void ShowEdits(ContactPicker.Person person)
     {
-        var options = new List<(string Label, Channel Kind, string Address)>();
-        if (person.Phones.Count > 0)
+        var actions = new List<CardAction>
         {
-            options.Add(("Call", Channel.Call, person.Phones[0]));
-            options.Add(("Text", Channel.Text, person.Phones[0]));
-        }
-        if (person.Emails.Count > 0)
-        {
-            options.Add(("Email", Channel.Email, person.Emails[0]));
-        }
+            new("Edit in Contacts", () => EditInContacts(person), Lead: true),
+        };
 
-        var actions = options
-            .Select(option => new CardAction(
-                option.Label, () => Dispatch(option.Kind, option.Address), Lead: option.Kind == Channel.Text))
-            .ToList();
-
-        // Offered only for someone with no photo, and only for a real contact (Id != 0) —
-        // the missing "path to take a photo and get back and set the image to a contact"
-        // that the bulk "Take them in Plate" nudge never actually had, since it names no
-        // contact at all. This does.
-        if (!person.HasPhoto && person.Id != 0)
+        // Offered only for someone with no photo — the path to take a photo and set it on this contact.
+        if (!person.HasPhoto)
         {
             actions.Add(new CardAction(
                 "Take their photo in Plate",
@@ -483,12 +548,48 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
                 Detail: linked is null ? null : $"Now: {linked}."));
         }
 
-        if (actions.Count == 0)
+        ActionCard.Show(Host, Overlay, "Edit the card", subtitle: person.Name, [.. actions]);
+    }
+
+    private void EditInContacts(ContactPicker.Person person)
+    {
+        var contact = Android.Content.ContentUris.WithAppendedId(Android.Provider.ContactsContract.Contacts.ContentUri!, person.Id);
+        var intent = new Intent(Intent.ActionEdit).SetData(contact);
+        if (Host.PackageManager?.ResolveActivity(intent, Android.Content.PM.PackageInfoFlags.MatchDefaultOnly) is null)
         {
+            DogEar.SetNotice(Host, Overlay, NoticeKeys.Rolodex, new DogEar.Notice(
+                "There’s no contacts app to edit the card in.",
+                "Post reads the phone’s contacts but doesn’t write a card itself.",
+                PaperTheme.CautionMark));
             return;
         }
+        Host.StartActivity(intent);
+    }
 
-        ActionCard.Show(Host, Overlay, person.Name, subtitle: null, [.. actions]);
+    // A number typed into New person becomes a contact once it has a name; the card then reads it back from the book.
+    private void AddToRolodex(ContactPicker.Person typed)
+    {
+        ActionCard.AskText(Host, Overlay, "Add to the Rolodex", typed.Name, "Their name", null, "Add", name =>
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return "Give them a name.";
+            }
+            try
+            {
+                ContactPicker.CreateContact(Host, name.Trim(), [.. typed.Phones, .. typed.Emails]);
+            }
+            catch (Exception e)
+            {
+                PostDiagnostics.LogWarning("Rolodex", "Could not add a contact", e); // not copy: a log line
+                return "Post couldn’t add them to the phone’s contacts.";
+            }
+            Resume();
+            var key = typed.Phones.Concat(typed.Emails).Select(ContactKeyNormalizer.NormalizeAny).FirstOrDefault();
+            openPerson = people.FirstOrDefault(person => KeysOf(person).Contains(key ?? string.Empty)) ?? typed;
+            Invalidate();
+            return null;
+        });
     }
 
     private void LinkStatements(ContactPicker.Person person)
@@ -600,7 +701,7 @@ public sealed class RolodexArea(Activity host) : PostArea(host)
 
             if (RecipientInput.TryCreatePhone(raw, out var phone))
             {
-                ShowChannelChooser(new ContactPicker.Person(phone, [phone], []));
+                OpenCard(new ContactPicker.Person(phone, [phone], []));
                 return null;
             }
 

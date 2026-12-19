@@ -129,6 +129,151 @@ internal static class RolodexDesk
         return column;
     }
 
+    /// <summary>
+    /// A person's card, as the approved mock-up draws it: the letter's tab, then the paper with their photo or initials,
+    /// the filed name, when they last wrote and the way into the correspondence, a rule, the ruled lines (the groups
+    /// line's names open each group) and a row of the ways to reach them.
+    /// </summary>
+    public static View Face(
+        Context context, RolodexCardFace face, string name, Bitmap? photo,
+        Action<string> openThread, Action<CardReach> reach)
+    {
+        var column = new LinearLayout(context) { Orientation = Orientation.Vertical };
+        var tab = PaperUi.Label(context, face.Tab);
+        tab.SetTextColor(PaperTheme.PositiveMark);
+        tab.Gravity = GravityFlags.Center;
+        tab.Background = MailboxDesk.Slip(context);
+        tab.SetPadding(Dp(context, DesignTokens.Space.X3), Dp(context, DesignTokens.Space.X1),
+            Dp(context, DesignTokens.Space.X3), Dp(context, DesignTokens.Space.X1));
+        tab.ImportantForAccessibility = ImportantForAccessibility.No;
+        column.AddView(tab, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+        {
+            LeftMargin = Dp(context, DesignTokens.Space.X12) + Dp(context, DesignTokens.Space.X8),
+        });
+
+        var paper = new LinearLayout(context) { Orientation = Orientation.Vertical, Background = MailboxDesk.Slip(context) };
+        paper.SetPadding(Dp(context, DesignTokens.Space.X4), Dp(context, DesignTokens.Space.X4),
+            Dp(context, DesignTokens.Space.X4), Dp(context, DesignTokens.Space.X3));
+        column.AddView(paper, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = -Dp(context, DesignTokens.Shape.HairlineDp),
+        });
+
+        var head = new LinearLayout(context) { Orientation = Orientation.Horizontal };
+        head.SetGravity(GravityFlags.CenterVertical);
+        var side = Dp(context, DesignTokens.Space.X12) + Dp(context, DesignTokens.Space.X2);
+        var avatar = MailboxDesk.Avatar(context, name, photo);
+        avatar.ImportantForAccessibility = ImportantForAccessibility.No;
+        head.AddView(avatar, new LinearLayout.LayoutParams(side, side) { RightMargin = Dp(context, DesignTokens.Space.X3) });
+
+        var words = new LinearLayout(context) { Orientation = Orientation.Vertical };
+        var filed = PaperUi.Title(context, face.Filed);
+        filed.ContentDescription = name;
+        PaperUi.Headed(filed);
+        words.AddView(filed);
+        var wrote = PaperUi.Secondary(context, face.Wrote);
+        if (face.OpenThread is { } thread)
+        {
+            const string open = "Open the correspondence";
+            wrote.TextFormatted = Linked($"{face.Wrote} · {open}", [(face.Wrote.Length + 3, open.Length, () => openThread(thread))]);
+            wrote.MovementMethod = new LinkText.TapOnlyMethod();
+        }
+        words.AddView(wrote);
+        head.AddView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+        paper.AddView(head);
+
+        paper.AddView(Rule(context, PaperTheme.InkSoft), new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, Dp(context, DesignTokens.Shape.HairlineDp))
+        {
+            TopMargin = Dp(context, DesignTokens.Space.X3),
+        });
+
+        for (var index = 0; index < face.Lines.Count; index++)
+        {
+            var line = face.Lines[index];
+            var text = line.Kind == CardLineKind.Birthday ? PaperUi.Secondary(context, line.Words) : PaperUi.Body(context, line.Words);
+            text.SetPadding(0, Dp(context, DesignTokens.Space.X1), 0, Dp(context, DesignTokens.Space.X1));
+            text.SetTextIsSelectable(line.Kind is CardLineKind.Phone or CardLineKind.Email);
+            if (line.Kind == CardLineKind.Groups)
+            {
+                var spans = new List<(int Start, int Length, Action Open)>();
+                var at = "Groups: ".Length;
+                foreach (var group in line.Groups)
+                {
+                    var key = group.ThreadKey;
+                    spans.Add((at, group.Title.Length, () => openThread(key)));
+                    at += group.Title.Length + ", ".Length;
+                }
+                text.TextFormatted = Linked(line.Words, spans);
+                text.MovementMethod = new LinkText.TapOnlyMethod();
+            }
+            paper.AddView(text);
+            if (index < face.Lines.Count - 1)
+            {
+                paper.AddView(Rule(context, PaperTheme.Hairline), new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MatchParent, Dp(context, DesignTokens.Shape.HairlineDp)));
+            }
+        }
+
+        if (face.Reach.Count > 0)
+        {
+            var row = new LinearLayout(context) { Orientation = Orientation.Horizontal };
+            for (var index = 0; index < face.Reach.Count; index++)
+            {
+                var way = face.Reach[index];
+                row.AddView(PaperUi.SecondaryButton(context, Words(way), () => reach(way)),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent)
+                    {
+                        Weight = 1,
+                        LeftMargin = index == 0 ? 0 : Dp(context, DesignTokens.Space.X2),
+                    });
+            }
+            paper.AddView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = Dp(context, DesignTokens.Space.X3),
+            });
+        }
+        return column;
+    }
+
+    private static string Words(CardReach way) => way switch
+    {
+        CardReach.Call => "Call",
+        CardReach.Text => "Text",
+        _ => "Email",
+    };
+
+    private static View Rule(Context context, Color colour)
+    {
+        var rule = new View(context);
+        rule.SetBackgroundColor(colour);
+        return rule;
+    }
+
+    // The mock-up's links: underlined in the Rolodex's ink, each calling back rather than opening anything itself.
+    private static ISpanned Linked(string text, IReadOnlyList<(int Start, int Length, Action Open)> links)
+    {
+        var spannable = new SpannableString(text);
+        foreach (var (start, length, open) in links)
+        {
+            spannable.SetSpan(new CardLink(open), start, start + length, SpanTypes.ExclusiveExclusive);
+        }
+        return spannable;
+    }
+
+    private sealed class CardLink(Action open) : Android.Text.Style.ClickableSpan
+    {
+        public override void OnClick(View widget) => open();
+
+        public override void UpdateDrawState(TextPaint ds)
+        {
+            base.UpdateDrawState(ds);
+            ds.Color = PaperTheme.PositiveMark;
+            ds.UnderlineText = true;
+            ds.FakeBoldText = true;
+        }
+    }
+
     private static int Dp(Context context, int dp) => PaperTheme.Dp(context, dp);
 }
 
