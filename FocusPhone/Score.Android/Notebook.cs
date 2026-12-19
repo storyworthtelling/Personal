@@ -2,6 +2,7 @@ using Android.Content;
 using Android.Graphics;
 using Android.Graphics.Drawables;
 using Android.Views;
+using Android.Widget;
 using Codex.Domain.Design;
 using Codex.Domain.Music;
 using Codex.Ui;
@@ -51,6 +52,7 @@ internal sealed class ScorePaperGround(Context context) : Drawable
 internal sealed class TapedClipping : FrameLayout
 {
     private readonly bool taped;
+    private readonly bool acrossTheTop;
     private readonly Paint tape = new(PaintFlags.AntiAlias)
     {
         Color = new Color(Color.ParseColor(DesignTokens.Notebook.Tape)) { A = DesignTokens.Notebook.TapeAlpha },
@@ -61,14 +63,19 @@ internal sealed class TapedClipping : FrameLayout
     };
     private readonly Paint shadow = new(PaintFlags.AntiAlias) { Color = new Color(PaperTheme.Ink) { A = 30 } };
 
-    public TapedClipping(Context context, string? key, bool taped) : base(context)
+    /// <param name="acrossTheTop">One strip across the top edge, as a clipping pasted into a scrapbook is held
+    /// (the Music boards), rather than two across the corners.</param>
+    /// <param name="tilt">A turn the page's own layout gave it, in place of the one its key would.</param>
+    public TapedClipping(Context context, string? key, bool taped, bool acrossTheTop = false, float? tilt = null)
+        : base(context)
     {
         this.taped = taped;
+        this.acrossTheTop = acrossTheTop;
         Window = new ArtworkWindow(context);
         var inset = Overhang(context);
         SetPadding(inset, inset, inset, inset);
         AddView(Window, new LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
-        Rotation = Clipping.Tilt(key);
+        Rotation = tilt ?? Clipping.Tilt(key);
         SetWillNotDraw(false);
         SetClipChildren(false);
         tapeEdge.SetStyle(Paint.Style.Stroke);
@@ -93,6 +100,12 @@ internal sealed class TapedClipping : FrameLayout
         base.DispatchDraw(canvas);
         if (!taped)
         {
+            return;
+        }
+
+        if (acrossTheTop)
+        {
+            Strip(canvas, (Window.Left + Window.Right) / 2f, Window.Top, -3f);
             return;
         }
 
@@ -163,4 +176,93 @@ internal sealed class PencilTrack(Context context, Color hue) : Drawable
 #pragma warning disable CS0672 // Opacity is obsolete on newer APIs but still abstract on Drawable.
     public override int Opacity => (int)Format.Translucent;
 #pragma warning restore CS0672
+}
+
+/// <summary>
+/// A clipping's name on a slip of paper pasted over its foot (the Music boards): the name in the Serif, what it
+/// counts beside it in the soft ink.
+/// </summary>
+internal static class PaperSlip
+{
+    public static View For(Context context, string name, string? count)
+    {
+        var slip = new LinearLayout(context) { Orientation = Orientation.Horizontal };
+        slip.SetGravity(GravityFlags.Bottom);
+        var x = PaperTheme.Dp(context, DesignTokens.Space.X2);
+        var y = PaperTheme.Dp(context, DesignTokens.Space.X1);
+        slip.SetPadding(x, y, x, y);
+        slip.SetBackgroundColor(PaperTheme.PaperBright);
+        slip.Elevation = PaperTheme.Dp(context, DesignTokens.Space.X1) / 2f;
+
+        var label = PaperUi.Heading(context, name);
+        label.AccessibilityHeading = false; // a label on a picture, not a heading of the page
+        slip.AddView(label);
+        if (!string.IsNullOrEmpty(count))
+        {
+            var number = PaperUi.Label(context, count);
+            number.SetPadding(PaperTheme.Dp(context, DesignTokens.Space.X1), 0, 0, 0);
+            slip.AddView(number);
+        }
+
+        return slip;
+    }
+}
+
+/// <summary>
+/// A page whose clippings lie where its board laid them, scaled to the page's width: each child is placed by a rule
+/// in dp of that width (<see cref="ClippingPlace"/>), and the page is as tall as its own rule says. A child placed
+/// with no size (a paper slip) takes its own.
+/// </summary>
+internal sealed class ClippingPage(Context context, Func<float, float> heightDp) : ViewGroup(context)
+{
+    private readonly List<(View View, Func<float, ClippingPlace> Place)> placed = [];
+
+    /// <summary>Lays <paramref name="view"/> at its place; a clipping's own overhang (tape, shadow) reaches past it.</summary>
+    public void Add(View view, Func<float, ClippingPlace> place, int overhangPx = 0)
+    {
+        placed.Add((view, width =>
+        {
+            var at = place(width);
+            var reach = overhangPx / Density;
+            return at with
+            {
+                LeftDp = at.LeftDp - reach,
+                TopDp = at.TopDp - reach,
+                WidthDp = float.IsNaN(at.WidthDp) ? at.WidthDp : at.WidthDp + (2 * reach),
+                HeightDp = float.IsNaN(at.HeightDp) ? at.HeightDp : at.HeightDp + (2 * reach),
+            };
+        }));
+        AddView(view);
+    }
+
+    private float Density => Context!.Resources!.DisplayMetrics!.Density;
+
+    protected override void OnMeasure(int widthMeasureSpec, int heightMeasureSpec)
+    {
+        var width = MeasureSpec.GetSize(widthMeasureSpec);
+        var widthDp = width / Density;
+        foreach (var (view, place) in placed)
+        {
+            var at = place(widthDp);
+            view.Measure(Spec(at.WidthDp), Spec(at.HeightDp));
+        }
+
+        SetMeasuredDimension(width, (int)Math.Ceiling(heightDp(widthDp) * Density));
+    }
+
+    protected override void OnLayout(bool changed, int l, int t, int r, int b)
+    {
+        var widthDp = (r - l) / Density;
+        foreach (var (view, place) in placed)
+        {
+            var at = place(widthDp);
+            var left = (int)(at.LeftDp * Density);
+            var top = (int)(at.TopDp * Density);
+            view.Layout(left, top, left + view.MeasuredWidth, top + view.MeasuredHeight);
+        }
+    }
+
+    private int Spec(float dp) => float.IsNaN(dp)
+        ? MeasureSpec.MakeMeasureSpec(0, MeasureSpecMode.Unspecified)
+        : MeasureSpec.MakeMeasureSpec((int)(dp * Density), MeasureSpecMode.Exactly);
 }

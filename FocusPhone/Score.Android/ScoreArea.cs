@@ -38,6 +38,14 @@ public abstract class ScoreArea(Activity host)
     /// </summary>
     public virtual string Title => Tab.Label;
 
+    /// <summary>
+    /// Where back goes, named over the title as the approved boards draw it ("‹ Music"). Null at an area's root.
+    /// </summary>
+    public virtual string? HeaderBack => null;
+
+    /// <summary>The quiet line under the header's rule ("Pick a way in", an album's artist and length). Null for none.</summary>
+    public virtual string? HeaderLine => null;
+
     /// <summary>The area's content, built fresh on every render.</summary>
     public abstract View BuildView();
 

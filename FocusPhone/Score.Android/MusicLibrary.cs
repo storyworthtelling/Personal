@@ -61,6 +61,9 @@ public sealed class MusicLibrary(
     /// <summary>A song's cover by its media id, for Playing's clippings.</summary>
     public string? ArtRefFor(string? mediaId) => Catalog.ArtRefFor(mediaId);
 
+    /// <summary>The media id playing now, so an album page can mark its song.</summary>
+    public string? CurrentId => playback.CurrentMediaId;
+
     /// <summary>A sentence about work in flight, or null. DESIGN.md §7: status, not a spinner.</summary>
     public string? Status { get; private set; }
 
