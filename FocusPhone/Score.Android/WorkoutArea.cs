@@ -93,7 +93,8 @@ public sealed class WorkoutArea : ScoreArea
         FillBelowDial();
         column.AddView(poolLine);
 
-        var scroll = new ScrollView(Host);
+        // Score paper under the dial, as on the other notebook tabs (owner's ruling: the dial stays).
+        var scroll = new ScrollView(Host) { Background = new ScorePaperGround(Host), FillViewport = true };
         scroll.AddView(column);
         return scroll;
     }
