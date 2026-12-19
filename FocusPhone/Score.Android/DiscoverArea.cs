@@ -11,38 +11,17 @@ using Storyworthtelling.Materials;
 namespace Score;
 
 /// <summary>
-/// Discovery: this week's crate, and the Listening Genius control with its honest
-/// data note.
+/// Discover: the week's pile (the owner's approved "Discover" board, Dec 2026), then the two searches and the
+/// Listening Genius control with its honest data note, below it (owner's ruling).
 ///
-/// The crate is one record at a time with the rest of the run behind it — not a list.
-/// A list of fourteen recommendations is a wall to get through; a stack you can see
-/// the depth of is something you flick, and it visibly shrinks as you do. Chevrons
-/// step both ways, which is what makes a veto safe to make.
+/// The pile is one pick at a time with the rest visibly under it — not a list. Its covers are found for things the
+/// owner does not have (<see cref="PileCovers"/>); the bar deals with the top one: <b>Not for me</b> strikes it,
+/// <b>Later</b> keeps it for next week's pile, and <b>Listen</b> auditions it (a show is followed), each undone
+/// from the dog-ear. Two rules hold: <b>Discover never touches your queues</b> — Listen auditions, leaving the
+/// assembled music queue where it was — and <b>Friday replaces Friday</b>, except what Later kept.
 ///
-/// Two rules from the approved screens hold here. <b>Discover never touches your
-/// queues</b> — Play auditions the record, leaving the assembled music queue exactly
-/// where it was — and <b>Friday replaces Friday</b>: an unfinished crate does not
-/// carry over, because the run has to keep room for what is new.
-///
-/// Search sits beside the crate and <b>replaces</b> it while there are results:
-/// curated-and-finite and literal-and-open-ended are different shapes, and filtering
-/// a crate of fourteen would be a search that could only ever lose.
-///
-/// It searches podcasts. Every other list in Score narrows music the owner already
-/// owns, so finding a <i>show</i> they have never heard of is a capability nothing
-/// else in the app has — and it is the half of Discover's search that does not wait
-/// on a streaming provider, since the open podcast web has a keyless directory and
-/// hands back the show's own feed.
-///
-/// A second, separate search finds a TIDAL <i>track</i> — kept apart from the podcast
-/// field rather than merged into one box, since a show search subscribes to something
-/// and a track search auditions it (the same one-record-at-a-time Play the crate
-/// uses, so a search cannot cost you the queue you assembled either). Hidden, with a
-/// quiet note in its place, until the owner has signed in under Settings — a search
-/// field that always comes back empty would look broken rather than merely unset.
-///
-/// Generating a playlist from a prompt used to live here and now lives under
-/// Playlists, where the result is kept rather than played.
+/// "Find a podcast" finds a show the owner has never heard of, the half of search that does not wait on a streaming
+/// provider; "Find a track" auditions a TIDAL track, hidden behind a quiet note until the owner has signed in.
 /// </summary>
 public sealed class DiscoverArea : ScoreArea
 {
@@ -58,8 +37,9 @@ public sealed class DiscoverArea : ScoreArea
     private readonly Codex.Ui.Voice.VoiceGreeting voice;
     private readonly Dictionary<string, string> notes = [];
 
-    private DiscoveryCrate? crate;
-    private string? crateKey;
+    private readonly PileCovers covers;
+    private DiscoveryPile? pile;
+    private string? pileKey;
     private string? actionStatus;
     private string query = string.Empty;
     private string? searchStatus;
@@ -74,6 +54,7 @@ public sealed class DiscoverArea : ScoreArea
         this.library = library;
         picksStore = new FridayPicksStore(host);
         subscriptionStore = new SubscriptionStore(host);
+        covers = new PileCovers(host);
         voice = new Codex.Ui.Voice.VoiceGreeting(
             new Score.Google.DeviceAccountTokenProvider().GetAccessToken, "Score",
             Path.Combine(host.FilesDir!.AbsolutePath, "voice-seats.json"));
@@ -115,18 +96,24 @@ public sealed class DiscoverArea : ScoreArea
         results.Count == 0 && trackResults.Count == 0 && !CrateHasVisibleNote();
 
     private bool CrateHasVisibleNote() =>
-        crate?.Current is { } current && notes.TryGetValue(current.Id, out var line) && !string.IsNullOrEmpty(line);
+        pile?.Current is { } current && notes.TryGetValue(current.Id, out var line) && !string.IsNullOrEmpty(line);
 
     public override View BuildView()
     {
+        // The pile first, as the board has it; the searches and the Listening Genius switch below it (owner's ruling).
         var layout = new LinearLayout(Host) { Orientation = Orientation.Vertical };
-        Section(layout, BuildSearch());
+        Section(layout, BuildPile());
         layout.AddView(Rule(), new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, PaperTheme.Dp(Host, 1))
         {
             BottomMargin = PaperTheme.Dp(Host, DesignTokens.Space.X6),
         });
-        Section(layout, results.Count > 0 ? BuildResults() : BuildCrate());
+        Section(layout, BuildSearch());
+        if (results.Count > 0)
+        {
+            Section(layout, BuildResults());
+        }
+
         Section(layout, BuildTrackSearch());
         if (trackResults.Count > 0)
         {
@@ -135,10 +122,16 @@ public sealed class DiscoverArea : ScoreArea
 
         Section(layout, BuildGenius());
 
-        var scroll = new ScrollView(Host);
+        // Score paper under the pile (the approved board); the covers and the slip lie on it.
+        var scroll = new ScrollView(Host) { Background = new ScorePaperGround(Host) };
         scroll.AddView(layout);
         return scroll;
     }
+
+    /// <summary>The board's quiet line under the rule, while there is a pile.</summary>
+    public override string? HeaderLine => pile is { IsGoneThrough: false } shown && shown.Picks.Count > 0
+        ? PileWords.Header([.. shown.Picks.Select(pick => pick.Kind)])
+        : null;
 
     // Two search fields, a crate and a disclosure stacked with no air between them is
     // what made this screen read as squeezed. §5's rhythm, applied once per section
@@ -366,45 +359,52 @@ public sealed class DiscoverArea : ScoreArea
         DogEar.Show(Host, Overlay, $"Removed {track.DisplayTitle}.", onUndo: () => library.SaveTrack(track));
     }
 
-    private View BuildCrate()
+    /// <summary>
+    /// The week's pile (the approved "Discover" board): the top pick's cover taped on big over the few under it, its
+    /// name, who made it and what it holds, the reason it was picked on a slip, and how many are left. A tap on the
+    /// top cover lays it at the bottom; its long press saves it to the library. The bar deals with it.
+    /// </summary>
+    private View BuildPile()
     {
-        var picks = ResolvePicks();
-        if (picks.Count == 0)
+        var pile = CurrentPile();
+        if (pile is null)
         {
             return PaperUi.EmptyState(Host, EmptyCrateMessage());
         }
 
-        // Rebuilt only when the run itself changes. Rebuilding it on every render
-        // would put the crate back to the first record every time the pane redrew,
-        // and lose the strikes made since.
-        var key = string.Join("|", picks.Select(pick => pick.Id));
-        if (crate is null || crateKey != key)
+        if (pile.Current is not { } current)
         {
-            crate = new DiscoveryCrate(picks, picksStore.Vetoed);
-            crateKey = key;
+            return PaperUi.EmptyState(Host, PileWords.GoneThrough(pile.Held.Count));
         }
 
-        var current = crate.Current!;
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
-        column.AddView(PaperUi.Heading(Host, "This week"));
-        column.AddView(new CrateView(Host, current, Behind(), crate.CurrentIsVetoed),
-            new LinearLayout.LayoutParams(
-                PaperTheme.Dp(Host, CrateView.SleeveDp), PaperTheme.Dp(Host, CrateView.SleeveDp)));
+        column.AddView(BuildCovers(pile, current));
 
         var title = PaperUi.Title(Host, current.Title);
-        if (crate.CurrentIsVetoed)
+        title.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X3), 0, 0);
+        column.AddView(title);
+
+        var line = PileWords.Line(current.Subtitle, current.Kind, covers.Find(current.Id),
+            DateOnly.FromDateTime(DateTime.Now));
+        if (line.Length > 0)
         {
-            // The same editor's mark the sleeve wears: struck in the pen's ink-blue,
-            // not dimmed — a vetoed record is passed on, not unavailable.
-            title.PaintFlags |= Android.Graphics.PaintFlags.StrikeThruText;
-            title.SetTextColor(PaperTheme.InkBlue);
+            column.AddView(PaperUi.Secondary(Host, line));
         }
 
-        column.AddView(title);
-        column.AddView(PaperUi.Secondary(Host, current.Subtitle));
+        if (!string.IsNullOrWhiteSpace(current.Why))
+        {
+            column.AddView(BuildSlip(current.Why), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = PaperTheme.Dp(Host, DesignTokens.Space.X3),
+            });
+        }
+
         column.AddView(BuildNote(current));
-        column.AddView(BuildStepper());
-        column.AddView(BuildActions());
+
+        var left = PaperUi.Secondary(Host, PileWords.Remaining(pile.Remaining));
+        left.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X3), 0, 0);
+        column.AddView(left);
         if (!string.IsNullOrEmpty(actionStatus))
         {
             column.AddView(PaperUi.Secondary(Host, actionStatus));
@@ -413,22 +413,62 @@ public sealed class DiscoverArea : ScoreArea
         return column;
     }
 
+    // The pile as the board laid it: the covers under, nearest last so it lies on the others, then the top one taped.
+    private View BuildCovers(DiscoveryPile pile, CratePick current)
+    {
+        var page = new ClippingPage(Host, PileLayout.HeightDp);
+        var overhang = TapedClipping.Overhang(Host);
+        var under = pile.Under();
+        for (var at = under.Count - 1; at >= 0; at--)
+        {
+            var index = at;
+            var pick = under[index];
+            var sleeve = new TapedClipping(Host, pick.Id, taped: false, tilt: PileLayout.Under(under.Count, 1)[index].Tilt);
+            sleeve.Window.SetArtwork(CoverCache.Get(covers.FileOf(pick.Id), PaperTheme.Dp(Host, PileCoverDp)));
+            sleeve.ImportantForAccessibility = ImportantForAccessibility.No;
+            page.Add(sleeve, width => PileLayout.Under(under.Count, width)[index], overhang);
+        }
+
+        var top = new TapedClipping(Host, current.Id, taped: true, acrossTheTop: true, tilt: PileLayout.Top(1).Tilt);
+        top.Window.SetArtwork(CoverCache.Get(covers.FileOf(current.Id), PaperTheme.Dp(Host, PileCoverDp)));
+        top.Clickable = true;
+        top.LongClickable = true;
+        top.ContentDescription = $"{current.Title}, the cover";
+        top.Click += (_, _) => LayAtTheBottom();
+        top.LongClick += (_, _) => ShowPickActions(current);
+        PaperUi.NameLongPress(top, "Save to your library");
+        page.Add(top, PileLayout.Top, overhang);
+        return page;
+    }
+
+    private const int PileCoverDp = 240;
+
+    // The reason it was picked, on a slip of card laid a little crooked under the cover, as the board has it.
+    private View BuildSlip(string why)
+    {
+        var slip = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        var x = PaperTheme.Dp(Host, DesignTokens.Space.X3);
+        var y = PaperTheme.Dp(Host, DesignTokens.Space.X2);
+        slip.SetPadding(x, y, x, y);
+        slip.SetBackgroundColor(PaperTheme.PaperBright);
+        slip.Elevation = PaperTheme.Dp(Host, DesignTokens.Space.X1) / 2f;
+        slip.Rotation = SlipTilt;
+        slip.AddView(PaperUi.Body(Host, why));
+        return slip;
+    }
+
+    private const float SlipTilt = 0.6f;
+
     /// <summary>
-    /// One line about this record, in the owner's hand.
+    /// One line about this record, in the owner's hand, under the slip.
     ///
-    /// One record at a time is what makes this affordable and what makes it read: a
-    /// list of fourteen recommendations each carrying a line of calligraphy would be
-    /// a wall of it. Hidden until there is a line — no profile, no key, or a call that
-    /// failed leaves the crate exactly as it was, which is the same bargain every
-    /// other voiced surface in the suite takes.
+    /// Hidden until there is a line — no profile, no key, or a call that failed leaves the pile exactly as it was,
+    /// which is the same bargain every other voiced surface in the suite takes.
     /// </summary>
     private View BuildNote(CratePick pick)
     {
         var known = notes.TryGetValue(pick.Id, out var line);
         var view = PaperUi.Voice(Host, line ?? string.Empty);
-
-        // An empty entry means the call is in flight or came back with nothing; either
-        // way the seat stays closed rather than opening on a blank line.
         view.Visibility = string.IsNullOrEmpty(line) ? ViewStates.Gone : ViewStates.Visible;
         if (!known)
         {
@@ -440,24 +480,14 @@ public sealed class DiscoverArea : ScoreArea
 
     private async Task ComposeNoteAsync(CratePick pick)
     {
-        // Claimed before the call, so flicking back and forth while it is in flight
-        // cannot start the same one twice.
+        // Claimed before the call, so a pick laid at the bottom and back cannot start the same one twice.
         notes[pick.Id] = string.Empty;
 
-        // Grounds the note in the real, taste-profile-based reason DiscoveryClient already worked
-        // out for this pick (pick.Why) rather than composing from the title/artist alone — with
-        // nothing else to draw on, the voice pass had no real reason to write from and fell back
-        // to interchangeable flea-market flavor text ("it was lying around face-up") for every
-        // pick alike, which read as generic and repetitive because it effectively was.
+        // Grounded in the recommender's own reason for the pick, so the note has something real to say.
         var context = string.IsNullOrWhiteSpace(pick.Why)
             ? $"{pick.Title} by {pick.Subtitle}"
             : $"{pick.Title} by {pick.Subtitle} — the reason it was picked: {pick.Why}";
 
-        // The reason grounds the note in something real, but left unconstrained it gave the
-        // model one obvious sentence shape to reach for every time ("Picked this because…"),
-        // which read as its own kind of repetition even once the content itself stopped being
-        // generic. Told explicitly to vary the opening, it has to actually reach for a
-        // different one each time rather than defaulting to the shape the reason implies.
         var line = await voice.ComposeAsync(
             Storyworthtelling.CallSheet.CallSheet.For("Score", "crate-note"), context, CancellationToken.None);
         if (string.IsNullOrWhiteSpace(line))
@@ -466,92 +496,110 @@ public sealed class DiscoverArea : ScoreArea
         }
 
         notes[pick.Id] = line;
-        if (crate?.Current?.Id == pick.Id)
+        if (pile?.Current?.Id == pick.Id)
         {
             Invalidate();
         }
     }
 
-    // The run still to come, nearest first — the crate draws the first few as stepped
-    // sleeve edges in their own cloth.
-    private IReadOnlyList<CratePick> Behind() =>
-        [.. crate!.Picks.Skip(crate.Index + 1).Take(CrateGeometry.MaxEdges)];
-
-    private View BuildStepper()
+    // The pile, rebuilt only when the week's picks themselves change, so laying one at the bottom survives a redraw.
+    private DiscoveryPile? CurrentPile()
     {
-        var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
-        row.SetGravity(GravityFlags.CenterVertical);
-        row.AddView(PaperUi.QuietButton(Host, "‹", () => Step(forward: false)));
-        row.AddView(PaperUi.Secondary(Host, $"{crate!.Index + 1} of {crate.Picks.Count}"),
-            new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
-        row.AddView(PaperUi.QuietButton(Host, "›", () => Step(forward: true)));
-        return row;
+        var recommendations = ResolvePicks();
+        if (recommendations.Count == 0)
+        {
+            pile = null;
+            return null;
+        }
+
+        var key = string.Join("|", recommendations.Select(Discoveries.Key));
+        if (pile is null || pileKey != key)
+        {
+            pile = new DiscoveryPile(
+                [.. recommendations.Select(pick => new CratePick(
+                    Discoveries.Key(pick), pick.Title, pick.Artist, Why: pick.Why, Kind: pick.Kind))],
+                picksStore.Vetoed, picksStore.Held);
+            pileKey = key;
+            covers.Fill(recommendations, () => Host.RunOnUiThread(Invalidate));
+        }
+
+        return pile;
     }
 
-    private View BuildActions()
+    public override View? BuildBottomBar()
     {
-        var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
-
-        // Play is an audition for a song or an album (Score has no way to browse an unowned
-        // album, so this plays a track from it instead — see AuditionUnownedAsync). A podcast
-        // names a show, not a clip, so it has no Play. Add to library is the one way a pick
-        // joins the owner's shelf: a show subscribes, a song or album is saved. Neither
-        // disturbs the assembled music queue.
-        if (crate!.Current!.Kind != DiscoveryKind.Podcast)
+        if (pile?.Current is not { } current)
         {
-            row.AddView(PaperUi.SecondaryButton(Host, "Play", () => _ = AuditionUnownedAsync(crate.Current!)));
+            return null;
         }
 
-        row.AddView(PaperUi.SecondaryButton(Host, "Add to library", () => _ = AddCurrentToLibraryAsync()));
-        row.AddView(crate!.CurrentIsVetoed
-            ? PaperUi.QuietButton(Host, "Bring it back", () => Strike(veto: false))
-            : PaperUi.QuietButton(Host, "Not for me", () => Strike(veto: true)));
-        return row;
+        return PaperUi.BottomBar(Host,
+            PaperUi.SecondaryButton(Host, "Not for me", PassOn),
+            PaperUi.SecondaryButton(Host, "Later", Later),
+            PaperUi.PrimaryButton(Host, PileWords.Primary(current.Kind), () => _ = ListenAsync(current)));
     }
 
-    private void Step(bool forward)
+    private void LayAtTheBottom()
     {
-        if (forward)
-        {
-            crate!.Next();
-        }
-        else
-        {
-            crate!.Previous();
-        }
-
-        actionStatus = null; // belonged to the pick just left, not the one now showing
+        pile?.ToTheBottom();
+        actionStatus = null; // belonged to the pick just laid down
         Invalidate();
     }
 
-    private void Strike(bool veto)
+    // Not for me strikes it; the strike is written at once, since a strike lost to the app being killed is not one
+    // the owner took back. The dog-ear's Undo puts it back on top.
+    private void PassOn()
     {
-        if (veto)
-        {
-            crate!.Veto();
-        }
-        else
-        {
-            crate!.Restore();
-        }
-
-        // Written through immediately, though it is only read by the weekly fold: a
-        // strike that lived in memory would be undone by the app being killed, which
-        // is not something the owner did.
-        picksStore.Vetoed = crate.Vetoed;
-        Invalidate();
-    }
-
-    // Add to library: a show subscribes exactly as a podcast search result does; a song asks
-    // whether the owner wants just the song or its whole album; an album pick adds the album.
-    private async Task AddCurrentToLibraryAsync()
-    {
-        var current = crate?.Current;
-        if (current is null)
+        if (pile?.PassOn() is not { } passed)
         {
             return;
         }
 
+        actionStatus = null;
+        picksStore.Vetoed = pile.Vetoed;
+        Invalidate();
+        DogEar.Show(Host, Overlay, $"Passed on {passed.Title}.", onUndo: () => TakeBack(passed));
+    }
+
+    // Later keeps it for next week's pile (owner's ruling, Dec 2026).
+    private void Later()
+    {
+        if (pile?.Later() is not { } kept)
+        {
+            return;
+        }
+
+        actionStatus = null;
+        picksStore.Held = pile.Held;
+        Invalidate();
+        DogEar.Show(Host, Overlay, $"Kept {kept.Title} for next week.", onUndo: () => TakeBack(kept));
+    }
+
+    private void TakeBack(CratePick pick)
+    {
+        if (pile is null)
+        {
+            return;
+        }
+
+        pile.Undo(pick.Id);
+        picksStore.Vetoed = pile.Vetoed;
+        picksStore.Held = pile.Held;
+        Invalidate();
+    }
+
+    private void ShowPickActions(CratePick pick)
+    {
+        var action = pick.Kind == DiscoveryKind.Podcast
+            ? new CardAction("Follow the show", () => _ = SubscribeToPickAsync(pick), Lead: true)
+            : new CardAction("Save to your library", () => _ = AddToLibraryAsync(pick), Lead: true);
+        ActionCard.Show(Host, Overlay, pick.Title, pick.Subtitle, action);
+    }
+
+    // Add to library: a show subscribes exactly as a podcast search result does; a song asks
+    // whether the owner wants just the song or its whole album; an album pick adds the album.
+    private async Task AddToLibraryAsync(CratePick current)
+    {
         switch (current.Kind)
         {
             case DiscoveryKind.Podcast:
@@ -680,32 +728,50 @@ public sealed class DiscoverArea : ScoreArea
         Invalidate();
     }
 
-    // A crate pick is by definition not in the library (Discoveries.Unowned's whole job), so —
-    // unlike Songs/Albums/Playlists elsewhere in the app — there is no local file to play. This
-    // is also the fix for a pick that was always silently inert: the previous Audition() looked
-    // the pick's synthetic key up in the OWNED catalog, which by construction could never match
-    // anything, so Play did nothing for every crate pick before TIDAL sign-in existed to fetch
-    // from. An Album pick has no single track of its own to search for, so this searches by
-    // artist + album title and plays whatever TIDAL returns first for it.
-    private async Task AuditionUnownedAsync(CratePick pick)
+    /// <summary>
+    /// Listen: a pick is by definition not in the library, so it is found on TIDAL and played as an audition, which
+    /// leaves the saved queues where they were (Discover never touches your queues). An album plays whole; a song plays
+    /// its album from the song (the owner's "plays the whole album"), or alone when it has none. A show is followed.
+    /// </summary>
+    private async Task ListenAsync(CratePick pick)
     {
+        if (pick.Kind == DiscoveryKind.Podcast)
+        {
+            await SubscribeToPickAsync(pick);
+            return;
+        }
+
         var accessToken = await TidalTokenAsync();
         if (accessToken is null)
         {
             return;
         }
 
-        var found = await new TidalCatalogClient(HeadHttp.Shared)
-            .SearchAsync(accessToken, $"{pick.Subtitle} {pick.Title}", MusicLibrary.TidalCountryCode, CancellationToken.None);
-        if (found.Count == 0)
+        var catalog = new TidalCatalogClient(HeadHttp.Shared);
+        var found = await catalog.SearchAsync(
+            accessToken, $"{pick.Subtitle} {pick.Title}", MusicLibrary.TidalCountryCode, CancellationToken.None);
+        var track = pick.Kind == DiscoveryKind.Album
+            ? Discoveries.FindAlbumTrack(found, pick.Title, pick.Subtitle)
+            : found.FirstOrDefault();
+        if (track is null)
         {
             actionStatus = $"Couldn’t find “{pick.Title}” on TIDAL.";
             Invalidate();
             return;
         }
 
+        var rawId = track.Id.StartsWith("tidal:", StringComparison.Ordinal) ? track.Id["tidal:".Length..] : track.Id;
+        var album = await catalog.GetAlbumTracksAsync(accessToken, rawId, MusicLibrary.TidalCountryCode, CancellationToken.None);
         actionStatus = null;
-        library.Audition(found[0]);
+        Invalidate();
+        if (album.Count == 0)
+        {
+            library.Audition([track], 0);
+            return;
+        }
+
+        var start = pick.Kind == DiscoveryKind.Song ? Math.Max(0, album.ToList().FindIndex(t => t.Id == track.Id)) : 0;
+        library.Audition(album, start);
     }
 
     // Resolves the recommended show's name to a real feed through the same podcast directory
@@ -726,7 +792,7 @@ public sealed class DiscoverArea : ScoreArea
         Subscribe(found[0]);
     }
 
-    private IReadOnlyList<CratePick> ResolvePicks()
+    private IReadOnlyList<Recommendation> ResolvePicks()
     {
         // Records the owner does not have, so there is nothing in the library to
         // resolve them against — they are shown as the recommender named them, and
@@ -738,9 +804,7 @@ public sealed class DiscoverArea : ScoreArea
         // crate offering something already on the shelf is the failure this whole path
         // was built wrong around.
         var subscribedShows = subscriptionStore.Load().Select(feed => feed.Title).ToList();
-        return [.. Discoveries.Unowned(picksStore.LoadPicks(), library.Catalog.Songs(), subscribedShows)
-            .Select(pick => new CratePick(
-                Discoveries.Key(pick), pick.Title, pick.Artist, Why: pick.Why, Kind: pick.Kind))];
+        return Discoveries.Unowned(picksStore.LoadPicks(), library.Catalog.Songs(), subscribedShows);
     }
 
     // Never a dead end: say which of the three reasons it is.

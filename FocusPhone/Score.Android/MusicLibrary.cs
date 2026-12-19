@@ -643,12 +643,22 @@ public sealed class MusicLibrary(
     /// starts the track and leaves the stored music queue exactly where it was, so
     /// auditioning something cannot cost you a queue you assembled.
     /// </summary>
-    public void Audition(Track track) => playback.WhenReady(() =>
+    public void Audition(Track track) => Audition([track], 0);
+
+    /// <summary>Auditions <paramref name="tracks"/> from <paramref name="start"/>: Discover's Listen plays a pick's
+    /// whole album this way, leaving the saved queues where they were.</summary>
+    public void Audition(IReadOnlyList<Track> tracks, int start) => playback.WhenReady(() =>
     {
-        playback.Start(MediaKind.Music, [BuildItem(track)], 0, 0L, 1.0f, skipSilence: false);
+        if (tracks.Count == 0)
+        {
+            return;
+        }
+
+        var at = Math.Clamp(start, 0, tracks.Count - 1);
+        playback.Start(MediaKind.Music, [.. tracks.Select(BuildItem)], at, 0L, 1.0f, skipSilence: false);
 
         var book = new PlaybackProgressBook(progress.Load());
-        listening.BeginSelection([track], 0, PlaybackLaunch.Album, book.IsComplete);
+        listening.BeginSelection(tracks, at, PlaybackLaunch.Album, book.IsComplete);
     });
 
     /// <summary>

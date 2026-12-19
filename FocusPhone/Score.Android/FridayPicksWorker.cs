@@ -106,7 +106,8 @@ public class FridayPicksWorker : Worker
             .GetAwaiter().GetResult();
         if (picks.Count > 0)
         {
-            store.Save(picks, now);
+            // What Later kept lies on top of the new pile (owner's ruling, Dec 2026).
+            store.Save(PileCarry.Next(store.LoadPicks(), store.Held, picks), now);
         }
 
         return Result.InvokeSuccess();
