@@ -40,6 +40,12 @@ public abstract class PostArea(Activity host)
     /// <summary>What stands before the in-page header, if anything: an open correspondence's way back and its portrait.</summary>
     public virtual View? HeaderLead() => null;
 
+    /// <summary>
+    /// Whether the page lies on the owner's drawn wood, header and all, as Folio's desk does (the Mailbox and an open
+    /// correspondence). The shell hangs it; an area draws nothing under its own lists.
+    /// </summary>
+    public virtual bool OnTheDesk => false;
+
     /// <summary>The area's content, built fresh on every render.</summary>
     public abstract View BuildView();
 

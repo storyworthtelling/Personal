@@ -4,8 +4,8 @@ using Codex.Domain.Post;
 namespace Post;
 
 /// <summary>
-/// When Index began not placing bills and statements, kept across a restart so the Mailbox can say so once it has gone on a day
-/// (<see cref="IndexHandoff.Notice"/>). A placed statement forgets it. Prefs <c>indexHand</c>.
+/// When Post began failing to hand statements to Index, kept across a restart so the Mailbox can say so once it has gone on a day
+/// (<see cref="IndexHandoff.Notice"/>). A statement handed over forgets it. Prefs <c>indexHand</c>.
 /// </summary>
 internal static class IndexHandStore
 {

@@ -5,22 +5,31 @@ using Xunit;
 namespace Codex.Tests.Post;
 
 /// <summary>
-/// Phase 2, release 1: a bill or statement goes to Index and files itself once Index has placed it. A bill's amount
-/// due and due date cross beside a balance, and only for an account Index could name, so the sender's name is
-/// required.
+/// Phase 2, release 1: a statement goes to Index and files itself once Index has placed it. Index keeps balances,
+/// not bills (owner's ruling, Dec 2026), so only mail with a balance in it crosses; an amount due rides along when
+/// the same mail says one. The sender's name is required, since Index matches an account by it.
 /// </summary>
 public class IndexStatementTests
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 12, 9, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void ABillWithAnAmountDueCrossesWithItsDueDate()
+    public void ABillWithNoBalanceStaysInTheMailbox()
     {
         var facts = new MoneyFacts(AmountDue: 75m, DueOn: new DateOnly(2026, 12, 28), Balance: null, AsOf: null);
 
+        Assert.Null(IndexHandoff.StatementFor(MailClass.Bill, facts, "Evergreen Home Lending"));
+        Assert.Null(IndexHandoff.StatementFor(MailClass.Transactional, facts, "Evergreen Home Lending"));
+    }
+
+    [Fact]
+    public void ABillThatStatesABalanceCrossesWithItsAmountDue()
+    {
+        var facts = new MoneyFacts(75m, new DateOnly(2026, 12, 28), Balance: 2500m, AsOf: new DateOnly(2026, 12, 1));
+
         var statement = IndexHandoff.StatementFor(MailClass.Bill, facts, "Evergreen Home Lending");
 
-        Assert.Equal(new IndexStatement("Evergreen Home Lending", null, null, 75m, new DateOnly(2026, 12, 28)), statement);
+        Assert.Equal(new IndexStatement("Evergreen Home Lending", 2500m, new DateOnly(2026, 12, 1), 75m, new DateOnly(2026, 12, 28)), statement);
     }
 
     [Fact]
@@ -56,7 +65,7 @@ public class IndexStatementTests
     [InlineData("  ")]
     public void WithNoSenderNameIndexCouldNotPlaceItSoItStays(string? sender)
     {
-        Assert.Null(IndexHandoff.StatementFor(MailClass.Bill, new MoneyFacts(75m, null, null, null), sender));
+        Assert.Null(IndexHandoff.StatementFor(MailClass.Bill, new MoneyFacts(null, null, 2500m, null), sender));
     }
 
     [Fact]
@@ -89,13 +98,14 @@ public class IndexStatementTests
     }
 
     [Fact]
-    public void ARefusalIsSaidOnlyAfterADay()
+    public void NotReachingIndexIsSaidOnlyAfterADayAndAsStatements()
     {
         Assert.Null(IndexHandoff.Notice(null, Now));
         Assert.Null(IndexHandoff.Notice(Now.AddHours(-23), Now));
 
         var notice = IndexHandoff.Notice(Now.AddDays(-1).AddMinutes(-1), Now);
 
-        Assert.Equal("Bills aren’t reaching Index.", notice!.Value.Title);
+        Assert.Equal("Statements aren’t reaching Index.", notice!.Value.Title);
+        Assert.DoesNotContain("Rolodex", notice.Value.Detail, StringComparison.Ordinal);
     }
 }

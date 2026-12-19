@@ -19,8 +19,10 @@ namespace Post;
 /// <summary>
 /// The Mailbox as bundles on the desk (Phase 2 design, the owner's approved mock-up 1). The ground under the list is the
 /// owner's own drawn wood (Folio's desk tile, linked into this head), and each correspondence lies on it as a bundle of
-/// stationery: a tape band with their photo or initials, their name, the kinds waiting and when the newest came; the newest
-/// piece under it in full, postmarked; the corners of up to two older pieces behind. People come first; businesses and
+/// stationery tied with twine (the approved twine mock-up, Dec 2026): the newest piece on top, its return address at
+/// the upper left (their photo or initials and their name, wrapping to three lines), the kinds waiting, when the newest
+/// came and the postmark along the same line, then the twine across, then the piece in full; the corners of up to two
+/// older pieces behind. People come first; businesses and
 /// lists lie below in a quieter pile, one line each. <b>Nothing is lettered on the wood</b>: every word lies on paper.
 /// </summary>
 internal static class MailboxDesk
@@ -31,8 +33,6 @@ internal static class MailboxDesk
     private static readonly Color ManilaEdge = Color.ParseColor(DesignTokens.Stationery.ManilaEdge);
     private static readonly Color Kraft = Color.ParseColor(DesignTokens.Stationery.Kraft);
     private static readonly Color KraftEdge = Color.ParseColor(DesignTokens.Stationery.KraftEdge);
-    private static readonly Color Band = Color.ParseColor(DesignTokens.Stationery.Band);
-    private static readonly Color BandEdge = Color.ParseColor(DesignTokens.Stationery.BandEdge);
 
     /// <summary>A piece of stationery of a kind: its paper and edge, grained, nearly square.</summary>
     public static Drawable Paper(Context context, PieceKind kind)
@@ -53,7 +53,7 @@ internal static class MailboxDesk
     public static Drawable Sheet(Context context, Color fill, Color edge) =>
         new PaperCardDrawable(fill, true, edge, DesignTokens.Stationery.RadiusDp, DesignTokens.Shape.HairlineDp, 0, Density(context));
 
-    /// <summary>One bundle: older corners behind, then the band and the top piece.</summary>
+    /// <summary>One bundle: older corners behind, then the top piece, tied.</summary>
     public static View Bundle(Context context, MailboxBundle bundle, string name, Bitmap? photo, string when)
     {
         var frame = new FrameLayout(context);
@@ -79,9 +79,8 @@ internal static class MailboxDesk
         }
 
         var front = new LinearLayout(context) { Orientation = Orientation.Vertical };
-        front.AddView(BandRow(context, bundle, name, photo, when),
-            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
-        front.AddView(Piece(context, bundle.Top),
+        front.SetClipChildren(false);
+        front.AddView(Piece(context, bundle, name, photo, when),
             new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         frame.AddView(front, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
@@ -146,67 +145,81 @@ internal static class MailboxDesk
     /// <summary>When the newest piece came, the suite's relative time.</summary>
     public static string When(DateTimeOffset newest) => RelativeTime.Format(newest.LocalDateTime, DateTime.Now);
 
-    private static View BandRow(Context context, MailboxBundle bundle, string name, Bitmap? photo, string when)
+    // The top piece: its return address, the twine across under it, then the piece itself.
+    private static View Piece(Context context, MailboxBundle bundle, string name, Bitmap? photo, string when)
     {
-        var band = new LinearLayout(context) { Orientation = Orientation.Horizontal };
-        band.SetGravity(GravityFlags.CenterVertical);
-        band.Background = Sheet(context, Band, BandEdge);
-        band.SetPadding(Dp(context, DesignTokens.Space.X3), Dp(context, DesignTokens.Space.X2), Dp(context, DesignTokens.Space.X3), Dp(context, DesignTokens.Space.X2));
-
-        band.AddView(Avatar(context, name, photo), new LinearLayout.LayoutParams(
-            Dp(context, DesignTokens.Stationery.AvatarDp), Dp(context, DesignTokens.Stationery.AvatarDp))
-        {
-            RightMargin = Dp(context, DesignTokens.Space.X3),
-        });
-
-        var title = PaperUi.Heading(context, name);
-        title.SetSingleLine(true);
-        title.Ellipsize = Android.Text.TextUtils.TruncateAt.End;
-        band.AddView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
-
-        foreach (var kind in bundle.Marks)
-        {
-            var mark = new ImageView(context);
-            mark.SetImageDrawable(new PencilGlyphDrawable(context, Glyph(kind)) { Ink = PaperTheme.InkSoft });
-            band.AddView(mark, new LinearLayout.LayoutParams(
-                Dp(context, DesignTokens.Stationery.KindMarkDp), Dp(context, DesignTokens.Stationery.KindMarkDp))
-            {
-                LeftMargin = Dp(context, DesignTokens.Space.X1),
-            });
-        }
-
-        band.AddView(PaperUi.Secondary(context, when), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
-        {
-            LeftMargin = Dp(context, DesignTokens.Space.X2),
-        });
-        return band;
-    }
-
-    private static View Piece(Context context, MailboxPiece piece)
-    {
+        var piece = bundle.Top;
         var frame = new FrameLayout(context) { Background = Paper(context, piece.Kind) };
+        frame.SetClipChildren(false);
         var column = new LinearLayout(context) { Orientation = Orientation.Vertical };
-        column.SetPadding(Dp(context, DesignTokens.Space.X4), Dp(context, DesignTokens.Space.X3),
-            Dp(context, DesignTokens.Stationery.PostmarkWidthDp + DesignTokens.Space.X2), Dp(context, DesignTokens.Space.X4));
+        column.SetClipChildren(false);
+        var side = Dp(context, DesignTokens.Space.X4);
+        column.SetPadding(side, Dp(context, DesignTokens.Space.X3), side, side);
+
+        column.AddView(ReturnAddress(context, bundle, name, photo, when),
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+
+        // Past both edges of the piece, the corners behind included, as string round a bundle is.
+        var past = side + Dp(context, DesignTokens.Space.X4);
+        column.AddView(new TwineView(context, name), new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, Dp(context, DesignTokens.Stationery.TwineGapDp))
+        {
+            LeftMargin = -past,
+            RightMargin = -past,
+        });
+
         if (piece.From is { } from)
         {
             column.AddView(PaperUi.Label(context, from));
         }
         column.AddView(PaperUi.Body(context, piece.Words));
         frame.AddView(column, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
-
-        frame.AddView(new Postmark(context), new FrameLayout.LayoutParams(
-            Dp(context, DesignTokens.Stationery.PostmarkWidthDp), Dp(context, DesignTokens.Stationery.PostmarkHeightDp),
-            GravityFlags.Top | GravityFlags.End)
-        {
-            TopMargin = Dp(context, DesignTokens.Space.X1),
-            RightMargin = Dp(context, DesignTokens.Space.X1),
-        });
         return frame;
     }
 
+    // The return address along the piece's top: photo or initials, the name (three lines at most), the kinds waiting,
+    // when, and the postmark, all small.
+    private static View ReturnAddress(Context context, MailboxBundle bundle, string name, Bitmap? photo, string when)
+    {
+        var row = new LinearLayout(context) { Orientation = Orientation.Horizontal };
+        row.SetGravity(GravityFlags.CenterVertical);
+
+        var avatar = Dp(context, DesignTokens.Stationery.ReturnAvatarDp);
+        row.AddView(Avatar(context, name, photo, DesignTokens.Stationery.ReturnAvatarDp), new LinearLayout.LayoutParams(avatar, avatar)
+        {
+            RightMargin = Dp(context, DesignTokens.Space.X2),
+        });
+
+        var title = PaperUi.Label(context, name);
+        title.Typeface = PaperTheme.SerifSemibold(context);
+        title.SetTextColor(PaperTheme.Ink);
+        title.SetMaxLines(3);
+        title.Ellipsize = Android.Text.TextUtils.TruncateAt.End;
+        row.AddView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+
+        var mark = Dp(context, DesignTokens.Stationery.ReturnMarkDp);
+        foreach (var kind in bundle.Marks)
+        {
+            var glyph = new ImageView(context);
+            glyph.SetImageDrawable(new PencilGlyphDrawable(context, Glyph(kind)) { Ink = PaperTheme.InkSoft });
+            row.AddView(glyph, new LinearLayout.LayoutParams(mark, mark) { LeftMargin = Dp(context, DesignTokens.Space.X1) });
+        }
+
+        row.AddView(PaperUi.Label(context, when), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+        {
+            LeftMargin = Dp(context, DesignTokens.Space.X1),
+        });
+
+        row.AddView(new Postmark(context), new LinearLayout.LayoutParams(
+            Dp(context, DesignTokens.Stationery.ReturnPostmarkWidthDp), Dp(context, DesignTokens.Stationery.ReturnPostmarkHeightDp))
+        {
+            LeftMargin = Dp(context, DesignTokens.Space.X1),
+        });
+        return row;
+    }
+
     /// <summary>Their photo cut round, or their initials on a round card.</summary>
-    public static View Avatar(Context context, string name, Bitmap? photo)
+    public static View Avatar(Context context, string name, Bitmap? photo, int sizeDp = DesignTokens.Stationery.AvatarDp)
     {
         if (photo is not null)
         {
@@ -219,7 +232,11 @@ internal static class MailboxDesk
         var initials = PaperUi.Label(context, CallerBrief.Initials(name));
         initials.Gravity = GravityFlags.Center;
         initials.SetTextColor(PaperTheme.Ink);
-        initials.Background = new PaperCardDrawable(Card, true, CardEdge, DesignTokens.Stationery.AvatarDp / 2, DesignTokens.Shape.HairlineDp, 0, Density(context));
+        if (sizeDp < DesignTokens.Stationery.AvatarDp)
+        {
+            initials.SetTextSize(Android.Util.ComplexUnitType.Px, Dp(context, sizeDp) / 2f); // fits its smaller card
+        }
+        initials.Background = new PaperCardDrawable(Card, true, CardEdge, sizeDp / 2, DesignTokens.Shape.HairlineDp, 0, Density(context));
         return initials;
     }
 
@@ -261,6 +278,73 @@ internal static class MailboxDesk
 #pragma warning disable CS0672 // Opacity is obsolete on newer APIs but still abstract on Drawable.
         public override int Opacity => (int)Format.Translucent;
 #pragma warning restore CS0672
+    }
+}
+
+/// <summary>
+/// The twine across a bundle (the approved twine mock-up, Dec 2026): a two-ply string drawn in colored pencil along
+/// <see cref="Twine.Path"/>, knotted where <see cref="Twine.Knot"/> says, its two ends hanging from the knot.
+/// Decoration only.
+/// </summary>
+internal sealed class TwineView : View
+{
+    private readonly string key;
+    private readonly Paint pencil = new();
+    private readonly Android.Graphics.Path line = new();
+
+    public TwineView(Context context, string key) : base(context)
+    {
+        this.key = key;
+        ImportantForAccessibility = ImportantForAccessibility.No;
+    }
+
+    protected override void OnDraw(Canvas canvas)
+    {
+        base.OnDraw(canvas);
+        var density = Resources!.DisplayMetrics!.Density;
+        var mid = Height / 2f;
+        line.Reset();
+        var first = true;
+        foreach (var (x, y) in Twine.Path(Width, key))
+        {
+            if (first)
+            {
+                line.MoveTo(x, mid + (y * density));
+                first = false;
+            }
+            else
+            {
+                line.LineTo(x, mid + (y * density));
+            }
+        }
+
+        var thick = DesignTokens.Stationery.TwineLineDp * density;
+        MaterialPainters.Pencil(pencil, Color.ParseColor(DesignTokens.Stationery.Twine), density);
+        pencil.SetStyle(Paint.Style.Stroke);
+        pencil.StrokeCap = Paint.Cap.Round;
+        pencil.StrokeWidth = thick;
+        canvas.DrawPath(line, pencil);
+
+        // The lighter ply twisted along it.
+        MaterialPainters.Pencil(pencil, Color.ParseColor(DesignTokens.Stationery.TwinePly), density);
+        pencil.StrokeWidth = thick / 2.5f;
+        pencil.SetPathEffect(new DashPathEffect([thick * 1.4f, thick * 1.4f], 0));
+        canvas.DrawPath(line, pencil);
+        pencil.SetPathEffect(null);
+
+        // The knot, and its two ends.
+        var knot = Twine.Knot(Width, key);
+        MaterialPainters.Pencil(pencil, Color.ParseColor(DesignTokens.Stationery.Twine), density);
+        pencil.SetStyle(Paint.Style.Fill);
+        canvas.DrawOval(knot - (thick * 2), mid - (thick * 1.5f), knot + (thick * 2), mid + (thick * 1.5f), pencil);
+        pencil.SetStyle(Paint.Style.Stroke);
+        pencil.StrokeWidth = thick * 0.8f;
+        var ends = new Android.Graphics.Path();
+        ends.MoveTo(knot, mid);
+        ends.QuadTo(knot - (thick * 3), mid + (thick * 3), knot - (thick * 6), mid + (thick * 2.5f));
+        ends.MoveTo(knot, mid);
+        ends.QuadTo(knot + (thick * 3), mid + (thick * 3.5f), knot + (thick * 5.5f), mid + (thick * 2.5f));
+        canvas.DrawPath(ends, pencil);
     }
 }
 

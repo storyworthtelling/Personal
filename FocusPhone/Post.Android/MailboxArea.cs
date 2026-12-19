@@ -94,6 +94,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
     // from Title); the Mailbox's own tab label otherwise.
     public override string Title => openContactKey is not null ? openTitle : base.Title;
 
+    public override bool OnTheDesk => true;
+
     public override View BuildView() => openContactKey is not null ? BuildThreadView() : BuildThreadListView();
 
     // An open correspondence's header: the way back to the Mailbox, then their photo or initials (the approved mock-up).
@@ -134,8 +136,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         column.AddView(statusLine, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
-        // The desk: the owner's drawn wood under the bundles, below the paper header (the approved mock-up).
-        var frame = new FrameLayout(Host) { Background = new DeskGround(Host) };
+        // The bundles lie on the desk, which the shell hangs under the whole page (OnTheDesk).
+        var frame = new FrameLayout(Host);
         threadList = new ListView(Host);
         PaperUi.StylePaperList(Host, threadList);
         // Bundles lie apart on the wood; there is no rule between them.
@@ -1208,8 +1210,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         column.AddView(openChooserRow, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
-        // The desk: the pieces lie on the owner's drawn wood, as the bundles do (the approved mock-up).
-        var frame = new FrameLayout(Host) { Background = new DeskGround(Host) };
+        // The pieces lie on the desk, as the bundles do (OnTheDesk).
+        var frame = new FrameLayout(Host);
         openListView = new ListView(Host);
         PaperUi.StylePaperList(Host, openListView);
         openListView.Divider = null;
