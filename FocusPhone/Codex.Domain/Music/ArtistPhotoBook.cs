@@ -15,9 +15,10 @@ public enum ArtistPhotoSource
 }
 
 /// <summary>
-/// What Score knows about each artist's photo, keyed by the photo's file name (<see cref="ArtistPhotos.FileName"/>, so
-/// no artist is named in it): where a kept photo came from, and when a look found nothing, so an artist with no
-/// photo anywhere is not looked for on every visit.
+/// What Score knows about each artist's photo, keyed by the photo's file name (<see cref="ArtistPhotos.FileName"/>):
+/// where a kept photo came from, when, and the artist's name (so its Drive backup can be named after them,
+/// <see cref="ArtistPhotoBackup"/>; the book stays in the app's own files and never reaches a log), and when a look found
+/// nothing, so an artist with no photo anywhere is not looked for on every visit.
 /// </summary>
 public sealed class ArtistPhotoBook
 {
@@ -43,15 +44,23 @@ public sealed class ArtistPhotoBook
     public ArtistPhotoSource? SourceOf(string file, bool hasFile) =>
         !hasFile ? null : entries.TryGetValue(file, out var entry) && entry.Source is { } source ? source : ArtistPhotoSource.Own;
 
-    public ArtistPhotoBook Kept(string file, ArtistPhotoSource source, DateTimeOffset at) =>
-        new(entries.SetItem(file, new Entry(source, at)));
+    /// <summary>When the kept photo was kept, or null with no entry for it.</summary>
+    public DateTimeOffset? KeptAt(string file) =>
+        entries.TryGetValue(file, out var entry) && entry.Source is not null ? entry.At : null;
 
-    public ArtistPhotoBook Missed(string file, DateTimeOffset at) => new(entries.SetItem(file, new Entry(null, at)));
+    /// <summary>The artist the photo is of, where the book was told.</summary>
+    public string? ArtistOf(string file) => entries.TryGetValue(file, out var entry) ? entry.Artist : null;
+
+    public ArtistPhotoBook Kept(string file, ArtistPhotoSource source, DateTimeOffset at, string? artist = null) =>
+        new(entries.SetItem(file, new Entry(source, at, artist ?? ArtistOf(file))));
+
+    public ArtistPhotoBook Missed(string file, DateTimeOffset at) =>
+        new(entries.SetItem(file, new Entry(null, at, ArtistOf(file))));
 
     public string Write() =>
         JsonSerializer.Serialize(
             new Stored(entries.OrderBy(pair => pair.Key, StringComparer.Ordinal)
-                .Select(pair => new StoredEntry(pair.Key, pair.Value.Source, pair.Value.At)).ToList()),
+                .Select(pair => new StoredEntry(pair.Key, pair.Value.Source, pair.Value.At, pair.Value.Artist)).ToList()),
             Json);
 
     /// <summary>The book read back; one that will not read is empty, which costs only a look per artist.</summary>
@@ -70,7 +79,7 @@ public sealed class ArtistPhotoBook
             {
                 if (!string.IsNullOrEmpty(entry.File))
                 {
-                    builder[entry.File] = new Entry(entry.Source, entry.At);
+                    builder[entry.File] = new Entry(entry.Source, entry.At, entry.Artist);
                 }
             }
 
@@ -82,12 +91,13 @@ public sealed class ArtistPhotoBook
         }
     }
 
-    private sealed record Entry(ArtistPhotoSource? Source, DateTimeOffset At);
+    private sealed record Entry(ArtistPhotoSource? Source, DateTimeOffset At, string? Artist);
 
     private sealed record Stored([property: JsonPropertyName("entries")] List<StoredEntry>? Entries);
 
     private sealed record StoredEntry(
         [property: JsonPropertyName("file")] string? File,
         [property: JsonPropertyName("source")] ArtistPhotoSource? Source,
-        [property: JsonPropertyName("at")] DateTimeOffset At);
+        [property: JsonPropertyName("at")] DateTimeOffset At,
+        [property: JsonPropertyName("artist"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Artist = null);
 }

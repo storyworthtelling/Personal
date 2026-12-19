@@ -12,9 +12,10 @@ namespace Score;
 /// The artists' photos, kept in the app's own files (<see cref="ArtistPhotos"/>): the owner's own, copied in once, or
 /// one found for them (their official site first, otherwise the music service, <see cref="ArtistPhotoFinder"/>),
 /// each shrunk to what a page shows, with a book of where each came from and which artists had none
-/// (<see cref="ArtistPhotoBook"/>).
+/// (<see cref="ArtistPhotoBook"/>). Every kept photo is backed up to Drive and brought back to a phone without it
+/// (<see cref="ArtistPhotoSync"/>, which this shelf serves).
 /// </summary>
-internal sealed class ArtistPhotoFiles(Context context)
+internal sealed class ArtistPhotoFiles(Context context) : IArtistPhotoShelf
 {
     // The biggest the Artist page draws a photo, at a high-density screen's scale, with room for zoom-free sharpness.
     private const int KeptSidePx = 1024;
@@ -52,7 +53,7 @@ internal sealed class ArtistPhotoFiles(Context context)
     {
         try
         {
-            return await Task.Run(() =>
+            var kept = await Task.Run(() =>
             {
                 var resolver = context.ContentResolver!;
                 var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
@@ -68,6 +69,12 @@ internal sealed class ArtistPhotoFiles(Context context)
                 });
                 return bitmap is not null && Keep(artist, bitmap, ArtistPhotoSource.Own);
             });
+            if (kept)
+            {
+                ArtistPhotoSync.Request(context);
+            }
+
+            return kept;
         }
         catch (Exception e) when (e is IOException or Java.Lang.SecurityException or Java.Lang.OutOfMemoryError)
         {
@@ -98,6 +105,11 @@ internal sealed class ArtistPhotoFiles(Context context)
                 }
 
                 HeadLog.Info("Music", (kept ? "ARTIST PHOTO found" : "ARTIST PHOTO none") + " (" + string.Join(", ", search.Steps) + ")");
+                if (kept)
+                {
+                    ArtistPhotoSync.Request(context);
+                }
+
                 return kept;
             });
         }
@@ -140,8 +152,70 @@ internal sealed class ArtistPhotoFiles(Context context)
         }
 
         File.Move(writing, path, overwrite: true);
-        Note(book => book.Kept(ArtistPhotos.FileName(artist), source, DateTimeOffset.UtcNow));
+        Note(book => book.Kept(ArtistPhotos.FileName(artist), source, DateTimeOffset.UtcNow, artist));
         CoverCache.Forget(path); // the old photo's decodings are stale now
+        return true;
+    }
+
+    /// <summary>Every kept photo with where it came from, when, and an MD5 of its bytes, for the backup. A photo the
+    /// book has no date for is dated by its file.</summary>
+    public IReadOnlyList<PhotoCopy> Kept()
+    {
+        if (!Directory.Exists(Folder))
+        {
+            return [];
+        }
+
+        var book = ReadBook();
+        var kept = new List<PhotoCopy>();
+        foreach (var path in Directory.EnumerateFiles(Folder))
+        {
+            var file = System.IO.Path.GetFileName(path);
+            if (!ArtistPhotoBackup.IsPhotoFile(file))
+            {
+                continue;
+            }
+
+            using var content = File.OpenRead(path);
+            kept.Add(new PhotoCopy(
+                file,
+                book.SourceOf(file, hasFile: true) ?? ArtistPhotoSource.Own,
+                book.KeptAt(file) ?? new DateTimeOffset(File.GetLastWriteTimeUtc(path), TimeSpan.Zero),
+                ArtistPhotoBackup.Md5(content)));
+        }
+
+        return kept;
+    }
+
+    public string? ArtistOf(string file) => ReadBook().ArtistOf(file);
+
+    public Stream Open(string file) => File.OpenRead(System.IO.Path.Combine(Folder, file));
+
+    /// <summary>Keeps a backup as the photo. Refused when the bytes won't decode, or when the owner's own photo has
+    /// arrived since and a found one would write over it.</summary>
+    public bool Restore(PhotoCopy copy, byte[] bytes, string? artist)
+    {
+        if (!ArtistPhotoBackup.IsPhotoFile(copy.File))
+        {
+            return false;
+        }
+
+        var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
+        BitmapFactory.DecodeByteArray(bytes, 0, bytes.Length, bounds);
+        var path = System.IO.Path.Combine(Folder, copy.File);
+        if (bounds.OutWidth <= 0 || bounds.OutHeight <= 0
+            || (copy.Source != ArtistPhotoSource.Own
+                && ReadBook().SourceOf(copy.File, File.Exists(path)) == ArtistPhotoSource.Own))
+        {
+            return false;
+        }
+
+        Directory.CreateDirectory(Folder);
+        var writing = path + ".part";
+        File.WriteAllBytes(writing, bytes);
+        File.Move(writing, path, overwrite: true);
+        Note(book => book.Kept(copy.File, copy.Source, copy.At, artist));
+        CoverCache.Forget(path);
         return true;
     }
 
