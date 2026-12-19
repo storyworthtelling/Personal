@@ -97,9 +97,10 @@ public class ScoreActivity : Activity
 
         areas =
         [
+            // Playing first: Score opens on it (owner's ruling, Dec 2026).
+            new PlayingArea(this, playback, musicLibrary.ArtRefFor, () => TurnTo(typeof(MusicArea))),
             new MusicArea(this, musicLibrary),
             new PodcastsArea(this, playback, progressStore),
-            new PlayingArea(this, playback),
             new DiscoverArea(this, musicLibrary),
             new WorkoutArea(this, musicLibrary, playback),
             new SettingsArea(this, musicLibrary),

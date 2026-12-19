@@ -12,7 +12,28 @@ public class MusicCatalog
 
     private readonly List<Track> tracks;
 
+    private Dictionary<string, string>? artById;
+
     public MusicCatalog(IEnumerable<Track> tracks) => this.tracks = [.. tracks];
+
+    /// <summary>
+    /// A song's cover by its id: its own, else the first its album has. Null for an id the library does not hold
+    /// (an episode, say). Built once per catalog, since a catalog never changes.
+    /// </summary>
+    public string? ArtRefFor(string? id)
+    {
+        if (id is null)
+        {
+            return null;
+        }
+
+        artById ??= Albums()
+            .SelectMany(album => album.Tracks.Select(track => (track.Id, Art: track.ArtRef ?? album.ArtRef)))
+            .Where(entry => entry.Art is not null)
+            .GroupBy(entry => entry.Id, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Art!, StringComparer.Ordinal);
+        return artById.GetValueOrDefault(id);
+    }
 
     public IReadOnlyList<Track> Songs() =>
         [.. tracks.OrderBy(track => track.DisplayTitle, Name)];

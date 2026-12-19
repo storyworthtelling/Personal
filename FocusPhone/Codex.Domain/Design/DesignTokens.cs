@@ -270,6 +270,44 @@ public static class DesignTokens
     /// The note card and the band's tape are the shared material tones (<c>Storyworthtelling.Paper.MaterialTokens</c>);
     /// manila and kraft are new. The desk under them is the owner's drawn wood, with a flat fallback here.
     /// </summary>
+    /// <summary>
+    /// Score's notebook (the owner's approved mock-up, Dec 2026): every page is score paper, and a cover is a clipping
+    /// taped on a little askew. The staves are the hairline ink at a light touch; the tape is a strip of pale gummed paper.
+    /// </summary>
+    public static class Notebook
+    {
+        /// <summary>The staves' ink: the hairline drawn a little darker, at a light touch.</summary>
+        public const string StaveInk = "#4A473E";
+        public const byte StaveAlpha = 56;
+
+        public const string Tape = "#F0E6C4";
+        public const byte TapeAlpha = 200;
+        public const string TapeEdge = "#8A8578";
+        public const byte TapeEdgeAlpha = 51;
+
+        /// <summary>Where the first stave's top line sits below the top of the page.</summary>
+        public const int StaveTopDp = 30;
+
+        /// <summary>The gap between two lines of one stave.</summary>
+        public const int StaveLineGapDp = 8;
+
+        /// <summary>From one stave's top line to the next stave's.</summary>
+        public const int StavePeriodDp = 88;
+
+        /// <summary>A clipping is never laid square, nor turned so far it reads as dropped.</summary>
+        public const float ClippingTiltMinDegrees = 0.8f;
+        public const float ClippingTiltMaxDegrees = 2.5f;
+
+        public const int TapeWidthDp = 48;
+        public const int TapeHeightDp = 15;
+
+        /// <summary>Playing's cover, as big as the page allows beside the binder strip.</summary>
+        public const int CoverDp = 264;
+
+        /// <summary>An up-next clipping.</summary>
+        public const int UpNextDp = 74;
+    }
+
     public static class Stationery
     {
         public const string Card = "#FFFEF8";

@@ -6,7 +6,7 @@ using MediaController = AndroidX.Media3.Session.MediaController;
 namespace Score;
 
 /// <summary>One line of the live queue: what it is, and whether it is the one playing.</summary>
-public sealed record QueuedItem(string Title, string? Subtitle, bool IsCurrent);
+public sealed record QueuedItem(string Title, string? Subtitle, bool IsCurrent, string? MediaId = null, string? FeedId = null);
 
 /// <summary>What kind of thing the player was last asked to play.</summary>
 public enum MediaKind
@@ -444,7 +444,9 @@ public sealed class ScorePlayback(Activity host)
             items.Add(new QueuedItem(
                 item?.MediaMetadata?.Title?.ToString() ?? string.Empty,
                 item?.MediaMetadata?.Artist?.ToString(),
-                i == current));
+                i == current,
+                item?.MediaId,
+                item?.MediaMetadata?.Extras?.GetString(PodcastsArea.FeedIdExtraKey)));
         }
 
         return items;

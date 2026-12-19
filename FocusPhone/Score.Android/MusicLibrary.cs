@@ -58,6 +58,9 @@ public sealed class MusicLibrary(
     /// <summary>Never null — an unscanned library is an empty one, not a missing one.</summary>
     public MusicCatalog Catalog { get; private set; } = new([]);
 
+    /// <summary>A song's cover by its media id, for Playing's clippings.</summary>
+    public string? ArtRefFor(string? mediaId) => Catalog.ArtRefFor(mediaId);
+
     /// <summary>A sentence about work in flight, or null. DESIGN.md §7: status, not a spinner.</summary>
     public string? Status { get; private set; }
 
