@@ -247,14 +247,14 @@ public static class IndexHandoff
     public const int Kept = -1;
 
     /// <summary>
-    /// What a bill or statement sends Index, or null when it stays in the Mailbox: anything but a bill or a
-    /// statement, mail with no money in it, and mail with no name Index could match an account on.
+    /// What a statement sends Index, or null when it stays in the Mailbox: anything but a bill or a statement, mail
+    /// with no balance in it (Index keeps balances, not bills), and mail with no name Index could match an account on.
     /// </summary>
     public static IndexStatement? StatementFor(MailClass kind, MoneyFacts facts, string? senderName)
     {
         if (kind is not (MailClass.Bill or MailClass.Transactional)
             || string.IsNullOrWhiteSpace(senderName)
-            || (facts.Balance is null && facts.AmountDue is null))
+            || facts.Balance is null) // Index keeps balances, not bills (owner's ruling, Dec 2026)
         {
             return null;
         }
@@ -285,11 +285,11 @@ public static class IndexHandoff
         return extras;
     }
 
-    /// <summary>The dog-ear for bills Index has not placed, once that has lasted <see cref="JunkMail.QuietFor"/>.</summary>
+    /// <summary>The dog-ear for statements Post couldn't hand to Index at all, once that has lasted <see cref="JunkMail.QuietFor"/>.</summary>
     public static (string Title, string Detail)? Notice(DateTimeOffset? failingSince, DateTimeOffset now) =>
         failingSince is { } since && now - since >= JunkMail.QuietFor
-            ? ("Bills aren’t reaching Index.",
-               "They wait in the Mailbox. Link the sender to an Index account from the Rolodex, and Post offers them again on every sync.")
+            ? ("Statements aren’t reaching Index.",
+               "Post couldn’t hand them over. They wait in the Mailbox and are offered again on every sync.")
             : null;
 
     public static IndexBalance? PayloadFor(MoneyFacts facts, string? senderName) =>

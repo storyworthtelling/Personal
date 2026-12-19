@@ -316,8 +316,9 @@ public static class DesignTokens
         public const string ManilaEdge = "#CDB27A";
         public const string Kraft = "#DFC59D";
         public const string KraftEdge = "#BFA071";
-        public const string Band = "#F4ECCE";
-        public const string BandEdge = "#CDBF95";
+        /// <summary>The twine round a bundle (owner's approved mock-up, Dec 2026): a brown string, its lighter ply over it.</summary>
+        public const string Twine = "#8C6A3F";
+        public const string TwinePly = "#C9A877";
         public const string Desk = "#CE9457";
 
         /// <summary>The owner's own postcard in a correspondence: the card tinted a breath of Post's indigo.</summary>
@@ -336,6 +337,16 @@ public static class DesignTokens
         public const int PostmarkHeightDp = 28;
         public const int AvatarDp = 40;
         public const int KindMarkDp = 16;
+
+        /// <summary>A bundle's return address, kept small so a name fits (owner's ruling on the twine mock-up).</summary>
+        public const int ReturnAvatarDp = 20;
+        public const int ReturnMarkDp = 12;
+        public const int ReturnPostmarkWidthDp = 32;
+        public const int ReturnPostmarkHeightDp = 22;
+
+        /// <summary>The twine: the gap it runs through under the return address, and the string's width.</summary>
+        public const int TwineGapDp = 24;
+        public const float TwineLineDp = 2.2f;
 
         /// <summary>How far a piece stops short of the far side of the desk, so the two sides of a correspondence read apart.</summary>
         public const int PieceInsetDp = 48;

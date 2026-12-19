@@ -15,7 +15,7 @@ namespace Post;
 /// declares: naming the component means nothing else can intercept the money, and the permission means nothing else
 /// can send it. Index answers <see cref="IndexHandoff.Kept"/> when it placed the statement; any other answer (no
 /// account matched, an Index too old to answer) leaves the mail in the Mailbox to be offered again on the next sync,
-/// and one that has gone on a day becomes a dog-ear (<see cref="IndexHandStore"/>). Index not installed is ordinary.
+/// and a hand-over that has failed for a day (never Index finding no account) becomes a dog-ear (<see cref="IndexHandStore"/>). Index not installed is ordinary.
 /// Nothing in a log line but the outcome: the amounts and the sender are the owner's.
 /// </summary>
 internal static class IndexCourier
@@ -48,6 +48,8 @@ internal static class IndexCourier
 
             var app = context.ApplicationContext ?? context;
             context.SendOrderedBroadcast(intent, IndexHandoff.Permission, new Answer(app, item), null, Result.Canceled, null, null);
+            // Handed over is all the notice is about: Index not finding an account for it is ordinary, not a failure.
+            IndexHandStore.Record(context, kept: true, now);
             HeadLog.Info(LogSources.Contract(Contract), ContractBroadcast.SendLine(Contract, ContractSendOutcome.Sent));
             return true;
         }
@@ -69,7 +71,6 @@ internal static class IndexCourier
             var kept = (int)ResultCode == IndexHandoff.Kept;
             try
             {
-                IndexHandStore.Record(context, kept, now);
                 if (kept)
                 {
                     Filing.File(context, item, now);

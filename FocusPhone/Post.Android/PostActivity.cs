@@ -67,6 +67,7 @@ public class PostActivity : Activity
     private int activeIndex;
 
     private FrameLayout content = null!;
+    private LinearLayout sheet = null!;
     private FrameLayout overlay = null!;
     private FrameLayout bottomBarSlot = null!;
     private BinderTabs binder = null!;
@@ -257,13 +258,18 @@ public class PostActivity : Activity
         var spread = new LinearLayout(this) { Orientation = Orientation.Horizontal };
         var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
 
+        // The header and the well together, so a desk lies under both, edge to edge, as Folio's does; the bar stays
+        // on paper beneath it.
+        sheet = new LinearLayout(this) { Orientation = Orientation.Vertical };
         headerSlot = new LinearLayout(this) { Orientation = Orientation.Vertical };
         headerSlot.SetPadding(edge, PaperTheme.Dp(this, DesignTokens.Space.X8), edge, 0);
-        page.AddView(headerSlot);
+        sheet.AddView(headerSlot);
 
         content = new FrameLayout(this);
         content.SetPadding(edge, 0, edge, 0);
-        page.AddView(content, new LinearLayout.LayoutParams(
+        sheet.AddView(content, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
+        page.AddView(sheet, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
 
         // The overlay host wraps the WHOLE page — header included — not just the content
@@ -338,6 +344,7 @@ public class PostActivity : Activity
         // tap line is uploaded.
         TapWatch.Screen(Active.Tab.Label);
 
+        sheet.Background = Active.OnTheDesk ? new DeskGround(this) : null;
         content.RemoveAllViews();
         content.AddView(Active.BuildView(), new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
