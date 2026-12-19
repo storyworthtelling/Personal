@@ -21,6 +21,14 @@ public sealed record FiledCard(
 /// <summary>Lays out Filed's results (Phase 2 design, the owner's approved mock-up).</summary>
 public static class FiledCards
 {
+    /// <summary>The stamp a piece filed at <paramref name="filedAt"/> wears: "Filed Dec 18", the year only when it isn't this one.</summary>
+    public static string Stamp(DateTimeOffset filedAt, DateTimeOffset now, TimeZoneInfo zone)
+    {
+        ArgumentNullException.ThrowIfNull(zone);
+        var nowLocal = TimeZoneInfo.ConvertTime(now, zone).DateTime;
+        return $"Filed {TimeFormats.DayShort(TimeZoneInfo.ConvertTime(filedAt, zone).DateTime, nowLocal)}";
+    }
+
     /// <summary>
     /// The card for <paramref name="ghost"/>. <paramref name="who"/> names whoever the piece is with;
     /// <paramref name="why"/> is Claude's few words on why it fits, or the words a word match found.
@@ -32,7 +40,6 @@ public static class FiledCards
         var item = ghost.Item;
         var nowLocal = TimeZoneInfo.ConvertTime(now, zone).DateTime;
         var sent = TimeFormats.DayShort(TimeZoneInfo.ConvertTime(item.TimestampUtc, zone).DateTime, nowLocal);
-        var filed = TimeFormats.DayShort(TimeZoneInfo.ConvertTime(ghost.FiledAtUtc, zone).DateTime, nowLocal);
 
         var (heading, words) = item.Kind is TimelineItemKind.Message
             ? ((string?)null, MailboxBundles.WordsOf(item))
@@ -44,7 +51,7 @@ public static class FiledCards
             heading,
             words,
             signed,
-            $"Filed {filed}",
+            Stamp(ghost.FiledAtUtc, now, zone),
             string.IsNullOrWhiteSpace(why) ? "Matched what you described" : $"Matched: {why.Trim()}");
     }
 
