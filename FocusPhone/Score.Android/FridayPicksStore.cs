@@ -21,6 +21,7 @@ public class FridayPicksStore
     private const string GeneratedKey = "generatedUtc";
     private const string VetoedKey = "vetoed";
     private const string HistoryKey = "history";
+    private const string HeldKey = "held";
 
     private static readonly JsonSerializerOptions SerializerOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -46,24 +47,18 @@ public class FridayPicksStore
     /// </summary>
     public IReadOnlyList<string> Vetoed
     {
-        get
-        {
-            var json = preferences.GetString(VetoedKey, null);
-            if (string.IsNullOrWhiteSpace(json))
-            {
-                return [];
-            }
-
-            try
-            {
-                return JsonSerializer.Deserialize<List<string>>(json, SerializerOptions) ?? [];
-            }
-            catch (JsonException)
-            {
-                return [];
-            }
-        }
+        get => ReadIds(VetoedKey);
         set => preferences.Edit()!.PutString(VetoedKey, JsonSerializer.Serialize(value, SerializerOptions))!.Apply();
+    }
+
+    /// <summary>
+    /// The ids the owner kept for next week with Later (owner's ruling, Dec 2026). Friday lays them on top of the new
+    /// pile (<see cref="PileCarry"/>) and then forgets them, so a pick kept again is kept again by hand.
+    /// </summary>
+    public IReadOnlyList<string> Held
+    {
+        get => ReadIds(HeldKey);
+        set => preferences.Edit()!.PutString(HeldKey, JsonSerializer.Serialize(value, SerializerOptions))!.Apply();
     }
 
     /// <summary>
@@ -104,14 +99,33 @@ public class FridayPicksStore
     }
 
     /// <summary>
-    /// Replaces the week's crate. The strikes go with the stack they belonged to:
-    /// Friday replaces Friday, nothing carries over, and a veto held over from a run
-    /// that is gone must not colour the new one.
+    /// Replaces the week's pile. The strikes and the Laters go with the pile they belonged to: what Later kept is
+    /// carried by the caller (<see cref="PileCarry.Next"/>) before this, and a decision held over from a pile that is
+    /// gone must not colour the new one.
     /// </summary>
     public void Save(IReadOnlyList<Recommendation> picks, DateTimeOffset generatedUtc) =>
         preferences.Edit()!
             .PutString(SelectionKey, JsonSerializer.Serialize(picks, SerializerOptions))!
             .PutLong(GeneratedKey, generatedUtc.UtcTicks)!
             .PutString(VetoedKey, JsonSerializer.Serialize(Array.Empty<string>(), SerializerOptions))!
+            .PutString(HeldKey, JsonSerializer.Serialize(Array.Empty<string>(), SerializerOptions))!
             .Apply();
+
+    private IReadOnlyList<string> ReadIds(string key)
+    {
+        var json = preferences.GetString(key, null);
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(json, SerializerOptions) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
 }
