@@ -16,18 +16,18 @@ namespace Score;
 /// </summary>
 internal static class ScoreShellAreas
 {
-    public const int Music = 0;
-    public const int Podcasts = 1;
-    public const int Playing = 2;
+    public const int Playing = 0;
+    public const int Music = 1;
+    public const int Podcasts = 2;
     public const int Discover = 3;
     public const int Workout = 4;
     public const int Settings = 5;
 
     public static readonly IReadOnlyList<BinderArea> All =
     [
-        new("Music", TabGlyphs.Note, PaperTheme.ScoreMark, PaperTheme.ScoreFill),
+        new("Playing", TabGlyphs.PlayCircle, PaperTheme.ScoreMark, PaperTheme.ScoreFill),
+        new("Music", TabGlyphs.Note, PaperTheme.ProgressMark, PaperTheme.ProgressFill),
         new("Podcasts", TabGlyphs.Microphone, PaperTheme.ReferenceMark, PaperTheme.ReferenceFill),
-        new("Playing", TabGlyphs.PlayCircle, PaperTheme.ProgressMark, PaperTheme.ProgressFill),
         new("Discover", TabGlyphs.Compass, PaperTheme.PositiveMark, PaperTheme.PositiveFill),
         new("Workout", TabGlyphs.Metronome, PaperTheme.CautionMark, PaperTheme.CautionFill),
         new("Settings", TabGlyphs.Settings, PaperTheme.ResolvedMark, PaperTheme.ResolvedFill),

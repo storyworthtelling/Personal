@@ -1,4 +1,5 @@
 using Android.Graphics;
+using Android.Graphics.Drawables;
 using Android.Views;
 using AndroidX.Media3.Common;
 using Codex.Domain.Audio;
@@ -12,43 +13,40 @@ using Storyworthtelling.Materials;
 namespace Score;
 
 /// <summary>
-/// Now playing, as an area rather than a screen you leave to.
+/// Playing, the first tab and the one Score opens on (owner's ruling, Dec 2026), drawn as the approved mock-up: the
+/// page is score paper, the cover a clipping taped on big, the song and where you are in it pencilled beneath, and the
+/// next few taped in a row under "Up next". The transport is the bar: Back, Skip and Pause.
 ///
-/// It wears the ordinary frame — header, stroke, tabs — because it is a place in the
-/// app, not a modal over it. The consequence is that it gives up horizontal swipe for
-/// changing tracks (that gesture is the system's edge-swipe back), which is the trade
-/// that keeps "no back button anywhere" true. Prev and next are real targets instead.
-///
-/// A three-way switch under the header changes <b>what the page is showing</b> —
-/// the same position and the same meaning it has on every other screen. Cover, the
-/// queue, and the words: lyrics for music, show notes for a podcast. Title, scrubber
-/// and transport never move as it changes; only the panel above them does.
+/// What the mock-up left off the page is still here, behind the cover: a tap turns the clipping over to the words
+/// (lyrics following along for music, show notes for a podcast), and a long press opens a card with the whole queue,
+/// shuffle, repeat, the equalizer and choosing the art. A podcast's speed stays on the page, under where you are.
 /// </summary>
+/// <summary>The two stored queues Playing switches between, each with whether there is anything to go back to.</summary>
+public sealed record QueueSides(Func<bool> HasMusic, Action ResumeMusic, Func<bool> HasPodcasts, Action ResumePodcasts);
+
 public sealed class PlayingArea : ScoreArea
 {
     private const int PickArtCode = 7301;
 
-    /// <summary>The art, big enough to be worth looking at (DESIGN.md §7 Artwork slot).</summary>
-    private const int ArtworkSizeDp = 254;
-
     private readonly ScorePlayback playback;
+    private readonly Func<string?, string?> artRefFor;
+    private readonly Action openMusic;
+    private readonly QueueSides sides;
+    private readonly PlaybackProgressStore progressStore;
     private readonly ArtworkOverrideStore artworkStore;
     private readonly PlaybackSettingsStore settingsStore;
     private readonly PodcastArtworkCache podcastArtwork;
 
-    private ArtworkWindow artwork = null!;
-    private TextView titleView = null!;
-    private TextView subtitleView = null!;
-    private TextView elapsedView = null!;
-    private TextView remainingView = null!;
-    private TextView notesView = null!;
-    private FrameLayout panel = null!;
-    private SeekBar scrubber = null!;
-    private Button playPause = null!;
-    private Button shuffle = null!;
-    private Button repeat = null!;
+    private ArtworkWindow? artwork;
+    private TextView? fromView;
+    private TextView? titleView;
+    private TextView? subtitleView;
+    private TextView? whereView;
+    private SeekBar? scrubber;
+    private Button? playPause;
+    private bool builtEmpty;
 
-    private Panel showing = Panel.Cover;
+    private bool showingWords;
     private bool dragging;
     private string? pendingAlbumKey;
     private string? lastMediaId;
@@ -57,9 +55,7 @@ public sealed class PlayingArea : ScoreArea
     private readonly ArtworkRefresh artworkRefresh = new();
     private string? artworkKey;
 
-    // The words, and which track they belong to. Fetched once per track and held for
-    // as long as it plays — they do not change, and the panel is opened and closed
-    // more often than the track changes.
+    // The words, and which track they belong to. Fetched once per track and held for as long as it plays.
     private readonly ILyricsSource lyricsSource = new LrcLibClient(
         HeadHttp.Shared);
     private Lyrics lyrics = Lyrics.None;
@@ -68,142 +64,332 @@ public sealed class PlayingArea : ScoreArea
     private ScrollView? lyricsScroll;
     private int litLine = -1;
 
-    public PlayingArea(Android.App.Activity host, ScorePlayback playback) : base(host)
+    /// <param name="artRefFor">A song's cover in the library, by its media id, for the up-next clippings and a
+    /// song whose file carries no art of its own.</param>
+    /// <param name="openMusic">Turns the binder to Music, from the empty page.</param>
+    /// <param name="sides">The stored music and podcast queues the switch at the top moves between.</param>
+    public PlayingArea(
+        Android.App.Activity host, ScorePlayback playback, Func<string?, string?> artRefFor, Action openMusic,
+        QueueSides sides, PlaybackProgressStore progressStore)
+        : base(host)
     {
         this.playback = playback;
+        this.sides = sides;
+        this.progressStore = progressStore;
+        this.artRefFor = artRefFor;
+        this.openMusic = openMusic;
         artworkStore = new ArtworkOverrideStore(host);
         settingsStore = new PlaybackSettingsStore(host);
         podcastArtwork = new PodcastArtworkCache(host);
     }
 
-    public override BinderArea Tab => new("Playing", TabGlyphs.PlayCircle, PaperTheme.ProgressMark, PaperTheme.ProgressFill);
-
-    /// <summary>Named for the area, not for the track — the track has the page below.</summary>
-    public override string Title => "Now playing";
+    public override BinderArea Tab => new("Playing", TabGlyphs.PlayCircle, PaperTheme.ScoreMark, PaperTheme.ScoreFill);
 
     /// <summary>This screen <i>is</i> the current track, so the bar would only repeat it.</summary>
     public override bool ShowsNowPlayingBar => false;
 
-    private enum Panel
-    {
-        Cover,
-        Queue,
-        Words,
-    }
+    private bool HasSomething => playback.Controller is { MediaItemCount: > 0 };
 
     public override View BuildView()
     {
-        var edge = PaperTheme.Dp(Host, DesignTokens.Shape.ScreenEdgeDp);
-        var root = new LinearLayout(Host) { Orientation = Orientation.Vertical };
-
-        root.AddView(BuildSwitch(), new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
-
-        panel = new FrameLayout(Host);
-        panel.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X4), 0, PaperTheme.Dp(Host, DesignTokens.Space.X4));
-        root.AddView(panel, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
-
-        titleView = PaperUi.Title(Host, string.Empty);
-        root.AddView(titleView);
-        subtitleView = PaperUi.Secondary(Host, string.Empty);
-        subtitleView.SetPadding(0, 0, 0, PaperTheme.Dp(Host, DesignTokens.Space.X3));
-        root.AddView(subtitleView);
-
-        root.AddView(BuildScrubber());
-        root.AddView(BuildTransport());
-        root.AddView(BuildModes());
-
-        // Per-show speed belongs to the thing that is playing, so it lives here
-        // rather than on the podcast shelf — and it is §7's picker expanding in
-        // place, not the dialog it used to be.
-        if (playback.Kind == MediaKind.Podcast)
+        var page = new FrameLayout(Host) { Background = new ScorePaperGround(Host) };
+        ClearViews();
+        builtEmpty = !HasSomething;
+        if (builtEmpty)
         {
-            root.AddView(BuildSpeed());
+            var empty = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+            empty.AddView(BuildSides());
+            empty.AddView(BuildEmpty());
+            page.AddView(empty);
+            return page;
         }
 
-        RenderPanel();
+        var edge = PaperTheme.Dp(Host, DesignTokens.Shape.ScreenEdgeDp);
+        var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        column.SetPadding(0, 0, 0, PaperTheme.Dp(Host, DesignTokens.Space.X4));
+
+        column.AddView(BuildSides());
+        fromView = PaperUi.Secondary(Host, string.Empty);
+        fromView.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X2), 0, 0);
+        column.AddView(fromView);
+
+        column.AddView(BuildCover(), new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+
+        titleView = PaperUi.Title(Host, string.Empty);
+        column.AddView(titleView);
+        subtitleView = PaperUi.Secondary(Host, string.Empty);
+        subtitleView.SetPadding(0, 0, 0, PaperTheme.Dp(Host, DesignTokens.Space.X3));
+        column.AddView(subtitleView);
+
+        column.AddView(BuildScrubber());
+        whereView = PaperUi.Secondary(Host, string.Empty);
+        column.AddView(whereView);
+
+        // Per-show speed belongs to the thing that is playing, so it lives here rather than on the podcast shelf.
+        if (playback.Kind == MediaKind.Podcast)
+        {
+            column.AddView(BuildSpeed());
+        }
+
+        if (BuildUpNext() is { } upNext)
+        {
+            column.AddView(upNext);
+        }
+
+        var scroll = new ScrollView(Host) { FillViewport = true };
+        scroll.AddView(column);
+        page.AddView(scroll, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        _ = edge;
+
         Render();
-        return root;
+        return page;
     }
 
-    private View BuildSwitch()
+    private void ClearViews()
     {
-        // Words is live only when there is something to show — an episode with notes,
-        // or a track somebody has typed the words up for. When there is nothing the
-        // segment is dimmed rather than dropped, per §8, so the switch keeps its shape.
-        var isPodcast = playback.Kind == MediaKind.Podcast;
-        var hasWords = isPodcast ? !string.IsNullOrWhiteSpace(Notes()) : !lyrics.IsEmpty;
+        artwork = null;
+        fromView = titleView = subtitleView = whereView = null;
+        scrubber = null;
+        lyricsScroll = null;
+        lyricViews.Clear();
+    }
 
+    /// <summary>
+    /// Music · Podcasts: which stored queue is on. The lit side is what is playing; nothing is lit when nothing is. A
+    /// side with no queue behind it is dimmed, never dropped.
+    /// </summary>
+    private View BuildSides()
+    {
+        var on = !HasSomething ? -1 : playback.Kind == MediaKind.Podcast ? 1 : 0;
         return PaperUi.Segmented(
             Host,
-            ["Cover", "Queue", isPodcast ? "Notes" : "Lyrics"],
+            ["Music", "Podcasts"],
             index =>
             {
-                showing = (Panel)index;
-                RenderPanel();
+                if (index == on)
+                {
+                    return;
+                }
+
+                SaveWhereWeAre();
+                if (index == 0)
+                {
+                    sides.ResumeMusic();
+                }
+                else
+                {
+                    sides.ResumePodcasts();
+                }
             },
-            (int)showing,
+            on,
             Tab.Hue,
-            [true, playback.Queued().Count > 0, hasWords]);
+            [sides.HasMusic(), sides.HasPodcasts()]);
     }
+
+    /// <summary>The item playing and how far in, written down before the other queue replaces it.</summary>
+    private void SaveWhereWeAre()
+    {
+        if (playback.Controller is not { } controller || playback.CurrentMediaId is not { } id)
+        {
+            return;
+        }
+
+        controller.Pause();
+        var book = new PlaybackProgressBook(progressStore.Load());
+        var duration = playback.Duration;
+        book.Record(id, playback.Position, duration > TimeSpan.Zero ? duration : null, DateTimeOffset.Now);
+        progressStore.Save(book.Export());
+    }
+
+    /// <summary>Nothing loaded: say so, and offer the way to something to play.</summary>
+    private View BuildEmpty()
+    {
+        var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        column.SetGravity(GravityFlags.CenterHorizontal);
+        column.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X12), 0, 0);
+        column.AddView(PaperUi.EmptyState(Host, "Nothing’s playing yet."));
+        column.AddView(PaperUi.SecondaryButton(Host, "Choose some music", openMusic), new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent) { Gravity = GravityFlags.CenterHorizontal });
+        return column;
+    }
+
+    /// <summary>The cover taped on big, or, turned over, the words in its place.</summary>
+    private View BuildCover()
+    {
+        var overhang = TapedClipping.Overhang(Host);
+        var size = PaperTheme.Dp(Host, DesignTokens.Notebook.CoverDp) + (2 * overhang);
+        var holder = new FrameLayout(Host);
+        holder.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X2), 0, PaperTheme.Dp(Host, DesignTokens.Space.X3));
+
+        View face;
+        if (showingWords)
+        {
+            face = playback.Kind == MediaKind.Podcast ? BuildNotes() : BuildLyrics();
+            face.ContentDescription = "The words. Tap for the cover.";
+        }
+        else
+        {
+            var clipping = new TapedClipping(Host, AlbumKeyOf(playback.Controller?.MediaMetadata), taped: true);
+            artwork = clipping.Window;
+            artworkRefresh.Forget(); // a new window has nothing on it yet
+            face = clipping;
+            face.ContentDescription = HasWords() ? "The cover. Tap for the words." : "The cover.";
+        }
+
+        face.Clickable = true;
+        face.Click += (_, _) => TurnOver();
+        face.LongClickable = true;
+        face.LongClick += (_, _) => ShowMore();
+        PaperUi.NameLongPress(face, "More for this song");
+        holder.AddView(face, new FrameLayout.LayoutParams(size, size, GravityFlags.CenterHorizontal));
+        return holder;
+    }
+
+    private void TurnOver()
+    {
+        if (!showingWords && !HasWords())
+        {
+            return;
+        }
+
+        showingWords = !showingWords;
+        Invalidate();
+    }
+
+    private bool HasWords() =>
+        playback.Kind == MediaKind.Podcast ? !string.IsNullOrWhiteSpace(Notes()) : !lyrics.IsEmpty;
 
     private View BuildScrubber()
     {
-        var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
-        row.SetGravity(GravityFlags.CenterVertical);
-
-        elapsedView = PaperUi.Secondary(Host, "0:00");
-        remainingView = PaperUi.Secondary(Host, "-0:00");
-        scrubber = new SeekBar(Host) { Max = 1000 };
-        scrubber.ProgressChanged += (_, e) =>
+        var bar = new SeekBar(Host) { Max = 1000 };
+        bar.ProgressDrawable = new PencilTrack(Host, Tab.Hue);
+        var thumb = new GradientDrawable();
+        thumb.SetShape(ShapeType.Oval);
+        thumb.SetColor(Tab.Hue);
+        var dot = PaperTheme.Dp(Host, DesignTokens.Space.X3);
+        thumb.SetSize(dot, dot);
+        bar.SetThumb(thumb);
+        bar.SplitTrack = false;
+        bar.ContentDescription = "Where you are in it";
+        bar.ProgressChanged += (_, e) =>
         {
             if (e.FromUser)
             {
-                UpdateClockLabels(e.Progress / 1000.0);
+                ShowWhere(TimeSpan.FromMilliseconds(playback.Duration.TotalMilliseconds * e.Progress / 1000.0));
             }
         };
-        scrubber.StartTrackingTouch += (_, _) => dragging = true;
-        scrubber.StopTrackingTouch += (_, _) =>
+        bar.StartTrackingTouch += (_, _) => dragging = true;
+        bar.StopTrackingTouch += (_, _) =>
         {
             dragging = false;
-            SeekToFraction(scrubber.Progress / 1000.0);
+            SeekToFraction(bar.Progress / 1000.0);
         };
-
-        row.AddView(elapsedView);
-        row.AddView(scrubber, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
-        row.AddView(remainingView);
-        return row;
+        scrubber = bar;
+        return bar;
     }
 
-    private View BuildTransport()
+    /// <summary>The next few, taped in a row; a tap plays that one.</summary>
+    private View? BuildUpNext()
     {
+        if (playback.Controller is not { } controller)
+        {
+            return null;
+        }
+
+        var queued = playback.Queued();
+        var next = UpNext.Indexes(controller.CurrentMediaItemIndex, queued.Count);
+        if (next.Count == 0)
+        {
+            return null;
+        }
+
+        var section = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        section.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X6), 0, 0);
+        var heading = PaperUi.Heading(Host, "Up next");
+        heading.SetPadding(0, 0, 0, PaperTheme.Dp(Host, DesignTokens.Space.X2));
+        section.AddView(heading);
+
         var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
-        row.SetGravity(GravityFlags.Center);
-        row.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X3), 0, 0);
-        row.AddView(PaperUi.SecondaryButton(Host, "⏮", () => playback.Controller?.SeekToPrevious()));
-        playPause = PaperUi.PrimaryButton(Host, "Play", playback.TogglePlayPause);
-        row.AddView(playPause);
-        row.AddView(PaperUi.SecondaryButton(Host, "⏭", () => playback.Controller?.SeekToNext()));
-        return row;
+        var overhang = TapedClipping.Overhang(Host);
+        var side = PaperTheme.Dp(Host, DesignTokens.Notebook.UpNextDp);
+        foreach (var index in next)
+        {
+            var item = queued[index];
+            var cell = new LinearLayout(Host) { Orientation = Orientation.Vertical, Clickable = true };
+            cell.ContentDescription = string.IsNullOrWhiteSpace(item.Subtitle) ? $"Play {item.Title}" : $"Play {item.Title}, {item.Subtitle}";
+            var at = index;
+            cell.Click += (_, _) => playback.PlayQueuedAt(at);
+
+            var clipping = new TapedClipping(Host, item.Title + "|" + item.Subtitle, taped: false);
+            clipping.Window.SetArtwork(QueuedArt(item, side));
+            cell.AddView(clipping, new LinearLayout.LayoutParams(side + (2 * overhang), side + (2 * overhang)));
+            var label = PaperUi.Label(Host, item.Title);
+            label.SetMaxLines(2);
+            label.SetPadding(overhang, 0, 0, 0);
+            cell.AddView(label, new LinearLayout.LayoutParams(side + (2 * overhang), ViewGroup.LayoutParams.WrapContent));
+            row.AddView(cell, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+            {
+                RightMargin = PaperTheme.Dp(Host, DesignTokens.Space.X2),
+            });
+        }
+
+        section.AddView(row);
+        return section;
     }
 
-    private View BuildModes()
+    private Bitmap? QueuedArt(QueuedItem item, int sizePx) =>
+        (item.FeedId is { } feed ? FeedArt(feed, sizePx) : null)
+        ?? CoverCache.Get(artRefFor(item.MediaId), sizePx);
+
+    public override View? BuildBottomBar() => !HasSomething
+        ? null
+        : PaperUi.BottomBar(Host,
+            PaperUi.SecondaryButton(Host, "Back", () => playback.Controller?.SeekToPrevious()),
+            PaperUi.SecondaryButton(Host, "Skip", () => playback.Controller?.SeekToNext()),
+            playPause = PaperUi.PrimaryButton(Host, playback.IsPlaying ? "Pause" : "Play", playback.TogglePlayPause));
+
+    /// <summary>The long press on the cover: everything the page does not show.</summary>
+    private void ShowMore()
     {
-        var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
-        row.SetGravity(GravityFlags.Center);
-        shuffle = PaperUi.QuietButton(Host, "Shuffle: off", ToggleShuffle);
-        repeat = PaperUi.QuietButton(Host, "Repeat: off", CycleRepeat);
-        row.AddView(shuffle);
-        row.AddView(repeat);
+        if (playback.Controller is not { } controller)
+        {
+            return;
+        }
+
+        var actions = new List<CardAction>();
+        if (HasWords())
+        {
+            actions.Add(new CardAction(showingWords ? "Show the cover" : "Show the words", TurnOver));
+        }
+
+        if (playback.Queued().Count > 1)
+        {
+            actions.Add(new CardAction("The whole queue", ShowQueue));
+        }
+
+        actions.Add(new CardAction(controller.ShuffleModeEnabled ? "Shuffle: on" : "Shuffle: off", ToggleShuffle));
+        actions.Add(new CardAction(RepeatLabel(FromPlayerRepeat(controller.RepeatMode)), CycleRepeat));
         if (AudioEffects.HasEqualizer)
         {
-            row.AddView(PaperUi.QuietButton(Host, "EQ",
+            actions.Add(new CardAction("Equalizer",
                 () => Host.StartActivity(new Android.Content.Intent(Host, typeof(EqualizerActivity)))));
         }
 
-        row.AddView(PaperUi.QuietButton(Host, "Art", PickArt));
-        return row;
+        actions.Add(new CardAction("Choose the art", PickArt));
+        ActionCard.Show(Host, Overlay, playback.CurrentTitle ?? "Playing", playback.CurrentArtist, [.. actions]);
+    }
+
+    private void ShowQueue()
+    {
+        var queued = playback.Queued();
+        ActionCard.Show(Host, Overlay, "The whole queue", null,
+            [.. queued.Select((item, index) => new CardAction(
+                item.Title,
+                () => playback.PlayQueuedAt(index),
+                Lead: item.IsCurrent,
+                Detail: item.IsCurrent ? "Playing now" : item.Subtitle))]);
     }
 
     private View BuildSpeed()
@@ -245,41 +431,10 @@ public sealed class PlayingArea : ScoreArea
 
     private static string TrimLabel(bool on) => on ? "Trim silence: on" : "Trim silence: off";
 
-    private void RenderPanel()
-    {
-        panel.RemoveAllViews();
-        switch (showing)
-        {
-            case Panel.Words:
-                panel.AddView(playback.Kind == MediaKind.Podcast ? BuildNotes() : BuildLyrics());
-                break;
-
-            case Panel.Queue:
-                var queued = playback.Queued();
-                panel.AddView(queued.Count == 0
-                    ? PaperUi.EmptyState(Host, "Nothing queued.")
-                    : PaperUi.List(
-                        Host,
-                        [.. queued.Select(item => new PaperListRow(
-                            item.IsCurrent ? $"▸  {item.Title}" : item.Title, item.Subtitle))],
-                        playback.PlayQueuedAt));
-                break;
-
-            default:
-                artwork = new ArtworkWindow(Host);
-                var size = PaperTheme.Dp(Host, ArtworkSizeDp);
-                panel.AddView(artwork, new FrameLayout.LayoutParams(size, size, GravityFlags.Center));
-                artworkRefresh.Forget(); // a new window has nothing on it yet
-                RenderArtwork();
-                break;
-        }
-    }
-
     private View BuildNotes()
     {
-        notesView = PaperUi.Body(Host, Notes() ?? string.Empty);
         var scroll = new ScrollView(Host);
-        scroll.AddView(notesView);
+        scroll.AddView(PaperUi.Body(Host, Notes() ?? string.Empty));
         return scroll;
     }
 
@@ -371,7 +526,7 @@ public sealed class PlayingArea : ScoreArea
     public override void OnTick()
     {
         Render();
-        if (showing == Panel.Words && playback.Kind != MediaKind.Podcast)
+        if (showingWords && playback.Kind != MediaKind.Podcast)
         {
             LightTheLine();
         }
@@ -384,22 +539,21 @@ public sealed class PlayingArea : ScoreArea
             return;
         }
 
-        // Changing track returns the switch to Cover. It carries no memory on
-        // purpose: what you wanted to see about the last track says nothing about
-        // what you want to see about this one.
-        //
-        // The whole pane is rebuilt rather than just the panel, because the switch
-        // itself changes with the track — Notes for a podcast, Lyrics for music, and
-        // dimmed when there is nothing behind it. Safe here precisely because the
-        // track changed: nobody is mid-drag on a scrubber that just reset.
+        // Something arrived on an empty page, or the page emptied: rebuild it.
+        if (builtEmpty == HasSomething)
+        {
+            Invalidate();
+            return;
+        }
+
+        // Changing track turns the clipping back to the cover and rebuilds the page: the up-next row moves with it.
         var mediaId = playback.CurrentMediaId;
         if (mediaId != lastMediaId)
         {
             lastMediaId = mediaId;
-            showing = Panel.Cover;
+            showingWords = false;
 
-            // New track, new words. Cleared before the fetch so the switch does not
-            // offer the last song's lyrics for this one.
+            // New track, new words. Cleared before the fetch so the cover does not offer the last song's lyrics.
             lyrics = Lyrics.None;
             lyricsFor = mediaId;
             if (mediaId is not null && playback.Kind == MediaKind.Music)
@@ -411,27 +565,44 @@ public sealed class PlayingArea : ScoreArea
             return;
         }
 
-        var metadata = controller.MediaMetadata;
-        titleView.Text = metadata?.Title?.ToString() ?? string.Empty;
-        subtitleView.Text = Join(metadata?.Artist?.ToString(), metadata?.AlbumTitle?.ToString());
+        if (titleView is null)
+        {
+            return;
+        }
 
-        if (showing == Panel.Cover)
+        var metadata = controller.MediaMetadata;
+        fromView!.Text = PlayingWords.From(metadata?.AlbumTitle?.ToString()) ?? string.Empty;
+        fromView.Visibility = fromView.Text!.Length > 0 ? ViewStates.Visible : ViewStates.Gone;
+        titleView.Text = metadata?.Title?.ToString() ?? string.Empty;
+        subtitleView!.Text = Join(metadata?.Artist?.ToString(), metadata?.AlbumTitle?.ToString());
+
+        if (!showingWords)
         {
             RenderArtwork();
         }
 
-        playPause.Text = controller.IsPlaying ? "Pause" : "Play";
-        shuffle.Text = controller.ShuffleModeEnabled ? "Shuffle: on" : "Shuffle: off";
-        repeat.Text = RepeatLabel(FromPlayerRepeat(controller.RepeatMode));
+        if (playPause is not null)
+        {
+            playPause.Text = controller.IsPlaying ? "Pause" : "Play";
+        }
 
         if (!dragging)
         {
             var position = playback.Position;
-            var duration = playback.Duration;
-            scrubber.Progress = (int)Math.Round(PlaybackTimeline.Fraction(position, duration) * 1000);
-            elapsedView.Text = PlaybackTimeline.Elapsed(position);
-            remainingView.Text = PlaybackTimeline.Remaining(position, duration);
+            scrubber!.Progress = (int)Math.Round(PlaybackTimeline.Fraction(position, playback.Duration) * 1000);
+            ShowWhere(position);
         }
+    }
+
+    private void ShowWhere(TimeSpan position)
+    {
+        if (whereView is null || playback.Controller is not { } controller)
+        {
+            return;
+        }
+
+        whereView.Text = PlayingWords.Where(position, playback.Duration,
+            controller.CurrentMediaItemIndex, controller.MediaItemCount, playback.Kind == MediaKind.Podcast);
     }
 
     // Show notes ride with the media item rather than being looked up here, so this
@@ -445,6 +616,11 @@ public sealed class PlayingArea : ScoreArea
         // Post's that carry no embedded ID3 art otherwise always fell straight to the
         // bookplate, even though the feed's own image had already been fetched), then the
         // bookplate the window falls back to.
+        if (artwork is null)
+        {
+            return;
+        }
+
         var metadata = playback.Controller?.MediaMetadata;
         var overrideUri = artworkStore.Resolve(AlbumKeyOf(metadata));
         var data = metadata?.ArtworkData;
@@ -460,12 +636,14 @@ public sealed class PlayingArea : ScoreArea
         artworkKey = key;
         var window = artwork;
         var embedded = data is { Count: > 0 } ? data.ToArray() : null;
-        var targetPx = PaperTheme.Dp(Host, ArtworkSizeDp);
+        var targetPx = PaperTheme.Dp(Host, DesignTokens.Notebook.CoverDp);
+        var libraryArt = artRefFor(playback.CurrentMediaId);
         _ = Task.Run(() =>
         {
             var bitmap = (overrideUri is not null ? DecodeOverride(overrideUri, targetPx) : null)
                 ?? (embedded is not null ? DecodeSampled(embedded, targetPx) : null)
-                ?? FeedArt(feedId, targetPx);
+                ?? FeedArt(feedId, targetPx)
+                ?? CoverCache.Get(libraryArt, targetPx);
             Host.RunOnUiThread(() =>
             {
                 if (ReferenceEquals(window, artwork) && artworkKey == key)
@@ -544,14 +722,6 @@ public sealed class PlayingArea : ScoreArea
 
         artworkStore.Set(pendingAlbumKey, uri.ToString());
         Render();
-    }
-
-    private void UpdateClockLabels(double fraction)
-    {
-        var duration = playback.Duration;
-        var position = TimeSpan.FromMilliseconds(duration.TotalMilliseconds * fraction);
-        elapsedView.Text = PlaybackTimeline.Elapsed(position);
-        remainingView.Text = PlaybackTimeline.Remaining(position, duration);
     }
 
     private void SeekToFraction(double fraction)

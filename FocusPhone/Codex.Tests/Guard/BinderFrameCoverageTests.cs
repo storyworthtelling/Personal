@@ -83,7 +83,7 @@ public class BinderFrameCoverageTests
     // ever adds, removes or reorders an area.
     [Theory]
     [InlineData("Score.Android", "ScoreActivity.cs",
-        new[] { "MusicArea", "PodcastsArea", "PlayingArea", "DiscoverArea", "WorkoutArea", "SettingsArea" })]
+        new[] { "PlayingArea", "MusicArea", "PodcastsArea", "DiscoverArea", "WorkoutArea", "SettingsArea" })]
     [InlineData("Post.Android", "PostActivity.cs",
         new[] { "MailboxArea", "FiledArea", "RolodexArea", "SettingsArea" })]
     [InlineData("Plate.Android", "PlateActivity.cs",
