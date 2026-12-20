@@ -48,21 +48,10 @@ public static class ExitTrail
         }
     }
 
-    // An ANR's main-thread frames, from the dump Android kept with the exit (audit 08 §36); nothing for any other exit.
-    private static string Anr(IReadOnlyList<ApplicationExitInfo> infos, ExitRecord record)
-    {
-        if (record.Reason != AnrTrace.Reason)
-        {
-            return string.Empty;
-        }
-        try
-        {
-            var excerpt = AnrTrace.FromStream(infos.FirstOrDefault(info => info.Timestamp == record.Timestamp)?.TraceInputStream);
-            return excerpt.Length == 0 ? string.Empty : "\n" + excerpt;
-        }
-        catch (Exception e) when (e is IOException or Java.Lang.Exception)
-        {
-            return string.Empty;
-        }
-    }
+    // An ANR's main-thread frames, from the dump Android kept with the exit (audit 08 §36), or why there are none; nothing
+    // for any other exit. The stream is opened inside the excerpt, which never throws and names a failure by its type.
+    private static string Anr(IReadOnlyList<ApplicationExitInfo> infos, ExitRecord record) =>
+        record.Reason != AnrTrace.Reason
+            ? string.Empty
+            : AnrTrace.Excerpt(() => infos.FirstOrDefault(info => info.Timestamp == record.Timestamp)?.TraceInputStream);
 }

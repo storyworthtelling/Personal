@@ -87,13 +87,11 @@ public partial class HeadsOnTheLoopTests
     [Fact]
     public void EveryExitReaderSaysWhyAnAnrHasNoFrames()
     {
-        foreach (var path in new[] { "FocusPhone/Codex.Ui.Android/Diagnostics/ExitTrail.cs", "Storyworthtelling.Maui/Diagnostics/MauiLogLoop.cs" })
-        {
-            var source = LogLoopSource.File(path);
+        // The MAUI heads' reader is held by Storyworthtelling.Maui.Tests, which wakes on the kit.
+        var source = LogLoopSource.File("FocusPhone/Codex.Ui.Android/Diagnostics/ExitTrail.cs");
 
-            Assert.Contains("AnrTrace.Excerpt(", source, StringComparison.Ordinal);
-            Assert.DoesNotContain("AnrTrace.FromStream(", source, StringComparison.Ordinal);
-        }
+        Assert.Contains("AnrTrace.Excerpt(", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("AnrTrace.FromStream(", source, StringComparison.Ordinal);
     }
 
     [Fact]

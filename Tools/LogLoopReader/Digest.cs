@@ -155,6 +155,7 @@ public static partial class Digest
         return kind switch
         {
             "exception" => 1,
+            "stall" => 2,
             "tap" => 3,
             "sign-in" => 4,
             _ when level is "INFO" or "TEXT" or "DEBUG" => Routine,
@@ -177,6 +178,17 @@ public static partial class Digest
             var kind = SignInHead().Match(all) is { Success: true } m ? m.Groups["kind"].Value : "unknown";
             var why = all.Split('\n').FirstOrDefault(l => l.StartsWith("Why: ", StringComparison.Ordinal))?["Why: ".Length..] ?? "no diagnosis";
             return ("sign-in", $"{kind} · {Template(why)}");
+        }
+        if (entry.Message.StartsWith("MAIN THREAD STALLED", StringComparison.Ordinal))
+        {
+            // A stall groups by where the main thread was stuck: its innermost frames.
+            var stuck = entry.Detail.Split('\n')
+                .Select(l => l.Trim())
+                .Where(l => l.StartsWith("at ", StringComparison.Ordinal))
+                .Select(l => Frame().Match(l[3..]).Groups["method"].Value)
+                .Take(3)
+                .ToList();
+            return ("stall", stuck.Count > 0 ? $"MAIN THREAD STALLED @ {string.Join(" < ", stuck)}" : Template(entry.Message.Split('\n')[0]));
         }
         var stack = entry.Detail.Length > 0 ? entry.Detail : entry.Message;
         if (stack.Contains("\n   at ", StringComparison.Ordinal) || stack.TrimStart().StartsWith("at ", StringComparison.Ordinal))
@@ -213,8 +225,13 @@ public static partial class Digest
         return text.Trim();
     }
 
+    // An exit's or a stall's frames are the point of the line, so its sample keeps them (Score's ANRs showed none in four).
     private static string Sample(LogEntry entry) =>
-        entry.Detail.Length == 0 ? $"{entry.Level} {entry.Source} — {entry.Message}" : $"{entry.Level} {entry.Source} — {entry.Message}\n{FirstLines(entry.Detail, 4)}";
+        entry.Detail.Length == 0
+            ? $"{entry.Level} {entry.Source} — {entry.Message}"
+            : $"{entry.Level} {entry.Source} — {entry.Message}\n{FirstLines(entry.Detail, entry.Source is LogSources.Exit or LogSources.Stall ? FramesShown : 4)}";
+
+    private const int FramesShown = 24;
 
     private static string FirstLines(string text, int count) => string.Join('\n', text.Split('\n').Take(count));
 

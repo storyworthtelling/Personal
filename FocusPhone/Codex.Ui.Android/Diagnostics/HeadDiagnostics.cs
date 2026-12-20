@@ -41,7 +41,7 @@ public sealed record HeadSetup(
 /// <summary>
 /// The log loop on a native head, once (LOG-LOOP-PLAN.md §3, §4.1–4.4). Installed first thing from the head's
 /// Application: the rolling log sealing into the <see cref="LogOutbox"/>, the shared crash reporter appending
-/// every crash to it, the tap watch, the launch line and every exit since the last launch, and the weekly
+/// every crash to it, the tap watch, the main-thread watchdog, the launch line and every exit since the last launch, and the weekly
 /// upload. Every head used to keep its own copy of most of this; two copies of "when is it safe to delete a
 /// log" is the drift that loses logs (plan A5), so there is one.
 /// <para>
@@ -117,6 +117,8 @@ public sealed class HeadDiagnostics
                 head.Info(LogSources.Exit, line);
             }
         });
+        // A stall is written while the process can still be asked for its main thread, since an ANR's kept dump may not say.
+        StallWatchdog.Install(application);
         TapWatch.Install(head.Tap);
         // §4.2: a sign-in that left the app and heard nothing back is a NoReturn the moment any screen resumes.
         application.RegisterActivityLifecycleCallbacks(new SignInResumeCheck());
