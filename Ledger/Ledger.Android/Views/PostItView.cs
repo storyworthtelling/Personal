@@ -1,4 +1,3 @@
-using Microsoft.Maui.Controls.Shapes;
 using Index.Domain.Design;
 using Index.Domain.Model;
 using Storyworthtelling.Maui;
@@ -19,15 +18,6 @@ public sealed record PostItTransactionRow(string Merchant, string WhenAndCategor
 /// </summary>
 public static class PostItView
 {
-    private const double TiltDegrees = -1.2;
-    private const double CornerRadiusDp = 2;
-    private const double AdhesiveStripHeightDp = 13;
-
-    // Mockup 3's `.pi::before{background:rgba(51,50,43,.045)}` — the adhesive strip's own wash, a
-    // fixed cosmetic alpha rather than a MaterialTokens entry: it is not a contrast-bearing colour
-    // (nothing is read through it), which is what the registered token files are for.
-    private const float AdhesiveStripAlpha = 0.045f;
-
     /// <param name="aprText">Null when Plaid reports no APR (a savings account): the APR column is left out.</param>
     /// <param name="onMore">Run when the trailing "n more" line is tapped; the caller lengthens the note.</param>
     public static View Build(
@@ -109,30 +99,13 @@ public static class PostItView
 
     private static View Wrap(string tintHex, string edgeHex, View content)
     {
-        var body = new Grid { Padding = new Thickness(12, 16, 12, 4) };
-        body.Children.Add(content);
-        body.Children.Add(new BoxView
-        {
-            HeightRequest = AdhesiveStripHeightDp,
-            VerticalOptions = LayoutOptions.Start,
-            // The adhesive band is a shade of the ink, not black: paper does not go dark (§5).
-            Color = PaperResources.Colour("Ink").WithAlpha(AdhesiveStripAlpha),
-        });
-
-        return new Border
-        {
-            BackgroundColor = Color.FromArgb(tintHex),
-            Stroke = Color.FromArgb(edgeHex),
-            StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(CornerRadiusDp) },
-            Rotation = TiltDegrees,
-            // Mockup 2/3's `.pi{margin:-6px 4px 4px 22px}`: it overlaps the foot of its card and is indented.
-            Margin = new Thickness(
-                AccountsLayout.PostItMarginLeftDp, AccountsLayout.PostItMarginTopDp,
-                AccountsLayout.PostItMarginRightDp, AccountsLayout.PostItMarginBottomDp),
-            Shadow = null, // DESIGN.md §5 — stuck on, not floating; no shadow
-            Content = body,
-        };
+        // The suite's post-it (the kit's PostIt, which Foreword's Tasks board shares).
+        var note = Storyworthtelling.Maui.Views.PostIt.Wrap(tintHex, edgeHex, content);
+        // Mockup 2/3's `.pi{margin:-6px 4px 4px 22px}`: it overlaps the foot of its card and is indented.
+        note.Margin = new Thickness(
+            AccountsLayout.PostItMarginLeftDp, AccountsLayout.PostItMarginTopDp,
+            AccountsLayout.PostItMarginRightDp, AccountsLayout.PostItMarginBottomDp);
+        return note;
     }
 
     // PostItFacts decides which facts there are: Plaid reports no APR for a savings account, and mockup 15

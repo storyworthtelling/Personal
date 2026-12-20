@@ -35,6 +35,18 @@
        is set via [Application(Icon=...)] in MainApplication.cs, not the (unwired) XML manifest. The CI
        ICON CHECK fails the build if the launcher icon is missing from the APK. -->
 
+  <!-- Today's wall calendar (Phase 2 design, the owner's approved mock-up B): the spiral it hangs
+       from and the four season pictures a month falls back to, painted with Gemini in the approved
+       linocut style. Explicit AndroidAsset items under Assets/, as Folio's desk wood is, since this
+       head does not set <SingleProject>; read with Assets.Open("calendar/..."). -->
+  <ItemGroup>
+    <AndroidAsset Include="Assets\calendar\spiral.webp" />
+    <AndroidAsset Include="Assets\calendar\winter.webp" />
+    <AndroidAsset Include="Assets\calendar\spring.webp" />
+    <AndroidAsset Include="Assets\calendar\summer.webp" />
+    <AndroidAsset Include="Assets\calendar\autumn.webp" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\Foreword.Infrastructure\Foreword.Infrastructure.csproj" />
     <!-- Shared owner's-voice library: greet the owner in their voice on the delivery screen, reading the

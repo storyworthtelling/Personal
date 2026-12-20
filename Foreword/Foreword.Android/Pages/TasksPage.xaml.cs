@@ -8,7 +8,7 @@ using Storyworthtelling.Maui;
 namespace Foreword.Android.Pages;
 
 /// <summary>
-/// T3. Everything that could print, in one list, with the kind marked.
+/// T3. Everything that could print, as a board of post-its (Phase 2 design, the owner's approved mock-up).
 ///
 /// <para>Every task is Foreword's own, so "one list, not three" is a fact about the data rather than
 /// an arrangement on a screen.</para>
@@ -70,20 +70,16 @@ public partial class TasksPage : BinderPage
     /// </summary>
     private async Task RenderSharedAsync()
     {
-        SharedRows.Clear();
+        SharedBoard.Clear();
         SharedStatusLabel.IsVisible = false;
 
         try
         {
             var household = ChoreAccess.Household();
             var book = await ChoreAccess.File.ReadAsync(CancellationToken.None);
-            var rows = ChoreListing.Rows(book.Chores, household.Names, DateOnly.FromDateTime(DateTime.Today));
-            SharedEmptyLabel.IsVisible = rows.Count == 0;
-
-            foreach (var row in rows)
-            {
-                AddSharedRow(row);
-            }
+            var notes = TaskBoard.Shared(ChoreListing.Rows(book.Chores, household.Names, DateOnly.FromDateTime(DateTime.Today)));
+            SharedEmptyLabel.IsVisible = notes.Count == 0;
+            SharedBoard.Add(PostItBoard.Lay(notes, note => Navigation.PushAsync(new SharedChoreEditPage(note.Id))));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -91,47 +87,6 @@ public partial class TasksPage : BinderPage
             SharedStatusLabel.IsVisible = true;
             SharedStatusLabel.Text = "Couldn’t read the shared chores: " + Storyworthtelling.Diagnostics.PlainError.Describe(exception, "Foreword") + ".";
         }
-    }
-
-    private void AddSharedRow(ChoreRow row)
-    {
-        if (SharedRows.Count > 0)
-        {
-            SharedRows.Add(new BoxView
-            {
-                HeightRequest = DesignTokens.Shape.HairlineDp,
-                Color = PaperResources.Colour("Hairline"),
-            });
-        }
-
-        var title = new Label { Text = row.Title, Style = PaperResources.Token<Style>("CardRowTitle") };
-        if (row.Done)
-        {
-            title.TextDecorations = TextDecorations.Strikethrough;
-            title.TextColor = PaperResources.Colour("InkMuted");
-        }
-
-        var grid = new Grid
-        {
-            Padding = new Thickness(row.IsPiece ? 32 : 16, 12, 16, 12),
-            MinimumHeightRequest = DesignTokens.Shape.TouchTargetDp,
-            Children =
-            {
-                new VerticalStackLayout
-                {
-                    Children =
-                    {
-                        title,
-                        new Label { Text = row.Minutes + " · " + row.For, Style = PaperResources.Token<Style>("CardRowDescription") },
-                    },
-                },
-            },
-        };
-
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await Navigation.PushAsync(new SharedChoreEditPage(row.Id));
-        grid.GestureRecognizers.Add(tap);
-        SharedRows.Add(grid);
     }
 
     private async Task RestoreAsync(Foreword.Domain.Chores.SharedChore chore)
@@ -152,7 +107,7 @@ public partial class TasksPage : BinderPage
 
     private void Render()
     {
-        Rows.Clear();
+        Board.Clear();
 
         var away = store.Away;
         AwayLabel.IsVisible = away.Mornings > 0;
@@ -162,108 +117,21 @@ public partial class TasksPage : BinderPage
             : string.Empty;
 
         var tasks = store.All();
-
         EmptyLabel.IsVisible = tasks.Count == 0;
 
-        foreach (var task in tasks)
+        var byId = tasks.ToDictionary(task => task.Id, StringComparer.Ordinal);
+        foreach (var band in TaskBoard.Lay(tasks))
         {
-            AddRow(task, Rows.Count > 0);
-        }
-    }
-
-    private void AddRow(ForewordTask task, bool needsRule)
-    {
-        if (needsRule)
-        {
-            Rows.Add(new BoxView
+            Board.Add(new Label
             {
-                HeightRequest = DesignTokens.Shape.HairlineDp,
-                Color = PaperResources.Colour("Hairline"),
+                Text = band.Heading,
+                Style = PaperResources.Token<Style>("FieldLabel"),
+                TextColor = PaperResources.Colour("InkSoft"),
+                Margin = new Thickness(0, 16, 0, 0),
             });
+            Board.Add(PostItBoard.Lay(band.Notes, note => Navigation.PushAsync(new TaskEditPage(byId[note.Id]))));
         }
-
-        var title = new Label
-        {
-            Text = task.Title,
-            Style = PaperResources.Token<Style>("CardRowTitle"),
-        };
-
-        // Struck through rather than removed: the owner can see why it will not print.
-        if (task.CompletedInGoogle || task.DoneOn is not null)
-        {
-            title.TextDecorations = TextDecorations.Strikethrough;
-            title.TextColor = PaperResources.Colour("InkMuted");
-        }
-
-        var row = new Grid
-        {
-            Padding = new Thickness(16, 12),
-            ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)],
-            MinimumHeightRequest = DesignTokens.Shape.TouchTargetDp,
-            Children =
-            {
-                new VerticalStackLayout
-                {
-                    Children =
-                    {
-                        title,
-                        new Label
-                        {
-                            Text = Describe(task),
-                            Style = PaperResources.Token<Style>("CardRowDescription"),
-                        },
-                    },
-                },
-                Chip(task),
-            },
-        };
-
-        // Cast, because Grid has BOTH a static SetColumn(BindableObject, int) and an instance
-        // SetColumn(IView, int) from IGridLayout — and Children[1] is an IView, so the unqualified
-        // call binds to the instance one and will not compile from a static context.
-        Grid.SetColumn((BindableObject)row.Children[1], 1);
-
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await Navigation.PushAsync(new TaskEditPage(task));
-        row.GestureRecognizers.Add(tap);
-
-        Rows.Add(row);
     }
-
-    /// <summary>
-    /// The rule in words, under the title — the same summary the edit form renders, so the list and
-    /// the form can never describe one task two ways.
-    /// </summary>
-    private static string Describe(ForewordTask task)
-    {
-        if (task.CompletedInGoogle)
-        {
-            return "Done in Google Tasks — won’t print";
-        }
-
-        if (task.DoneOn is not null)
-        {
-            return "Checked off on the page — won’t print";
-        }
-
-        if (task.Unparsed)
-        {
-            return "Not read yet — kept as you wrote it";
-        }
-
-        return string.Join(" · ", TaskSummary.Rows(task).Select(row => row.Value));
-    }
-
-    private static View Chip(ForewordTask task) => new Border
-    {
-        Style = PaperResources.Token<Style>("PhaseChip"),
-        VerticalOptions = LayoutOptions.Center,
-        Content = new Label
-        {
-            Text = TaskBands.Kind(task),
-            Style = PaperResources.Token<Style>("ChipLabel"),
-        },
-    };
 
     private async void OnAddClicked(object sender, EventArgs e) =>
         await Navigation.PushAsync(new NewTaskPage());

@@ -210,6 +210,13 @@ public static class CredentialStore
         set => Preferences.Set(PreferenceKeys.LastPrayerOutcome, value);
     }
 
+    /// <summary>The days of this month the wall calendar last found something on.</summary>
+    public static IReadOnlySet<int> WallCalendarBusyDays(DateOnly today) =>
+        Foreword.Domain.Calendar.BusyDays.Decode(today, Preferences.Get(PreferenceKeys.WallCalendarBusy, string.Empty));
+
+    public static void KeepWallCalendarBusyDays(DateOnly today, IReadOnlySet<int> days) =>
+        Preferences.Set(PreferenceKeys.WallCalendarBusy, Foreword.Domain.Calendar.BusyDays.Encode(today, days));
+
     public static DateTime LastDeliveryAtUtc
     {
         get => Preferences.Get(PreferenceKeys.LastDeliveryAtUtc, DateTime.MinValue);
