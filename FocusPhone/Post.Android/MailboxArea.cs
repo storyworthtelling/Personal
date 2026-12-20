@@ -34,7 +34,7 @@ namespace Post;
 /// <see cref="GoBack"/> could ever answer for. Folding it in here makes the tab bar a true
 /// visual constant across the whole app and gives <see cref="GoBack"/> something real to do.
 /// </summary>
-public sealed class MailboxArea(Activity host) : PostArea(host)
+public sealed partial class MailboxArea(Activity host) : PostArea(host)
 {
     // The timeline cache is read a page at a time (newest first) so a large history never
     // has to be pulled into memory at once; more pages load as the owner scrolls. Live
@@ -1729,6 +1729,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         {
             actions.Add(new CardAction("Write a note on this call", () => WriteCallNote(phone)));
         }
+
+        AddWorkActions(actions, item);
 
         // An MMS with a picture or video attached: this is usually the entire reason the
         // message was opened, since the snippet itself is just "[MMS]" or a word like

@@ -35,6 +35,13 @@ public static class ForewordIdentity
 
     public const string NewsletterReceiver = ApplicationId + ".NewsletterReceiver";
 
+    /// <summary>A message Post turned into a task or a chore: Post sends, <c>PostWorkReceiver</c> keeps it and answers. Pinned equal to Post's own constants by RepoGuards.</summary>
+    public const string PostWorkPermission = ApplicationId + ".RECEIVE_POST_WORK";
+
+    public const string PostWorkAction = ApplicationId + ".action.POST_WORK";
+
+    public const string PostWorkReceiver = ApplicationId + ".PostWorkReceiver";
+
     /// <summary>The name the owner sees on the phone.</summary>
     public const string DisplayName = "Foreword";
 }

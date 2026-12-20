@@ -19,3 +19,7 @@ using Foreword.Domain.Identity;
 // Newsletters for the morning brief: Post sends, NewsletterReceiver keeps them and answers.
 [assembly: Permission(Name = ForewordIdentity.NewsletterPermission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = ForewordIdentity.NewsletterPermission)]
+
+// A message Post turned into a task or a chore: Post sends, PostWorkReceiver keeps it and answers.
+[assembly: Permission(Name = ForewordIdentity.PostWorkPermission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = ForewordIdentity.PostWorkPermission)]

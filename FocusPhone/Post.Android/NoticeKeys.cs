@@ -21,6 +21,7 @@ internal static class NoticeKeys
     public const string Filing = "filing";
     public const string TextAlerts = "text-alerts";
     public const string Junk = "junk";
+    public const string Work = "message-work";
     public const string Newsletters = "newsletters";
     public const string Statements = "statements";
     public const string Unsubscribes = "unsubscribes";
