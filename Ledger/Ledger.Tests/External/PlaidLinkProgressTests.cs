@@ -9,7 +9,7 @@ using Xunit;
 namespace Index.Tests.External;
 
 /// <summary>
-/// Log loop, week of 2026-12-20: connecting a bank never finished. Coming back from Chrome, the check for a finished
+/// Log loop, week of 2026-10-20: connecting a bank never finished. Coming back from Chrome, the check for a finished
 /// session failed on its first network error and ended the attempt, and nothing said how Plaid's session had gone.
 /// The check now rides out a dropped connection, and how each session ended is read in words and codes only, never
 /// the bank's name.
@@ -72,7 +72,7 @@ public class PlaidLinkProgressTests
     {
         using var document = JsonDocument.Parse("""
         { "link_sessions": [
-          { "link_session_id": "session-invented-1", "started_at": "2026-12-18T17:58:40Z",
+          { "link_session_id": "session-invented-1", "started_at": "2026-10-18T17:58:40Z",
             "events": [
               { "event_name": "OPEN", "event_metadata": { "view_name": "CONSENT" } },
               { "event_name": "SELECT_INSTITUTION", "event_metadata": { "institution_name": "Redwood Bank", "view_name": "SELECT_INSTITUTION" } },
@@ -91,7 +91,7 @@ public class PlaidLinkProgressTests
     {
         using var document = JsonDocument.Parse("""
         { "link_sessions": [
-          { "finished_at": "2026-12-18T18:04:00Z",
+          { "finished_at": "2026-10-18T18:04:00Z",
             "exit": { "error": { "error_type": "ITEM_ERROR", "error_code": "INSTITUTION_NOT_RESPONDING", "error_message": "the bank said something" },
                       "metadata": { "status": "requires_credentials", "institution": { "name": "Redwood Bank" } } } } ] }
         """);
