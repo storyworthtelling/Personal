@@ -187,6 +187,11 @@ public static class MauiProgram
         builder.Services.AddSingleton<Foreword.Domain.Interfaces.IPostUndoRequests, PostUndoSender>();
         builder.Services.AddHttpClient<Foreword.Domain.Interfaces.IUndoMarkReader, Foreword.Infrastructure.Post.ClaudeUndoMarkReader>()
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
+        // This month's picture for Today's wall calendar: Claude names the month's subjects, Gemini paints them.
+        builder.Services.AddHttpClient<Foreword.Domain.Interfaces.IMonthSubjectReader, Foreword.Infrastructure.Calendar.ClaudeMonthSubjects>()
+            .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
+        builder.Services.AddHttpClient(nameof(Foreword.Infrastructure.Calendar.GeminiMonthPainter), client => client.Timeout = TimeSpan.FromMinutes(3))
+            .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
         // The checklist's ticks: what the page printed, and the reader that says which boxes the pen marked.
         builder.Services.AddSingleton<Foreword.Domain.Interfaces.IChecklistShownBook>(_ =>
             new Foreword.Infrastructure.ReadBack.ChecklistShownFile(

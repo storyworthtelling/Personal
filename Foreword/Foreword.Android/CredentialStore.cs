@@ -217,6 +217,27 @@ public static class CredentialStore
     public static void KeepWallCalendarBusyDays(DateOnly today, IReadOnlySet<int> days) =>
         Preferences.Set(PreferenceKeys.WallCalendarBusy, Foreword.Domain.Calendar.BusyDays.Encode(today, days));
 
+    /// <summary>The month whose picture was last painted or restored ("2026-12").</summary>
+    public static string MonthPicturePainted
+    {
+        get => Preferences.Get(PreferenceKeys.MonthPicturePainted, string.Empty);
+        set => Preferences.Set(PreferenceKeys.MonthPicturePainted, value);
+    }
+
+    /// <summary>When the month's picture was last tried, so a refusal waits before the next try.</summary>
+    public static DateTimeOffset? MonthPictureTried
+    {
+        get => DateTimeOffset.TryParse(Preferences.Get(PreferenceKeys.MonthPictureTried, string.Empty), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) ? at : null;
+        set => Preferences.Set(PreferenceKeys.MonthPictureTried, value?.ToString("O", System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
+    }
+
+    /// <summary>The month and why its picture was not painted ("2026-12|Gemini refused the key"), or empty.</summary>
+    public static string MonthPictureProblem
+    {
+        get => Preferences.Get(PreferenceKeys.MonthPictureProblem, string.Empty);
+        set => Preferences.Set(PreferenceKeys.MonthPictureProblem, value);
+    }
+
     public static DateTime LastDeliveryAtUtc
     {
         get => Preferences.Get(PreferenceKeys.LastDeliveryAtUtc, DateTime.MinValue);

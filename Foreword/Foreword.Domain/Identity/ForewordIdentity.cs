@@ -133,6 +133,11 @@ public static class PreferenceKeys
     // Which days of this month have something on the calendar, kept so Today's wall calendar draws its dots at once.
     public const string WallCalendarBusy = "WallCalendarBusy";
 
+    // This month's picture: the month last painted, when it was last tried, and why a try did not paint.
+    public const string MonthPicturePainted = "MonthPicturePainted";
+    public const string MonthPictureTried = "MonthPictureTried";
+    public const string MonthPictureProblem = "MonthPictureProblem";
+
     /// <summary>
     /// The nine keys a phone was <b>already storing</b> before the rename. These are what may never
     /// move: the guard freezes this list exactly, in order.
@@ -161,5 +166,6 @@ public static class PreferenceKeys
             MapsApiKey, HomeAddress, HomeLatitude, HomeLongitude, TasksJson, AwayJson,
             FeedsJson, NewsCount, OpinionCount, SeenComic, TasteJson, LastPrayerOutcome,
             HouseholdAccount, UnreadableCalendars, DeliveredToday, GoogleAbsorbed, WallCalendarBusy,
+            MonthPicturePainted, MonthPictureTried, MonthPictureProblem,
         ];
 }

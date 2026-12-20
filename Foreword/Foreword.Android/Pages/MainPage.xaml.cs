@@ -74,7 +74,8 @@ public partial class MainPage : BinderPage
     private void ShowWallCalendar()
     {
         var today = DateOnly.FromDateTime(DateTime.Today);
-        WallCalendar.Show(MonthSheet.For(today, CredentialStore.WallCalendarBusyDays(today)), Seasons.Picture(Seasons.Of(today.Month)));
+        WallCalendar.Show(MonthSheet.For(today, CredentialStore.WallCalendarBusyDays(today)), MonthPictures.PictureFor(today));
+        RaiseMonthPictureNotice(today);
 
         if (!CredentialStore.IsGoogleConfigured)
         {
@@ -90,7 +91,15 @@ public partial class MainPage : BinderPage
                 var read = await calendar.GetEventsInRange(first, first.AddMonths(1).AddDays(-1));
                 var busy = BusyDays.In(today, read.Events);
                 CredentialStore.KeepWallCalendarBusyDays(today, busy);
-                WallCalendar.Show(MonthSheet.For(today, busy), Seasons.Picture(Seasons.Of(today.Month)));
+                WallCalendar.Show(MonthSheet.For(today, busy), MonthPictures.PictureFor(today));
+
+                // The month's own picture, painted the first time Today opens in it (or a morning ran first).
+                if (await MonthPictures.RunIfDueAsync(IPlatformApplication.Current!.Services, today, CancellationToken.None))
+                {
+                    WallCalendar.Show(MonthSheet.For(today, busy), MonthPictures.PictureFor(today));
+                }
+
+                RaiseMonthPictureNotice(today);
             }
             catch (Exception exception)
             {
@@ -99,6 +108,19 @@ public partial class MainPage : BinderPage
             }
         });
     }
+
+    // A month whose picture could not be painted says why behind the fold; the season's picture stays up meanwhile.
+    private void RaiseMonthPictureNotice(DateOnly today)
+    {
+        var why = MonthPictures.Problem(today);
+        dogEarState.SetNotice(
+            MonthPictures.NoticeKey,
+            why is null ? null : new DogEarNotice("This month’s picture wasn’t painted", Sentence(why) + " The season’s picture stays up, and Foreword tries again later.", DogEarHue.Caution));
+        dogEar.Refresh();
+    }
+
+    private static string Sentence(string words) =>
+        words.Length == 0 ? "Something went wrong." : char.ToUpperInvariant(words[0]) + words[1..].TrimEnd('.') + ".";
 
     // The notice is the stored list of calendars the last morning skipped. It is raised from the store
     // every time the page appears, so a morning that reads everything clears it without any other step.
