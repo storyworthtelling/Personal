@@ -29,9 +29,38 @@ public class MessagesPairingTests
     [InlineData(PairingFailure.Other, true)]
     [InlineData(PairingFailure.SignedOut, true)]
     [InlineData(PairingFailure.NoPhone, false)]
+    [InlineData(PairingFailure.AttestationRequired, true)]
+    [InlineData(PairingFailure.PhoneInactive, true)]
+    [InlineData(PairingFailure.NotPermitted, false)]
     public void ARetryIsOfferedWhereItCanHelp(PairingFailure failure, bool retry)
     {
         Assert.Equal(retry, MessagesPairing.WorthRetrying(failure));
+    }
+
+    // Google's 403 "The caller does not have permission" used to read as "Other", which told
+    // the owner nothing. Each of its two forms now says what to do instead.
+    [Fact]
+    public void GooglesPermissionRefusalSaysWhatToDo()
+    {
+        var notPermitted = MessagesPairing.Describe(PairingFailure.NotPermitted);
+        Assert.Contains("personal Google account", notPermitted);
+        Assert.NotEqual(MessagesPairing.Describe(PairingFailure.Other), notPermitted);
+
+        var check = MessagesPairing.Describe(PairingFailure.AttestationRequired);
+        Assert.Contains("security check", check);
+        Assert.Contains("Google Messages", check);
+    }
+
+    // The bridge prefixes a start failure with its reason code; the screen reads it back.
+    [Theory]
+    [InlineData("notPermitted: starting Google-account pairing: HTTP 403: 7: The caller does not have permission", PairingFailure.NotPermitted)]
+    [InlineData("attestationRequired: starting Google-account pairing: HTTP 403", PairingFailure.AttestationRequired)]
+    [InlineData("noDevices: starting Google-account pairing: no devices found", PairingFailure.NoPhone)]
+    [InlineData("fetching the Messages config before pairing: offline", PairingFailure.Other)]
+    [InlineData(null, PairingFailure.Other)]
+    public void AStartFailureIsReadByItsReasonCode(string? message, PairingFailure expected)
+    {
+        Assert.Equal(expected, MessagesPairing.ReasonOf(message));
     }
 
     // The emoji is the one thing on the screen that has to match the phone, so it is shown

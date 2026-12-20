@@ -108,14 +108,22 @@ public class MessagesSignInTests
         Assert.Equal(finished, MessagesSignIn.HasReachedMessages(new Uri(url)));
     }
 
-    // The page may go where Google's sign-in goes (its account pages, the YouTube cookie hop)
-    // and nowhere else: it is a sign-in page, not a browser.
+    // The page may go only to the hosts Google's sign-in uses (exact hosts, never every
+    // google.com subdomain: www.google.com is search, and search is the open web).
     [Theory]
     [InlineData("https://accounts.google.com/AccountChooser", true)]
+    [InlineData("https://accounts.google.com/v3/signin/challenge/pk", true)]
     [InlineData("https://messages.google.com/web/config", true)]
     [InlineData("https://accounts.youtube.com/accounts/SetSID", true)]
     [InlineData("https://myaccount.google.com/signinoptions", true)]
+    [InlineData("https://gds.google.com/web/recoveryoptions", true)]
     [InlineData("https://www.google.com/accounts/recovery", true)]
+    [InlineData("https://www.google.com/search?q=anything", false)]
+    [InlineData("https://www.google.com/url?q=https://example.com/", false)]
+    [InlineData("https://www.google.com/", false)]
+    [InlineData("https://translate.google.com/", false)]
+    [InlineData("https://sites.google.com/view/anything", false)]
+    [InlineData("https://docs.google.com/document/d/x", false)]
     [InlineData("http://accounts.google.com/AccountChooser", false)]
     [InlineData("https://www.youtube.com/watch", false)]
     [InlineData("https://evilgoogle.com/", false)]
@@ -124,6 +132,24 @@ public class MessagesSignInTests
     public void ThePageStaysOnGoogleSignIn(string url, bool allowed)
     {
         Assert.Equal(allowed, MessagesSignIn.AllowsNavigation(new Uri(url)));
+    }
+
+    // What the log says about the cookies at pairing time: names only, never a value.
+    [Fact]
+    public void TheCookieLineNamesWhatIsThereAndWhatIsMissingButNoValue()
+    {
+        var line = MessagesSignIn.Read("SID=sid-value; HSID=hsid-value; OSID=osid-value").NamesLine();
+
+        Assert.Equal("cookies present: SID, HSID, OSID; missing: SSID, APISID, SAPISID; optional missing: __Secure-1PSIDTS", line);
+        Assert.DoesNotContain("value", line);
+    }
+
+    [Fact]
+    public void AFullSignInsCookieLineSaysNothingIsMissing()
+    {
+        var line = MessagesSignIn.Read(FullHeader).NamesLine();
+
+        Assert.Equal("cookies present: SID, HSID, OSID, SSID, APISID, SAPISID, __Secure-1PSIDTS; missing: none", line);
     }
 
     [Fact]
