@@ -28,4 +28,23 @@ public static class EmailComposeDialog
         }
         activity.StartActivity(intent);
     }
+
+    /// <summary>
+    /// A letter to several people at once, or to nobody yet (a new letter to anyone, board 11; Email all, board 12).
+    /// </summary>
+    public static void ShowLetter(
+        Activity activity, IReadOnlyList<string> to, string? subject, string? inReplyTo)
+    {
+        var intent = new Intent(activity, typeof(EmailComposeActivity));
+        intent.PutExtra(EmailComposeActivity.ExtraToAll, to.ToArray());
+        if (subject is not null)
+        {
+            intent.PutExtra(EmailComposeActivity.ExtraSubject, subject);
+        }
+        if (inReplyTo is not null)
+        {
+            intent.PutExtra(EmailComposeActivity.ExtraInReplyTo, inReplyTo);
+        }
+        activity.StartActivity(intent);
+    }
 }

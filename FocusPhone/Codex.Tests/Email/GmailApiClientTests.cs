@@ -113,6 +113,23 @@ public class GmailApiClientTests
         Assert.DoesNotContain('/', raw);
     }
 
+    // A new letter goes to everyone on it in one message, so each sees the others (board 11).
+    [Fact]
+    public async Task ALetterToSeveralPeopleIsOneMessageToThemAll()
+    {
+        var handler = new FakeHttpMessageHandler();
+        handler.Respond($"{Base}/messages/send", """{"id":"g9"}""");
+
+        await Client(handler).SendAsync(["marta@example.com", "owen@example.com"], "Table and urn", "Hi both");
+
+        var raw = System.Text.Json.JsonDocument.Parse(Assert.Single(handler.RequestBodies)).RootElement.GetProperty("raw").GetString()!;
+        var padded = raw.Replace('-', '+').Replace('_', '/');
+        padded += new string('=', (4 - padded.Length % 4) % 4);
+        using var mime = new MemoryStream(Convert.FromBase64String(padded));
+        var message = MimeKit.MimeMessage.Load(mime);
+        Assert.Equal(["marta@example.com", "owen@example.com"], message.To.Mailboxes.Select(box => box.Address));
+    }
+
     // Server-side search is the other thing the API buys: mail is searched by Gmail, not
     // by scanning what happens to be cached on the phone.
     [Fact]

@@ -53,6 +53,10 @@ public static class PostLogLines
 
     public static string MailRoute(MailTransport route) => $"MAIL ROUTE {route}";
 
+    /// <summary>A letter sent from Post: how many it went to, copied and carried, and whether it answered one. Never who.</summary>
+    public static string LetterSent(int to, int cc, int parcels, bool reply) =>
+        $"MAIL LETTER sent to {to}, cc {cc}, parcels {parcels}{(reply ? ", a reply" : "")}";
+
     /// <summary>A call just ended, as the platform told Post (P14 B7): the line that shows the broadcast arrives at all.</summary>
     public const string CallEnded = "CALL NOTE a call ended";
 

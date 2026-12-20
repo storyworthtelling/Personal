@@ -357,6 +357,12 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
     /// per-row — and neither does an open correspondence outside Choose mode, whose
     /// channel actions (Call/Text/Email) are drawn in-page instead.
     /// </summary>
+    // A letter to anyone opens the letter itself (board 11); a text still starts from the Rolodex's people.
+    private void ChooseWriting() =>
+        ActionCard.Show(Host, Overlay, "Write to someone", null,
+            new CardAction("A letter", () => EmailComposeDialog.ShowLetter(Host, [], null, null), Lead: true),
+            new CardAction("A text", () => (Host as PostActivity)?.TurnTo(PostShellAreas.Rolodex)));
+
     public override View? BuildBottomBar()
     {
         if (openContactKey is null)
@@ -364,7 +370,7 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
             // The desk's bar (the approved mock-up): find someone, or start a new correspondence from the Rolodex.
             return PaperUi.BottomBar(Host,
                 PaperUi.SecondaryButton(Host, "Search", OpenSearch),
-                PaperUi.PrimaryButton(Host, "Write to someone", () => (Host as PostActivity)?.TurnTo(PostShellAreas.Rolodex)));
+                PaperUi.PrimaryButton(Host, "Write to someone", ChooseWriting));
         }
 
         if (!openSelection.IsActive)
@@ -485,7 +491,8 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
             var spam = SpamStore.Load(Host);
             var resolver = ContactAssociations.BuildResolver(Host, database.IdentityLinks);
             var readState = new ReadState(database.ReadState.LoadAll());
-            var view = MailboxView.Build(all, database.Hidden.LoadHidden(), spam, deleteBuffer, resolver, readState);
+            // A letter to a whole text group lies in that group's correspondence (board 12).
+            var view = MailboxView.Build(GroupLetterThreading.Apply(Host, all, resolver), database.Hidden.LoadHidden(), spam, deleteBuffer, resolver, readState);
             merged = view.Waiting;
         }
         catch (Exception e)
@@ -1299,7 +1306,7 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
 
                 var visible = SpamStore.Load(Host).Filter(database.Hidden.Filter(gathered));
                 var resolver = ContactAssociations.BuildResolver(Host, database.IdentityLinks);
-                thread = new TimelineMerger().Merge(visible, resolver)
+                thread = new TimelineMerger().Merge(GroupLetterThreading.Apply(Host, visible, resolver), resolver)
                     .FirstOrDefault(candidate => candidate.ContactKey == contactKey);
 
                 if (thread is not null)
@@ -1679,7 +1686,10 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
         var phone = openIsGroup ? null : ReplyTarget.PhoneOf(openMemberKeys, openContactKey!);
         var email = openIsGroup ? null : openMemberKeys.FirstOrDefault(IsEmail) ?? (IsEmail(openContactKey!) ? openContactKey : null);
         var groupRecipients = openIsGroup ? ReplyTarget.GroupRecipients(openParticipantAddresses, openParticipants) : [];
-        var reach = CorrespondenceLayout.Reach(openIsGroup, openGroupMembershipKnown, openIsGroup ? groupRecipients.Count > 0 : phone is not null, email is not null);
+        // A group is emailed all by answering its newest letter to everyone (board 12).
+        var letterReply = openIsGroup ? GroupLetters.ReplyAll(openItems, GroupLetterThreading.OwnAddress(Host)) : null;
+        var reach = CorrespondenceLayout.Reach(openIsGroup, openGroupMembershipKnown, openIsGroup ? groupRecipients.Count > 0 : phone is not null,
+            openIsGroup ? letterReply is not null : email is not null);
         if (reach.Ways.Count == 0)
         {
             return null;
@@ -1690,10 +1700,12 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
             Action act = way switch
             {
                 ReachWay.Call => () => PlaceCall(phone!),
-                ReachWay.Email => () => EmailComposeDialog.Show(Host, email!, openTitle),
+                ReachWay.Email => openIsGroup
+                    ? () => EmailComposeDialog.ShowLetter(Host, letterReply!.To, letterReply.Subject, letterReply.InReplyTo)
+                    : () => EmailComposeDialog.Show(Host, email!, openTitle),
                 _ => openIsGroup ? () => ShowGroupCompose(groupRecipients) : () => SendText(phone!),
             };
-            var label = way.ToString(); // The enum's names are the bar's words: Call, Email, Text.
+            var label = CorrespondenceLayout.Label(way, openIsGroup);
             return way == reach.Primary ? PaperUi.PrimaryButton(Host, label, act) : PaperUi.SecondaryButton(Host, label, act);
         }).ToArray<View>();
         return PaperUi.BottomBar(Host, buttons);
@@ -1720,7 +1732,12 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
         }
 
         var email = openMemberKeys.FirstOrDefault(IsEmail) ?? (IsEmail(openContactKey!) ? openContactKey : null);
-        if (item.Kind == TimelineItemKind.Email && email is not null)
+        if (GroupLetters.IsToEveryone(item) && GroupLetters.ReplyAll([item], GroupLetterThreading.OwnAddress(Host)) is { } replyAll)
+        {
+            actions.Add(new CardAction("Reply to all", () => EmailComposeDialog.ShowLetter(
+                Host, replyAll.To, replyAll.Subject, replyAll.InReplyTo), Lead: true));
+        }
+        else if (item.Kind == TimelineItemKind.Email && email is not null)
         {
             actions.Add(new CardAction("Reply", () => EmailComposeDialog.Show(
                 Host, email, openTitle, ReplySubject(item.Subject), item.MessageId),
