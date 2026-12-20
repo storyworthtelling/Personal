@@ -23,9 +23,11 @@ public static class WristLogIntake
     /// <summary>The most lines one batch may add to Score's log.</summary>
     public const int MostLines = WristLogLimits.BatchLines;
 
-    public static WristLogTaken Take(byte[]? bytes)
+    public static WristLogTaken Take(byte[]? bytes) => Take(WristLogCodec.Decode(WatchIdentity.WaveLogPath, bytes));
+
+    /// <summary>A batch already read on its own relay's path (Dash's, Release 2), checked line by line as Wave's is.</summary>
+    public static WristLogTaken Take(ContractRead<WristLogBatch> read)
     {
-        var read = WristLogCodec.Decode(WatchIdentity.WaveLogPath, bytes);
         if (read.Message is not { } batch)
         {
             return new WristLogTaken([], 0, 0, read.Refusal);
@@ -54,6 +56,12 @@ public static class WristLogIntake
     /// <summary>A kept line as Score writes it: the wrist's own time, then its words.</summary>
     public static string Line(WristLine line) =>
         "WRIST " + line.At.ToString("yyyy-MM-ddTHH:mm:ss.fffzzz", CultureInfo.InvariantCulture) + " " + line.Text;
+
+    /// <summary>The same for another watch app's relay (Dash's, Release 2), named by its log source.</summary>
+    public static string RefusedFrom(string source, ContractRefusal refusal) => $"{source.ToUpperInvariant()} log lines from the wrist refused: {refusal}";
+
+    public static string LostFrom(string source, int dropped, int refused) =>
+        $"{source.ToUpperInvariant()} log lines from the wrist: {dropped} dropped on the wrist, {refused} refused here";
 
     public static string Refused(ContractRefusal refusal) => $"WAVE log lines from the wrist refused: {refusal}";
 

@@ -62,6 +62,9 @@ internal static class DashExtras
     public const string Call = "call"; // not copy: an extra's name
     public const string Length = "length"; // not copy: an extra's name
     public const string Ended = "ended"; // not copy: an extra's name
+    public const string Photo = "photo"; // not copy: an extra's name
+    public const string From = "from"; // not copy: an extra's name
+    public const string Why = "why"; // not copy: an extra's name
 }
 
 /// <summary>

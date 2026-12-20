@@ -252,6 +252,45 @@ public sealed record DashPhoto(string Id, byte[] Jpeg) : DashMessage
     public override string Path => WatchIdentity.DashPhotoPath;
 }
 
+/// <summary>
+/// Dash asking for one photo whole (Release 2), by its attachment id: a larger copy for the photo's own screen, fitted to the
+/// glass rather than the conversation's box (<see cref="PhotoFit.WholeSize"/>).
+/// </summary>
+public sealed record DashWholePhotoAsk(string Id) : DashMessage
+{
+    public override string Path => WatchIdentity.DashPhotoPath;
+}
+
+/// <summary>
+/// Post's answer: the photo whole, re-encoded on the phone as a JPEG of at most <see cref="DashLimits.WholePhotoBytes"/>,
+/// carrying none of the picture's metadata. Held in memory by the photo's screen only, never written down.
+/// </summary>
+public sealed record DashWholePhoto(string Id, byte[] Jpeg) : DashMessage
+{
+    public override string Path => WatchIdentity.DashPhotoPath;
+}
+
+// ---- dash/dial (Release 2) ----
+
+/// <summary>Dash asking for the number to call a person back on, by their correspondence (<see cref="DashIds.Correspondence"/>).</summary>
+public sealed record DashDialAsk(string Key) : DashMessage
+{
+    public override string Path => WatchIdentity.DashDialPath;
+}
+
+/// <summary>
+/// Post's answer: the number its own Call would ring for that correspondence (<see cref="DialNumber"/>), or none (a group,
+/// or a person Post holds no number for). The one number Post hands the wrist (the owner's ruling for the LTE watch): held
+/// in memory for that one call, handed to the platform, never shown, logged or kept.
+/// </summary>
+public sealed record DashDial(string Key, string? Number) : DashMessage
+{
+    public override string Path => WatchIdentity.DashDialPath;
+
+    /// <summary>Never the number: a record's text could reach a log.</summary>
+    public override string ToString() => $"DashDial {{ Key = {Key}, Number = {(Number is null ? "none" : "held")} }}";
+}
+
 // ---- dash/rolodex (P14 B6, W-5.1.2) ----
 
 /// <summary>Dash asking for one page of the phone's Rolodex, from the first (0).</summary>

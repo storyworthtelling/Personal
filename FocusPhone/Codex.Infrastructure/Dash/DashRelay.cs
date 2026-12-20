@@ -137,6 +137,22 @@ public sealed partial class DashRelay
             .FirstOrDefault(plan => DashIds.Attachment(plan.Item.SourceId, plan.Attachment.Id) == ask.Id);
 
     /// <summary>
+    /// A call back from the wrist (Release 2): the number Post's own Call rings for that correspondence
+    /// (<see cref="ReplyTarget.PhoneOf"/>), written as a number to dial (<see cref="DialNumber"/>); none for a group, or for
+    /// someone Post holds no number for. Null for a correspondence the wrist is not shown.
+    /// </summary>
+    public DashDial? Dial(DashDialAsk ask)
+    {
+        if (Find(ask.Key) is not { } thread)
+        {
+            return null;
+        }
+        return thread.IsGroup
+            ? new DashDial(ask.Key, null)
+            : new DashDial(ask.Key, DialNumber.From(ReplyTarget.PhoneOf(thread.MemberKeys, thread.ContactKey)));
+    }
+
+    /// <summary>
     /// How far apart the watch's moment and the phone's call log may be and still be one call (B7): both keep network
     /// time, so this is for the moment a broadcast takes, not for a wrong clock. Chosen, not measured.
     /// </summary>

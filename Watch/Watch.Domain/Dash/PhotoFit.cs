@@ -69,6 +69,49 @@ public static class PhotoFit
         _ => 0,
     };
 
+    /// <summary>The most a photo's longer side may be when it is sent whole for its own screen (Release 2), in pixels: the glass is at most 456 across, and the crown zooms in.</summary>
+    public const int WholeLongSide = 640;
+
+    /// <summary>The size to send a photo whole at: its shape kept, its longer side at most <see cref="WholeLongSide"/>, never enlarged.</summary>
+    public static (int Width, int Height) WholeSize(int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(width, 0);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(height, 0);
+
+        var scale = Math.Min(1.0, (double)WholeLongSide / Math.Max(width, height));
+        return (Math.Max(1, (int)Math.Round(width * scale)), Math.Max(1, (int)Math.Round(height * scale)));
+    }
+
+    /// <summary>Each size to try a whole photo at: the fitted one, then half of it each time while its shorter side stays at least <see cref="SmallestSide"/>.</summary>
+    public static IReadOnlyList<(int Width, int Height)> WholeSizes(int width, int height) => Halvings(WholeSize(width, height));
+
+    /// <summary>The largest power of two to decode a photo at that still leaves it no smaller than its whole size.</summary>
+    public static int WholeSampleFor(int width, int height) => Sample(width, height, WholeSize(width, height));
+
+    /// <summary>Whether a whole photo's JPEG of <paramref name="length"/> bytes can cross as one message.</summary>
+    public static bool FitsWhole(int length) => length is > 0 and <= DashLimits.WholePhotoBytes;
+
+    private static IReadOnlyList<(int Width, int Height)> Halvings((int Width, int Height) size)
+    {
+        var sizes = new List<(int Width, int Height)> { size };
+        while (Math.Min(size.Width, size.Height) / 2 >= SmallestSide)
+        {
+            size = (size.Width / 2, size.Height / 2);
+            sizes.Add(size);
+        }
+        return sizes;
+    }
+
+    private static int Sample(int width, int height, (int Width, int Height) fitted)
+    {
+        var sample = 1;
+        while (width / (sample * 2) >= fitted.Width && height / (sample * 2) >= fitted.Height)
+        {
+            sample *= 2;
+        }
+        return sample;
+    }
+
     /// <summary>Whether a JPEG of <paramref name="length"/> bytes can cross as one message.</summary>
     public static bool Fits(int length) => length is > 0 and <= DashLimits.PhotoBytes;
 

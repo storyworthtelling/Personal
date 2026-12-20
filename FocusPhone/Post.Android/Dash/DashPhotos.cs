@@ -16,8 +16,11 @@ internal static class DashPhotos
 {
     private const string Tag = "Dash"; // not copy: a log tag
 
-    /// <summary>The photo as a JPEG that fits <see cref="DashLimits.PhotoBytes"/>, or null when it will not decode or fit.</summary>
-    public static byte[]? Shrink(byte[] original)
+    /// <summary>
+    /// The photo as a JPEG that fits <see cref="DashLimits.PhotoBytes"/>, or, sent <paramref name="whole"/> for its own screen
+    /// (Release 2), <see cref="DashLimits.WholePhotoBytes"/> at <see cref="PhotoFit.WholeSize"/>; null when it will not decode or fit.
+    /// </summary>
+    public static byte[]? Shrink(byte[] original, bool whole = false)
     {
         var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
         BitmapFactory.DecodeByteArray(original, 0, original.Length, bounds);
@@ -26,7 +29,7 @@ internal static class DashPhotos
             return null;
         }
 
-        var decoding = new BitmapFactory.Options { InSampleSize = PhotoFit.SampleFor(bounds.OutWidth, bounds.OutHeight) };
+        var decoding = new BitmapFactory.Options { InSampleSize = whole ? PhotoFit.WholeSampleFor(bounds.OutWidth, bounds.OutHeight) : PhotoFit.SampleFor(bounds.OutWidth, bounds.OutHeight) };
         using var decoded = BitmapFactory.DecodeByteArray(original, 0, original.Length, decoding);
         if (decoded is null)
         {
@@ -36,12 +39,12 @@ internal static class DashPhotos
         var degrees = PhotoFit.TurnFor(Orientation(original));
         using var turned = degrees == 0 ? null : Turned(decoded, degrees);
         var upright = turned ?? decoded;
-        foreach (var (width, height) in PhotoFit.Sizes(upright.Width, upright.Height))
+        foreach (var (width, height) in whole ? PhotoFit.WholeSizes(upright.Width, upright.Height) : PhotoFit.Sizes(upright.Width, upright.Height))
         {
             // At its own size the photo is written as it is: the platform would hand the same bitmap back, and disposing
             // it here would leave nothing for the next, smaller size.
             using var scaled = width == upright.Width && height == upright.Height ? null : Bitmap.CreateScaledBitmap(upright, width, height, true);
-            if (Written(scaled ?? upright) is { } jpeg)
+            if (Written(scaled ?? upright, whole) is { } jpeg)
             {
                 return jpeg;
             }
@@ -50,12 +53,12 @@ internal static class DashPhotos
     }
 
     // The first quality that fits one message.
-    private static byte[]? Written(Bitmap bitmap)
+    private static byte[]? Written(Bitmap bitmap, bool whole)
     {
         foreach (var quality in PhotoFit.Qualities)
         {
             using var jpeg = new MemoryStream();
-            if (bitmap.Compress(Bitmap.CompressFormat.Jpeg!, quality, jpeg) && PhotoFit.Fits((int)jpeg.Length))
+            if (bitmap.Compress(Bitmap.CompressFormat.Jpeg!, quality, jpeg) && (whole ? PhotoFit.FitsWhole((int)jpeg.Length) : PhotoFit.Fits((int)jpeg.Length)))
             {
                 return jpeg.ToArray();
             }

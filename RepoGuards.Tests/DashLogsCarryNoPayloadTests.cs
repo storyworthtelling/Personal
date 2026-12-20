@@ -62,6 +62,9 @@ public partial class DashLogsCarryNoPayloadTests
     [
         "string path", "string failure", "ContractRead<DashMessage> read", "DashEnd reader", "DashOutcome outcome", "int count = 0",
         "DashSendOutcome outcome",
+        // Release 2: how a dictation and a call back ended, each a closed set of words (WristOutcomes.cs), never the words
+        // dictated or the number rung.
+        "DictationOutcome outcome", "DialOutcome outcome",
     ];
 
     [Fact]

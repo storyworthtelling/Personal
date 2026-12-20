@@ -162,12 +162,15 @@ public class DashRelayGuardTests
         string[] paths =
         [
             "DashPeoplePath", "DashThreadPath", "DashSendPath", "DashFilePath", "DashDeletePath", "DashUndoPath", "DashReadPath",
-            "DashCallNotePath", "DashMailPath", "DashPhotoPath", "DashRolodexPath",
+            "DashCallNotePath", "DashMailPath", "DashPhotoPath", "DashRolodexPath", "DashDialPath",
         ];
         // B8: dash/arrived runs the other way, Post telling the wrist a text arrived, so Post's ear doesn't hear it.
         Assert.Equal(WatchIdentity.DashPaths.Count - 1, paths.Length);
         Assert.All(paths, path => Assert.Contains($"DataPath = WatchIdentity.{path}", listener, StringComparison.Ordinal));
         Assert.DoesNotContain("WatchIdentity.DashArrivedPath", listener, StringComparison.Ordinal);
+        // Release 2: the wrist's own log comes on a path of its own, outside DashPaths, and is written into Post's log.
+        Assert.Contains("DataPath = WatchIdentity.DashLogPath", listener, StringComparison.Ordinal);
+        Assert.Contains("DashWristLogs.Write(", listener, StringComparison.Ordinal);
     }
 
     [Fact]

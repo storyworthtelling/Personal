@@ -90,11 +90,24 @@ public static class WatchIdentity
     /// </summary>
     public const string DashArrivedPath = "/dash/arrived";
 
+    /// <summary>
+    /// Dash → Post: a call back from a person's conversation, asked by its correspondence; Post answers on the same path with
+    /// the number its own Call would ring, or none (Release 2, the owner's ruling: the LTE watch places the call itself). The
+    /// one Dash answer that carries a number: held in memory for that one call, handed to the platform, never shown or kept.
+    /// </summary>
+    public const string DashDialPath = "/dash/dial";
+
+    /// <summary>
+    /// Dash → Post: a batch of the wrist's own log lines (Release 2, as Wave's and Beat's relays), written into Post's log for
+    /// the weekly loop. Told to a nearby phone only, never answered, and kept out of <see cref="DashPaths"/>.
+    /// </summary>
+    public const string DashLogPath = "/dash/log";
+
     /// <summary>Every Dash path, in the plan's order, then the ones added after it.</summary>
     public static readonly IReadOnlyList<string> DashPaths =
     [
         DashPeoplePath, DashThreadPath, DashSendPath, DashFilePath, DashDeletePath, DashUndoPath, DashReadPath, DashCallNotePath, DashMailPath, DashPhotoPath,
-        DashRolodexPath, DashArrivedPath,
+        DashRolodexPath, DashArrivedPath, DashDialPath,
     ];
 
     // ---- the handed-over Google token (plan §2.4, §2.5, P14 W-4.1.2) ----
@@ -374,10 +387,16 @@ public static class WatchIdentity
     /// <summary>The mail lines: subject and sender, people only, never a buzz (P14 B7, W-5.1.6).</summary>
     public const string DashMailActivityName = "com.storyworthtelling.focusphone.communication.dash.MailActivity";
 
+    /// <summary>A photo seen whole, the crown zooming it (Release 2).</summary>
+    public const string DashPhotoActivityName = "com.storyworthtelling.focusphone.communication.dash.PhotoActivity";
+
+    /// <summary>A call back: the number asked of Post, then the call placed by the watch (Release 2).</summary>
+    public const string DashDialActivityName = "com.storyworthtelling.focusphone.communication.dash.DialActivity";
+
     public static readonly IReadOnlyList<string> DashComponents =
     [
         DashPeopleActivityName, DashConversationActivityName, DashReplyActivityName, DashActActivityName, DashRolodexActivityName,
-        DashAfterCallActivityName, DashMailActivityName,
+        DashAfterCallActivityName, DashMailActivityName, DashPhotoActivityName, DashDialActivityName,
     ];
 
     /// <summary>

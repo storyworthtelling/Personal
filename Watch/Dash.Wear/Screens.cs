@@ -90,6 +90,27 @@ internal static class Screens
         return pill;
     }
 
+    /// <summary>
+    /// One of a pair of pills side by side at the foot (Release 2; mock: Call and Reply): <see cref="DashLayout.CallWidth"/>
+    /// wide, either side of the centre with <see cref="DashLayout.CallGap"/> between them.
+    /// </summary>
+    public static WatchPillView PinBeside(Activity screen, Frame frame, Round round, string label, bool left)
+    {
+        var pill = new WatchPillView(screen) { App = WatchApp.Dash, Label = label, DrawnHeight = round.Px(DashLayout.PillHeight) };
+        var inset = round.Px(DashLayout.RowPadding);
+        pill.SetPadding(inset, 0, inset, 0);
+        var height = (int)Math.Ceiling(WatchPaints.TouchTarget(screen));
+        var aside = round.Px(DashLayout.CallGap / 2);
+        frame.Root.AddView(pill, new FrameLayout.LayoutParams(round.Px(DashLayout.CallWidth), height, GravityFlags.Top | GravityFlags.CenterHorizontal)
+        {
+            TopMargin = round.Px(DashLayout.CallRowCentre) - height / 2,
+            // Centred, then pushed half its width and half the gap aside (a margin on one side moves a centred view by half).
+            LeftMargin = left ? 0 : round.Px(DashLayout.CallWidth) + 2 * aside,
+            RightMargin = left ? round.Px(DashLayout.CallWidth) + 2 * aside : 0,
+        });
+        return pill;
+    }
+
     /// <summary>A quieter choice beside a pill (mock: Keyboard, Again): a word in the grey that is a whole touch target.</summary>
     public static WatchTextView Choice(Activity screen, string label)
     {

@@ -27,7 +27,7 @@ public class WatchInvariantsTests
     private static readonly string[] ExpectedDashPaths =
     [
         "/dash/people", "/dash/thread", "/dash/send", "/dash/file", "/dash/delete", "/dash/undo", "/dash/read", "/dash/call-note", "/dash/mail",
-        "/dash/photo", "/dash/rolodex", "/dash/arrived",
+        "/dash/photo", "/dash/rolodex", "/dash/arrived", "/dash/dial",
     ];
 
     private static readonly string[] ExpectedInstallerComponents =
@@ -128,6 +128,10 @@ public class WatchInvariantsTests
         Assert.Equal("/dash/rolodex", WatchIdentity.DashRolodexPath);
         // B8: a text arrived, told to the wrist so it can buzz (WD §7, A12).
         Assert.Equal("/dash/arrived", WatchIdentity.DashArrivedPath);
+        // Release 2: a call back's number, asked by correspondence; and the wrist's log, kept out of DashPaths.
+        Assert.Equal("/dash/dial", WatchIdentity.DashDialPath);
+        Assert.Equal("/dash/log", WatchIdentity.DashLogPath);
+        Assert.DoesNotContain(WatchIdentity.DashLogPath, WatchIdentity.DashPaths);
         Assert.Equal(ExpectedDashPaths, WatchIdentity.DashPaths);
     }
 
@@ -177,6 +181,8 @@ public class WatchInvariantsTests
         "com.storyworthtelling.focusphone.communication.dash.RolodexActivity",
         "com.storyworthtelling.focusphone.communication.dash.AfterCallActivity",
         "com.storyworthtelling.focusphone.communication.dash.MailActivity",
+        "com.storyworthtelling.focusphone.communication.dash.PhotoActivity",
+        "com.storyworthtelling.focusphone.communication.dash.DialActivity",
     ];
 
     [Fact]
@@ -430,13 +436,14 @@ public class WatchInvariantsTests
         // The Data Layer needs none, and the system's own dictation and keyboard ask for what they need themselves. B7's:
         // the platform tells an app the watch's call state went idle only if it holds READ_PHONE_STATE. B8's: the wrist's
         // two short taps for a text need VIBRATE, a permission granted at install. Phase 2's: Dash's own notice for a text
-        // needs POST_NOTIFICATIONS, asked as People waiting opens. The call screening role is a role, not a permission.
+        // needs POST_NOTIFICATIONS, asked as People waiting opens. Release 2's: a call back is placed by the watch, so
+        // CALL_PHONE, asked on the first Call tap. The call screening role is a role, not a permission.
         // Nothing that reads a number (the call log, the phone's own number, the contacts).
         var manifest = Text(Dash("Properties", "AndroidManifest.xml"));
         var attributes = DashSources().Count(path => Regex.IsMatch(File.ReadAllText(path), @"\[assembly:\s*UsesPermission"));
         var asked = Regex.Matches(manifest, @"<uses-permission\s+android:name=""(?<name>[^""]+)""").Select(match => match.Groups["name"].Value);
 
-        Assert.Equal(["android.permission.READ_PHONE_STATE", "android.permission.VIBRATE", "android.permission.POST_NOTIFICATIONS"], asked);
+        Assert.Equal(["android.permission.READ_PHONE_STATE", "android.permission.VIBRATE", "android.permission.POST_NOTIFICATIONS", "android.permission.CALL_PHONE"], asked);
         Assert.Equal(0, attributes);
     }
 
@@ -742,7 +749,7 @@ public class WatchInvariantsTests
     {
         // Every ask and tell a screen makes runs on the pool, and only its answer comes back to the screen.
         var screens = DashSources().Where(path => Path.GetFileName(path).EndsWith("Activity.cs", StringComparison.Ordinal)).ToList();
-        Assert.Equal(7, screens.Count);
+        Assert.Equal(9, screens.Count);
 
         var calls = screens.SelectMany(path => Code(path).Split('\n').Where(line => Regex.IsMatch(line, @"\.(AskAsync|TellAsync)\(")).Select(line => (Path: Path.GetFileName(path), Line: line))).ToList();
         Assert.NotEmpty(calls);
@@ -938,6 +945,22 @@ public class WatchInvariantsTests
             Assert.Contains(call, people, StringComparison.Ordinal);
         }
         Assert.Contains("AfterCallStore.Answered(", Code(Dash("CallCarrier.cs")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACallBacksNumberGoesStraightToTheCall()
+    {
+        // Release 2 (the owner's ruling: the LTE watch places the call itself): Post's answer on dash/dial is the one number
+        // the wrist is handed. Only the call back screen reads it, from one local straight into Telecom's PlaceCall; it is
+        // never a field, never logged and never put on a screen.
+        var dial = Code(Dash("DialActivity.cs"));
+        var elsewhere = DashSources().Where(path => Path.GetFileName(path) != "DialActivity.cs").Select(Code);
+
+        Assert.DoesNotContain(elsewhere, source => source.Contains("DashDial ", StringComparison.Ordinal) || source.Contains(".Number", StringComparison.Ordinal));
+        Assert.Contains("dial.Number is not { } number", dial, StringComparison.Ordinal);
+        Assert.Contains("telecom.PlaceCall(Android.Net.Uri.FromParts(TelScheme, number, null)", dial, StringComparison.Ordinal);
+        Assert.DoesNotMatch(@"(?:Info|Warn|Quiet|Say|Label|Sentence|Body|PutExtra)\([^\n]*\bnumber\b", dial);
+        Assert.DoesNotMatch(@"private[^\n(]*\bnumber\b\s*[;=]", dial);
     }
 
     [Fact]

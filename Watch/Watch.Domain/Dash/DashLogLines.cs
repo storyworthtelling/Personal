@@ -114,6 +114,27 @@ public static class DashLogLines
         return count > 0 ? $"DASH {contract}: {outcome} {count}" : $"DASH {contract}: {outcome}";
     }
 
+    /// <summary>What the system's dictation gave a reply, a name or a note (Release 2): an outcome, never the words.</summary>
+    public static string Dictation(DictationOutcome outcome) => outcome switch
+    {
+        DictationOutcome.Words => "DASH dictation: words",
+        DictationOutcome.Empty => "DASH dictation: empty",
+        DictationOutcome.Cancelled => "DASH dictation: cancelled",
+        DictationOutcome.Unavailable => "DASH dictation: unavailable",
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Not a dictation outcome."),
+    };
+
+    /// <summary>How a call back from the wrist went (Release 2): an outcome, never the number or the name.</summary>
+    public static string Dial(DialOutcome outcome) => outcome switch
+    {
+        DialOutcome.Placed => "DASH call back: placed",
+        DialOutcome.NoNumber => "DASH call back: no number",
+        DialOutcome.NotAllowed => "DASH call back: not allowed",
+        DialOutcome.Refused => "DASH call back: refused",
+        DialOutcome.NoPhone => "DASH call back: no phone",
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "Not a call back outcome."),
+    };
+
     /// <summary>How a send from the wrist went.</summary>
     public static string Send(DashSendOutcome outcome)
     {

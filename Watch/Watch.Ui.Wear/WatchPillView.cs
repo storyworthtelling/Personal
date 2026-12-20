@@ -15,12 +15,14 @@ namespace Watch.Ui.Wear;
 /// words in the near-black or the ink, whichever reads on that glass at this hour (WD §12, <see cref="WatchContrast"/>),
 /// pinned near the foot of the round screen. The capsule is drawn at least as tall as the mockup draws it
 /// (<see cref="DrawnHeight"/>) and as its words need; the view around it is a whole touch target (WD §12). A disabled
-/// pill is drawn quiet.
+/// pill is drawn quiet. An <see cref="Outlined"/> pill is the quieter of a pair (Release 2's Call beside Reply): the
+/// capsule drawn as a line of the glass, its words in the glass.
 /// </summary>
 public class WatchPillView : TextView
 {
     private WatchApp app = WatchApp.Dash;
     private float drawnHeight;
+    private bool outlined;
 
     public WatchPillView(Context context)
         : base(context)
@@ -61,6 +63,17 @@ public class WatchPillView : TextView
         }
     }
 
+    /// <summary>Whether the capsule is a line of the glass rather than filled with it.</summary>
+    public bool Outlined
+    {
+        get => outlined;
+        set
+        {
+            outlined = value;
+            Refresh();
+        }
+    }
+
     /// <summary>The words on the pill: a label, not a sentence.</summary>
     public string Label
     {
@@ -70,7 +83,7 @@ public class WatchPillView : TextView
     /// <summary>Takes the glass and its words again: the day colour moves with the hour.</summary>
     public void Refresh()
     {
-        SetTextColor(WatchPaints.Of(WatchContrast.WordsOn(Glass())));
+        SetTextColor(WatchPaints.Of(outlined ? Glass() : WatchContrast.WordsOn(Glass())));
         Invalidate();
     }
 
@@ -96,8 +109,18 @@ public class WatchPillView : TextView
         var needed = words is null ? 0 : words.Descent - words.Ascent + PaddingTop + PaddingBottom;
         var height = Math.Min(Height, Math.Max(drawnHeight, needed));
         var top = (Height - height) / 2f;
-        using var fill = new Paint(PaintFlags.AntiAlias) { Color = WatchPaints.Of(Glass()) };
-        canvas.DrawRoundRect(new RectF(0, top, Width, top + height), height / 2f, height / 2f, fill);
+        if (outlined)
+        {
+            var line = Math.Max(1f, height * 0.06f);
+            using var stroke = new Paint(PaintFlags.AntiAlias) { Color = WatchPaints.Of(Glass()), StrokeWidth = line };
+            stroke.SetStyle(Android.Graphics.Paint.Style.Stroke);
+            canvas.DrawRoundRect(new RectF(line / 2, top + line / 2, Width - line / 2, top + height - line / 2), height / 2f, height / 2f, stroke);
+        }
+        else
+        {
+            using var fill = new Paint(PaintFlags.AntiAlias) { Color = WatchPaints.Of(Glass()) };
+            canvas.DrawRoundRect(new RectF(0, top, Width, top + height), height / 2f, height / 2f, fill);
+        }
         base.OnDraw(canvas);
     }
 

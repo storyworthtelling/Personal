@@ -54,6 +54,12 @@ public static class DashLimits
     /// <summary>A photo's JPEG, shrunk on the phone to fit (B5): bytes. Written as base64 it still leaves the message under <see cref="MaxBytes"/>.</summary>
     public const int PhotoBytes = 40 * 1024;
 
+    /// <summary>
+    /// A photo's JPEG whole, for its own screen (Release 2): bytes. Written as base64, with its envelope, it still leaves the
+    /// message under <see cref="MaxBytes"/>.
+    /// </summary>
+    public const int WholePhotoBytes = 46 * 1024;
+
     /// <summary>Contacts on one page of the Rolodex (B6): a whole page of the longest names still fits one message.</summary>
     public const int RolodexPage = 200;
 
