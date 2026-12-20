@@ -45,6 +45,9 @@ public abstract class PlateArea(Activity host)
     /// <summary>The area's content, built fresh on every render.</summary>
     public abstract View BuildView();
 
+    /// <summary>A small drawing that hangs by the page's heading, at its right; none by default. The Darkroom's safelight.</summary>
+    public virtual View? BuildHeaderMark() => null;
+
     /// <summary>
     /// Back, offered to the area first. Return true when it was used to come up a level;
     /// false lets the press leave the app.

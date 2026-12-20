@@ -59,6 +59,18 @@ public static class MaterialStrength
     /// <summary>Pressed: the surface's grain or tooth rises by this much while held.</summary>
     public const double PressLift = 0.5;
 
+    /// <summary>Crayon: the share of the paper the wax skips entirely, in streaks along the stroke (owner's approval, Dec 2026).</summary>
+    public const double CrayonSkips = 0.2;
+
+    /// <summary>Crayon: the share where the wax only catches the fibre's tops and lays a thin coat.</summary>
+    public const double CrayonThins = 0.15;
+
+    /// <summary>Crayon: how much of the colour a thin coat keeps.</summary>
+    public const double CrayonKeeps = 0.55;
+
+    /// <summary>Crayon: one wax texel, in dp. Coarser than the pencil's tooth, as a crayon's tip is blunter.</summary>
+    public const float CrayonTexelDp = 0.75f;
+
     /// <summary>Marker and highlighter: one streak row, in dp, so a button's fibres are the same size on every screen.</summary>
     public const float StreakRowDp = 0.75f;
 }

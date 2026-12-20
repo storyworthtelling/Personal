@@ -78,6 +78,62 @@ public static class PencilTooth
 }
 
 /// <summary>
+/// Wax crayon (DESIGN.md §2; owner's approval of Plate's developing tray, Dec 2026): a heavy coat that the paper's fibre
+/// breaks up. A fifth of the paper is skipped entirely and another sixth only thinly coated, and both run in streaks
+/// along the stroke, as the wax catches the tops of the fibre the crayon is dragged across. Each value is the share of
+/// the colour kept, of 255; painters lay the tile with its rows along the stroke.
+/// </summary>
+public static class CrayonWax
+{
+    public const int Size = 64;
+
+    private const uint Seed = 4421;
+
+    // How far along a row the fibre a skip follows reaches, either side: the streaks' length.
+    private const int Reach = 3;
+
+    public static MaterialTile Build()
+    {
+        var noise = new Noise(Seed);
+        var raw = new double[Size * Size];
+        for (var i = 0; i < raw.Length; i++)
+        {
+            raw[i] = noise.Fraction();
+        }
+
+        // Each pixel takes the fibre of its row's neighbours, weighted towards itself, so bare paper runs along a row.
+        var fibre = new double[Size * Size];
+        for (var y = 0; y < Size; y++)
+        {
+            for (var x = 0; x < Size; x++)
+            {
+                var sum = 0.0;
+                var weights = 0.0;
+                for (var d = -Reach; d <= Reach; d++)
+                {
+                    var weight = Reach + 1 - Math.Abs(d);
+                    sum += weight * raw[(y * Size) + (((x + d) % Size) + Size) % Size];
+                    weights += weight;
+                }
+                fibre[(y * Size) + x] = sum / weights;
+            }
+        }
+
+        // The approved shares exactly, by rank: the lowest fibre is skipped, the next band thinly coated.
+        var order = Enumerable.Range(0, fibre.Length).OrderBy(i => fibre[i]).ToArray();
+        var skipped = (int)Math.Round(fibre.Length * MaterialStrength.CrayonSkips);
+        var thin = (int)Math.Round(fibre.Length * MaterialStrength.CrayonThins);
+        var thinValue = (byte)Math.Round(MaterialStrength.CrayonKeeps * 255);
+        var values = Enumerable.Repeat((byte)255, fibre.Length).ToArray();
+        for (var rank = 0; rank < skipped + thin; rank++)
+        {
+            values[order[rank]] = rank < skipped ? (byte)0 : thinValue;
+        }
+        return new MaterialTile(Size, values);
+    }
+}
+
+/// <summary>
 /// The streaks of the felt-tip media (DESIGN.md §2). A streak runs the length of the stroke, so each is one value a
 /// row across the stroke's width, repeated along it: the marker's are shares of its colour kept, the
 /// highlighter's are its alpha. Painters lay them along the stroke, never across it.

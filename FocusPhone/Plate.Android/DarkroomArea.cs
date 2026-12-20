@@ -35,6 +35,19 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
 
     private bool choosing;
 
+    // The print laid in the tray by a tap on the line; none means the newest (DarkroomTray.Lay).
+    private string? focus;
+
+    // The last print that came up out of blank paper, so it comes up once and not on every visit.
+    private string? lastCameUp;
+
+    /// <summary>The safelight hangs by the heading (owner's approval of the developing tray, Dec 2026).</summary>
+    public override View? BuildHeaderMark()
+    {
+        var side = PaperTheme.Dp(Host, (int)DarkroomDrawing.SafelightDp);
+        return new SafelightView(Host) { LayoutParameters = new FrameLayout.LayoutParams(side, side, GravityFlags.Top | GravityFlags.End) };
+    }
+
     public override View BuildView()
     {
         var room = shell.Room;
@@ -54,19 +67,26 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
             return column;
         }
 
+        var lay = DarkroomTray.Lay(room, focus);
+        column.AddView(PaperUi.Secondary(Host, DarkroomWords.Status(lay.Line.Count, room.ChosenCount, choosing)));
+
         var caption = room.Items.FirstOrDefault(item =>
             item.Kind == DarkroomKind.Photo && item.Caption.Length > 0);
-        if (caption is not null)
+        if (caption is not null && !choosing)
         {
             column.AddView(PaperUi.Voice(Host, caption.Caption));
         }
 
-        // Pictures and videos share the grid, in the order they came (owner's approval, Dec 2026).
-        var photos = room.Grid;
-        if (photos.Count > 0)
+        // Pictures and videos: one in the tray, the rest on the line (owner's approval, Dec 2026).
+        if (lay.InTray is { } inTray)
         {
-            column.AddView(Grid(photos), new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+            column.AddView(Line(lay), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, PaperTheme.Dp(Host, DarkroomTray.LineHeightDp)));
+            column.AddView(Tray(lay, inTray), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, PaperTheme.Dp(Host, DarkroomTray.TrayHeightDp)) { TopMargin = gap });
+            var note = PaperUi.Secondary(Host, DarkroomWords.Tray(inTray, lay.EmptyPeg == lay.Line.Count - 1, choosing));
+            note.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X1), 0, gap);
+            column.AddView(note);
         }
 
         foreach (var scan in room.Items.Where(item => item.Kind == DarkroomKind.Scan))
@@ -74,84 +94,109 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
             column.AddView(ScanRow(scan));
         }
 
-        var note = PaperUi.Secondary(Host, choosing
-            ? $"{room.ChosenCount} chosen"
-            : "Nothing here has been backed up. It goes when you send it.");
-        note.SetPadding(0, gap, 0, gap);
-        column.AddView(note);
-        return column;
+        var scroll = new ScrollView(Host) { FillViewport = true };
+        scroll.AddView(column);
+        return scroll;
     }
 
-    // Three across, square cells, hairline outlines. A chosen cell is washed in the
-    // in-progress hue rather than badged, so the count on the bar is the only number.
-    private View Grid(IReadOnlyList<DarkroomItem> photos)
+    // The line across the page, every print hanging from its peg in the order it came, oldest at the left; it scrolls
+    // sideways when there are more than fit and opens at its newest end. The tray's own peg hangs empty.
+    private View Line(TrayLay lay)
     {
-        var grid = new LinearLayout(Host) { Orientation = Orientation.Vertical };
-        var gap = PaperTheme.Dp(Host, DesignTokens.Space.X2);
-
-        for (var start = 0; start < photos.Count; start += 3)
-        {
-            var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
-            for (var offset = 0; offset < 3; offset++)
-            {
-                var index = start + offset;
-                var cell = index < photos.Count ? Cell(photos[index]) : new Space(Host);
-                var layout = new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.WrapContent) { Weight = 1 };
-                layout.SetMargins(offset == 0 ? 0 : gap, gap, 0, 0);
-                row.AddView(cell, layout);
-            }
-            grid.AddView(row);
-        }
-        return grid;
-    }
-
-    private View Cell(DarkroomItem item)
-    {
-        var frame = new SquareFrame(Host)
-        {
-            Background = PaperUi.Outline(Host, PaperTheme.PaperShade, PaperTheme.Ink, 0),
-        };
-
-        var image = new ImageView(Host);
-        image.SetScaleType(ImageView.ScaleType.CenterCrop);
-        frame.AddView(image, new FrameLayout.LayoutParams(
+        var holder = new FrameLayout(Host);
+        holder.AddView(new CordView(Host), new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
-        if (item.Kind == DarkroomKind.Video)
-        {
-            ShowVideo(frame, image, item);
-        }
-        else
-        {
-            image.SetImageURI(Android.Net.Uri.FromFile(shell.DarkroomFiles.FileFor(item)));
-        }
 
-        if (shell.Room.IsChosen(item.Id))
+        var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
+        var side = PaperTheme.Dp(Host, DesignTokens.Space.X4);
+        row.SetPadding(side, 0, side, 0);
+        for (var index = 0; index < lay.Line.Count; index++)
         {
-            var wash = new View(Host);
-            wash.Background = PaperUi.Highlight(Host, PaperTheme.ProgressMark);
-            frame.AddView(wash, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
-
-            // Chosen is a ticked box as well as a wash (owner's approval, W9 mock-up item 5; report 10 §7): a cull ends
-            // in a send or a delete of the only copy, and a wash alone is colour alone. The cell reads it aloud already.
-            var tick = new Checkbox(Host) { ImportantForAccessibility = ImportantForAccessibility.No };
-            tick.SetPicked(true);
-            var box = PaperTheme.Dp(Host, DesignTokens.Shape.CheckboxDp);
-            var inset = PaperTheme.Dp(Host, DesignTokens.Space.X2);
-            frame.AddView(tick, new FrameLayout.LayoutParams(box, box, GravityFlags.Top | GravityFlags.End)
+            var hanger = Hanger(lay.Line[index], index, empty: index == lay.EmptyPeg);
+            row.AddView(hanger, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
             {
-                TopMargin = inset,
-                RightMargin = inset,
+                RightMargin = PaperTheme.Dp(Host, DesignTokens.Space.X3),
             });
         }
+        holder.AddView(row, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.MatchParent));
 
-        // Heard as well as seen (§17, audit W9.3): what it is, when, and whether it is chosen.
-        image.ImportantForAccessibility = ImportantForAccessibility.No;
-        frame.ContentDescription = DarkroomWords.Cell(item, shell.Room.IsChosen(item.Id), DateTime.Now);
+        var scroll = new HorizontalScrollView(Host) { HorizontalScrollBarEnabled = false, FillViewport = true };
+        scroll.AddView(holder, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.MatchParent));
+        scroll.Post(() => scroll.FullScroll(FocusSearchDirection.Right));
+        return scroll;
+    }
 
-        frame.Clickable = true;
-        frame.Click += (_, _) =>
+    private View Hanger(DarkroomItem item, int index, bool empty)
+    {
+        var place = DarkroomTray.Hang(index);
+        var hanger = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        hanger.SetGravity(GravityFlags.CenterHorizontal);
+        hanger.SetPadding(0, PaperTheme.Dp(Host, (int)place.DropDp), 0, 0);
+
+        var width = PaperTheme.Dp(Host, DarkroomTray.LinePrintWidthDp);
+        var height = PaperTheme.Dp(Host, DarkroomTray.LinePrintHeightDp);
+        var peg = new LinearLayout.LayoutParams(PaperTheme.Dp(Host, DarkroomTray.PegWidthDp), PaperTheme.Dp(Host, DarkroomTray.PegHeightDp))
+        {
+            BottomMargin = -PaperTheme.Dp(Host, DesignTokens.Space.X2),
+        };
+
+        if (empty)
+        {
+            // Where the print in the tray hung: an empty place, so it is plain where it goes back to.
+            hanger.AddView(new PegView(Host), peg);
+            var gone = new View(Host) { ImportantForAccessibility = ImportantForAccessibility.No };
+            gone.Background = PaperUi.Outline(Host, PaperTheme.Paper, PaperTheme.Hairline, 0, dashed: true);
+            hanger.AddView(gone, new LinearLayout.LayoutParams(width, height));
+            return hanger;
+        }
+
+        var print = Print(item, DesignTokens.Space.X1, DesignTokens.Space.X1, DesignTokens.Space.X2, width);
+        hanger.AddView(new PegView(Host), peg);
+        hanger.AddView(print, new LinearLayout.LayoutParams(width, height));
+        hanger.PivotY = 0;
+        hanger.Rotation = place.TiltDegrees;
+
+        print.Clickable = true;
+        print.ContentDescription = DarkroomWords.Cell(item, shell.Room.IsChosen(item.Id), DateTime.Now);
+        print.Click += (_, _) =>
+        {
+            if (choosing)
+            {
+                shell.Room = shell.Room.Choose(item.Id);
+            }
+            else
+            {
+                // Laid in the tray: the one there goes back on the line.
+                focus = item.Id;
+            }
+            Invalidate();
+        };
+        Actions(print, item);
+        return hanger;
+    }
+
+    private View Tray(TrayLay lay, DarkroomItem item)
+    {
+        var tray = new TrayView(Host);
+        var side = PaperTheme.Dp(Host, DesignTokens.Space.X6);
+        var print = Print(item, DesignTokens.Space.X2, DesignTokens.Space.X2, DesignTokens.Space.X2,
+            Host.Resources!.DisplayMetrics!.WidthPixels);
+        print.Rotation = DarkroomTray.TrayTiltDegrees;
+        tray.AddView(print, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+        {
+            LeftMargin = side,
+            RightMargin = side,
+            TopMargin = side,
+            BottomMargin = side,
+        });
+
+        print.Clickable = true;
+        print.ContentDescription = DarkroomWords.Cell(item, shell.Room.IsChosen(item.Id), DateTime.Now);
+        print.Click += (_, _) =>
         {
             if (choosing)
             {
@@ -163,27 +208,104 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
                 Open(item);
             }
         };
-        // A long-press starts the cull with that picture already picked, which is how it
-        // actually begins: you see the bad one first.
-        frame.LongClickable = true;
-        PaperUi.NameLongPress(frame, item.Kind == DarkroomKind.Video ? "Actions for this video" : "Actions for this picture");
-        frame.LongClick += (_, _) =>
+        Actions(print, item);
+
+        if (DarkroomTray.ComesUp(lay, lastCameUp))
+        {
+            lastCameUp = item.Id;
+            ComeUp(print);
+        }
+        return tray;
+    }
+
+    // A print: the picture on a border of bright paper, a video's film-strip edges and length, and when chosen the wash
+    // and the ticked box (owner's approval, W9 mock-up item 5): a cull ends in a send or a delete of the only copy, and a
+    // wash alone is colour alone.
+    private FrameLayout Print(DarkroomItem item, int sideDp, int topDp, int bottomDp, int sidePx)
+    {
+        var print = new FrameLayout(Host)
+        {
+            Background = PaperUi.Outline(Host, PaperTheme.PaperBright, PaperTheme.Hairline, 0),
+            Elevation = PaperTheme.Dp(Host, DesignTokens.Shape.HairlineDp),
+        };
+        var (side, top, bottom) = (PaperTheme.Dp(Host, sideDp), PaperTheme.Dp(Host, topDp), PaperTheme.Dp(Host, bottomDp));
+        print.SetPadding(side, top, side, bottom);
+
+        var picture = new FrameLayout(Host);
+        var image = new ImageView(Host) { ImportantForAccessibility = ImportantForAccessibility.No };
+        image.SetScaleType(ImageView.ScaleType.CenterCrop);
+        picture.AddView(image, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        if (item.Kind == DarkroomKind.Video)
+        {
+            ShowVideo(picture, image, item, sidePx);
+        }
+        else
+        {
+            image.SetImageURI(Android.Net.Uri.FromFile(shell.DarkroomFiles.FileFor(item)));
+        }
+
+        if (shell.Room.IsChosen(item.Id))
+        {
+            var wash = new View(Host) { ImportantForAccessibility = ImportantForAccessibility.No };
+            wash.Background = PaperUi.Highlight(Host, PaperTheme.ProgressMark);
+            picture.AddView(wash, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+            var tick = new Checkbox(Host) { ImportantForAccessibility = ImportantForAccessibility.No };
+            tick.SetPicked(true);
+            var box = PaperTheme.Dp(Host, DesignTokens.Shape.CheckboxDp);
+            var inset = PaperTheme.Dp(Host, DesignTokens.Space.X1);
+            picture.AddView(tick, new FrameLayout.LayoutParams(box, box, GravityFlags.Top | GravityFlags.End)
+            {
+                TopMargin = inset,
+                RightMargin = inset,
+            });
+        }
+
+        print.AddView(picture, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        return print;
+    }
+
+    // A long-press starts the cull with that picture already picked, which is how it actually begins: you see the bad
+    // one first. Already culling, it is just another pick.
+    private void Actions(View print, DarkroomItem item)
+    {
+        print.LongClickable = true;
+        PaperUi.NameLongPress(print, item.Kind == DarkroomKind.Video ? "Actions for this video" : "Actions for this picture");
+        print.LongClick += (_, _) =>
         {
             if (choosing)
             {
-                // Already culling — a long-press is just another pick.
                 shell.Room = shell.Room.Choose(item.Id);
                 Invalidate();
                 return;
             }
             ShowPhotoActions(item);
         };
-        return frame;
     }
 
-    // A video's tile (owner's choice B, Dec 2026): a frame from it, pencilled film-strip edges, and its length on a slip.
-    // The frame is drawn off the UI thread, since reading a video is slow; the tile is paper until it lands.
-    private void ShowVideo(FrameLayout frame, ImageView image, DarkroomItem item)
+    // A picture that has just come comes up in the tray out of blank paper, over the Ink beat (§6); with animations off
+    // it is simply there.
+    private void ComeUp(View print)
+    {
+        if (PaperMotion.Reduced)
+        {
+            return;
+        }
+
+        var blank = new View(Host) { ImportantForAccessibility = ImportantForAccessibility.No };
+        blank.SetBackgroundColor(PaperTheme.PaperBright);
+        ((FrameLayout)print).AddView(blank, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        blank.Animate()!.Alpha(0f).SetDuration(DesignTokens.Motion.InkMs)
+            .WithEndAction(new Java.Lang.Runnable(() => ((FrameLayout)print).RemoveView(blank)))!
+            .Start();
+    }
+
+    // A video's print (owner's choice B, Dec 2026): a frame from it, pencilled film-strip edges, and its length on a
+    // slip. The frame is drawn off the UI thread, since reading a video is slow; the print is paper until it lands.
+    private void ShowVideo(FrameLayout frame, ImageView image, DarkroomItem item, int side)
     {
         frame.AddView(new FilmStripView(Host), new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
@@ -199,7 +321,6 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
         }
 
         var file = shell.DarkroomFiles.FileFor(item);
-        var side = Host.Resources!.DisplayMetrics!.WidthPixels / 3;
         Task.Run(() =>
         {
             var frameOf = ClipLength.Thumbnail(file, side);
@@ -405,16 +526,5 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
                 Invalidate();
             });
         shell.ForgetWhenTheFoldCloses(taken);
-    }
-
-    /// <summary>A cell that is as tall as it is wide, so the grid stays a grid.</summary>
-    private sealed class SquareFrame(Context context) : FrameLayout(context)
-    {
-        protected override void OnMeasure(int widthMeasureSpec, int heightMeasureSpec)
-        {
-            var width = MeasureSpec.GetSize(widthMeasureSpec);
-            base.OnMeasure(widthMeasureSpec,
-                MeasureSpec.MakeMeasureSpec(width, MeasureSpecMode.Exactly));
-        }
     }
 }

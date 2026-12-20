@@ -27,4 +27,28 @@ public static class DarkroomWords
         item.From.Length > 0
             ? $"From Post · {item.From} · {TimeFormats.Clock12(item.CapturedAt)}"
             : TimeFormats.Clock12(item.CapturedAt);
+
+    /// <summary>
+    /// The line under the developing tray: when the print in it came, or who sent it, and what a tap does; while
+    /// choosing, only that a tap chooses.
+    /// </summary>
+    public static string Tray(DarkroomItem item, bool newest, bool choosing)
+    {
+        if (choosing)
+        {
+            return "Tap a print to choose it.";
+        }
+
+        var video = item.Kind == DarkroomKind.Video;
+        var when = video && item.From.Length > 0
+            ? $"From Post · {item.From}"
+            : TimeFormats.Clock12(item.CapturedAt) + (newest ? " · the newest" : string.Empty);
+        return $"{when}. Tap it to {(video ? "play" : "open")} it.";
+    }
+
+    /// <summary>The line under the Darkroom's heading: how much waits, none of it backed up, or how much is chosen.</summary>
+    public static string Status(int waiting, int chosen, bool choosing) =>
+        choosing
+            ? $"{Quantities.Number(chosen)} chosen"
+            : $"{Quantities.Number(waiting)} waiting · nothing backed up";
 }
