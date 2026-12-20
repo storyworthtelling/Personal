@@ -230,12 +230,15 @@ public class SealedDriveFileTests
         }
 
         public bool FailReads { get; set; }
+
+        /// <summary>What a failed read throws; by default a bare IOException.</summary>
+        public Exception? ReadFailure { get; set; }
         public bool FailWrites { get; set; }
         public bool FailReadsAfterWrite { get; set; }
         public bool DamageNextWrite { get; set; }
 
         public Task<string?> ReadAsync(CancellationToken cancellationToken) =>
-            FailReads ? throw new IOException("Drive could not read the file.") : Task.FromResult(content);
+            FailReads ? throw ReadFailure ?? new IOException("Drive could not read the file.") : Task.FromResult(content);
 
         public Task WriteAsync(string value, CancellationToken cancellationToken)
         {
