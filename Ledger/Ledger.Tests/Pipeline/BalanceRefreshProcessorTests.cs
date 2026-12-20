@@ -99,7 +99,7 @@ public class BalanceRefreshProcessorTests
             .ReturnsAsync(new[] { Depository("acc1") });
         var processor = Create(db, plaid.Object, clock);
 
-        Assert.Equal(ProcessOutcome.Waiting, (await processor.ProcessNextAsync(CancellationToken.None)).Outcome);
+        Assert.Equal(ProcessOutcome.Idle, (await processor.ProcessNextAsync(CancellationToken.None)).Outcome);
 
         await new Index.Infrastructure.Services.AccountService(db, clock).MarkAllDueAsync(CancellationToken.None);
         var result = await processor.ProcessNextAsync(CancellationToken.None);
@@ -287,7 +287,56 @@ public class BalanceRefreshProcessorTests
 
         var result = await Create(db, plaid.Object, clock).ProcessNextAsync(CancellationToken.None);
 
-        Assert.Equal(ProcessOutcome.Waiting, result.Outcome);
+        // Its day is the schedule, not a backoff: the cycle is done, and the daily run (or opening Index) tries it.
+        Assert.Equal(ProcessOutcome.Idle, result.Outcome);
         plaid.Verify(p => p.GetBalancesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Log loop, week of 2026-12-20: once every bank had refreshed, the next was due a day away, and that wait came back
+    // as Waiting, which the runner calls RateLimited. Every cycle of the week ended RateLimited and asked WorkManager to
+    // retry, and the household snapshot (published only on a completed cycle) was never published.
+    [Fact]
+    public async Task EveryBankRefreshedEndsTheCycleRatherThanWaitingADay()
+    {
+        using var db = new TestDatabase();
+        SeedInstitution(db, WorkStatus.Completed, Now.AddHours(23));
+        SeedInstitution(db, WorkStatus.Completed, Now.AddHours(22));
+        var clock = new FakeClock(Now);
+        var plaid = new Mock<IPlaidClient>();
+
+        var result = await Create(db, plaid.Object, clock).ProcessNextAsync(CancellationToken.None);
+
+        Assert.Equal(ProcessOutcome.Idle, result.Outcome);
+    }
+
+    [Fact]
+    public async Task AFullCycleWithEveryBankRefreshedCompletes()
+    {
+        using var db = new TestDatabase();
+        SeedInstitution(db, WorkStatus.Completed, Now.AddHours(23));
+        var clock = new FakeClock(Now);
+        var plaid = new Mock<IPlaidClient>();
+        var runner = new Storyworthtelling.Pipeline.PipelineRunner(Create(db, plaid.Object, clock));
+
+        var outcome = await runner.RunUntilExhaustedAsync(
+            new Storyworthtelling.Pipeline.RunBudget(() => clock.UtcNow, (_, _) => Task.CompletedTask, 100,
+                TimeSpan.FromMinutes(9), TimeSpan.FromSeconds(60)),
+            CancellationToken.None);
+
+        Assert.Equal(Storyworthtelling.Pipeline.RunResult.Completed, outcome);
+    }
+
+    [Fact]
+    public async Task ABackoffWithinTheLongestDelayIsStillWaiting()
+    {
+        using var db = new TestDatabase();
+        SeedInstitution(db, WorkStatus.Completed, Now.AddMinutes(15));
+        var clock = new FakeClock(Now);
+        var plaid = new Mock<IPlaidClient>();
+
+        var result = await Create(db, plaid.Object, clock).ProcessNextAsync(CancellationToken.None);
+
+        Assert.Equal(ProcessOutcome.Waiting, result.Outcome);
+        Assert.Equal(TimeSpan.FromMinutes(15), result.Wait);
     }
 }
