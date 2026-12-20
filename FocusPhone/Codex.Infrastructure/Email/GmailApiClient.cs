@@ -231,13 +231,23 @@ public class GmailApiClient
     /// Sends an email. Quick reply passes just to/subject/body; a full compose adds cc,
     /// attachments, and the In-Reply-To header so the reply threads with what it answers.
     /// </summary>
-    public async Task SendAsync(string to, string subject, string body,
+    public Task SendAsync(string to, string subject, string body,
+        IReadOnlyList<string>? cc = null, IReadOnlyList<string>? attachmentPaths = null,
+        string? inReplyTo = null, CancellationToken cancellation = default) =>
+        SendAsync([to], subject, body, cc, attachmentPaths, inReplyTo, cancellation);
+
+    /// <summary>One message to everyone on <paramref name="to"/>, so each sees the others (a new letter, Email all).</summary>
+    public async Task SendAsync(IReadOnlyList<string> to, string subject, string body,
         IReadOnlyList<string>? cc = null, IReadOnlyList<string>? attachmentPaths = null,
         string? inReplyTo = null, CancellationToken cancellation = default)
     {
+        ArgumentNullException.ThrowIfNull(to);
         var message = new MimeMessage();
         message.From.Add(MailboxAddress.Parse(accountAddress));
-        message.To.Add(MailboxAddress.Parse(to));
+        foreach (var address in to)
+        {
+            message.To.Add(MailboxAddress.Parse(address));
+        }
         foreach (var address in cc ?? [])
         {
             message.Cc.Add(MailboxAddress.Parse(address));

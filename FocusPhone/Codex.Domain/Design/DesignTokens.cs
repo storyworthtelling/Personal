@@ -351,6 +351,9 @@ public static class DesignTokens
         /// <summary>How far a piece stops short of the far side of the desk, so the two sides of a correspondence read apart.</summary>
         public const int PieceInsetDp = 48;
 
+        /// <summary>The width of a letter's labels (To, Cc, Subject), so what they hold lines up beside them (board 11).</summary>
+        public const int LetterLabelDp = 72;
+
         /// <summary>How far Filed's stamp is turned on its piece, in degrees: struck by hand, a little askew.</summary>
         public const float FiledStampTurnDegrees = -4f;
 

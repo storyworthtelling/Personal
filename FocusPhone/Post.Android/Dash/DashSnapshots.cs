@@ -20,13 +20,15 @@ internal static class DashSnapshots
         using var database = TimelineDatabase.Open(context);
         items.AddRange(database.Cache.LoadPage(null, MailboxSources.CachePageSize));
 
+        var resolver = ContactAssociations.BuildResolver(context, database.IdentityLinks);
         return new DashRelay(new DashSnapshot(
-            items,
+            // The wrist sees a letter to a whole group where the Mailbox puts it (board 12).
+            GroupLetterThreading.Apply(context, items, resolver),
             database.Hidden.LoadHidden(),
             SpamStore.Load(context),
             SourceDeletes.Held,
             database.Filing.LoadTombstones(),
-            ContactAssociations.BuildResolver(context, database.IdentityLinks),
+            resolver,
             new ReadState(database.ReadState.LoadAll()),
             GroupNameStore.Load(context),
             key => ContactNameResolver.DisplayName(context, key)));

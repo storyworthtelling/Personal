@@ -101,15 +101,24 @@ public static class CorrespondenceLayout
 
     /// <summary>
     /// Every way to reach them, in the bar's order (Call, Email, Text), with Text leading where there is a number and
-    /// Email where there is only an address. A group is texted, and only once every member is known.
+    /// Email where there is only an address. A group is texted only once every member is known, and emailed all once it
+    /// has a letter to everyone (board 12): Email all, then Text all leading.
     /// </summary>
     public static CorrespondenceReach Reach(bool isGroup, bool groupKnown, bool hasPhone, bool hasEmail)
     {
         if (isGroup)
         {
-            return groupKnown && hasPhone
-                ? new CorrespondenceReach([ReachWay.Text], ReachWay.Text)
-                : new CorrespondenceReach([], null);
+            var groupWays = new List<ReachWay>();
+            if (hasEmail)
+            {
+                groupWays.Add(ReachWay.Email);
+            }
+            if (groupKnown && hasPhone)
+            {
+                groupWays.Add(ReachWay.Text);
+            }
+            ReachWay? groupPrimary = groupWays.Contains(ReachWay.Text) ? ReachWay.Text : groupWays.Count > 0 ? groupWays[0] : null;
+            return new CorrespondenceReach(groupWays, groupPrimary);
         }
         var ways = new List<ReachWay>();
         if (hasPhone)
@@ -128,12 +137,19 @@ public static class CorrespondenceLayout
         return new CorrespondenceReach(ways, primary);
     }
 
+    /// <summary>A way's words on the bar: Call, Email, Text; a group's Email all and Text all.</summary>
+    public static string Label(ReachWay way, bool isGroup) => isGroup && way != ReachWay.Call ? $"{way} all" : way.ToString();
+
     private static CorrespondencePiece PieceOf(
         TimelineItem item, bool isGroup, DateTime local, DateTime nowLocal, Func<string, string> nameOf)
     {
         var kind = MailboxBundles.KindOf(item);
         var when = local.Date == nowLocal.Date ? RelativeTime.Format(local, nowLocal) : TimeFormats.Clock12(local);
         var from = !item.Incoming ? "You" : isGroup ? nameOf(item.ContactKey) : FirstName(nameOf(item.ContactKey));
+        if (isGroup && GroupLetters.IsToEveryone(item))
+        {
+            from += " · to everyone";
+        }
         var (heading, words, readsOn) = item.Kind switch
         {
             TimelineItemKind.Email => (MailboxBundles.WordsOf(item), Opening(item.Snippet), true),

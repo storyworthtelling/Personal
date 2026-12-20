@@ -37,6 +37,12 @@ public class MessagesNotificationListener : NotificationListenerService
         // in the provider rather than a one-shot Post has to be running to catch — and a
         // notification missed while the phone was off is gone. Capturing both would also
         // put two rows in the timeline for one message.
+        // Counted, never read: whichever app tells of a voicemail says where its recording is (Release 2, "find out").
+        if (Codex.Domain.Post.VoicemailFindings.IsVoicemailNotice(sbn.Notification.ChannelId, sbn.Notification.Category))
+        {
+            var words = !string.IsNullOrWhiteSpace(sbn.Notification.Extras?.GetCharSequence(Android.App.Notification.ExtraText)?.ToString());
+            VoicemailLook.Notice(this, sbn.Key ?? string.Empty, sbn.PostTime, words);
+        }
         if (sbn.PackageName == GoogleMessagesPackage)
         {
             // A Messages notification is the doorbell for the bridge: if it was down, this
