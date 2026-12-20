@@ -337,7 +337,36 @@ public class PostActivity : Activity
         RenderContent();
     }
 
+    // A render asked for while one is running is done once that one ends, never inside it: a nested render put the
+    // view being built on the page, and the outer one then added it a second time (log loop, week of 2026-12-20).
+    private bool rendering;
+    private bool renderAgain;
+
     private void RenderContent()
+    {
+        if (rendering)
+        {
+            renderAgain = true;
+            return;
+        }
+
+        rendering = true;
+        try
+        {
+            do
+            {
+                renderAgain = false;
+                RenderOnce();
+            }
+            while (renderAgain);
+        }
+        finally
+        {
+            rendering = false;
+        }
+    }
+
+    private void RenderOnce()
     {
         RefreshHeader();
         // The tab's label, never the title: an open correspondence titles the page with a person, and the
