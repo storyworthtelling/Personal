@@ -98,16 +98,32 @@ public class LoopHealthRunsTests
         Assert.Equal(("index", "RefreshWorker", 1), (unfinished.App, unfinished.Worker, unfinished.Count));
     }
 
+    // The worker that seals and uploads the batch is still running when its own lines end, every time: a run that
+    // started within WorkManager's cap of the last line may simply not have finished yet, and is not named.
     [Fact]
-    public void ARunStillOpenWhenTheLinesEndIsUnfinished()
+    public void ARunStartedJustBeforeTheLinesEndIsNotNamed()
+    {
+        var at = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
+        var lines =
+            Line(at, "Worker", "WORKER LoopUploadWorker started") +
+            Line(at.AddMinutes(1), "Upload", "LOG UPLOAD sealing");
+
+        var health = LoopHealth.From([Sealed("score", at, at.AddMinutes(1), lines)]);
+
+        Assert.Empty(health.Unfinished);
+    }
+
+    [Fact]
+    public void ARunStillOpenLongAfterItStartedWhenTheLinesEndIsUnfinished()
     {
         var at = new DateTimeOffset(2026, 12, 18, 9, 0, 0, TimeSpan.Zero);
         var lines =
             Line(at, "Worker", "WORKER RefreshWorker started") +
             Line(at.AddMinutes(1), "Worker", "WORKER RefreshWorker finished: Success in 60.00 s") +
-            Line(at.AddMinutes(5), "Worker", "WORKER RefreshWorker started");
+            Line(at.AddMinutes(5), "Worker", "WORKER RefreshWorker started") +
+            Line(at.AddHours(3), "Vault", "VAULT shared restore: Loaded");
 
-        var health = LoopHealth.From([Sealed("index", at, at.AddHours(1), lines)]);
+        var health = LoopHealth.From([Sealed("index", at, at.AddHours(3), lines)]);
 
         Assert.Equal(1, Assert.Single(health.Unfinished).Count);
     }
