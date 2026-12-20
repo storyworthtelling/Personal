@@ -55,21 +55,31 @@ public sealed partial record LoopHealth(
             ["foreword"] = [("DeliveryWorker", TimeSpan.FromDays(1))],
         };
 
+    /// <summary>WorkManager stops a run at ten minutes; past this, a run with no end line did not end.</summary>
+    public static readonly TimeSpan LongestRun = TimeSpan.FromMinutes(20);
+
     public static LoopHealth From(IReadOnlyList<LogBatch> batches)
     {
         var dropped = new List<DroppedSegments>();
         var runs = new Dictionary<(string App, string Phone, string Worker), List<DateTimeOffset>>();
         var spans = new Dictionary<(string App, string Phone), (DateTimeOffset First, DateTimeOffset Last)>();
-        // Runs started and not yet ended, counted: a one-shot can start while the periodic run is still going.
-        var open = new Dictionary<(string App, string Phone, string Worker), int>();
+        // Runs started and not yet ended, each by its start: a one-shot can start while the periodic run is still going.
+        var open = new Dictionary<(string App, string Phone, string Worker), List<DateTimeOffset?>>();
         var unfinished = new Dictionary<(string App, string Phone, string Worker), int>();
 
-        void CloseAsUnfinished(string app, string phone)
+        // A restart closes every open run; the end of the lines closes only those started longer ago than a run may
+        // last (the worker sealing this very batch is always still running when its lines end).
+        void CloseAsUnfinished(string app, string phone, DateTimeOffset? linesEnd = null)
         {
-            foreach (var key in open.Keys.Where(k => k.App == app && k.Phone == phone && open[k] > 0).ToList())
+            foreach (var key in open.Keys.Where(k => k.App == app && k.Phone == phone && open[k].Count > 0).ToList())
             {
-                unfinished[key] = unfinished.GetValueOrDefault(key) + open[key];
-                open[key] = 0;
+                var cut = open[key].Count(start =>
+                    linesEnd is not { } end || start is not { } begun || end - begun > LongestRun);
+                if (cut > 0)
+                {
+                    unfinished[key] = unfinished.GetValueOrDefault(key) + cut;
+                }
+                open[key].Clear();
             }
         }
 
@@ -119,12 +129,17 @@ public sealed partial record LoopHealth(
                                 }
                                 list.Add(started);
                             }
-                            open[key] = open.GetValueOrDefault(key) + 1;
+                            if (!open.TryGetValue(key, out var starts))
+                            {
+                                open[key] = starts = [];
+                            }
+                            starts.Add(when);
                         }
-                        else if (open.GetValueOrDefault(key) > 0)
+                        else if (open.TryGetValue(key, out var starts) && starts.Count > 0)
                         {
-                            // A finish, throw, stop or skip closes one open run.
-                            open[key]--;
+                            // A finish, throw, stop or skip closes one open run, the newest: an older one still open is
+                            // the likelier to have died without a word.
+                            starts.RemoveAt(starts.Count - 1);
                         }
                     }
                 }
@@ -137,10 +152,10 @@ public sealed partial record LoopHealth(
                 : (batchFirst, batchLast);
         }
 
-        // A run still open when the lines end never said how it ended either.
-        foreach (var (app, phone) in spans.Keys)
+        // A run still open when the lines end, long after it started, never said how it ended either.
+        foreach (var ((app, phone), (_, linesEnd)) in spans)
         {
-            CloseAsUnfinished(app, phone);
+            CloseAsUnfinished(app, phone, linesEnd);
         }
 
         var heard = spans.Keys.ToHashSet();
