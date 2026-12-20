@@ -155,6 +155,24 @@ public class LogLoopReaderTests
         Assert.Contains(groups, g => g.Key.StartsWith("WARN Wave ", StringComparison.Ordinal));
     }
 
+    // Score's ANRs: the frames under an exit or a stall are what the session needs, and a sample of four lines showed
+    // none of them. A stall groups by where the main thread was stuck, beside the exits.
+    [Fact]
+    public void AnAnrsFramesReachTheSample()
+    {
+        var frames = string.Join('\n', Enumerable.Range(0, 20).Select(i => $"  at a.B.c{i}(B.java:{i})"));
+        var groups = Digest.Build([Support.Batch("score", "owner",
+            Support.Entry("WARN", "Exit", "EXIT at 2026-12-19 07:02:11 +00:00 — not responding", "\"main\" prio=5 tid=1 Native\n" + frames)
+            + Support.Entry("WARN", "Stall", "MAIN THREAD STALLED 4 s", frames))]);
+
+        var exit = groups.Single(g => g.Key.Contains("EXIT", StringComparison.Ordinal));
+        var stall = groups.Single(g => g.Kind == "stall");
+        Assert.Contains("a.B.c15", exit.Sample, StringComparison.Ordinal);
+        Assert.Contains("a.B.c15", stall.Sample, StringComparison.Ordinal);
+        Assert.Equal("MAIN THREAD STALLED @ a.B.c0 < a.B.c1 < a.B.c2", stall.Key);
+        Assert.Equal(2, stall.Severity);
+    }
+
     [Fact]
     public void PhonesAreCountedAndAppsKeptApart()
     {

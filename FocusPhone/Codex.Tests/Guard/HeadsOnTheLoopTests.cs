@@ -76,10 +76,36 @@ public partial class HeadsOnTheLoopTests
     {
         var shared = LogLoopSource.File("FocusPhone/Codex.Ui.Android/Diagnostics/HeadDiagnostics.cs");
 
-        foreach (var step in new[] { "new LogOutbox(", "CrashReporter.Install(", "TapWatch.Install(", "ExitTrail.Record(", "LaunchLine.Format(", "LogPhoneRole.", "new LogUploader(" })
+        foreach (var step in new[] { "new LogOutbox(", "CrashReporter.Install(", "TapWatch.Install(", "ExitTrail.Record(", "StallWatchdog.Install(", "LaunchLine.Format(", "LogPhoneRole.", "new LogUploader(" })
         {
             Assert.Contains(step, shared, StringComparison.Ordinal);
         }
+    }
+
+    // Score's five ANRs one morning were logged with no frames: every exit reader says why there are none, and the
+    // native heads catch a stall live, while the process can still be asked for its main thread.
+    [Fact]
+    public void EveryExitReaderSaysWhyAnAnrHasNoFrames()
+    {
+        foreach (var path in new[] { "FocusPhone/Codex.Ui.Android/Diagnostics/ExitTrail.cs", "Storyworthtelling.Maui/Diagnostics/MauiLogLoop.cs" })
+        {
+            var source = LogLoopSource.File(path);
+
+            Assert.Contains("AnrTrace.Excerpt(", source, StringComparison.Ordinal);
+            Assert.DoesNotContain("AnrTrace.FromStream(", source, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void TheStallWatchdogAsksThePureWatchAndSamplesTheMainThread()
+    {
+        var watchdog = LogLoopSource.File("FocusPhone/Codex.Ui.Android/Diagnostics/StallWatchdog.cs");
+
+        Assert.Contains("new StallWatch(", watchdog, StringComparison.Ordinal);
+        Assert.Contains("Looper.MainLooper", watchdog, StringComparison.Ordinal);
+        Assert.Contains("GetStackTrace()", watchdog, StringComparison.Ordinal);
+        Assert.Contains("SystemClock.UptimeMillis()", watchdog, StringComparison.Ordinal);
+        Assert.Contains("IsBackground = true", watchdog, StringComparison.Ordinal);
     }
 
     [GeneratedRegex(@"class\s+\w+\s*(?:\([^)]*\))?\s*:\s*(?:Android\.App\.)?Application\b")]

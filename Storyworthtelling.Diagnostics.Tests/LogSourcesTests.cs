@@ -18,6 +18,7 @@ public class LogSourcesTests
         Assert.Equal("Permission", LogSources.Permission);
         Assert.Equal("Crash", LogSources.Crash);
         Assert.Equal("Exit", LogSources.Exit);
+        Assert.Equal("Stall", LogSources.Stall);
     }
 
     [Fact]
