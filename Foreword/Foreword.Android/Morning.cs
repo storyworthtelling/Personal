@@ -39,6 +39,9 @@ internal static class Morning
                     System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(
                         day.Failure ?? new InvalidOperationException("The Day did not reach the tablet."));
                 }
+
+                // This month's picture for Today's wall calendar, once The Day is on the tablet. Never throws.
+                await MonthPictures.RunIfDueAsync(services, today, CancellationToken.None);
                 return null;
             }),
             // Prayer keeps its own outcome line as well: it reads a file the rest of the morning does not, behind a
