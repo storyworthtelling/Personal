@@ -14,6 +14,9 @@ public sealed class SharedChoreEditPage : BinderPage
 {
     private readonly string choreId;
     private readonly VerticalStackLayout rows = new();
+
+    // The job's parts, each opened from here: on the Tasks board they are the stack behind the job.
+    private readonly VerticalStackLayout pieces = new();
     private readonly Label status = new() { Style = PaperResources.Token<Style>("ErrorLabel"), IsVisible = false };
     private readonly Entry pieceTitle = new() { Placeholder = "A piece of it, like “sort the shelves”" };
     private readonly Entry pieceMinutes = new() { Placeholder = "Minutes", Keyboard = Keyboard.Numeric };
@@ -43,7 +46,7 @@ public sealed class SharedChoreEditPage : BinderPage
                     new Border
                     {
                         Style = PaperResources.Token<Style>("GroupCard"),
-                        Content = new VerticalStackLayout { Padding = new Thickness(16, 12), Spacing = 8, Children = { pieceTitle, pieceMinutes, addPiece } },
+                        Content = new VerticalStackLayout { Padding = new Thickness(16, 12), Spacing = 8, Children = { pieces, pieceTitle, pieceMinutes, addPiece } },
                     },
                     new Label
                     {
@@ -112,9 +115,39 @@ public sealed class SharedChoreEditPage : BinderPage
             },
         });
 
+        pieces.Clear();
+        var listing = ChoreListing.Rows(book.Chores, household.Names, DateOnly.FromDateTime(DateTime.Today));
+        var at = listing.ToList().FindIndex(r => string.Equals(r.Id, choreId, StringComparison.OrdinalIgnoreCase));
+        for (var next = at + 1; at >= 0 && !row.IsPiece && next < listing.Count && listing[next].IsPiece; next++)
+        {
+            pieces.Add(PieceRow(listing[next]));
+        }
+
         minutesLabel.Text = Quantities.Minutes(Foreword.Domain.Tasks.TaskMinutes.For(chore.Task));
         sendButton.IsVisible = household.Other is not null;
         sendButton.Text = household.Other is { } other ? "Send to " + other.Name : string.Empty;
+    }
+
+    private View PieceRow(ChoreRow piece)
+    {
+        var title = new Label { Text = piece.Title, Style = PaperResources.Token<Style>("CardRowTitle") };
+        if (piece.Done)
+        {
+            title.TextDecorations = TextDecorations.Strikethrough;
+            title.TextColor = PaperResources.Colour("InkMuted");
+        }
+
+        var view = new VerticalStackLayout
+        {
+            MinimumHeightRequest = DesignTokens.Shape.TouchTargetDp,
+            Children = { title, new Label { Text = piece.Minutes + " · " + piece.For, Style = PaperResources.Token<Style>("CardRowDescription") } },
+        };
+        SemanticProperties.SetDescription(view, piece.Title + ". " + piece.Minutes + " · " + piece.For);
+        SemanticProperties.SetHint(view, "Opens the part");
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += async (_, _) => await Navigation.PushAsync(new SharedChoreEditPage(piece.Id));
+        view.GestureRecognizers.Add(tap);
+        return view;
     }
 
     private async Task AddPieceAsync()

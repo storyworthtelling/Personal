@@ -6,7 +6,7 @@
              x:Class="Foreword.Android.Pages.TasksPage"
              Title="Tasks">
     <!--
-        T3 in the mockups: one list, kinds marked.
+        T3 in the mockups: one list, kinds marked — now a board of post-its (Phase 2 design).
 
         ONE LIST, NOT THREE. The kind is marked by BEHAVIOUR rather than origin — a rule repeats on a
         simple schedule, a smart task places itself, a once task happens and is gone — because where
@@ -33,21 +33,19 @@
                 <!-- A task the read-back screen saved here but could not put in Google. -->
                 <Label x:Name="ProblemLabel" Style="{StaticResource ErrorLabel}" IsVisible="False" />
 
-                <Label Text="Yours" Style="{StaticResource GroupLabel}" Margin="0,16,0,0" />
-                <Border Style="{StaticResource GroupCard}">
-                    <VerticalStackLayout x:Name="Rows" />
-                </Border>
+                <!-- The board (Phase 2 design, the owner's approved mock-up): the suite's post-its, as
+                     Index's accounts and Folio's desk draw them, under Morning, During the day and
+                     Evening. Built in code: which bands have notes is not known until the list is read. -->
+                <VerticalStackLayout x:Name="Board" Spacing="8" />
 
                 <Label x:Name="EmptyLabel" Style="{StaticResource CardCaption}" IsVisible="False"
                        Text="Nothing yet. Everything that could print appears here — the rules you write and the tasks in Google." />
 
                 <!-- The shared section: the household's chores. Only these are shared with the other
                      phone; everything above stays on this one. -->
-                <Label Text="Shared" Style="{StaticResource GroupLabel}" Margin="0,24,0,0" />
+                <Label Text="Shared" Style="{StaticResource GroupLabel}" />
                 <Label x:Name="SharedStatusLabel" Style="{StaticResource ErrorLabel}" IsVisible="False" />
-                <Border Style="{StaticResource GroupCard}">
-                    <VerticalStackLayout x:Name="SharedRows" />
-                </Border>
+                <VerticalStackLayout x:Name="SharedBoard" />
                 <Label x:Name="SharedEmptyLabel" Style="{StaticResource CardCaption}" IsVisible="False"
                        Text="No shared chores yet. Add one and Foreword puts it in a gap on somebody’s day." />
 

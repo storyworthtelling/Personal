@@ -26,6 +26,9 @@ public partial class MainPage : BinderPage
 
     private readonly Button deliverNow = new() { Text = "Deliver now" };
 
+    // The prayer lists, one tap from Today, quiet in the bar beside Deliver now (the approved mock-up).
+    private readonly Button prayerLists = new() { Text = "Prayer lists", Style = Storyworthtelling.Maui.PaperResources.Token<Style>("QuietButton") };
+
     private readonly DogEarState dogEarState = new();
     private readonly DogEar dogEar;
 
@@ -44,13 +47,15 @@ public partial class MainPage : BinderPage
         // and they are the binder's job now.
         Wrap(ForewordArea.Today, "Today");
         deliverNow.Clicked += OnDeliverNowClicked;
-        SetBar(deliverNow);
+        prayerLists.Clicked += OnPrayerListsClicked;
+        SetBar(prayerLists, deliverNow);
     }
 
     protected override void OnAppearing()
     {
         base.OnAppearing();
         StatusLabel.Text = CredentialStore.LastDeliverySummary;
+        ShowWallCalendar();
         RaiseUnreadableCalendarNotice();
         BuildFirstRun();
         DeliveryLogButton.IsVisible = System.IO.File.Exists(DeliveryLogPath) &&
@@ -62,6 +67,37 @@ public partial class MainPage : BinderPage
         BatterySettingsButton.IsVisible = batteryOptimized;
 
         _ = ShowWelcomeAsync();
+    }
+
+    // The wall calendar: drawn at once from the days last read, then read again from Google in the
+    // background so a day newly booked gets its dot. A calendar that will not read keeps the last dots.
+    private void ShowWallCalendar()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        WallCalendar.Show(MonthSheet.For(today, CredentialStore.WallCalendarBusyDays(today)), Seasons.Picture(Seasons.Of(today.Month)));
+
+        if (!CredentialStore.IsGoogleConfigured)
+        {
+            return;
+        }
+
+        _ = MainThread.InvokeOnMainThreadAsync(async () =>
+        {
+            try
+            {
+                var first = new DateOnly(today.Year, today.Month, 1);
+                var calendar = IPlatformApplication.Current!.Services.GetRequiredService<Foreword.Domain.Interfaces.IGoogleCalendarClient>();
+                var read = await calendar.GetEventsInRange(first, first.AddMonths(1).AddDays(-1));
+                var busy = BusyDays.In(today, read.Events);
+                CredentialStore.KeepWallCalendarBusyDays(today, busy);
+                WallCalendar.Show(MonthSheet.For(today, busy), Seasons.Picture(Seasons.Of(today.Month)));
+            }
+            catch (Exception exception)
+            {
+                // Not a fold: the last dots stay, and the morning's own read is where a calendar's trouble is said.
+                MauiLog.Current?.Write("Today", Microsoft.Extensions.Logging.LogLevel.Information, "The wall calendar kept its last dots: the month didn’t read", exception);
+            }
+        });
     }
 
     // The notice is the stored list of calendars the last morning skipped. It is raised from the store

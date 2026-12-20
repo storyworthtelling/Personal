@@ -12,6 +12,10 @@
     <ScrollView>
         <VerticalStackLayout Padding="{StaticResource ScreenPadding}" Spacing="12">
 
+            <!-- The wall calendar (Phase 2 design, the owner's approved mock-up B): this month's picture
+                 over the month, today ringed. The morning's line and the voice sit under it. -->
+            <pages:WallCalendarView x:Name="WallCalendar" />
+
             <!-- One sentence saying what happened, before anything asks for attention. -->
             <Label x:Name="StatusLabel" Style="{StaticResource StatusLine}" />
 
@@ -49,13 +53,6 @@
                     Clicked="OnBatterySettingsClicked"
                     Style="{StaticResource SecondaryButton}"
                     IsVisible="False"
-                    HorizontalOptions="Fill" />
-
-            <!-- The prayer lists, one tap from Today: they were only reachable inside Settings' folded Prayer group. -->
-            <Button x:Name="PrayerListsButton"
-                    Text="Prayer lists"
-                    Clicked="OnPrayerListsClicked"
-                    Style="{StaticResource QuietButton}"
                     HorizontalOptions="Fill" />
 
             <Button x:Name="DeliveryLogButton"
