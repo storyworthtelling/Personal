@@ -364,21 +364,26 @@ public partial class MainPage : FolioBinderPage
 
         try
         {
-            using var scope = IPlatformApplication.Current!.Services.CreateScope();
-            var gemini = scope.ServiceProvider.GetRequiredService<IGeminiImageClient>();
-            var claude = scope.ServiceProvider.GetRequiredService<IClaudeAnalysisClient>();
-            var projects = scope.ServiceProvider.GetRequiredService<ProjectService>();
+            // Off the UI thread, as the pipeline paints it: the calls read the network, which Android refuses on the
+            // main thread (log loop, week of 2026-12-20).
+            await Task.Run(async () =>
+            {
+                using var scope = IPlatformApplication.Current!.Services.CreateScope();
+                var gemini = scope.ServiceProvider.GetRequiredService<IGeminiImageClient>();
+                var claude = scope.ServiceProvider.GetRequiredService<IClaudeAnalysisClient>();
+                var projects = scope.ServiceProvider.GetRequiredService<ProjectService>();
 
-            // The same jacket the pipeline paints: the genre's own manner, the title lettered on it.
-            var report = await projects.GetReportAsync(status.Id, CancellationToken.None);
-            var jacket = await new Folio.Infrastructure.Jackets.JacketPainter(claude, gemini).PaintAsync(
-                status.Title,
-                report?.Genre ?? string.Empty,
-                report?.Logline ?? string.Empty,
-                report?.Synopsis ?? string.Empty,
-                CancellationToken.None);
+                // The same jacket the pipeline paints: the genre's own manner, the title lettered on it.
+                var report = await projects.GetReportAsync(status.Id, CancellationToken.None);
+                var jacket = await new Folio.Infrastructure.Jackets.JacketPainter(claude, gemini).PaintAsync(
+                    status.Title,
+                    report?.Genre ?? string.Empty,
+                    report?.Logline ?? string.Empty,
+                    report?.Synopsis ?? string.Empty,
+                    CancellationToken.None);
 
-            await projects.SetPaintedCoverAsync(status.Id, jacket.Image, jacket.Lettered, CancellationToken.None);
+                await projects.SetPaintedCoverAsync(status.Id, jacket.Image, jacket.Lettered, CancellationToken.None);
+            });
         }
         catch (Exception ex)
         {

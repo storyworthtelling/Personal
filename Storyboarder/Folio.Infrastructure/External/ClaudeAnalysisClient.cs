@@ -1550,13 +1550,16 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
     private static async Task<string> ReadStreamedText(
         HttpResponseMessage response, int maxTokens, CallUsage usage, CancellationToken cancellationToken)
     {
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        // Every await here resumes off the caller's thread: closing the stream reads the rest of the body, and on a
+        // caller's UI thread Android refuses that read (NetworkOnMainThreadException), after the whole reply arrived.
+        var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using var closing = stream.ConfigureAwait(false);
         using var reader = new StreamReader(stream);
 
         var text = new StringBuilder();
         string? stopReason = null;
         string? line;
-        while ((line = await reader.ReadLineAsync(cancellationToken)) is not null)
+        while ((line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false)) is not null)
         {
             if (!line.StartsWith("data:", StringComparison.Ordinal))
                 continue;
