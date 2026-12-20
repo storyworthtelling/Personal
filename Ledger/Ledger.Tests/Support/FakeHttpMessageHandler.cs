@@ -7,17 +7,24 @@ namespace Index.Tests.Support;
 // drive the typed Plaid HttpClient through multiple calls and assert exactly what was sent.
 public sealed class FakeHttpMessageHandler : HttpMessageHandler
 {
-    private readonly Queue<HttpResponseMessage> responses = new();
+    private readonly Queue<Func<HttpResponseMessage>> responses = new();
 
     public List<HttpRequestMessage> Requests { get; } = [];
     public List<string> RequestBodies { get; } = [];
 
     public FakeHttpMessageHandler Enqueue(HttpStatusCode status, string body, string mediaType = "application/json")
     {
-        responses.Enqueue(new HttpResponseMessage(status)
+        responses.Enqueue(() => new HttpResponseMessage(status)
         {
             Content = new StringContent(body, Encoding.UTF8, mediaType)
         });
+        return this;
+    }
+
+    /// <summary>The next request fails before any reply, as a dropped connection or a failed lookup does.</summary>
+    public FakeHttpMessageHandler EnqueueFailure(Exception failure)
+    {
+        responses.Enqueue(() => throw failure);
         return this;
     }
 
@@ -34,6 +41,6 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
         if (responses.Count == 0)
             throw new InvalidOperationException("No fake HTTP response was queued for this request.");
 
-        return responses.Dequeue();
+        return responses.Dequeue()();
     }
 }
