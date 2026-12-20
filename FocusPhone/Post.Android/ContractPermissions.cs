@@ -37,3 +37,7 @@ using Codex.Domain.Post;
 // The answer screen's caller brief: Flyleaf asks Post's CallerBriefReceiver, Post answers Flyleaf's CallerBriefReplyReceiver.
 [assembly: Permission(Name = CallerBriefContract.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = CallerBriefContract.Permission)]
+
+// A message turned into a task or a chore: Post sends, Foreword's PostWorkReceiver keeps it and answers.
+[assembly: Permission(Name = MessageWorkContract.Permission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = MessageWorkContract.Permission)]
