@@ -30,6 +30,8 @@ namespace Post;
 [IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.DashMailPath)]
 [IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.DashPhotoPath)]
 [IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.DashRolodexPath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.DashDialPath)]
+[IntentFilter([MessageClient.ActionMessageReceived], DataScheme = "wear", DataHost = "*", DataPath = WatchIdentity.DashLogPath)]
 public sealed class DashListener : WearableListenerService
 {
     private const string Tag = "Dash";  // not copy: a log tag
@@ -37,6 +39,12 @@ public sealed class DashListener : WearableListenerService
     public override void OnMessageReceived(IMessageEvent messageEvent)
     {
         var path = messageEvent.Path;
+        if (string.Equals(path, WatchIdentity.DashLogPath, StringComparison.Ordinal))
+        {
+            // The wrist's own log (Release 2), checked line by line and written into Post's for the weekly loop; never answered.
+            DashWristLogs.Write(messageEvent.GetData());
+            return;
+        }
         if (path is null || !WatchIdentity.DashPaths.Contains(path, StringComparer.Ordinal))
         {
             return;
@@ -147,7 +155,10 @@ internal static class DashCarrier
                 Keep(context, note.Plan);
                 break;
             case DashPhotoTurn photo:
-                await AnswerPhotoAsync(context, node, photo, deadline);
+                await AnswerPhotoAsync(context, node, photo.Plan, whole: false, jpeg => DashInbox.Photo(photo, jpeg), deadline);
+                break;
+            case DashWholePhotoTurn whole:
+                await AnswerPhotoAsync(context, node, whole.Plan, whole: true, jpeg => DashInbox.WholePhoto(whole, jpeg), deadline);
                 break;
             case DashNoTurn { Outcome: { } outcome } none:
                 HeadLog.Info(Tag, DashLogLines.Outcome(none.Path, outcome));
@@ -229,15 +240,15 @@ internal static class DashCarrier
 
     // A photo for the wrist (B5): fetched as the Mailbox opens one, shrunk to fit one message, and answered once; one that
     // will not fetch or fit is not answered, and the wrist's own wait says so.
-    private static async Task AnswerPhotoAsync(Context context, string? node, DashPhotoTurn photo, RunDeadline deadline)
+    private static async Task AnswerPhotoAsync(Context context, string? node, DashPhotoPlan plan, bool whole, Func<byte[]?, DashTurn> answerWith, RunDeadline deadline)
     {
         byte[]? shrunk = null;
         try
         {
             // The fetch (the bridge's download, or the phone's MMS store) is waited for at most its share of the turn (the
             // fix round), so a download that hangs can't hold the gate; one that finishes later is let go.
-            var fetched = await BoundedAsync(Task.Run(() => AttachmentCache.Bytes(context, photo.Plan.Item, photo.Plan.Attachment)), deadline.Cut(DateTimeOffset.UtcNow, DashReplies.FetchWait));
-            shrunk = DashPhotos.Shrink(fetched);
+            var fetched = await BoundedAsync(Task.Run(() => AttachmentCache.Bytes(context, plan.Item, plan.Attachment)), deadline.Cut(DateTimeOffset.UtcNow, DashReplies.FetchWait));
+            shrunk = DashPhotos.Shrink(fetched, whole);
         }
         catch (TimeoutException)
         {
@@ -248,7 +259,7 @@ internal static class DashCarrier
             HeadLog.Quiet(Tag, "DASH a photo for the wrist wouldn’t fetch", e);
         }
 
-        switch (DashInbox.Photo(photo, shrunk))
+        switch (answerWith(shrunk))
         {
             case DashAnswer answer:
                 HeadLog.Info(Tag, DashLogLines.Outcome(answer.Path, answer.Outcome, answer.Count));

@@ -34,6 +34,9 @@ public static class DashCodec
     public const string NoteKind = "note";
     public const string MailKind = "mail";
     public const string PhotoKind = "photo";
+    public const string AskWholeKind = "ask-whole";
+    public const string WholeKind = "whole";
+    public const string DialKind = "dial";
     public const string RolodexKind = "rolodex";
     public const string CallKind = "call";
     public const string ArrivedKind = "arrived";
@@ -180,6 +183,24 @@ public static class DashCodec
                     writer.WriteString(KindField, PhotoKind);
                     writer.WriteString(IdField, photo.Id);
                     writer.WriteBase64String(JpegField, photo.Jpeg);
+                    break;
+                case DashWholePhotoAsk ask:
+                    writer.WriteString(KindField, AskWholeKind);
+                    writer.WriteString(IdField, ask.Id);
+                    break;
+                case DashWholePhoto whole:
+                    writer.WriteString(KindField, WholeKind);
+                    writer.WriteString(IdField, whole.Id);
+                    writer.WriteBase64String(JpegField, whole.Jpeg);
+                    break;
+                case DashDialAsk ask:
+                    writer.WriteString(KindField, AskKind);
+                    writer.WriteString(KeyField, ask.Key);
+                    break;
+                case DashDial dial:
+                    writer.WriteString(KindField, DialKind);
+                    writer.WriteString(KeyField, dial.Key);
+                    WriteOptional(writer, NumberField, dial.Number);
                     break;
                 case DashRolodexAsk ask:
                     writer.WriteString(KindField, AskKind);
@@ -413,6 +434,10 @@ public static class DashCodec
         (WatchIdentity.DashMailPath, MailKind) => ReadMail(root),
         (WatchIdentity.DashPhotoPath, AskKind) => Id(root, IdField, DashIds.IsAttachment, out var photo) ? new DashPhotoAsk(photo) : null,
         (WatchIdentity.DashPhotoPath, PhotoKind) => ReadPhoto(root),
+        (WatchIdentity.DashPhotoPath, AskWholeKind) => Id(root, IdField, DashIds.IsAttachment, out var whole) ? new DashWholePhotoAsk(whole) : null,
+        (WatchIdentity.DashPhotoPath, WholeKind) => ReadWholePhoto(root),
+        (WatchIdentity.DashDialPath, AskKind) => Id(root, KeyField, DashIds.IsCorrespondence, out var called) ? new DashDialAsk(called) : null,
+        (WatchIdentity.DashDialPath, DialKind) => ReadDial(root),
         (WatchIdentity.DashRolodexPath, AskKind) => Count(root, PageField, out var page) && page < DashLimits.RolodexPages ? new DashRolodexAsk(page) : null,
         (WatchIdentity.DashRolodexPath, RolodexKind) => ReadRolodex(root),
         (WatchIdentity.DashArrivedPath, ArrivedKind) => ReadArrived(root),
@@ -622,6 +647,36 @@ public static class DashCodec
             return null;
         }
         return new DashPhoto(id, jpeg);
+    }
+
+    // A photo whole (Release 2): the same as a photo, within its larger budget.
+    private static DashWholePhoto? ReadWholePhoto(JsonElement root)
+    {
+        if (!Id(root, IdField, DashIds.IsAttachment, out var id)
+            || !root.TryGetProperty(JpegField, out var said) || said.ValueKind != JsonValueKind.String
+            || !said.TryGetBytesFromBase64(out var jpeg)
+            || jpeg is null || jpeg.Length > DashLimits.WholePhotoBytes || !PhotoFit.IsJpeg(jpeg))
+        {
+            return null;
+        }
+        return new DashWholePhoto(id, jpeg);
+    }
+
+    // The number to call a person back on (Release 2): the correspondence and a number to dial, or none, and no other field,
+    // so a name or an address beside the number refuses the whole answer.
+    private static DashDial? ReadDial(JsonElement root)
+    {
+        if (!Id(root, KeyField, DashIds.IsCorrespondence, out var key)
+            || !OptionalText(root, NumberField, DashLimits.Number, out var number)
+            || (number is not null && !DialNumber.IsDialable(number)))
+        {
+            return null;
+        }
+
+        string[] allowed = [VersionField, KindField, KeyField, NumberField];
+        return root.EnumerateObject().All(property => allowed.Contains(property.Name, StringComparer.Ordinal))
+            ? new DashDial(key, number)
+            : null;
     }
 
     // A page of the Rolodex: its number among its pages, its edition, and each contact its id and name and nothing else,

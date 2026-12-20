@@ -55,6 +55,12 @@ internal sealed class PostLink : Java.Lang.Object, MessageClient.IOnMessageRecei
             try
             {
                 var answer = await waiter.Answer.Task.WaitAsync(DashExchange.WaitFor(ask));
+                // The phone just answered, so it is in reach: a good moment for the wrist's held log lines (Release 2).
+                _ = DashLogRelay.Paced(context).ContinueWith(
+                    static done => DashLog.Quiet("DASH the log relay stopped", done.Exception!.GetBaseException()),
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted,
+                    TaskScheduler.Default);
                 return answer is null ? DashReply.Failed(DashTrouble.Unreadable) : DashReply.Answered(answer);
             }
             catch (TimeoutException)
@@ -71,6 +77,31 @@ internal sealed class PostLink : Java.Lang.Object, MessageClient.IOnMessageRecei
 
     /// <summary>Tells the phone something nothing answers (a read), bounded; what stood in the way, if anything.</summary>
     public Task<DashTrouble?> TellAsync(Context context, DashMessage message) => DeliverAsync(context, message);
+
+    /// <summary>
+    /// Hands raw bytes to a phone near over Bluetooth only, every step bounded; whether it was handed over. For the log relay
+    /// (<see cref="DashLogRelay"/>), which never goes through the cloud and is never answered.
+    /// </summary>
+    public async Task<bool> TellNearAsync(Context context, string path, byte[] bytes)
+    {
+        try
+        {
+            var capabilities = WearableClass.GetCapabilityClient(context);
+            var capability = await BoundedAsync(capabilities.GetCapabilityAsync(WatchIdentity.PostCapability, CapabilityClient.FilterReachable), DashWaits.Find);
+            if (capability?.Nodes?.FirstOrDefault(node => node.IsNearby)?.Id is not { } node)
+            {
+                return false;
+            }
+            await BoundedAsync(WearableClass.GetMessageClient(context).SendMessageAsync(node, path, bytes), DashWaits.Deliver);
+            return true;
+        }
+        catch (Exception failure)
+        {
+            // Play services refused, the phone went out of reach, or the send outlived its wait: the batch is not sent.
+            DashLog.Quiet("DASH log lines not sent", failure);
+            return false;
+        }
+    }
 
     /// <summary>An answer from the phone, on Play services' listener thread: matched to the ask that waits for it.</summary>
     public void OnMessageReceived(IMessageEvent messageEvent)

@@ -74,6 +74,15 @@ public static class DashLayout
 
     public const double ReplyCentre = 1.62;
 
+    /// <summary>A person's Call and Reply side by side at the foot (Release 2; mock: A conversation): where they sit.</summary>
+    public const double CallRowCentre = ReplyCentre;
+
+    /// <summary>Each of the pair, Call outlined on the left and Reply filled on the right.</summary>
+    public const double CallWidth = 0.62;
+
+    /// <summary>The space between them.</summary>
+    public const double CallGap = 0.08;
+
     /// <summary>"To Lee", over the words read back.</summary>
     public const double ToCentre = 0.32;
 

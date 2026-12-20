@@ -104,6 +104,11 @@ public sealed class ReplyActivity : Activity
             : requestCode == DictationRequest ? SystemInput.Dictated(data)
             : requestCode == KeyboardRequest ? SystemInput.Typed(data)
             : null;
+        if (requestCode == DictationRequest)
+        {
+            // Release 2: what each dictation gave, an outcome and never the words, for the weekly loop through Post.
+            DashLog.Info(DashLogLines.Dictation(Dictations.Of(resultCode == Result.Ok, given)));
+        }
         if (string.IsNullOrWhiteSpace(given))
         {
             // Backed out of the first dictation: there is no reply, and the conversation is where the owner was.
@@ -123,6 +128,7 @@ public sealed class ReplyActivity : Activity
             StartActivityForResult(dictation, DictationRequest);
             return;
         }
+        DashLog.Warn(DashLogLines.Dictation(DictationOutcome.Unavailable));
         DashLog.Warn("DASH this watch has no dictation; the keyboard instead");
         Type();
     }

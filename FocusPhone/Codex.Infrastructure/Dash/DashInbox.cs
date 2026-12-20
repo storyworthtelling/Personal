@@ -31,6 +31,9 @@ public sealed record DashReadTurn(DashReadPlan Plan) : DashTurn(WatchIdentity.Da
 /// <summary>A photo to fetch through Post's own code, shrink to fit, and answer (<see cref="DashInbox.Photo"/>).</summary>
 public sealed record DashPhotoTurn(DashPhotoAsk Ask, DashPhotoPlan Plan) : DashTurn(WatchIdentity.DashPhotoPath);
 
+/// <summary>A photo to fetch through Post's own code and send whole, for its own screen on the wrist (Release 2; <see cref="DashInbox.WholePhoto"/>).</summary>
+public sealed record DashWholePhotoTurn(DashWholePhotoAsk Ask, DashPhotoPlan Plan) : DashTurn(WatchIdentity.DashPhotoPath);
+
 /// <summary>A call note: keep it where Post keeps call notes.</summary>
 public sealed record DashNoteTurn(DashNotePlan Plan) : DashTurn(WatchIdentity.DashCallNotePath);
 
@@ -83,6 +86,15 @@ public static class DashInbox
                 return relay().Photo(photo) is { } plan
                     ? new DashPhotoTurn(photo, plan)
                     : new DashNoTurn(message.Path, DashOutcome.Unknown);
+            case DashWholePhotoAsk whole:
+                return relay().Photo(new DashPhotoAsk(whole.Id)) is { } wholePlan
+                    ? new DashWholePhotoTurn(whole, wholePlan)
+                    : new DashNoTurn(message.Path, DashOutcome.Unknown);
+            case DashDialAsk dial:
+                // A call back (Release 2): the number Post's own Call rings, or none for a group or someone with no number.
+                return relay().Dial(dial) is { } number
+                    ? new DashAnswer(message.Path, number, number.Number is null ? DashOutcome.Unknown : DashOutcome.Answered, number.Number is null ? 0 : 1)
+                    : new DashNoTurn(message.Path, DashOutcome.Unknown);
             case DashCallNote note:
                 return new DashNoteTurn(relay().CallNote(note, conditions.Now));
             case DashCallAsk ask:
@@ -117,6 +129,12 @@ public static class DashInbox
     public static DashTurn Photo(DashPhotoTurn turn, byte[]? jpeg) =>
         jpeg is { } shrunk && PhotoFit.Fits(shrunk.Length) && PhotoFit.IsJpeg(shrunk)
             ? new DashAnswer(turn.Path, new DashPhoto(turn.Ask.Id, shrunk), DashOutcome.Answered, 1)
+            : new DashNoTurn(turn.Path, DashOutcome.Unfetched);
+
+    /// <summary>The photo was fetched and written whole (or not): the answer, or nothing.</summary>
+    public static DashTurn WholePhoto(DashWholePhotoTurn turn, byte[]? jpeg) =>
+        jpeg is { } written && PhotoFit.FitsWhole(written.Length) && PhotoFit.IsJpeg(written)
+            ? new DashAnswer(turn.Path, new DashWholePhoto(turn.Ask.Id, written), DashOutcome.Answered, 1)
             : new DashNoTurn(turn.Path, DashOutcome.Unfetched);
 
     /// <summary>

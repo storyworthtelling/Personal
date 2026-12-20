@@ -21,11 +21,16 @@ namespace Dash.Wear;
 /// under it, and asked of the phone on its own, one at a time, newest first; the photos come back held for the process
 /// (<see cref="PhotoBook"/>), so a conversation opened again shows them at once. A group's Reply to all sits where the
 /// mockup draws it, under the caption.</para>
+///
+/// <para>Release 2 (the owner's approved mock-up): a tap on a photo opens it whole (<see cref="PhotoActivity"/>), and a
+/// person's conversation has Call, outlined, beside Reply (<see cref="DialActivity"/>); a call back that didn't start says
+/// why on the quiet line.</para>
 /// </summary>
 [Activity(Name = WatchIdentity.DashConversationActivityName, Exported = false)]
 public sealed class ConversationActivity : Activity
 {
     private const int ReplyRequest = 1;
+    private const int DialRequest = 2;
 
     private Round round = null!;
     private Frame frame = null!;
@@ -33,6 +38,7 @@ public sealed class ConversationActivity : Activity
     private WatchTextView members = null!;
     private LinearLayout bubbles = null!;
     private WatchPillView reply = null!;
+    private WatchPillView? call;
     private string key = string.Empty;
     private string title = string.Empty;
     private bool group;
@@ -82,7 +88,18 @@ public sealed class ConversationActivity : Activity
         });
 
         var label = group ? DashWords.ReplyToAll : DashWords.Reply;
-        reply = Screens.Pin(this, frame, round, label, group ? DashLayout.ReplyToAllWidth : DashLayout.ReplyWidth, replyCentre);
+        if (group)
+        {
+            reply = Screens.Pin(this, frame, round, label, DashLayout.ReplyToAllWidth, replyCentre);
+        }
+        else
+        {
+            // A person: Call outlined on the left, Reply filled on the right (Release 2, mock: A conversation).
+            call = Screens.PinBeside(this, frame, round, DashWords.Call, left: true);
+            call.Outlined = true;
+            call.Click += (_, _) => StartActivityForResult(DialActivity.For(this, key, thread?.Title ?? title), DialRequest);
+            reply = Screens.PinBeside(this, frame, round, label, left: false);
+        }
         reply.Click += (_, _) => StartActivityForResult(ReplyActivity.For(this, key, title), ReplyRequest);
     }
 
@@ -98,6 +115,12 @@ public sealed class ConversationActivity : Activity
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
         base.OnActivityResult(requestCode, resultCode, data);
+        if (requestCode == DialRequest)
+        {
+            // The call back placed, the system's call screen took over; one that didn't start says why here (mock: Couldn't call).
+            Screens.Say(frame.Status, DialActivity.WhyFrom(data));
+            return;
+        }
         if (requestCode != ReplyRequest || resultCode != Result.Ok || ReplyActivity.SentFrom(data) is not { } sent)
         {
             return;
@@ -147,6 +170,10 @@ public sealed class ConversationActivity : Activity
             members.Visibility = ViewStates.Visible;
         }
         reply.Label = Conversation.ReplyLabel(shown);
+        if (call is not null)
+        {
+            call.Visibility = Conversation.Callable(shown) ? ViewStates.Visible : ViewStates.Gone;
+        }
 
         bubbles.RemoveAllViews();
         photos.Clear();
@@ -184,6 +211,10 @@ public sealed class ConversationActivity : Activity
         {
             var view = new PhotoView(this);
             view.Describe(bubble.From, when, round.Radius);
+            var at = bubble.At;
+            var from = bubble.From ?? (group ? null : title);
+            view.Clickable = true;
+            view.Click += (_, _) => StartActivity(PhotoActivity.For(this, id, from, at));
             if (PhotoBook.Held.Get(id) is { } jpeg)
             {
                 view.Show(jpeg);

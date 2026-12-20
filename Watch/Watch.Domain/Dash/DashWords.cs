@@ -55,6 +55,24 @@ public static class DashWords
 
     public const string Send = "Send";
 
+    /// <summary>A person's call back, beside Reply (Release 2).</summary>
+    public const string Call = "Call";
+
+    /// <summary>While Post is asked for the number to ring.</summary>
+    public const string AskingPhone = "Asking your phone.";
+
+    /// <summary>The CALL_PHONE permission was refused.</summary>
+    public const string CallNotAllowed = "Dash isn’t allowed to make calls.";
+
+    /// <summary>The platform would not place the call.</summary>
+    public const string CallDidNotStart = "The call didn’t start.";
+
+    /// <summary>The heading while a call back starts.</summary>
+    public static string Calling(string name) => $"Calling {name}.";
+
+    /// <summary>Post holds no number for them.</summary>
+    public static string NoNumber(string name) => $"{name} has no number to call.";
+
     /// <summary>The system's own keyboard, one tap from the dictated words (mock: Replying by voice).</summary>
     public const string Keyboard = "Keyboard";
 

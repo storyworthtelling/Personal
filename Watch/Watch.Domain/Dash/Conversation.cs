@@ -71,6 +71,9 @@ public static class Conversation
         bubbles.Reverse().SelectMany(bubble => bubble.Photos).Where(id => !held(id)).Distinct(StringComparer.Ordinal).ToList();
 
     /// <summary>The one action (mock): Reply, or Reply to all in a group.</summary>
+    /// <summary>Whether a conversation offers Call beside Reply (Release 2): a person's, never a group's.</summary>
+    public static bool Callable(DashThread thread) => !thread.Group;
+
     public static string ReplyLabel(DashThread thread) => thread.Group ? DashWords.ReplyToAll : DashWords.Reply;
 
     private static IReadOnlyList<string> PhotosOf(DashThreadMessage message) =>

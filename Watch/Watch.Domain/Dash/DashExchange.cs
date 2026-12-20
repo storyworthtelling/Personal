@@ -50,6 +50,8 @@ public static class DashExchange
         DashSend send => new DashTicket(send.Path, send.Id),
         DashMailAsk ask => new DashTicket(ask.Path, null),
         DashPhotoAsk ask => new DashTicket(ask.Path, ask.Id),
+        DashWholePhotoAsk ask => new DashTicket(ask.Path, WholeOf(ask.Id)),
+        DashDialAsk ask => new DashTicket(ask.Path, ask.Key),
         DashRolodexAsk ask => new DashTicket(ask.Path, PageOf(ask.Page)),
         DashCallAsk ask => new DashTicket(ask.Path, MomentOf(ask.Ended)),
         DashUndo undo => new DashTicket(undo.Path, undo.Act),
@@ -63,6 +65,8 @@ public static class DashExchange
         DashSent sent => new DashTicket(sent.Path, sent.Id),
         DashMail mail => new DashTicket(mail.Path, null),
         DashPhoto photo => new DashTicket(photo.Path, photo.Id),
+        DashWholePhoto whole => new DashTicket(whole.Path, WholeOf(whole.Id)),
+        DashDial dial => new DashTicket(dial.Path, dial.Key),
         DashRolodex rolodex => new DashTicket(rolodex.Path, PageOf(rolodex.Page)),
         DashCall call => new DashTicket(call.Path, MomentOf(call.Ended)),
         DashUndone undone => new DashTicket(undone.Path, undone.Act),
@@ -72,12 +76,15 @@ public static class DashExchange
     public static TimeSpan WaitFor(DashMessage asked) => asked switch
     {
         DashSend => DashWaits.SendAnswer,
-        DashPhotoAsk => DashWaits.Photo,
+        DashPhotoAsk or DashWholePhotoAsk => DashWaits.Photo,
         _ => DashWaits.Answer,
     };
 
     // The call that just ended is told from another by the moment it ended, to the millisecond the wire carries (B7).
     private static string MomentOf(DateTimeOffset ended) => ended.ToUnixTimeMilliseconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    // A photo whole waits on its own ticket (Release 2), so the small copy of the same photo never answers it.
+    private static string WholeOf(string id) => "whole " + id;
 
     // A page of the Rolodex is told from another by its number (B6).
     private static string PageOf(int page) => page.ToString(System.Globalization.CultureInfo.InvariantCulture);
