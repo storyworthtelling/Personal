@@ -155,7 +155,8 @@ public class RemarkableSyncTests
         await Assert.ThrowsAsync<HttpRequestException>(() => sync.ListAsync());
 
         var failure = Assert.Single(lines, line => line.Problem).Line;
-        Assert.Equal("REMARKABLE sync root: HTTP 403 [GET /sync/v3/root] body=json{error}", failure);
+        Assert.StartsWith("REMARKABLE sync root: HTTP 403 Forbidden [GET /sync/v3/root] headers{", failure);
+        Assert.EndsWith("body \"{\"error\":\"nope\"}\"", failure);
         Assert.DoesNotContain(lines, line => line.Line.Contains("private") || line.Line.Contains("doc-1"));
     }
 

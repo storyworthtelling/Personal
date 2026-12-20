@@ -101,12 +101,12 @@ public class RemarkableStorageClientTests
         };
         var (client, _) = Create(response);
 
-        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => client.Upload("Test", [1, 2, 3], null, CancellationToken.None));
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => client.Upload("A private title", [1, 2, 3], null, CancellationToken.None));
 
         Assert.Equal(HttpStatusCode.MethodNotAllowed, ex.StatusCode);
         Assert.Contains("405", ex.Message);
         Assert.Contains("method not allowed on this route", ex.Message);
-        Assert.Contains("Test", ex.Message);
+        Assert.DoesNotContain("private", ex.Message); // a document's title is never logged
     }
 
     [Fact]
@@ -134,7 +134,7 @@ public class RemarkableStorageClientTests
         var ex = await Assert.ThrowsAsync<HttpRequestException>(() => client.MoveToTrash("0f8fad5b-d9cb-469f-a165-70867728950e"));
 
         Assert.Contains("DELETE /doc/v2/files/{id}", ex.Message);
-        Assert.DoesNotContain("0f8fad5b", ex.Message.Replace("for '0f8fad5b-d9cb-469f-a165-70867728950e'", ""));
+        Assert.DoesNotContain("0f8fad5b", ex.Message);
     }
 
     [Fact]

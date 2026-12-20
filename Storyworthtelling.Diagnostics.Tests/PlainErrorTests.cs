@@ -80,4 +80,26 @@ public class PlainErrorTests
         Assert.Equal(string.Empty, PlainError.Describe((string?)null));
         Assert.Equal(string.Empty, PlainError.Describe("  "));
     }
+
+    [Fact]
+    public void WhatIsForTheLogOnlyNeverReachesAScreen()
+    {
+        // A refused call carries the cloud's whole reply for the diagnostics file; its words (which can say "timed out" or
+        // "403") must neither show nor decide the sentence.
+        var recorded = "Upload: HttpRequestException: reMarkable list failed: 405 (MethodNotAllowed)"
+            + PlainError.LogOnlyMark + "reply HTTP 405 [GET /doc/v2/files] body \"request timed out 403\"";
+
+        Assert.Equal("reMarkable list failed: 405 (MethodNotAllowed)", PlainError.Describe(recorded));
+    }
+
+    [Fact]
+    public void WhatIsForTheLogOnlyIsLeftOutOfEveryLinkOfAChain()
+    {
+        var inner = new System.Net.Http.HttpRequestException("reMarkable get root failed: 400 (BadRequest)" + PlainError.LogOnlyMark + "reply rate limit");
+        var outer = new System.Net.Http.HttpRequestException("reMarkable list failed: 405 (MethodNotAllowed)" + PlainError.LogOnlyMark + "reply Connection reset", inner);
+
+        var plain = PlainError.Describe(outer);
+
+        Assert.Equal("reMarkable list failed: 405 (MethodNotAllowed)", plain);
+    }
 }
