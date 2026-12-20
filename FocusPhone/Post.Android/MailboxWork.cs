@@ -73,7 +73,7 @@ public sealed partial class MailboxArea
     }
 
     // Board 9: what was read, a line each, then Change and Add.
-    private void ShowWork(WorkReading reading, string sourceId)
+    private void ShowWork(WorkReading reading, string sourceId, Action? landed = null)
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
         var rows = new LinearLayout(Host) { Orientation = Orientation.Vertical };
@@ -95,15 +95,15 @@ public sealed partial class MailboxArea
             : "Change anything before it’s added.";
         var add = reading.Kind switch
         {
-            WorkKind.Event when reading.Day is null => new CardButton("Choose a day", () => ChangeDay(reading, sourceId), Primary: true),
-            WorkKind.Event => new CardButton("Add to the calendar", () => AddEvent(reading), Primary: true),
-            _ => new CardButton("Add to Foreword", () => SendWork(reading, sourceId), Primary: true),
+            WorkKind.Event when reading.Day is null => new CardButton("Choose a day", () => ChangeDay(reading, sourceId, landed), Primary: true),
+            WorkKind.Event => new CardButton("Add to the calendar", () => AddEvent(reading, landed), Primary: true),
+            _ => new CardButton("Add to Foreword", () => SendWork(reading, sourceId, landed), Primary: true),
         };
         ActionCard.ShowBody(Host, Overlay, WorkHeading(reading.Kind), detail, rows,
-            new CardButton("Change", () => ChangeWork(reading, sourceId)), add);
+            new CardButton("Change", () => ChangeWork(reading, sourceId, landed)), add);
     }
 
-    private void ChangeWork(WorkReading reading, string sourceId)
+    private void ChangeWork(WorkReading reading, string sourceId, Action? landed = null)
     {
         var actions = new List<CardAction>
         {
@@ -114,19 +114,19 @@ public sealed partial class MailboxArea
                 {
                     return "Write a few words first, or tap away to leave them.";
                 }
-                Host.RunOnUiThread(() => ShowWork(reading with { Title = words }, sourceId));
+                Host.RunOnUiThread(() => ShowWork(reading with { Title = words }, sourceId, landed));
                 return null;
             })),
         };
         if (reading.Kind != WorkKind.Chore)
         {
-            actions.Add(new CardAction("The day", () => ChangeDay(reading, sourceId)));
+            actions.Add(new CardAction("The day", () => ChangeDay(reading, sourceId, landed)));
         }
         if (reading.Kind == WorkKind.Task)
         {
             actions.Add(new CardAction("When", () => ActionCard.Show(Host, Overlay, "When", null,
                 [.. Enum.GetValues<WorkBand>().Select(band => new CardAction(MessageWork.BandWords(band),
-                    () => ShowWork(reading with { Band = band }, sourceId)))])));
+                    () => ShowWork(reading with { Band = band }, sourceId, landed)))])));
         }
         if (reading.Kind == WorkKind.Event)
         {
@@ -135,14 +135,14 @@ public sealed partial class MailboxArea
                 {
                     if (typed.Trim().Length == 0)
                     {
-                        Host.RunOnUiThread(() => ShowWork(reading with { At = null }, sourceId));
+                        Host.RunOnUiThread(() => ShowWork(reading with { At = null }, sourceId, landed));
                         return null;
                     }
                     if (MessageWork.ParseTime(typed) is not { } at)
                     {
                         return "That time didn’t read. Try 7:00 pm.";
                     }
-                    Host.RunOnUiThread(() => ShowWork(reading with { At = at }, sourceId));
+                    Host.RunOnUiThread(() => ShowWork(reading with { At = at }, sourceId, landed));
                     return null;
                 })));
         }
@@ -150,22 +150,22 @@ public sealed partial class MailboxArea
         {
             actions.Add(new CardAction("Minutes", () => ActionCard.Show(Host, Overlay, "Minutes", null,
                 [.. MessageWork.MinutesOnOffer.Select(minutes => new CardAction(Storyworthtelling.Time.Quantities.Minutes(minutes),
-                    () => ShowWork(reading with { Minutes = minutes }, sourceId)))])));
+                    () => ShowWork(reading with { Minutes = minutes }, sourceId, landed)))])));
         }
 
         ActionCard.Show(Host, Overlay, "Change", reading.Title, [.. actions]);
     }
 
-    private void ChangeDay(WorkReading reading, string sourceId)
+    private void ChangeDay(WorkReading reading, string sourceId, Action? landed = null)
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
         ActionCard.Show(Host, Overlay, "The day", null,
             [.. MessageWork.DaysOnOffer(today)
                 .Where(day => day is not null || reading.Kind != WorkKind.Event)
-                .Select(day => new CardAction(MessageWork.DayWords(day, today), () => ShowWork(reading with { Day = day }, sourceId)))]);
+                .Select(day => new CardAction(MessageWork.DayWords(day, today), () => ShowWork(reading with { Day = day }, sourceId, landed)))]);
     }
 
-    private void AddEvent(WorkReading reading)
+    private void AddEvent(WorkReading reading, Action? landed = null)
     {
         ActionCard.Dismiss(Overlay);
         var written = false;
@@ -179,21 +179,31 @@ public sealed partial class MailboxArea
         }
 
         FieldNotesStore.Record(Host, notes => notes.WithCalendarWrite(written));
+        if (written)
+        {
+            landed?.Invoke();
+        }
         DogEar.SetNotice(Host, Overlay, NoticeKeys.Work, written ? null : new DogEar.Notice(
             "That didn’t reach your calendar.",
             "Post couldn’t write to it. There may be no calendar it’s allowed to add to.",
             PaperTheme.ProblemMark));
     }
 
-    private void SendWork(WorkReading reading, string sourceId)
+    private void SendWork(WorkReading reading, string sourceId, Action? landed = null)
     {
         ActionCard.Dismiss(Overlay);
         var what = reading.Kind == WorkKind.Chore ? "chore" : "task";
         var before = MessageWorkCourier.Send(Host, MessageWork.Payload(reading, sourceId), kept => Host.RunOnUiThread(() =>
+        {
             DogEar.SetNotice(Host, Overlay, NoticeKeys.Work, kept ? null : new DogEar.Notice(
                 $"The {what} didn’t reach Foreword.",
                 "Foreword didn’t keep it. Try again from the message’s long press.",
-                PaperTheme.ProblemMark))));
+                PaperTheme.ProblemMark));
+            if (kept)
+            {
+                landed?.Invoke();
+            }
+        }));
         if (before is { } outcome)
         {
             DogEar.SetNotice(Host, Overlay, NoticeKeys.Work, new DogEar.Notice(
@@ -202,6 +212,56 @@ public sealed partial class MailboxArea
                     ? $"The {what} needs Foreword to keep it."
                     : "Post couldn’t send it. Diagnostics has the details.",
                 PaperTheme.ProblemMark));
+        }
+    }
+
+    // The keys of the asks behind the fold now, so an answered one is taken away.
+    private readonly HashSet<string> askKeys = new(StringComparer.Ordinal);
+
+    // Board 10: each request found in a message waits on the Waiting page as its own row, with Add, Change and Not now.
+    // Nothing reaches Foreword or the calendar until Add (or Add on the read-back after Change).
+    private void ShowFoundAsks()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var waiting = AskBookStore.Load(Host).Prune(DateTimeOffset.UtcNow).Waiting;
+        var keys = waiting.Select(ask => NoticeKeys.Asked + ask.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var gone in askKeys.Where(key => !keys.Contains(key)).ToList())
+        {
+            DogEar.SetNotice(Host, Overlay, gone, null);
+            askKeys.Remove(gone);
+        }
+
+        foreach (var ask in waiting)
+        {
+            var key = NoticeKeys.Asked + ask.Id;
+            void Answered()
+            {
+                AskBookStore.Answer(Host, ask.Id);
+                ShowFoundAsks();
+            }
+
+            DogEar.SetNotice(Host, Overlay, key, new DogEar.Notice(
+                AskWords.Headline(ContactNameResolver.DisplayName(Host, ask.ContactKey)),
+                AskWords.Detail(ask, today),
+                PaperTheme.PostMark,
+                AskWords.Add(ask),
+                () =>
+                {
+                    if (ask.Work.Kind == WorkKind.Event)
+                    {
+                        AddEvent(ask.Work, Answered);
+                    }
+                    else
+                    {
+                        SendWork(ask.Work, ask.SourceId, Answered);
+                    }
+                },
+                ask.FoundAt,
+                [
+                    new DogEar.NoticeAct("Change", () => ShowWork(ask.Work, ask.SourceId, Answered)),
+                    new DogEar.NoticeAct("Not now", Answered),
+                ]));
+            askKeys.Add(key);
         }
     }
 

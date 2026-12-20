@@ -22,6 +22,9 @@ internal static class NoticeKeys
     public const string TextAlerts = "text-alerts";
     public const string Junk = "junk";
     public const string Work = "message-work";
+
+    /// <summary>One request found in a message; the ask's id follows, so each waits on the page as its own row.</summary>
+    public const string Asked = "found-ask:";
     public const string Newsletters = "newsletters";
     public const string Statements = "statements";
     public const string Unsubscribes = "unsubscribes";

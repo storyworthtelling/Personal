@@ -84,7 +84,7 @@ public class DogEarNativeTests
     public void ANoticeMayCarryATimestampThatDefaultsToNull()
     {
         Assert.Matches(
-            new Regex(@"record Notice\([^)]*DateTimeOffset\? At = null\)", RegexOptions.Singleline),
+            new Regex(@"record Notice\([^)]*DateTimeOffset\? At = null[,)]", RegexOptions.Singleline),
             DogEarSource());
     }
 

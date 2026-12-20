@@ -37,7 +37,21 @@ public static class PostSync
 
     public static Task RunReconcileAsync(Context context) => RunAsync(context, reconcile: true);
 
+    // Requests found in messages are read after every run, whatever became of the mail: texts arrive without it, and a
+    // person's mail is judged human only once the sort has run (board 10).
     private static async Task RunAsync(Context context, bool reconcile)
+    {
+        try
+        {
+            await RunSourcesAsync(context, reconcile);
+        }
+        finally
+        {
+            await FoundAskPass.RunAsync(context);
+        }
+    }
+
+    private static async Task RunSourcesAsync(Context context, bool reconcile)
     {
         // Every run makes sure the bridge is up and reads what it missed while it was down:
         // texts no longer come from the phone's own store once the bridge is paired, so this
