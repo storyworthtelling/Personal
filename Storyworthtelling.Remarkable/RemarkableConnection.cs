@@ -14,7 +14,7 @@ public static class RemarkableConnection
     public static IRemarkableClient Create(
         HttpClient http, IOptions<RemarkableOptions> options, ICredentialHealthSink? health = null, Action<bool, string>? trail = null)
     {
-        var auth = new RemarkableAuthService(http, options, health);
+        var auth = new RemarkableAuthService(http, options, health, trail);
         return new RemarkableStorageClient(http, auth, new RemarkableSyncClient(http, auth, trail), trail: trail);
     }
 }

@@ -12,8 +12,8 @@ namespace Storyworthtelling.Remarkable;
 /// <summary>
 /// List, read and trash through the cloud's sync protocol, for when the document route refuses them. BEST ATTEMPT: written
 /// from the published protocol (a root hash and generation, content-addressed index and metadata blobs) and never run against
-/// the live cloud, so every step says what it did and what the cloud answered (<see cref="RemarkableTrail"/>: status, method,
-/// route without ids, allowed methods, the reply's shape, never a value) for the weekly log loop to read.
+/// the live cloud, so every step says what it did and what the cloud answered (<see cref="RemarkableReply"/>: a refusal's status,
+/// method, route without ids, headers and body, redacted) for the weekly log loop to read.
 ///
 /// <para>Reading a page back does <b>not</b> flatten pen strokes: a page with strokes is refused (501), because handing back the
 /// unmarked PDF would read as a blank page, and Constitution records a blank page as a skip.</para>
@@ -265,23 +265,8 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
     private async Task<byte[]> SendAsync(HttpRequestMessage request, string step, CancellationToken cancellation)
     {
         using var response = await http.SendAsync(request, cancellation);
-        if (!response.IsSuccessStatusCode)
-        {
-            string? body = null;
-            try
-            {
-                body = await response.Content.ReadAsStringAsync(cancellation);
-            }
-            catch (HttpRequestException)
-            {
-                // The shape of a reply that cannot be read is simply "empty".
-            }
-
-            var allow = response.Content.Headers.Allow.Count > 0 ? string.Join(", ", response.Content.Headers.Allow) : null;
-            trail?.Invoke(true, RemarkableTrail.Failure("sync", step, (int)response.StatusCode, request.Method.Method, request.RequestUri!.AbsolutePath, allow, body));
-            response.RequestMessage ??= request;
-            await RemarkableStorageClient.EnsureSuccess(response, step);
-        }
+        response.RequestMessage ??= request;
+        await RemarkableStorageClient.EnsureSuccess(response, "sync", step, trail, cancellation);
 
         return await response.Content.ReadAsByteArrayAsync(cancellation);
     }

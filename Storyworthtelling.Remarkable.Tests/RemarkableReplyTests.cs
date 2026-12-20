@@ -13,6 +13,7 @@ public class RemarkableReplyTests
     private static readonly string Hash = new('a', 64);
     private const string Jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJpbnZlbnRlZCJ9.c2lnbmF0dXJlLWludmVudGVk";
     private const string DeviceToken = "device-token-invented-0001";
+    private static readonly string DocId = new Guid(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11).ToString();
 
     private static HttpResponseMessage Refusal(HttpStatusCode status, string body, string method = "GET", string url = "https://internal.cloud.remarkable.com/sync/v3/files/")
     {
@@ -22,19 +23,19 @@ public class RemarkableReplyTests
     }
 
     [Theory]
-    [InlineData("/sync/v3/files/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "/sync/v3/files/{hash}")]
-    [InlineData("/doc/v2/files/0f8fad5b-d9cb-469f-a165-70867728950e", "/doc/v2/files/{id}")]
+    [InlineData("/sync/v3/files/HASH", "/sync/v3/files/{hash}")]
+    [InlineData("/doc/v2/files/GUID", "/doc/v2/files/{id}")]
     [InlineData("/doc/v2/files/doc-1", "/doc/v2/files/{id}")]
     [InlineData("/doc/v2/files", "/doc/v2/files")]
     [InlineData("/sync/v3/root", "/sync/v3/root")]
     [InlineData("/token/json/2/user/new", "/token/json/2/user/new")]
     public void ARouteKeepsItsShapeButNotItsIdsOrHashes(string path, string expected) =>
-        Assert.Equal(expected, RemarkableReply.Route(path));
+        Assert.Equal(expected, RemarkableReply.Route(path.Replace("HASH", Hash).Replace("GUID", DocId)));
 
     [Fact]
     public void HashesTokensAndAddressesAreRedacted()
     {
-        var text = $"hash {Hash} token {Jwt} auth Bearer {DeviceToken} owner someone@example.com id 0f8fad5b-d9cb-469f-a165-70867728950e";
+        var text = $"hash {Hash} token {Jwt} auth Bearer {DeviceToken} owner someone@example.com id {DocId}";
 
         var redacted = RemarkableReply.Redact(text);
 
