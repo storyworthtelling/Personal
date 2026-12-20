@@ -75,8 +75,9 @@ public sealed partial record PlaidLinkProgress(
         };
         if (ExitStatus is not null)
             parts.Add($"exit status {ExitStatus}");
-        if (ErrorType is not null || ErrorCode is not null)
-            parts.Add($"error {string.Join(' ', new[] { ErrorType, ErrorCode }.Where(c => c is not null))}");
+        var codes = new[] { ErrorType, ErrorCode }.OfType<string>().ToList();
+        if (codes.Count > 0)
+            parts.Add("error " + string.Join(' ', codes));
         if (Events.Count > 0)
             parts.Add($"events {string.Join(", ", Events)}");
         if (LastView is not null)
