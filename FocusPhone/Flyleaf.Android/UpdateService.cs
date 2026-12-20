@@ -279,7 +279,7 @@ public static class UpdateService
             {
                 var until = wait.Until is { } u ? $" until {u.ToLocalTime():MMM d}" : string.Empty;
                 HeadLog.Info(Tag, $"A new Flyleaf is held{until}.");
-                results.Add(new AppInstallResult(item.Candidate.Package, item.Candidate.VersionCode, InstallOutcome.Failed, $"A new Flyleaf waits{until}."));
+                results.Add(new AppInstallResult(item.Candidate.Package, item.Candidate.VersionCode, InstallOutcome.Held, $"A new Flyleaf waits{until}."));
                 DeleteQuietly(item.Path);
                 continue;
             }
