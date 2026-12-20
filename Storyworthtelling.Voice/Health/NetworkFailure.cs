@@ -34,4 +34,21 @@ public static class NetworkFailure
         }
         return false;
     }
+
+    // For a read that bills nothing and changes nothing (asking whether a session finished, say), a connection that
+    // dropped part-way is as safe to try again as no connection at all. A reply from the server, refusal or not, is not
+    // the network.
+    public static bool IsTransient(Exception exception)
+    {
+        if (IsOffline(exception))
+            return true;
+        if (exception is HttpRequestException { StatusCode: not null })
+            return false;
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is SocketException or IOException)
+                return true;
+        }
+        return false;
+    }
 }

@@ -127,6 +127,14 @@ public sealed class PlaidClient : IPlaidClient
         return null;
     }
 
+    public async Task<PlaidLinkProgress> ReadLinkProgressAsync(string linkToken, CancellationToken cancellationToken)
+    {
+        var opts = options.Value;
+        var payload = new { client_id = opts.ClientId, secret = opts.Secret, link_token = linkToken };
+        using var document = await PostAsync("/link/token/get", payload, cancellationToken);
+        return PlaidLinkProgress.Read(document.RootElement);
+    }
+
     public async Task<PlaidLinkResult?> PollLinkResultAsync(
         string linkToken, int maxAttempts, BackoffScheduler backoff,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
@@ -139,7 +147,19 @@ public sealed class PlaidClient : IPlaidClient
         for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var result = await GetLinkResultAsync(linkToken, cancellationToken);
+            PlaidLinkResult? result;
+            try
+            {
+                result = await GetLinkResultAsync(linkToken, cancellationToken);
+            }
+            // Asking whether the session finished bills nothing and changes nothing, so a dropped connection or no
+            // network is one more "not yet", not the end of the check; only the last attempt's failure is thrown
+            // (log loop, week of 2026-12-20).
+            catch (Exception ex) when (attempt < maxAttempts - 1 && !cancellationToken.IsCancellationRequested &&
+                                       Storyworthtelling.Voice.Health.NetworkFailure.IsTransient(ex))
+            {
+                result = null;
+            }
             if (result is not null)
                 return result;
             // No token yet — wait out the propagation lag before the next read, but never after the last.

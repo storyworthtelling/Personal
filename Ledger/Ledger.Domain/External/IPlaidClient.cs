@@ -25,6 +25,11 @@ public interface IPlaidClient
     // institution once the user has finished connecting, or null while the session is still open.
     Task<PlaidLinkResult?> GetLinkResultAsync(string linkToken, CancellationToken cancellationToken);
 
+    // How the Hosted Link session went so far, in Plaid's codes only (PlaidLinkProgress), for the log when a
+    // connection has not finished. Read once, never retried; a client that cannot say answers None.
+    Task<PlaidLinkProgress> ReadLinkProgressAsync(string linkToken, CancellationToken cancellationToken) =>
+        Task.FromResult(PlaidLinkProgress.None);
+
     // Polls /link/token/get until the Hosted Link session yields a public_token or the attempt budget
     // is spent. Plaid populates item_add_results a short, variable time AFTER the OAuth redirect returns
     // — pronounced for app-to-app OAuth banks, where a single read the instant the owner

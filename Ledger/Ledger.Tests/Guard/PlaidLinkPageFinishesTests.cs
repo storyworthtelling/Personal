@@ -54,8 +54,9 @@ public class PlaidLinkPageFinishesTests
     [Fact]
     public void AnUnfinishedCheckLogsHowPlaidsSessionWent()
     {
-        var body = BodyOf(Source(), "private async Task TryFinishAsync(");
-        Assert.Contains("ReadLinkProgressAsync(", body);
-        Assert.Contains("Connect: Plaid session", body);
+        Assert.Contains("LogLinkProgressAsync()", BodyOf(Source(), "private async Task TryFinishAsync("));
+        var log = BodyOf(Source(), "private async Task LogLinkProgressAsync(");
+        Assert.Contains("ReadLinkProgressAsync(", log);
+        Assert.Contains("Connect: Plaid session", log);
     }
 }
