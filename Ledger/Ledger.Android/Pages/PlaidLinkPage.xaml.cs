@@ -67,6 +67,8 @@ public partial class PlaidLinkPage : LedgerBinderPage
     private string? hostedLinkUrl;
     private bool opened;
     private bool finishing;
+    // The check in flight; opening Chrome again stops it, since a check sent to the background loses its network.
+    private CancellationTokenSource? checking;
 
     // The connect as a sign-in trail (LOG-LOOP-PLAN.md §4.2), written to the log once it ends.
     private SignInTrail? trail;
@@ -434,6 +436,10 @@ public partial class PlaidLinkPage : LedgerBinderPage
         if (string.IsNullOrEmpty(hostedLinkUrl))
             return;
 
+        // Chrome takes the foreground, and a check left running behind it failed with no network (log loop, week of
+        // 2026-12-20). Stop it; coming back runs it again.
+        checking?.Cancel();
+
         try
         {
             logger.LogInformation("Connect: opening hosted link in Chrome (host={Host}).", HostOf(hostedLinkUrl));
@@ -474,6 +480,8 @@ public partial class PlaidLinkPage : LedgerBinderPage
 
         finishing = true;
         checkAgainButton.IsEnabled = false;
+        checking?.Dispose();
+        checking = new CancellationTokenSource();
 
         try
         {
@@ -484,9 +492,10 @@ public partial class PlaidLinkPage : LedgerBinderPage
             trail = (trail is { IsFinished: false } open ? open : PlaidLinkTrail.Start(DateTimeOffset.Now).Opened(DateTimeOffset.Now))
                 .CameBack(DateTimeOffset.Now);
             var result = await plaid.PollLinkResultAsync(
-                linkToken, ConnectPollAttempts, ConnectPollBackoff(), delay: null, CancellationToken.None);
+                linkToken, ConnectPollAttempts, ConnectPollBackoff(), delay: null, checking.Token);
             if (result is null)
             {
+                await LogLinkProgressAsync();
                 Trail(t => t.NoPublicToken(DateTimeOffset.Now, ConnectPollAttempts));
                 logger.LogInformation(
                     "Connect: no completed Link session after {Attempts} attempts; awaiting a retry.",
@@ -546,12 +555,45 @@ public partial class PlaidLinkPage : LedgerBinderPage
             RefreshWorker.RunNow(global::Android.App.Application.Context!);
             await Navigation.PopToRootAsync();
         }
+        catch (OperationCanceledException)
+        {
+            // Chrome was opened again mid-check: nothing failed, and coming back checks again.
+            logger.LogInformation("Connect: check stopped because Chrome opened again.");
+            finishing = false;
+        }
+        catch (Exception ex) when (Storyworthtelling.Voice.Health.NetworkFailure.IsTransient(ex))
+        {
+            // No network for the whole check: not a failed connection. The page keeps waiting, and the next return
+            // to Index (or Check again) asks Plaid again.
+            logger.LogWarning("Connect: Plaid couldn’t be reached to check the connection ({Type}); waiting for the next return.",
+                ex.GetType().Name);
+            finishing = false;
+            ShowFinishingUp();
+        }
         catch (Exception ex)
         {
             logger.LogError(ex, "Connect: failed to finish connecting.");
             finishing = false;
             ShowFinishingUp();
             ShowProblem($"Couldn’t finish connecting: {Storyworthtelling.Diagnostics.PlainError.Describe(ex, "Plaid")}");
+        }
+    }
+
+    // How Plaid's session went, in its own codes only (PlaidLinkProgress), so an unfinished connection says where it
+    // stopped: no session, the bank's sign-in left open, or an exit with its error code. Best-effort: a failed read
+    // is a line of its own and never the page's problem.
+    private async Task LogLinkProgressAsync()
+    {
+        if (linkToken is null)
+            return;
+        try
+        {
+            var progress = await plaid.ReadLinkProgressAsync(linkToken, CancellationToken.None);
+            logger.LogInformation("Connect: Plaid session {Progress}.", progress.Line());
+        }
+        catch (Exception ex)
+        {
+            logger.LogInformation("Connect: Plaid session couldn’t be read ({Type}).", ex.GetType().Name);
         }
     }
 

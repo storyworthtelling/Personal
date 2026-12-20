@@ -58,7 +58,7 @@ public class RemarkableStorageClient : IRemarkableClient
             request.Content.Headers.ContentLength = length;
 
             using var response = await httpClient.SendAsync(request, cancellationToken);
-            await EnsureSuccess(response, "upload", title);
+            await EnsureSuccess(response, "document-route", "upload", trail, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException && MemoryFailure.IsOutOfMemory(ex))
         {
@@ -81,11 +81,11 @@ public class RemarkableStorageClient : IRemarkableClient
         request.Headers.Add("rm-source", "RoR-Browser");
 
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        await EnsureSuccess(response, "folder create", name);
+        await EnsureSuccess(response, "document-route", "folder create", trail, cancellationToken);
 
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         return ReadCreatedId(body)
-            ?? throw new HttpRequestException($"reMarkable folder create for '{name}' returned no id.");
+            ?? throw new HttpRequestException("reMarkable folder create returned no id.");
     }
 
     public Task<IReadOnlyList<RemarkableDoc>> ListRecent() =>
@@ -97,8 +97,8 @@ public class RemarkableStorageClient : IRemarkableClient
         // live reMarkable cloud. The metadata listing is parsed tolerantly so a schema difference surfaces
         // as an empty/partial list rather than a crash.
         using var request = await CreateRequest(HttpMethod.Get, FilesUrl);
-        var response = await httpClient.SendAsync(request);
-        await EnsureSuccess(response, "list");
+        using var response = await httpClient.SendAsync(request);
+        await EnsureSuccess(response, "document-route", "list", trail);
 
         var json = await response.Content.ReadAsStringAsync();
         return ParseEntries(json).Select(e => new RemarkableDoc { Id = e.Id, Title = e.Title, PdfBytes = [] }).ToList();
@@ -123,11 +123,10 @@ public class RemarkableStorageClient : IRemarkableClient
 
     private async Task<RemarkableDoc?> DownloadViaDocumentRoute(RemarkableDoc match)
     {
-        var title = match.Title;
         using var request = await CreateRequest(HttpMethod.Get, $"{FilesUrl}/{match.Id}");
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/pdf"));
-        var response = await httpClient.SendAsync(request);
-        await EnsureSuccess(response, "download", title);
+        using var response = await httpClient.SendAsync(request);
+        await EnsureSuccess(response, "document-route", "download", trail);
 
         var bytes = await response.Content.ReadAsByteArrayAsync();
         return new RemarkableDoc { Id = match.Id, Title = match.Title, PdfBytes = bytes };
@@ -147,53 +146,23 @@ public class RemarkableStorageClient : IRemarkableClient
     private async Task TrashViaDocumentRoute(string docId)
     {
         using var request = await CreateRequest(HttpMethod.Delete, $"{FilesUrl}/{docId}");
-        var response = await httpClient.SendAsync(request);
-        await EnsureSuccess(response, "trash", docId);
+        using var response = await httpClient.SendAsync(request);
+        await EnsureSuccess(response, "document-route", "trash", trail);
     }
 
-    // What the next log needs to tell a wrong route from a wrong method: the request's method, its route with a
-    // document id left out, and — a 405 says so — the methods the route does take (the Allow header).
-    private static string CallShape(HttpResponseMessage response)
-    {
-        var request = response.RequestMessage;
-        if (request?.RequestUri is null)
-            return string.Empty;
-
-        var path = RemarkableTrail.Route(request.RequestUri.AbsolutePath);
-
-        var allowed = response.Content.Headers.Allow.Count > 0
-            ? $"; allows {string.Join(", ", response.Content.Headers.Allow)}"
-            : string.Empty;
-        return $" [{request.Method} {path}{allowed}]";
-    }
-
-    // Throws on a non-success response, INCLUDING the response body in the message. reMarkable returns a
-    // short explanation in the body (e.g. why a 405/400 was refused); dropping it left every failure a bare
-    // status code with no way to tell a stale endpoint from a rejected payload from a bad token — which is
-    // exactly what made the Canonizer delivery gap (D-04) impossible to diagnose from the device.
-    internal static async Task EnsureSuccess(HttpResponseMessage response, string action, string? subject = null)
+    // Throws on a non-success response. The log gets the cloud's whole reply (RemarkableReply: the method, the route without
+    // ids, the status and reason, the header names, the body, redacted), once, as a problem line on the trail, and the
+    // exception carries it after PlainError's log-only mark, so a caller that logs the message has it too and a screen
+    // still says only the status. No subject is named: a document's title or id never reaches a log.
+    internal static async Task EnsureSuccess(
+        HttpResponseMessage response, string layer, string action, Action<bool, string>? trail, CancellationToken cancellation = default)
     {
         if (response.IsSuccessStatusCode)
             return;
 
-        var body = string.Empty;
-        try
-        {
-            body = (await response.Content.ReadAsStringAsync()).Trim();
-        }
-        catch
-        {
-            // The body is best-effort diagnostics; never let reading it mask the real status.
-        }
-
-        const int maxBody = 500;
-        var snippet = body.Length > maxBody ? string.Concat(body.AsSpan(0, maxBody), "…") : body;
-        var forClause = string.IsNullOrEmpty(subject) ? string.Empty : $" for '{subject}'";
-        var detail = snippet.Length > 0 ? $" — {snippet}" : string.Empty;
-        throw new HttpRequestException(
-            $"reMarkable {action} failed: {(int)response.StatusCode} ({response.StatusCode}){forClause}{CallShape(response)}{detail}",
-            inner: null,
-            response.StatusCode);
+        var reply = await RemarkableReply.ReadAsync(response, cancellation);
+        trail?.Invoke(true, $"REMARKABLE {layer} {action}: {reply}");
+        throw RemarkableReply.Refused($"reMarkable {action} failed", response, reply);
     }
 
     // Passed where the document route is already known to refuse: the fallback goes straight to the sync route.
@@ -225,11 +194,11 @@ public class RemarkableStorageClient : IRemarkableClient
             catch (HttpRequestException failure) when (RouteIsMissing(failure))
             {
                 refusal = failure;
+                // The refusal itself, with the cloud's reply, is already on the trail (EnsureSuccess).
                 var firstTime = remember && routes.Refuse(failure);
                 if (firstTime || !remember)
                 {
-                    trail?.Invoke(true, RemarkableTrail.Failure("document-route", operation, (int)failure.StatusCode!, operation == "trash" ? "DELETE" : "GET", "/doc/v2/files", allow: null, body: null)
-                        + "; trying the sync route");
+                    trail?.Invoke(false, $"REMARKABLE {operation}: the document route refused it (HTTP {(int)failure.StatusCode!}); trying the sync route");
                 }
             }
         }
@@ -266,7 +235,7 @@ public class RemarkableStorageClient : IRemarkableClient
     {
         using var request = await CreateRequest(HttpMethod.Get, FilesUrl, cancellationToken);
         using var response = await httpClient.SendAsync(request, cancellationToken);
-        await EnsureSuccess(response, "list");
+        await EnsureSuccess(response, "document-route", "list", trail, cancellationToken);
 
         var json = await response.Content.ReadAsStringAsync(cancellationToken);
         return ParseEntries(json)

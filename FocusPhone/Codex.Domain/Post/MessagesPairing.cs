@@ -9,6 +9,12 @@ public enum PairingFailure
     NoPhone,
     PhoneNotResponding,
     SignedOut,
+    /// <summary>Messages on the phone hasn't been seen on this account lately (libgm's phone inactive or not found).</summary>
+    PhoneInactive,
+    /// <summary>Google's 403 "The caller does not have permission" with its security-check code (TachyonError 49).</summary>
+    AttestationRequired,
+    /// <summary>Google's 403 "The caller does not have permission": this account may not pair with Messages for Web.</summary>
+    NotPermitted,
     Other,
 }
 
@@ -41,10 +47,32 @@ public static class MessagesPairing
         PairingFailure.PhoneNotResponding => "Google Messages on this phone didn’t answer. "
             + "Check the phone is online, then try again.",
         PairingFailure.SignedOut => "Google didn’t accept the sign-in. Sign in again.",
+        PairingFailure.PhoneInactive => "Google Messages on this phone hasn’t been seen on this account lately. "
+            + "Open Google Messages, check Device pairing uses the same Google account, then try again.",
+        PairingFailure.AttestationRequired => "Google asked for a security check the sign-in couldn’t pass. "
+            + "Open Google Messages on this phone, then sign in again here.",
+        PairingFailure.NotPermitted => "Google won’t let this account pair with Messages for Web. "
+            + "Work, school and supervised accounts often can’t, so sign in with the personal Google account Messages uses.",
         _ => "The pairing didn’t finish. Try again; Diagnostics has the details.",
     };
 
-    public static bool WorthRetrying(PairingFailure failure) => failure != PairingFailure.NoPhone;
+    public static bool WorthRetrying(PairingFailure failure) =>
+        failure is not (PairingFailure.NoPhone or PairingFailure.NotPermitted);
+
+    /// <summary>
+    /// The reason of a pairing that would not start. The bridge prefixes the failure with its
+    /// reason code (bridge.go's pairingReason), as in "notPermitted: starting …"; anything
+    /// else, such as a config fetch that failed first, is Other.
+    /// </summary>
+    public static PairingFailure ReasonOf(string? message)
+    {
+        var text = message ?? string.Empty;
+        var colon = text.IndexOf(':');
+        var code = colon > 0 ? text[..colon] : string.Empty;
+        return BridgeEvents.Read(
+            System.Text.Json.JsonSerializer.Serialize(new { type = "pairFailed", reason = code }))  // not copy: a wire word
+            is BridgePairFailed failed ? failed.Reason : PairingFailure.Other;
+    }
 }
 
 /// <summary>The one line Settings shows about texting.</summary>

@@ -199,6 +199,9 @@ public static class BridgeEvents
         "noDevices" => PairingFailure.NoPhone,
         "phoneNotResponding" => PairingFailure.PhoneNotResponding,
         "signedOut" => PairingFailure.SignedOut,
+        "phoneInactive" => PairingFailure.PhoneInactive,
+        "attestationRequired" => PairingFailure.AttestationRequired,
+        "notPermitted" => PairingFailure.NotPermitted,
         _ => PairingFailure.Other,
     };
 

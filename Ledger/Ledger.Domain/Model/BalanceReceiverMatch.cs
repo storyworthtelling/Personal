@@ -11,6 +11,11 @@ public enum BalanceMatchSource
     /// cref="WorkStatus.Failed"/>) — offered only as a staleness fallback, never over a Plaid
     /// connection that is still refreshing on its own.</summary>
     Plaid,
+
+    /// <summary>A Plaid-connected institution that is still refreshing on its own. Last in the precedence: Plaid
+    /// already holds this balance, so a statement for it is kept without changing the account, which tells Post it
+    /// may file the mail rather than offer it again every pass.</summary>
+    Current,
 }
 
 /// <summary>One account a receipt's merchant name COULD refer to, reduced to just what the match
@@ -49,6 +54,14 @@ public static class BalanceReceiverMatch
         var plaid = candidates.FirstOrDefault(c =>
             c.Source == BalanceMatchSource.Plaid &&
             string.Equals(c.MatchName, merchantName, StringComparison.OrdinalIgnoreCase));
-        return plaid?.AccountId;
+        if (plaid is not null)
+        {
+            return plaid.AccountId;
+        }
+
+        var current = candidates.FirstOrDefault(c =>
+            c.Source == BalanceMatchSource.Current &&
+            string.Equals(c.MatchName, merchantName, StringComparison.OrdinalIgnoreCase));
+        return current?.AccountId;
     }
 }

@@ -27,6 +27,12 @@ namespace Post;
 /// "Confirm in Google Messages" opens it. Messages runs under a Flyleaf block (a block only
 /// keeps it off the shelf), so it opens from here.</para>
 ///
+/// <para><b>Google's security check.</b> Google refuses the pairing call (403 "The caller does
+/// not have permission") unless it carries a BotGuard token, which only a real page can make.
+/// Once the page has landed on Messages, libgm's own script runs in it (<see cref="BotGuardMint"/>)
+/// and its token goes to the bridge with the cookies. The page stays loaded, out of sight,
+/// while it does, so a Try again makes a fresh token.</para>
+///
 /// <para>One status sentence carries the flow (§6: no spinners); success is the sentence
 /// changing (§5: no success toast).</para>
 /// </summary>
@@ -57,6 +63,7 @@ public class MessagesPairingActivity : Activity
     private FrameLayout webHost = null!;
     private LinearLayout barSlot = null!;
     private KeyAction? pairing;
+    private readonly HashSet<string> visitedHosts = new(StringComparer.OrdinalIgnoreCase);
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
@@ -121,6 +128,7 @@ public class MessagesPairingActivity : Activity
         cookiesJson = null;
         Show(Step.SigningIn, MessagesPairing.SigningIn);
         CookieManager.Instance?.RemoveAllCookies(null);
+        visitedHosts.Clear();
 
         web?.Destroy();
         web = new WebView(this);
@@ -132,6 +140,7 @@ public class MessagesPairingActivity : Activity
         // Google's sign-in sets its cookies across google.com and youtube.com in one flow.
         CookieManager.Instance?.SetAcceptThirdPartyCookies(web, true);
         webHost.RemoveAllViews();
+        webHost.Visibility = ViewStates.Visible;
         webHost.AddView(web);
         web.LoadUrl(MessagesSignIn.StartUrl.AbsoluteUri);
     }
@@ -145,9 +154,10 @@ public class MessagesPairingActivity : Activity
         }
         CookieManager.Instance?.Flush();
         var cookies = MessagesSignIn.Read(CookieManager.Instance?.GetCookie(MessagesSignIn.CookieUrl));
+        // Names only: the values are the account's sign-in.
+        PostDiagnostics.LogInfo("Bridge", "Messages sign-in finished; " + cookies.NamesLine());
         if (!cookies.IsComplete)
         {
-            // Names only: the values are the account's sign-in.
             PostDiagnostics.LogWarning("Bridge", "Messages sign-in came back without " + string.Join(", ", cookies.Missing));
             pairing?.Failed("the sign-in didn’t leave the pairing cookies");
             Show(Step.Failed, MessagesPairing.SignInIncomplete(cookies.Missing));
@@ -164,14 +174,79 @@ public class MessagesPairingActivity : Activity
             BeginSignIn();
             return;
         }
-        webHost.RemoveAllViews();
+        // Out of sight, not taken down: the page makes Google's security-check token.
+        webHost.Visibility = ViewStates.Gone;
         Show(Step.Starting, MessagesPairing.Starting);
+        MakeBotGuardToken(token => StartBridgePairing(json, token));
+    }
+
+    // Runs libgm's script in the signed-in page and hands on its token ("" when none was made:
+    // the bridge then tries without one, and Google's refusal says a check was wanted).
+    private void MakeBotGuardToken(Action<string> then)
+    {
+        var page = web;
+        var script = GmBridgeClient.BotGuardScript();
+        if (page is null || script.Length == 0)
+        {
+            PostDiagnostics.LogWarning("Bridge", "BOTGUARD skipped: " + (page is null ? "no sign-in page" : "no script"));
+            then(string.Empty);
+            return;
+        }
+        var deadline = DateTime.UtcNow + BotGuardMint.Patience;
+        var settled = false;
+        void Finish(BotGuardRead read)
+        {
+            if (settled || page != web || step != Step.Starting)
+            {
+                return;
+            }
+            settled = true;
+            var line = BotGuardMint.Line(read.Outcome);
+            if (read.Outcome == BotGuardOutcome.Made)
+            {
+                PostDiagnostics.LogInfo("Bridge", line);
+            }
+            else
+            {
+                PostDiagnostics.LogWarning("Bridge", line);
+            }
+            then(read.TokenJson);
+        }
+        void PollOnce()
+        {
+            if (settled || page != web)
+            {
+                return;
+            }
+            page.EvaluateJavascript(BotGuardMint.Poll, new ScriptValue(raw =>
+            {
+                var read = BotGuardMint.Read(raw);
+                if (read.Outcome != BotGuardOutcome.Pending)
+                {
+                    Finish(read);
+                }
+                else if (DateTime.UtcNow >= deadline)
+                {
+                    Finish(new BotGuardRead(BotGuardOutcome.TimedOut, string.Empty));
+                }
+                else
+                {
+                    page.PostDelayed(PollOnce, (long)BotGuardMint.PollEvery.TotalMilliseconds);
+                }
+            }));
+        }
+        page.EvaluateJavascript(BotGuardMint.Start(script), null);
+        page.PostDelayed(PollOnce, (long)BotGuardMint.PollEvery.TotalMilliseconds);
+    }
+
+    private void StartBridgePairing(string json, string botGuardToken)
+    {
         var bridge = GmBridgeClient.Shared(this);
         Task.Run(() =>
         {
             try
             {
-                var picked = bridge.StartPairing(json);
+                var picked = bridge.StartPairing(json, botGuardToken);
                 RunOnUiThread(() =>
                 {
                     emoji = picked;
@@ -181,16 +256,12 @@ public class MessagesPairingActivity : Activity
             catch (Exception e)
             {
                 PostDiagnostics.LogWarning("Bridge", "Pairing with Google Messages would not start", e);
-                var reason = ReasonOf(e.Message);
+                var reason = MessagesPairing.ReasonOf(e.Message);
+                PostDiagnostics.LogWarning("Bridge", "Pairing refused: " + reason);
                 RunOnUiThread(() => Fail(reason));
             }
         });
     }
-
-    // The bridge prefixes a start failure with its reason code (bridge.go's pairingReason).
-    private static PairingFailure ReasonOf(string? message) =>
-        BridgeEvents.Read($$"""{"type":"pairFailed","reason":"{{(message ?? string.Empty).Split(':')[0]}}"}""")
-            is BridgePairFailed failed ? failed.Reason : PairingFailure.Other;
 
     private void OnPairingChanged(BridgeEvent outcome) => RunOnUiThread(() =>
     {
@@ -282,6 +353,11 @@ public class MessagesPairingActivity : Activity
             }
             if (MessagesSignIn.AllowsNavigation(url))
             {
+                // Each host once a sign-in, so the log shows which hosts Google's sign-in uses.
+                if (owner.visitedHosts.Add(url.Host))
+                {
+                    PostDiagnostics.LogInfo("Bridge", "The Messages sign-in page went to " + url.Host);
+                }
                 return false;
             }
             // Host only — the rest of a sign-in URL can carry account details.
@@ -298,6 +374,12 @@ public class MessagesPairingActivity : Activity
             }
         }
     }
+}
+
+/// <summary>The value a script evaluated in the sign-in page hands back, as the web view gives it (JSON).</summary>
+internal sealed class ScriptValue(Action<string?> received) : Java.Lang.Object, IValueCallback
+{
+    public void OnReceiveValue(Java.Lang.Object? value) => received(value?.ToString());
 }
 
 /// <summary>

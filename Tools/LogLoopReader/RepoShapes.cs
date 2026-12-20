@@ -65,7 +65,8 @@ public static class KeyShapes
             foreach (Match match in pattern.Matches(text))
             {
                 var value = match.Groups["v"].Success ? match.Groups["v"].Value : match.Value;
-                if (!LooksLikeACheck(kind, value))
+                var at = match.Groups["v"].Success ? match.Groups["v"].Index : match.Index;
+                if (!LooksLikeACheck(kind, value) && !IsModuleChecksum(text, at))
                 {
                     findings.Add(new ShapeFinding(LineOf(text, match.Index), kind));
                 }
@@ -106,6 +107,13 @@ public static class KeyShapes
 
         return false;
     }
+
+    /// <summary>
+    /// A Go module checksum (go.sum's <c>h1:</c> and base64 of a SHA-256): published for every module version, so a
+    /// checksum, not a key.
+    /// </summary>
+    private static bool IsModuleChecksum(string text, int valueStart) =>
+        valueStart >= 3 && string.CompareOrdinal(text, valueStart - 3, "h1:", 0, 3) == 0;
 
     /// <summary>12+ characters, no spaces, a letter and a digit, capitals plus digits at least 30% of it, and not mostly words.</summary>
     internal static bool LooksRandom(string value)

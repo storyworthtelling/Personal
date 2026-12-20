@@ -134,6 +134,9 @@ public class NoKeysTests
         yield return ["actions/checkout@v4 and a 40-hex commit id " + string.Concat(Enumerable.Repeat("ab12", 10))];
         yield return ["sha256 of the cover is " + string.Concat(Enumerable.Repeat("0a1b2c3d", 8))];
         yield return ["a tight ladder of risk-adjusted task-lists"];
+        // A go.sum line: a module's published checksum (h1: and base64), not a key.
+        yield return ["github.com/example/module v1.2.3 h1:" + "Y58oyj3AT4RCenI" + "/lSvhwexgC" + "+NSVTIJ3seZv" + "2GcEnc="];
+        yield return ["github.com/example/module v1.2.3/go.mod h1:" + "AbC12dEf34GhI" + "56jKl78MnO90" + "pQr12StU34vWx56YzA="];
     }
 
     [Theory]

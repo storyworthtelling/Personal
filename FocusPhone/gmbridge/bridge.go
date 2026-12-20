@@ -12,7 +12,7 @@
 //
 //	./build.sh
 //
-// Written against libgm as vendored by go.mau.fi/mautrix-gmessages v0.6.4, and
+// Written against libgm as vendored by go.mau.fi/mautrix-gmessages v0.2612.0, and
 // against that module's own connector (pkg/connector) for the order of calls
 // libgm expects: FetchConfig before StartGaiaPairing, Disconnect after
 // FinishGaiaPairing, a fresh Connect on the saved session. libgm tracks
@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"sync"
 
@@ -34,6 +35,7 @@ import (
 	"go.mau.fi/mautrix-gmessages/pkg/libgm"
 	"go.mau.fi/mautrix-gmessages/pkg/libgm/events"
 	"go.mau.fi/mautrix-gmessages/pkg/libgm/gmproto"
+	"go.mau.fi/util/exhttp"
 )
 
 // EventHandler receives every bridge event as one JSON document. The shapes are
@@ -42,7 +44,7 @@ import (
 //	{"type":"message", ...message fields...}
 //	{"type":"conversation", ...conversation fields...}
 //	{"type":"paired","session":"..."}
-//	{"type":"pairFailed","reason":"wrongEmoji|cancelled|timeout|noDevices|phoneNotResponding|signedOut|other","error":"..."}
+//	{"type":"pairFailed","reason":"wrongEmoji|cancelled|timeout|noDevices|phoneNotResponding|phoneInactive|signedOut|attestationRequired|notPermitted|other","error":"..."}
 //	{"type":"sessionChanged","session":"..."}
 //	{"type":"loggedOut","reason":"..."}
 //	{"type":"connection","state":"ready|listenError|recovered|phoneNotResponding|phoneResponding|inactive|active|fatal","error":"..."}
@@ -80,19 +82,34 @@ func NewBridge(sessionJson string, handler EventHandler) (*Bridge, error) {
 		sims:        map[string]*gmproto.SIMCard{},
 		selfIDs:     map[string]bool{},
 	}
-	b.client = libgm.NewClient(authData, nil, zerolog.Nop())
+	b.client = libgm.NewClient(authData, nil, zerolog.Nop(), exhttp.SensibleClientSettings)
 	b.client.SetEventHandler(b.handleEvent)
 	return b, nil
 }
 
+// BotGuardScript is the script libgm's own login runs in the sign-in web view, on
+// messages.google.com, to answer Google's security check (a BotGuard token). Post
+// runs it in its sign-in page and hands the result to StartGoogleAccountPairing.
+// It comes from libgm so it always matches the libgm this bridge is built with.
+func BotGuardScript() string {
+	return libgm.BotGuardExtractJS
+}
+
 // StartGoogleAccountPairing pairs with the Google account whose messages.google.com
 // sign-in cookies are given (a JSON object of name → value, read by Post from its
-// own sign-in page). Returns the emoji the owner must pick in Google Messages;
-// the outcome arrives later as a "paired" or "pairFailed" event.
-func (b *Bridge) StartGoogleAccountPairing(oauthCookiesJson string) (string, error) {
+// own sign-in page), with the BotGuard token BotGuardScript made there ("" when it
+// made none). Returns the emoji the owner must pick in Google Messages; the outcome
+// arrives later as a "paired" or "pairFailed" event.
+func (b *Bridge) StartGoogleAccountPairing(oauthCookiesJson string, botGuardJson string) (string, error) {
 	var cookies map[string]string
 	if err := json.Unmarshal([]byte(oauthCookiesJson), &cookies); err != nil {
 		return "", fmt.Errorf("parsing pairing cookies: %w", err)
+	}
+	// A token the page could not make is no token: Google may not ask for one, and
+	// when it does the refusal says so (attestationRequired).
+	token, tokenErr := libgm.ParseBotGuardToken(botGuardJson)
+	if tokenErr != nil {
+		token = nil
 	}
 	b.client.AuthData.SetCookies(cookies)
 
@@ -101,7 +118,7 @@ func (b *Bridge) StartGoogleAccountPairing(oauthCookiesJson string) (string, err
 		cancel()
 		return "", fmt.Errorf("fetching the Messages config before pairing: %w", err)
 	}
-	emoji, session, err := b.client.StartGaiaPairing(ctx)
+	emoji, session, err := b.client.StartGaiaPairing(ctx, ctx, token)
 	if err != nil {
 		cancel()
 		b.client.Disconnect()
@@ -148,7 +165,7 @@ func pairingReason(err error) string {
 	switch {
 	case errors.Is(err, libgm.ErrIncorrectEmoji):
 		return "wrongEmoji"
-	case errors.Is(err, libgm.ErrPairingCancelled):
+	case errors.Is(err, libgm.ErrPairingCancelled), errors.Is(err, libgm.ErrPairingSuperseded):
 		return "cancelled"
 	case errors.Is(err, libgm.ErrPairingTimeout), errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
@@ -156,8 +173,16 @@ func pairingReason(err error) string {
 		return "noDevices"
 	case errors.Is(err, libgm.ErrPairingInitTimeout):
 		return "phoneNotResponding"
+	case errors.Is(err, libgm.ErrPhoneInactive), errors.Is(err, libgm.ErrPhoneNotFound):
+		return "phoneInactive"
 	case errors.Is(err, events.ErrInvalidCredentials):
 		return "signedOut"
+	// Google's two 403 "The caller does not have permission" refusals. The security
+	// check is the narrower one (it also matches ErrCallerNoPermission), so it goes first.
+	case errors.Is(err, events.ErrAttestationRequired):
+		return "attestationRequired"
+	case errors.Is(err, events.ErrCallerNoPermission):
+		return "notPermitted"
 	default:
 		return "other"
 	}
@@ -165,7 +190,7 @@ func pairingReason(err error) string {
 
 // Connect starts listening on an already-paired session.
 func (b *Bridge) Connect() error {
-	if err := b.client.Connect(); err != nil {
+	if err := b.client.Connect(context.Background()); err != nil {
 		return fmt.Errorf("connecting gmbridge: %w", err)
 	}
 	return nil
@@ -185,7 +210,7 @@ func (b *Bridge) IsConnected() bool {
 // TakeOver makes this the active Messages-for-Web session again after another
 // browser took it (Messages lets one web session be active at a time).
 func (b *Bridge) TakeOver() error {
-	if err := b.client.SetActiveSession(); err != nil {
+	if err := b.client.SetActiveSession(context.Background()); err != nil {
 		return fmt.Errorf("taking the active session back: %w", err)
 	}
 	return nil
@@ -226,7 +251,7 @@ func (b *Bridge) SendText(conversationID string, text string) error {
 	req.MessagePayload.MessagePayloadContent = &gmproto.MessagePayloadContent{
 		MessageContent: &gmproto.MessageContent{Content: text},
 	}
-	resp, err := b.client.SendMessage(req)
+	resp, err := b.client.SendMessage(context.Background(), req)
 	if err != nil {
 		return fmt.Errorf("sending to conversation %s: %w", conversationID, err)
 	}
@@ -239,7 +264,7 @@ func (b *Bridge) SendText(conversationID string, text string) error {
 // SendMedia sends an image (or other file) to a conversation: it uploads the
 // bytes, then sends a message carrying the uploaded media.
 func (b *Bridge) SendMedia(conversationID string, data []byte, fileName string, mime string) error {
-	media, err := b.client.UploadMedia(data, fileName, mime)
+	media, err := b.client.UploadMedia(context.Background(), data, fileName, mime)
 	if err != nil {
 		return fmt.Errorf("uploading media: %w", err)
 	}
@@ -247,7 +272,7 @@ func (b *Bridge) SendMedia(conversationID string, data []byte, fileName string, 
 	req.MessagePayload.MessageInfo = []*gmproto.MessageInfo{{
 		Data: &gmproto.MessageInfo_MediaContent{MediaContent: media},
 	}}
-	resp, err := b.client.SendMessage(req)
+	resp, err := b.client.SendMessage(context.Background(), req)
 	if err != nil {
 		return fmt.Errorf("sending media to conversation %s: %w", conversationID, err)
 	}
@@ -276,7 +301,7 @@ func (b *Bridge) StartConversation(numbersJson string, groupName string) (string
 	if len(numbers) > 1 && groupName != "" {
 		req.RCSGroupName = &groupName
 	}
-	resp, err := b.client.GetOrCreateConversation(req)
+	resp, err := b.client.GetOrCreateConversation(context.Background(), req)
 	if err != nil {
 		return "", fmt.Errorf("starting a conversation with %d number(s): %w", len(numbers), err)
 	}
@@ -290,7 +315,7 @@ func (b *Bridge) StartConversation(numbersJson string, groupName string) (string
 
 // DeleteMessage deletes a message in Google Messages (and so on the phone).
 func (b *Bridge) DeleteMessage(messageID string) error {
-	resp, err := b.client.DeleteMessage(messageID)
+	resp, err := b.client.DeleteMessage(context.Background(), messageID)
 	if err != nil {
 		return fmt.Errorf("deleting message %s: %w", messageID, err)
 	}
@@ -302,7 +327,7 @@ func (b *Bridge) DeleteMessage(messageID string) error {
 
 // MarkRead marks a conversation read up to and including messageID.
 func (b *Bridge) MarkRead(conversationID string, messageID string) error {
-	if err := b.client.MarkRead(conversationID, messageID); err != nil {
+	if err := b.client.MarkRead(context.Background(), conversationID, messageID); err != nil {
 		return fmt.Errorf("marking conversation %s read: %w", conversationID, err)
 	}
 	return nil
@@ -311,7 +336,10 @@ func (b *Bridge) MarkRead(conversationID string, messageID string) error {
 // ListConversations returns the most recent inbox conversations as a JSON array
 // of conversation documents.
 func (b *Bridge) ListConversations(count int) (string, error) {
-	resp, err := b.client.ListConversations(count, gmproto.ListConversationsRequest_INBOX)
+	resp, err := b.client.ListConversations(context.Background(), &gmproto.ListConversationsRequest{
+		Count:  int64(count),
+		Folder: gmproto.ListConversationsRequest_INBOX,
+	})
 	if err != nil {
 		return "", fmt.Errorf("listing conversations: %w", err)
 	}
@@ -326,7 +354,7 @@ func (b *Bridge) ListConversations(count int) (string, error) {
 // FetchMessages returns up to count of a conversation's most recent messages as a
 // JSON array of message documents (newest first, as Messages returns them).
 func (b *Bridge) FetchMessages(conversationID string, count int64) (string, error) {
-	resp, err := b.client.FetchMessages(conversationID, count, nil)
+	resp, err := b.client.FetchMessages(context.Background(), conversationID, count, nil)
 	if err != nil {
 		return "", fmt.Errorf("fetching messages of conversation %s: %w", conversationID, err)
 	}
@@ -344,9 +372,14 @@ func (b *Bridge) DownloadMedia(mediaID string, keyBase64 string) ([]byte, error)
 	if err != nil {
 		return nil, fmt.Errorf("reading the decryption key of media %s: %w", mediaID, err)
 	}
-	data, err := b.client.DownloadMedia(mediaID, key)
+	body, err := b.client.DownloadMedia(context.Background(), mediaID, key)
 	if err != nil {
 		return nil, fmt.Errorf("downloading media %s: %w", mediaID, err)
+	}
+	defer body.Close()
+	data, err := io.ReadAll(body)
+	if err != nil {
+		return nil, fmt.Errorf("reading media %s: %w", mediaID, err)
 	}
 	return data, nil
 }

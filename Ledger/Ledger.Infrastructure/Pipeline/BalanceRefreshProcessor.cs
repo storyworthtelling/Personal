@@ -106,6 +106,13 @@ public sealed class BalanceRefreshProcessor : IPipelineStep
                 soonestWait = ProcessResult.Waiting(wait, nextRelease.Id);
         }
 
+        // A wait longer than the longest backoff is the schedule (the next day's refresh, a failed bank's day, a
+        // release's hours), not something this cycle should sit out or retry for: the cycle is done, and the daily run
+        // or opening Index picks it up. Returned as Waiting, the runner called it RateLimited, every cycle asked
+        // WorkManager to retry, and the household snapshot was never published (log loop, week of 2026-12-20).
+        if (soonestWait is { } waiting && waiting.Wait > TimeSpan.FromSeconds(options.MaxDelaySeconds))
+            return ProcessResult.Idle;
+
         return soonestWait ?? ProcessResult.Idle;
     }
 

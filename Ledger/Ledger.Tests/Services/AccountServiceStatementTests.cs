@@ -92,4 +92,77 @@ public class AccountServiceStatementTests
 
         Assert.Null(await service.ReceiveStatementAsync("Evergreen Home Lending", null, null, null, null, default));
     }
+
+    // Log loop, week of 2026-12-20: a statement for a bank that is linked and refreshing on its own matched nothing, so
+    // Index never answered Kept, Post never filed it, and it was offered again every sort pass (81 times in a week).
+    // Plaid already holds that balance, so the statement is kept and nothing on the account changes.
+    private static async Task<Guid> LinkedAsync(TestDatabase db, WorkStatus status)
+    {
+        await using var context = db.CreateDbContext();
+        var institution = new Institution
+        {
+            Name = "Redwood Bank", AccessToken = "token-redwood", CreatedAtUtc = Now.UtcDateTime,
+            LastRefreshedUtc = Now, RefreshStatus = status,
+        };
+        institution.Accounts.Add(new Account
+        {
+            Name = "Bluebird Visa", Kind = AccountKind.Credit, CurrentBalance = 400m,
+            NextPaymentAmount = 25m, IsoCurrencyCode = "USD",
+        });
+        context.Institutions.Add(institution);
+        await context.SaveChangesAsync();
+        return institution.Accounts.Single().Id;
+    }
+
+    [Fact]
+    public async Task AStatementForALinkedBankThatIsUpToDateIsKeptAndChangesNothing()
+    {
+        using var db = new TestDatabase();
+        var service = new AccountService(db, new FakeClock(Now));
+        var id = await LinkedAsync(db, WorkStatus.Completed);
+
+        var placed = await service.ReceiveStatementAsync("Redwood Bank", 999m, new DateOnly(2026, 12, 1), 60m, new DateOnly(2026, 12, 28), default);
+
+        Assert.NotNull(placed);
+        Assert.Null(placed!.Balance);
+        var account = await LoadAsync(db, id);
+        Assert.Equal(400m, account.CurrentBalance);
+        Assert.Equal(25m, account.NextPaymentAmount);
+    }
+
+    [Fact]
+    public async Task AStatementForALinkedBankThatHasGoneStaleStillUpdatesIt()
+    {
+        using var db = new TestDatabase();
+        var service = new AccountService(db, new FakeClock(Now));
+        var id = await LinkedAsync(db, WorkStatus.Failed);
+
+        var placed = await service.ReceiveStatementAsync("Redwood Bank", 999m, new DateOnly(2026, 12, 1), null, null, default);
+
+        Assert.NotNull(placed!.Balance);
+        Assert.Equal(999m, (await LoadAsync(db, id)).CurrentBalance);
+    }
+
+    [Fact]
+    public async Task AHandEnteredAccountStillWinsOverAnUpToDateLinkedBankOfTheSameName()
+    {
+        var (db, service, manualId) = await CarLoanAsync();
+        using var owned = db;
+        await using (var context = db.CreateDbContext())
+        {
+            var linked = new Institution
+            {
+                Name = "Evergreen Home Lending", AccessToken = "token-evergreen", CreatedAtUtc = Now.UtcDateTime,
+                RefreshStatus = WorkStatus.Completed,
+            };
+            linked.Accounts.Add(new Account { Name = "Other loan", Kind = AccountKind.Loan, CurrentBalance = 1m, IsoCurrencyCode = "USD" });
+            context.Institutions.Add(linked);
+            await context.SaveChangesAsync();
+        }
+
+        var placed = await service.ReceiveStatementAsync("Evergreen Home Lending", 11_000m, new DateOnly(2026, 12, 1), null, null, default);
+
+        Assert.Equal(11_000m, (await LoadAsync(db, manualId)).CurrentBalance);
+        Assert.NotNull(placed!.Balance);
+    }
 }

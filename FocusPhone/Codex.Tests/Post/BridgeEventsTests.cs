@@ -88,6 +88,9 @@ public class BridgeEventsTests
     [InlineData("noDevices", PairingFailure.NoPhone)]
     [InlineData("phoneNotResponding", PairingFailure.PhoneNotResponding)]
     [InlineData("signedOut", PairingFailure.SignedOut)]
+    [InlineData("phoneInactive", PairingFailure.PhoneInactive)]
+    [InlineData("attestationRequired", PairingFailure.AttestationRequired)]
+    [InlineData("notPermitted", PairingFailure.NotPermitted)]
     [InlineData("other", PairingFailure.Other)]
     [InlineData("something new", PairingFailure.Other)]
     public void EveryPairingReasonHasAName(string reason, PairingFailure expected)

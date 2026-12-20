@@ -21,7 +21,10 @@ public sealed partial record LoopHealth(
     IReadOnlyList<DroppedSegments> Dropped,
     IReadOnlyList<MissedWorker> MissedWorkers)
 {
-    /// <summary>Starts with no finish, threw or stopped line before the worker's next start or the end of the week.</summary>
+    /// <summary>
+    /// Runs whose start was never matched by a finish, throw, stop or skip before the process launched again or the
+    /// week's lines ended. Runs of one worker may overlap, so they are counted, not flagged.
+    /// </summary>
     public IReadOnlyList<UnfinishedRuns> Unfinished { get; init; } = [];
 
     /// <summary>
@@ -52,52 +55,107 @@ public sealed partial record LoopHealth(
             ["foreword"] = [("DeliveryWorker", TimeSpan.FromDays(1))],
         };
 
+    /// <summary>WorkManager stops a run at ten minutes; past this, a run with no end line did not end.</summary>
+    public static readonly TimeSpan LongestRun = TimeSpan.FromMinutes(20);
+
     public static LoopHealth From(IReadOnlyList<LogBatch> batches)
     {
         var dropped = new List<DroppedSegments>();
         var runs = new Dictionary<(string App, string Phone, string Worker), List<DateTimeOffset>>();
         var spans = new Dictionary<(string App, string Phone), (DateTimeOffset First, DateTimeOffset Last)>();
-        var open = new Dictionary<(string App, string Phone, string Worker), bool>();
+        // Runs started and not yet ended, each by its start: a one-shot can start while the periodic run is still going.
+        var open = new Dictionary<(string App, string Phone, string Worker), List<DateTimeOffset?>>();
         var unfinished = new Dictionary<(string App, string Phone, string Worker), int>();
 
-        foreach (var batch in batches)
+        // A restart closes every open run; the end of the lines closes only those started longer ago than a run may
+        // last (the worker sealing this very batch is always still running when its lines end).
+        void CloseAsUnfinished(string app, string phone, DateTimeOffset? linesEnd = null)
+        {
+            foreach (var key in open.Keys.Where(k => k.App == app && k.Phone == phone && open[k].Count > 0).ToList())
+            {
+                var cut = open[key].Count(start =>
+                    linesEnd is not { } end || start is not { } begun || end - begun > LongestRun);
+                if (cut > 0)
+                {
+                    unfinished[key] = unfinished.GetValueOrDefault(key) + cut;
+                }
+                open[key].Clear();
+            }
+        }
+
+        // Each phone's lines in the order they were written: batches by their first seal, segments by sequence.
+        var ordered = batches
+            .OrderBy(b => b.Header.App, StringComparer.Ordinal).ThenBy(b => b.Header.Phone, StringComparer.Ordinal)
+            .ThenBy(b => b.Header.FirstUtc).ThenBy(b => b.Header.Segments.Count == 0 ? 0 : b.Header.Segments.Min());
+        foreach (var batch in ordered)
         {
             var header = batch.Header;
             var pair = (header.App, header.Phone);
-            spans[pair] = spans.TryGetValue(pair, out var span)
-                ? (Min(span.First, header.FirstUtc), Max(span.Last, header.LastUtc))
-                : (header.FirstUtc, header.LastUtc);
+            // The week is the span of the lines themselves; a header's times are when its segments were sealed, which
+            // can be days after the lines (EntryTime). A batch with no stamp that reads falls back to its seal times.
+            DateTimeOffset? first = null;
+            DateTimeOffset? last = null;
 
-            foreach (var part in batch.Parts)
+            foreach (var part in batch.Parts.OrderBy(p => p.Sequence))
             {
                 foreach (var entry in LogEntries.Parse(part.Text))
                 {
+                    var when = EntryTime.Read(entry.Stamp, header);
+                    if (when is { } stamp)
+                    {
+                        first = first is { } f && f <= stamp ? f : stamp;
+                        last = last is { } l && l >= stamp ? l : stamp;
+                    }
+
                     if (entry.Level == "DROPPED")
                     {
                         dropped.Add(new DroppedSegments(header.App, header.Phone, entry.Message));
                     }
+                    else if (entry.Message.StartsWith("LAUNCH", StringComparison.Ordinal))
+                    {
+                        // The process started again: whatever was running in the old one never said how it ended.
+                        CloseAsUnfinished(header.App, header.Phone);
+                    }
                     else if (entry.Source == "Worker" && WorkerLine().Match(entry.Message) is { Success: true } line)
                     {
                         var key = (header.App, header.Phone, line.Groups["worker"].Value);
-                        var started = line.Groups["what"].Value == "started";
-                        if (started && EntryTime.Read(entry.Stamp, header) is { } when)
+                        if (line.Groups["what"].Value == "started")
                         {
-                            if (!runs.TryGetValue(key, out var list))
+                            if (when is { } started)
                             {
-                                runs[key] = list = [];
+                                if (!runs.TryGetValue(key, out var list))
+                                {
+                                    runs[key] = list = [];
+                                }
+                                list.Add(started);
                             }
-                            list.Add(when);
+                            if (!open.TryGetValue(key, out var starts))
+                            {
+                                open[key] = starts = [];
+                            }
+                            starts.Add(when);
                         }
-                        // A start opens a run; a finish, throw, stop or skip closes it. A start while one is open
-                        // means the open one never ended.
-                        if (open.TryGetValue(key, out var isOpen) && isOpen && started)
+                        else if (open.TryGetValue(key, out var starts) && starts.Count > 0)
                         {
-                            unfinished[key] = unfinished.GetValueOrDefault(key) + 1;
+                            // A finish, throw, stop or skip closes one open run, the newest: an older one still open is
+                            // the likelier to have died without a word.
+                            starts.RemoveAt(starts.Count - 1);
                         }
-                        open[key] = started;
                     }
                 }
             }
+
+            var batchFirst = first ?? header.FirstUtc;
+            var batchLast = last ?? header.LastUtc;
+            spans[pair] = spans.TryGetValue(pair, out var span)
+                ? (Min(span.First, batchFirst), Max(span.Last, batchLast))
+                : (batchFirst, batchLast);
+        }
+
+        // A run still open when the lines end, long after it started, never said how it ended either.
+        foreach (var ((app, phone), (_, linesEnd)) in spans)
+        {
+            CloseAsUnfinished(app, phone, linesEnd);
         }
 
         var heard = spans.Keys.ToHashSet();
@@ -119,8 +177,6 @@ public sealed partial record LoopHealth(
             }
         }
 
-        // A run still open at the end of the week's lines may simply not have finished before the upload, so it is not
-        // counted; only a start followed by another start is.
         var cut = unfinished
             .OrderBy(u => u.Key.App, StringComparer.Ordinal).ThenBy(u => u.Key.Phone, StringComparer.Ordinal).ThenBy(u => u.Key.Worker, StringComparer.Ordinal)
             .Select(u => new UnfinishedRuns(u.Key.App, u.Key.Phone, u.Key.Worker, u.Value))

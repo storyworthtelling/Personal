@@ -12,6 +12,12 @@ public static partial class PlainError
 {
     private const int LongestUnknown = 120;
 
+    /// <summary>
+    /// Everything after this in an error's message is for the diagnostics file only (a refused call's whole reply): it is
+    /// left out of what a screen says and of what decides it.
+    /// </summary>
+    public const string LogOnlyMark = " ‖ ";
+
     /// <param name="recorded">The recorded error, often an exception's message or the chain joined with " ← ".</param>
     /// <param name="service">Who a refusal or a rate limit came from ("Claude", "Google Drive"), or null.</param>
     public static string Describe(string? recorded, string? service = null)
@@ -20,6 +26,8 @@ public static partial class PlainError
         {
             return string.Empty;
         }
+
+        recorded = WithoutLogOnly(recorded);
 
         // Checked in order: the first that matches wins. Credit comes before the generic HTTP failure it arrives as,
         // truncation before "connection" because a truncated reply mentions neither, and storage and memory before
@@ -67,6 +75,14 @@ public static partial class PlainError
         (["connection abort", "Connection reset", "Connection failure", "Socket closed", "Broken pipe"],
             "the connection dropped part-way through"),
     ];
+
+    // Each link of a chain loses its log-only part: "A ‖ reply… ← B ‖ reply…" -> "A ← B".
+    private static string WithoutLogOnly(string recorded) =>
+        string.Join(" ← ", recorded.Split(" ← ").Select(link =>
+        {
+            var at = link.IndexOf(LogOnlyMark, StringComparison.Ordinal);
+            return at >= 0 ? link[..at] : link;
+        }));
 
     // "Call: ExceptionType: message ← Inner: message" -> "message". The call and the type are in the diagnostics file;
     // on screen they are noise in front of the only part that explains anything.

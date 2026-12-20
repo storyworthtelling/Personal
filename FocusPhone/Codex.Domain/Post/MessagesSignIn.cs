@@ -9,6 +9,19 @@ public sealed record SignInCookies(IReadOnlyDictionary<string, string> Cookies, 
 
     /// <summary>The JSON object (name → value) the bridge's pairing call takes.</summary>
     public string ToJson() => JsonSerializer.Serialize(Cookies);
+
+    /// <summary>
+    /// What the log says about the cookies when pairing starts: which names are there and
+    /// which are missing. Names only — the values are the account's sign-in.
+    /// </summary>
+    public string NamesLine()
+    {
+        var present = MessagesSignIn.RequiredCookies.Concat(MessagesSignIn.OptionalCookies).Where(Cookies.ContainsKey).ToList();
+        var optionalMissing = MessagesSignIn.OptionalCookies.Where(name => !Cookies.ContainsKey(name)).ToList();
+        var line = "cookies present: " + (present.Count == 0 ? "none" : string.Join(", ", present))
+            + "; missing: " + (Missing.Count == 0 ? "none" : string.Join(", ", Missing));
+        return optionalMissing.Count == 0 ? line : line + "; optional missing: " + string.Join(", ", optionalMissing);
+    }
 }
 
 /// <summary>
@@ -24,8 +37,10 @@ public sealed record SignInCookies(IReadOnlyDictionary<string, string> Cookies, 
 /// (pkg/connector/login.go): six required, one optional. OSID is set by messages.google.com
 /// itself, so a sign-in that never reached Messages is missing it.</para>
 ///
-/// <para>The page is a sign-in page, not a browser: it may go where Google's sign-in goes
-/// (its account pages on google.com, the accounts.youtube.com cookie hop) and nowhere else.</para>
+/// <para>The page is a sign-in page, not a browser: it may go to the hosts Google's sign-in
+/// uses (<see cref="SignInHosts"/>) and nowhere else. Not every google.com host: www.google.com
+/// is search, translate.google.com fetches any site, and either would be the open web inside
+/// Post. www.google.com is allowed only under /accounts/, where old sign-in links land.</para>
 /// </summary>
 public static class MessagesSignIn
 {
@@ -79,6 +94,20 @@ public static class MessagesSignIn
         url.Scheme == Uri.UriSchemeHttps
         && string.Equals(url.Host, MessagesHost, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>The exact hosts the sign-in may visit.</summary>
+    public static IReadOnlyList<string> SignInHosts { get; } =
+    [
+        "accounts.google.com",
+        MessagesHost,
+        "accounts.youtube.com",  // the cookie hop
+        "myaccount.google.com",  // an account interstitial during sign-in
+        "gds.google.com",        // "keep your account secure" interstitials
+    ];
+
+    private const string WebSearchHost = "www.google.com";
+
+    private const string LegacyAccountsPath = "/accounts/";
+
     /// <summary>Whether the sign-in page may navigate to <paramref name="url"/>.</summary>
     public static bool AllowsNavigation(Uri url)
     {
@@ -87,8 +116,10 @@ public static class MessagesSignIn
             return false;
         }
         var host = url.Host.ToLowerInvariant();
-        return host == "google.com"
-            || host.EndsWith(".google.com", StringComparison.Ordinal)
-            || host == "accounts.youtube.com";
+        if (SignInHosts.Contains(host, StringComparer.Ordinal))
+        {
+            return true;
+        }
+        return host == WebSearchHost && url.AbsolutePath.StartsWith(LegacyAccountsPath, StringComparison.Ordinal);
     }
 }

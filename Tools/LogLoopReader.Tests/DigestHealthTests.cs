@@ -78,8 +78,12 @@ public class DigestHealthTests
     [Fact]
     public void AWorkerThatStoppedRunningIsNamed()
     {
-        // Folio's pipeline runs every 15 minutes; one run at 08:00 and silence until 20:00 is a worker that stopped.
-        var batches = new[] { Support.Batch("folio", "owner", Support.Entry("INFO", "Worker", "WORKER PipelineWorker started")) };
+        // Folio's pipeline runs every 15 minutes; one run in the morning and silence until the app's own line at 20:00 is
+        // a worker that stopped. The week is the lines' own span, so the evening line is what says the phone was there.
+        var batches = new[]
+        {
+            Support.Batch("folio", "owner", Support.Entry("INFO", "Worker", "WORKER PipelineWorker started") + "[Oct 30, 8:00 PM] INFO Desk — shown\n\n"),
+        };
 
         var health = LoopHealth.From(batches);
 

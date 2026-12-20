@@ -315,7 +315,7 @@ public sealed class GmBridgeClient
     /// sign-in page). Blocks on the network, so call it off the UI thread. Returns the emoji to
     /// pick in Google Messages; the outcome arrives through <see cref="PairingChanged"/>.
     /// </summary>
-    public string StartPairing(string cookiesJson)
+    public string StartPairing(string cookiesJson, string botGuardJson)
     {
         lock (connection)
         {
@@ -324,7 +324,7 @@ public sealed class GmBridgeClient
             IsPairing = true;
             try
             {
-                return bridge!.StartGoogleAccountPairing(cookiesJson) ?? string.Empty;
+                return bridge!.StartGoogleAccountPairing(cookiesJson, botGuardJson) ?? string.Empty;
             }
             catch
             {
@@ -333,6 +333,12 @@ public sealed class GmBridgeClient
             }
         }
     }
+
+    /// <summary>
+    /// libgm's script that makes Google's security-check token in the sign-in page
+    /// (<see cref="BotGuardMint"/>); it comes from the bridge so it always matches its libgm.
+    /// </summary>
+    public static string BotGuardScript() => global::Gmbridge.Gmbridge.BotGuardScript() ?? string.Empty;
 
     public void CancelPairing()
     {
@@ -546,7 +552,9 @@ public sealed class GmBridgeClient
     {
     }
 
-    public string StartPairing(string cookiesJson) =>
+    public static string BotGuardScript() => string.Empty;
+
+    public string StartPairing(string cookiesJson, string botGuardJson) =>
         throw new InvalidOperationException("This build of Post has no Messages bridge (gmbridge.aar was not built).");
 
     public void CancelPairing()

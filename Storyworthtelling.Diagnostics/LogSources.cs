@@ -14,6 +14,9 @@ public static class LogSources
     public const string Crash = "Crash";
     public const string Exit = "Exit";
 
+    /// <summary>The main-thread watchdog's lines: a stall's frames and how long it took (<see cref="StallWatch"/>).</summary>
+    public const string Stall = "Stall";
+
     /// <summary>The reMarkable cloud: the document route, the sync route it falls back to, and what each answered.</summary>
     public const string Remarkable = "Remarkable";
 

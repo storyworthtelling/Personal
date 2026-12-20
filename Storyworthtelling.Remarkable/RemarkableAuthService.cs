@@ -13,6 +13,7 @@ public class RemarkableAuthService : IRemarkableAuthProvider
     private readonly HttpClient httpClient;
     private readonly IOptions<RemarkableOptions> options;
     private readonly ICredentialHealthSink? healthSink;
+    private readonly Action<bool, string>? trail;
     private readonly SemaphoreSlim refreshLock = new(1, 1);
 
     private string? userToken;
@@ -20,12 +21,13 @@ public class RemarkableAuthService : IRemarkableAuthProvider
     private DateTimeOffset tokenExpiry = DateTimeOffset.MinValue;
 
     public RemarkableAuthService(
-        HttpClient httpClient, IOptions<RemarkableOptions> options, ICredentialHealthSink? healthSink = null)
+        HttpClient httpClient, IOptions<RemarkableOptions> options, ICredentialHealthSink? healthSink = null, Action<bool, string>? trail = null)
     {
         this.httpClient = httpClient;
         // Kept as the options, not their value: a re-pair takes effect on the next exchange, with no restart.
         this.options = options;
         this.healthSink = healthSink;
+        this.trail = trail;
     }
 
     public async Task<string> GetUserToken(CancellationToken cancellationToken)
@@ -65,10 +67,11 @@ public class RemarkableAuthService : IRemarkableAuthProvider
             // The device token is the credential exchanged here, so a 401/403 is that token being rejected.
             if (AuthFailure.IsHttpCredentialRejection((int)response.StatusCode, null))
                 healthSink?.MarkFailing(RemarkableCredentialId.Value, $"{(int)response.StatusCode} {response.StatusCode}");
-            throw new HttpRequestException(
-                $"Failed to obtain reMarkable user token: {(int)response.StatusCode} ({response.StatusCode})",
-                inner: null,
-                response.StatusCode);
+            // What the cloud said goes to the log; the request (its Authorization header is the device token) is never read.
+            response.RequestMessage ??= request;
+            var reply = await RemarkableReply.ReadAsync(response, cancellationToken, deviceToken);
+            trail?.Invoke(true, $"REMARKABLE auth user token: {reply}");
+            throw RemarkableReply.Refused("Failed to obtain reMarkable user token", response, reply);
         }
 
         healthSink?.MarkOk(RemarkableCredentialId.Value);

@@ -102,6 +102,17 @@ public partial class MauiTapWatchInstalledTests
     public void TheKitChecksForANoReturnOnEveryResume() =>
         Assert.Contains("DeviceAccountTrail.CheckPending()", File.ReadAllText(Path.Combine(RepoRoot(), "Storyworthtelling.Maui", "Diagnostics", "MauiTapWatch.cs")), StringComparison.Ordinal);
 
+    // Score's ANRs came back with no frames and no word why: the MAUI heads' exit reader says which (none kept, unreadable,
+    // no main thread) through the same excerpt as the native heads.
+    [Fact]
+    public void TheExitReaderSaysWhyAnAnrHasNoFrames()
+    {
+        var loop = File.ReadAllText(Path.Combine(RepoRoot(), "Storyworthtelling.Maui", "Diagnostics", "MauiLogLoop.cs"));
+
+        Assert.Contains("AnrTrace.Excerpt(", loop, StringComparison.Ordinal);
+        Assert.DoesNotContain("AnrTrace.FromStream(", loop, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void IndexTrailsPlaidHostedLink()
     {

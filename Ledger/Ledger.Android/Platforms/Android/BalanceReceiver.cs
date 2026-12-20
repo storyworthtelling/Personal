@@ -135,7 +135,7 @@ public class BalanceReceiver : BroadcastReceiver
             var placed = await service.ReceiveStatementAsync(sender, balance, asOf, amountDue, dueOn, default);
             if (placed is null)
             {
-                LogUnroutable(context, "received a statement but no manual or stale-Plaid account matched its sender");
+                LogUnroutable(context, "received a statement but no account matched its sender");
                 return;
             }
 

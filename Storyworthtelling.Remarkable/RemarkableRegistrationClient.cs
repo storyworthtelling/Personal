@@ -32,12 +32,13 @@ public class RemarkableRegistrationClient : IRemarkableRegistration
             Content = new StringContent(body, Encoding.UTF8, "application/json")
         };
 
-        var response = await httpClient.SendAsync(request, cancellationToken);
+        using var response = await httpClient.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException(
-                $"reMarkable registration failed: {(int)response.StatusCode} ({response.StatusCode})",
-                inner: null,
-                response.StatusCode);
+        {
+            // The reply, redacted, rides the message for whoever logs it; the one-time code is in the request, never read here.
+            response.RequestMessage ??= request;
+            throw RemarkableReply.Refused("reMarkable registration failed", response, await RemarkableReply.ReadAsync(response, cancellationToken));
+        }
 
         var raw = await response.Content.ReadAsStringAsync(cancellationToken);
         return raw.Trim().Trim('"');

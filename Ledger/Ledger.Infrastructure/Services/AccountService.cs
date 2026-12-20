@@ -408,11 +408,12 @@ public sealed class AccountService
                     candidates.Add(new BalanceMatchCandidate(account.Id, institution.Name, BalanceMatchSource.Manual));
                 }
             }
-            else if (institution.RefreshStatus == WorkStatus.Failed)
+            else
             {
+                var source = institution.RefreshStatus == WorkStatus.Failed ? BalanceMatchSource.Plaid : BalanceMatchSource.Current;
                 foreach (var account in institution.Accounts)
                 {
-                    candidates.Add(new BalanceMatchCandidate(account.Id, institution.Name, BalanceMatchSource.Plaid));
+                    candidates.Add(new BalanceMatchCandidate(account.Id, institution.Name, source));
                 }
             }
         }
@@ -424,6 +425,12 @@ public sealed class AccountService
         }
 
         var matched = institutions.SelectMany(i => i.Accounts).First(a => a.Id == matchedAccountId);
+        // A linked bank that is up to date: Plaid already holds its balance and payment, so the statement is kept and
+        // nothing changes. Unanswered, Post offered it again every sort pass (log loop, week of 2026-12-20).
+        if (candidates.First(c => c.AccountId == matchedAccountId).Source == BalanceMatchSource.Current)
+        {
+            return new StatementPlacement(matched.Name, null);
+        }
         BalanceReceipt? receipt = null;
         if (balance is { } now)
         {
