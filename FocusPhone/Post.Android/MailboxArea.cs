@@ -1266,7 +1266,8 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
             ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
 
         openView = column;
-        BindOpenThread(null);
+        // No redraw from here: the shell is drawing this view right now, and its bar is built after it.
+        BindOpenThread(null, redraw: false);
         return openView;
     }
 
@@ -1334,7 +1335,7 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
         });
     }
 
-    private void BindOpenThread(ContactThread? thread)
+    private void BindOpenThread(ContactThread? thread, bool redraw = true)
     {
         if (openContactKey is null)
         {
@@ -1373,7 +1374,10 @@ public sealed class MailboxArea(Activity host) : PostArea(host)
 
         BuildChooserRow();
         // The bar holds the ways to reach them, which the load has only now learned.
-        Invalidate();
+        if (redraw)
+        {
+            Invalidate();
+        }
     }
 
     // What each drawn picture or clip belongs to, by slot key, so the adapter's loader can find its message.

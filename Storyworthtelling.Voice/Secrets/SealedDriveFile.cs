@@ -250,6 +250,26 @@ public sealed class SealedDriveFile
         _ => "The file isn’t one this install may write over.",
     };
 
-    // The exception's type and message only: Drive's messages name the request, not the payload.
-    private static string Describe(string what, Exception ex) => $"{what}: {ex.GetType().Name}: {ex.Message}";
+    // The exception's type and message, then each inner exception's type and any HTTP status: Drive's messages name
+    // the request, not the payload, but an inner one's words are not ours to vouch for, so they stay out. Without the
+    // inner chain a failed download said only that Drive could not read the file (log loop, week of 2026-12-20).
+    private static string Describe(string what, Exception ex)
+    {
+        var text = new System.Text.StringBuilder($"{what}: {ex.GetType().Name}: {ex.Message}");
+        for (var inner = ex.InnerException; inner is not null; inner = inner.InnerException)
+        {
+            text.Append(" < ").Append(inner.GetType().Name);
+            var status = inner switch
+            {
+                Google.GoogleApiException google when google.HttpStatusCode != 0 => (int?)google.HttpStatusCode,
+                HttpRequestException http when http.StatusCode is { } code => (int)code,
+                _ => null,
+            };
+            if (status is { } value)
+            {
+                text.Append(' ').Append(value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+        return text.ToString();
+    }
 }
