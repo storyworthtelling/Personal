@@ -41,7 +41,13 @@ public static class DogEar
     /// </summary>
     public sealed record Notice(
         string Headline, string Detail, Color Hue, string? ActionLabel = null, Action? OnAction = null,
-        DateTimeOffset? At = null);
+        DateTimeOffset? At = null, IReadOnlyList<NoticeAct>? Also = null);
+
+    /// <summary>
+    /// A further button on a notice, after its own action (Post's asks, board 10: Add, Change and Not now). The Waiting page
+    /// draws them in order and wraps them onto a second line when they don't fit.
+    /// </summary>
+    public sealed record NoticeAct(string Label, Action OnAction);
 
     /// <summary>
     /// The colour of each functional role a notice can carry, by the same names as the MAUI kit's
@@ -116,7 +122,8 @@ public static class DogEar
             }
 
             byKey[key] = notice;
-            order.Set(key, notice.At, $"{notice.Headline}\u001f{notice.Detail}\u001f{notice.Hue}\u001f{notice.ActionLabel}");
+            var also = string.Join('\u001e', notice.Also?.Select(act => act.Label) ?? []);
+            order.Set(key, notice.At, $"{notice.Headline}\u001f{notice.Detail}\u001f{notice.Hue}\u001f{notice.ActionLabel}\u001f{also}");
         }
 
         public void Clear()

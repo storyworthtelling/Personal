@@ -141,8 +141,8 @@ public class WaitingActivity : Activity
         return PaperUi.WrapForTopInset(this, page);
     }
 
-    // One row: a role-colour bar on the left, the headline with its date, the detail, and at most one
-    // secondary-button action (mockup 17's anatomy).
+    // One row: a role-colour bar on the left, the headline with its date, the detail, and its secondary-button actions
+    // (mockup 17's anatomy; board 10 for a row with several).
     private View BuildRow(DogEar.Notice notice)
     {
         var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
@@ -174,17 +174,30 @@ public class WaitingActivity : Activity
         text.AddView(top);
         text.AddView(PaperUi.BodyMuted(this, notice.Detail));
 
+        // A notice's actions are secondary buttons, never the primary style — there is no pinned bar here, because nothing
+        // on this page is THE primary action (§7). Its own action comes first, then any others (board 10's Add, Change and
+        // Not now), wrapping onto a second line when they don't fit.
+        var acts = new List<DogEar.NoticeAct>();
         if (!string.IsNullOrWhiteSpace(notice.ActionLabel))
         {
-            // A notice's action is a secondary button, never the primary style — there is no
-            // pinned bar here, because nothing on this page is THE primary action (§7).
-            var button = PaperUi.SecondaryButton(this, notice.ActionLabel!, () =>
+            acts.Add(new DogEar.NoticeAct(notice.ActionLabel!, () => notice.OnAction?.Invoke()));
+        }
+        acts.AddRange(notice.Also ?? []);
+
+        if (acts.Count > 0)
+        {
+            var buttons = new WrapRow(this, PaperTheme.Dp(this, DesignTokens.Space.X2));
+            foreach (var act in acts)
             {
-                notice.OnAction?.Invoke();
-                Finish();
-            });
-            text.AddView(button, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+                buttons.AddView(PaperUi.SecondaryButton(this, act.Label, () =>
+                {
+                    act.OnAction();
+                    Finish();
+                }));
+            }
+
+            text.AddView(buttons, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
             {
                 TopMargin = PaperTheme.Dp(this, DesignTokens.Space.X2),
             });

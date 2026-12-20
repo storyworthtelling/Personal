@@ -213,6 +213,7 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
         CheckStatementsReachIndex();
         CheckUnsubscribesLand();
         CheckTextAlertsReach();
+        ShowFoundAsks();
     }
 
     // Newsletters Foreword keeps refusing wait in the Mailbox; once that has gone on a day it is said here.
@@ -1046,6 +1047,7 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
             Host.RunOnUiThread(() =>
             {
                 syncing = false;
+                ShowFoundAsks();
                 DogEar.SetNotice(Host, Overlay, NoticeKeys.Sync, failure is null
                     ? null
                     : new DogEar.Notice(
