@@ -22,6 +22,10 @@ public enum InstallOutcome
     /// APK on the watch), or its form couldn't be read. Never installed here; settled,
     /// so the same asset isn't fetched again (P14 W-3.1.1).
     NotForThisDevice,
+
+    /// A new build of the installer itself waits out the cool-off (SelfUpdateCoolOff). A deliberate wait, not a
+    /// failure; not remembered as processed, so the next poll looks at it again once the wait is over.
+    Held,
 }
 
 /// <summary>The outcome of one app the channel looked at, with its version and any error text.</summary>
@@ -85,7 +89,7 @@ public record UpdateRunResult(UpdateRunState State, IReadOnlyList<AppInstallResu
 
     /// <summary>
     /// <see cref="Lines"/>, each with whether it is a problem: a run that could not fetch, or an app whose install
-    /// failed. An app installed or already current is never a problem, whatever happened to the others in its run.
+    /// failed. An app installed, already current or held is never a problem, whatever happened to the others in its run.
     /// </summary>
     public IReadOnlyList<(string Line, bool IsProblem)> LeveledLines()
     {
@@ -113,6 +117,7 @@ public record UpdateRunResult(UpdateRunState State, IReadOnlyList<AppInstallResu
     {
         var installed = Apps.Count(a => a.Outcome == InstallOutcome.Installed);
         var failed = Apps.Where(a => a.Outcome == InstallOutcome.Failed).ToList();
+        var held = Apps.FirstOrDefault(a => a.Outcome == InstallOutcome.Held);
 
         var parts = new List<string>();
         if (installed > 0)
@@ -125,6 +130,10 @@ public record UpdateRunResult(UpdateRunState State, IReadOnlyList<AppInstallResu
             var detail = string.IsNullOrWhiteSpace(reason) ? "" : $" ({reason})";
             parts.Add($"{failed.Count} couldn’t install{detail}.");
         }
+        if (held is not null)
+        {
+            parts.Add(string.IsNullOrWhiteSpace(held.Error) ? "A new Flyleaf waits." : held.Error);
+        }
         return parts.Count == 0 ? "Everything is up to date." : string.Join(" ", parts);
     }
 }
@@ -133,10 +142,11 @@ public record UpdateRunResult(UpdateRunState State, IReadOnlyList<AppInstallResu
 public static class InstallOutcomes
 {
     /// <summary>
-    /// A failed install is deliberately NOT remembered as processed, so the next
-    /// poll re-downloads and retries it (self-healing once the blocker clears);
+    /// A failed install, or a held one, is deliberately NOT remembered as processed, so the next
+    /// poll re-downloads and retries it (self-healing once the blocker clears or the wait ends);
     /// every other outcome is settled and remembered so an unchanged asset isn't
     /// re-fetched on every 6-hour cycle.
     /// </summary>
-    public static bool ShouldMarkProcessed(InstallOutcome outcome) => outcome != InstallOutcome.Failed;
+    public static bool ShouldMarkProcessed(InstallOutcome outcome) =>
+        outcome is not (InstallOutcome.Failed or InstallOutcome.Held);
 }
