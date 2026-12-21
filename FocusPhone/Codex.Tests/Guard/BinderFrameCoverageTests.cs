@@ -97,11 +97,47 @@ public class BinderFrameCoverageTests
         var block = Regex.Match(source, @"areas\s*=\s*\[\s*\r?\n(?<body>.*?)\];", RegexOptions.Singleline);
         Assert.True(block.Success, $"{shellFile} no longer declares an `areas = [...]` array this guard can read.");
 
-        var found = Regex.Matches(block.Groups["body"].Value, @"new\s+(\w+)\(")
-            .Select(m => m.Groups[1].Value)
-            .ToList();
+        var found = AreaTypes(source, block.Groups["body"].Value);
 
         Assert.Equal(expectedOrder, found);
+    }
+
+    [Fact]
+    public void AreaOrderIncludesAnInstanceConstructedBeforeTheArray()
+    {
+        const string source = "var podcasts = new PodcastsArea(this, playback, progressStore);";
+        const string body = "\n    new PlayingArea(this),\n    podcasts,\n    new MusicArea(this),\n";
+
+        Assert.Equal(new[] { "PlayingArea", "PodcastsArea", "MusicArea" }, AreaTypes(source, body));
+    }
+
+    [Fact]
+    public void AreaOrderRejectsAnUnresolvedInstance()
+    {
+        Assert.Throws<InvalidOperationException>(() => AreaTypes(string.Empty, "\n    podcasts,\n"));
+    }
+
+    private static IReadOnlyList<string> AreaTypes(string source, string body)
+    {
+        return Regex.Matches(body, @"^\s*(?:new\s+(?<type>\w+)\(|(?<instance>\w+)\s*,)", RegexOptions.Multiline)
+            .Select(entry =>
+            {
+                if (entry.Groups["type"].Success)
+                {
+                    return entry.Groups["type"].Value;
+                }
+
+                var instance = entry.Groups["instance"].Value;
+                var construction = Regex.Match(source,
+                    $@"\bvar\s+{Regex.Escape(instance)}\s*=\s*new\s+(?<type>\w+)\(");
+                if (!construction.Success)
+                {
+                    throw new InvalidOperationException($"Could not resolve shell area instance '{instance}'.");
+                }
+
+                return construction.Groups["type"].Value;
+            })
+            .ToList();
     }
 
     private static string RepoRoot()
