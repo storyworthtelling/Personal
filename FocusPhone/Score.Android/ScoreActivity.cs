@@ -95,8 +95,7 @@ public class ScoreActivity : Activity
         var musicLibrary = new MusicLibrary(this, musicTokens, playback, listening, progressStore);
         musicLibrary.LoadCatalogInBackground();
 
-        // Built in the array below, in its place; Playing's switch only asks it once the screen is up.
-        PodcastsArea podcasts = null!;
+        var podcasts = new PodcastsArea(this, playback, progressStore);
         var sides = new QueueSides(
             () => musicLibrary.HasQueue, musicLibrary.ResumeQueue, () => podcasts.HasQueue, podcasts.ResumeQueue);
         areas =
@@ -104,7 +103,7 @@ public class ScoreActivity : Activity
             // Playing first: Score opens on it (owner's ruling, Dec 2026).
             new PlayingArea(this, playback, musicLibrary.ArtRefFor, () => TurnTo(typeof(MusicArea)), sides, progressStore),
             new MusicArea(this, musicLibrary),
-            podcasts = new PodcastsArea(this, playback, progressStore),
+            podcasts,
             new DiscoverArea(this, musicLibrary),
             new WorkoutArea(this, musicLibrary, playback),
             new SettingsArea(this, musicLibrary),

@@ -10,6 +10,17 @@ namespace Codex.Tests.Guard;
 public class ScoreCrashGuardTests
 {
     [Fact]
+    public void PodcastAreaExistsBeforeItsResumeMethodIsBound()
+    {
+        var source = File.ReadAllText(Path.Combine(RepoRoot(), "FocusPhone", "Score.Android", "ScoreActivity.cs"));
+        var creation = source.IndexOf("var podcasts = new PodcastsArea(", StringComparison.Ordinal);
+        var binding = source.IndexOf("podcasts.ResumeQueue", StringComparison.Ordinal);
+
+        Assert.True(creation >= 0, "The podcast area must be constructed before binding its resume method.");
+        Assert.True(binding > creation, "The resume method must be bound after the podcast area is constructed.");
+    }
+
+    [Fact]
     public void FeedFetchFoldsAndroidDnsFailuresIntoAFailedHost()
     {
         var source = File.ReadAllText(Path.Combine(RepoRoot(), "FocusPhone", "Score.Android", "PodcastsArea.cs"));
