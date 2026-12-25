@@ -16,6 +16,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Resources\public_suffix_list.dat" />
+    <!-- One copy of Mozilla's list, Flyleaf's, embedded under Hardcover's own name. A second copy would add 16,000
+         lines the log-loop guard reads as email addresses; release 4 moves the file here when Codex.Domain's copy goes. -->
+    <EmbeddedResource Include="..\..\FocusPhone\Codex.Domain\Resources\public_suffix_list.dat" LogicalName="Hardcover.Domain.Resources.public_suffix_list.dat" />
   </ItemGroup>
 </Project>

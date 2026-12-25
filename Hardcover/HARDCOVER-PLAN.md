@@ -232,7 +232,7 @@ With Hardcover missing or not owner, Flyleaf shows the shelf, hides unshelved bo
 ## 7. Release 4 — clean-up
 
 - Delete Flyleaf's dormant code: `PolicyManager` and everything in §2's move table, the old receivers and forwarders, `FocusDeviceAdminReceiver` (after the device check confirms ownership is Hardcover's), the location and policy permissions from Flyleaf's manifest, and `BlocklistStore`.
-- Delete Codex.Domain's copies of `Policy`, `Unlock` and the moved `Web` and `Apps` files, and their tests in `Codex.Tests`. Hardcover.Domain keeps its own (H48).
+- Delete Codex.Domain's copies of `Policy`, `Unlock` and the moved `Web` and `Apps` files, and their tests in `Codex.Tests`. Hardcover.Domain keeps its own (H48). Move `public_suffix_list.dat` into `Hardcover.Domain/Resources` (until then Hardcover embeds Codex.Domain's copy) with `git mv`, so the move adds no lines.
 - `NoLockdownInFlyleafTests`: Flyleaf's source names no `DevicePolicyManager` member and no lockdown permission.
 - CLAUDE.md: the Flyleaf section loses the lockdown bullets, and a **Hardcover** section takes them (commands, frozen ids, contracts, what's unverified).
 - Remove Flyleaf's watch-sending code once group E confirms the new installer.
