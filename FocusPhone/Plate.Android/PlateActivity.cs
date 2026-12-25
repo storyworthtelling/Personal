@@ -211,7 +211,8 @@ public class PlateActivity : AppCompatActivity
     {
         var sent = 0;
         var putBack = 0;
-        foreach (var item in items)
+        // A burst sent whole sends every frame as a picture of its own; a frame that won't go comes back as a picture.
+        foreach (var item in items.SelectMany(each => each.Kind == DarkroomKind.Burst ? each.FramesAsPhotos() : [each]))
         {
             if (item.Kind == DarkroomKind.Scan)
             {
@@ -281,8 +282,20 @@ public class PlateActivity : AppCompatActivity
     public void ForgetWhenTheFoldCloses(IReadOnlyList<DarkroomItem> items) => Task.Run(async () =>
     {
         await Task.Delay(TimeSpan.FromSeconds(7));
-        var stillGone = items.Where(item => Room.Items.All(kept => kept.Id != item.Id)).ToList();
+        var listed = Room.Items.SelectMany(kept => kept.Files.Append(kept.Id)).ToHashSet(StringComparer.Ordinal);
+        var stillGone = items.Where(item => !listed.Contains(item.Id)).ToList();
         Forget(stillGone);
+    });
+
+    /// <summary>The same for a burst's frames the owner didn't keep: deleted once the fold has closed, unless put back.</summary>
+    public void ForgetFramesWhenTheFoldCloses(IReadOnlyList<string> frames) => Task.Run(async () =>
+    {
+        await Task.Delay(TimeSpan.FromSeconds(7));
+        var listed = Room.Items.SelectMany(kept => kept.Files).ToHashSet(StringComparer.Ordinal);
+        foreach (var frame in frames.Where(frame => !listed.Contains(frame)))
+        {
+            DarkroomFiles.Forget(frame);
+        }
     });
 
     /// <summary>Tries a scan's handoff again. Wired in the next increment.</summary>
@@ -294,6 +307,14 @@ public class PlateActivity : AppCompatActivity
     /// </summary>
     public void OpenEditor(DarkroomItem item)
     {
+        if (item.Kind == DarkroomKind.Burst)
+        {
+            var burst = new Intent(this, typeof(BurstActivity));
+            burst.PutExtra(EditorActivity.ItemExtra, item.Id);
+            StartActivityForResult(burst, BurstRequest);
+            return;
+        }
+
         // A video opens in its player, a picture in the editor; both answer with the editor's results.
         var intent = new Intent(this, item.Kind == DarkroomKind.Video ? typeof(ClipActivity) : typeof(EditorActivity));
         intent.PutExtra(EditorActivity.ItemExtra, item.Id);
@@ -302,6 +323,44 @@ public class PlateActivity : AppCompatActivity
     }
 
     private const int EditorRequest = 31;
+
+    private const int BurstRequest = 32;
+
+    // A burst came back kept (boards 7 and 8): the frames kept become pictures of their own, and the rest go undo-first
+    // from the dog-ear, their bytes outliving the burst by the fold's length.
+    private void BurstReturned(Result resultCode, Intent? data)
+    {
+        var id = data?.GetStringExtra(EditorActivity.ItemExtra);
+        var keep = data?.GetIntArrayExtra(BurstActivity.KeepExtra);
+        var burst = Room.Items.FirstOrDefault(entry => entry.Id == id && entry.Kind == DarkroomKind.Burst);
+        // What Plate picked comes back however the screen was left, so the tray can say whose best it found.
+        if (burst is not null && data?.GetIntArrayExtra(BurstActivity.PickedExtra) is { Length: > 0 } picked)
+        {
+            Room = Room.WithBurstPick(burst.Id, picked, data.GetStringArrayExtra(BurstActivity.NamesExtra) ?? []);
+            burst = Room.Items.First(entry => entry.Id == burst.Id);
+        }
+
+        if ((int)resultCode != BurstActivity.KeptResult || burst is null || keep is null || keep.Length == 0)
+        {
+            return;
+        }
+
+        var kept = Room.KeepFrames(burst.Id, keep);
+        Room = kept.Room;
+        HeadLog.Info("Plate", PlateLogLines.BurstKept(kept.Kept.Count, kept.Dropped.Count));
+        if (kept.Dropped.Count == 0)
+        {
+            return;
+        }
+
+        // Posted for the reason the editor's delete is: the render OnResume does would clear the fold straight away.
+        content.Post(() => DogEar.Show(this, content, $"{kept.Dropped.Count} deleted.", () =>
+        {
+            Room = Room.PutBackBurst(burst, kept.Kept);
+            RenderContent();
+        }));
+        ForgetFramesWhenTheFoldCloses(kept.Dropped);
+    }
 
     private void EditorReturned(Result resultCode, Intent? data)
     {
@@ -620,6 +679,12 @@ public class PlateActivity : AppCompatActivity
         if (requestCode == EditorRequest)
         {
             EditorReturned(resultCode, data);
+            return;
+        }
+
+        if (requestCode == BurstRequest)
+        {
+            BurstReturned(resultCode, data);
             return;
         }
 

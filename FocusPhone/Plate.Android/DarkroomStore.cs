@@ -80,7 +80,16 @@ public sealed class DarkroomStore
     public Java.IO.File NewFile(string extension) =>
         new(Directory(), $"{DateTime.Now:yyyyMMdd_HHmmss_fff}.{extension}");
 
+    /// <summary>A new burst's name: no file of its own, only what its frames are named after.</summary>
+    public static string NewBurstId() => $"burst_{DateTime.Now:yyyyMMdd_HHmmss_fff}";
+
+    /// <summary>The file for frame <paramref name="index"/> of a burst (from zero), named after the burst.</summary>
+    public Java.IO.File BurstFrame(string burstId, int index) => new(Directory(), $"{burstId}_{index + 1:00}.jpg");
+
     public Java.IO.File FileFor(DarkroomItem item) => new(Directory(), item.Id);
+
+    /// <summary>A file in the room's folder by its name, such as one of a burst's frames.</summary>
+    public Java.IO.File FileNamed(string name) => new(Directory(), name);
 
     /// <summary>
     /// Removes the bytes. Called only once an undo can no longer put the item back — a
@@ -88,7 +97,16 @@ public sealed class DarkroomStore
     /// </summary>
     public void Forget(DarkroomItem item)
     {
-        var file = FileFor(item);
+        foreach (var name in item.Files)
+        {
+            Forget(name);
+        }
+    }
+
+    /// <summary>Removes one file by its name, as a burst's frame the owner didn't keep.</summary>
+    public void Forget(string name)
+    {
+        var file = FileNamed(name);
         if (file.Exists())
         {
             file.Delete();

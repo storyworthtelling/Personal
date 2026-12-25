@@ -16,6 +16,12 @@ public enum DarkroomKind
     /// deleted the same way, until it is sent to the camera roll.
     /// </summary>
     Video,
+
+    /// <summary>
+    /// A burst (the Plate card's approved board 6): the pictures taken while Capture was held, waiting as one thing until
+    /// it is opened and the best kept. Its frames are its files.
+    /// </summary>
+    Burst,
 }
 
 /// <summary>
@@ -49,6 +55,13 @@ public sealed record DarkroomItem
     public static DarkroomItem Video(string id, DateTime capturedAt, TimeSpan length) =>
         new(id, DarkroomKind.Video, capturedAt) { Length = length };
 
+    /// <summary>
+    /// A burst: <paramref name="frames"/> are the private files it was taken to, in the order they were taken.
+    /// <paramref name="id"/> names the burst and is no file of its own.
+    /// </summary>
+    public static DarkroomItem Burst(string id, DateTime capturedAt, IReadOnlyList<string> frames) =>
+        new(id, DarkroomKind.Burst, capturedAt) { Frames = [.. frames] };
+
     /// <summary>A scan waiting on a handoff nobody has confirmed.</summary>
     public static DarkroomItem Scan(
         string id, DateTime capturedAt, string title, int pages, ScanDestination destination) =>
@@ -73,6 +86,27 @@ public sealed record DarkroomItem
 
     /// <summary>Who sent it through Post, named as Post names them. Empty for Plate's own captures.</summary>
     public string From { get; init; } = string.Empty;
+
+    /// <summary>A burst's frames, the files in the order they were taken. Empty on anything else.</summary>
+    public IReadOnlyList<string> Frames { get; init; } = [];
+
+    /// <summary>The frames Plate rang when the burst was last looked at, by index. Empty until then.</summary>
+    public IReadOnlyList<int> Picked { get; init; } = [];
+
+    /// <summary>Who Plate picked the best of, as the Rolodex names them. Empty until then, or with nobody known.</summary>
+    public IReadOnlyList<string> PickedNames { get; init; } = [];
+
+    /// <summary>The files this holds: a burst's frames, a picture's or a video's own file, and none for a scan.</summary>
+    public IReadOnlyList<string> Files => Kind switch
+    {
+        DarkroomKind.Burst => Frames,
+        DarkroomKind.Scan => [],
+        _ => [Id],
+    };
+
+    /// <summary>A burst's frames as the pictures they become once kept, a millisecond apart so they keep their order.</summary>
+    public IReadOnlyList<DarkroomItem> FramesAsPhotos() =>
+        [.. Frames.Select((frame, index) => Photo(frame, CapturedAt.AddMilliseconds(index)))];
 
     /// <summary>A scan's name. Empty on a photo.</summary>
     public string Title { get; init; } = string.Empty;
@@ -182,8 +216,44 @@ public sealed record Darkroom
     public Darkroom WithCaption(string id, string caption) =>
         new([.. Items.Select(item => item.Id == id ? item with { Caption = caption } : item)], chosen);
 
+    /// <summary>Remembers which frames of a burst Plate rang and whose best they were, for the line under the tray.</summary>
+    public Darkroom WithBurstPick(string id, IReadOnlyList<int> picked, IReadOnlyList<string> names) =>
+        new([.. Items.Select(item => item.Id == id && item.Kind == DarkroomKind.Burst
+            ? item with { Picked = [.. picked.Distinct().Order()], PickedNames = [.. names] }
+            : item)], chosen);
+
+    /// <summary>
+    /// Keeps the frames at <paramref name="keep"/> of a burst as pictures of their own and takes the burst out of the
+    /// room. What isn't kept is handed back to be deleted once its undo has closed. A burst that has gone changes
+    /// nothing.
+    /// </summary>
+    public BurstKept KeepFrames(string burstId, IReadOnlyCollection<int> keep)
+    {
+        var burst = Items.FirstOrDefault(item => item.Id == burstId && item.Kind == DarkroomKind.Burst);
+        if (burst is null)
+        {
+            return new BurstKept(this, [], []);
+        }
+
+        var photos = burst.FramesAsPhotos();
+        var kept = photos.Where((_, index) => keep.Contains(index)).ToList();
+        var dropped = burst.Frames.Where((_, index) => !keep.Contains(index)).ToList();
+        var room = new Darkroom([.. Items.Where(item => item.Id != burstId)], chosen.Remove(burstId));
+        return new BurstKept(room.Restore(kept), kept, dropped);
+    }
+
+    /// <summary>The undo of <see cref="KeepFrames"/>: the kept pictures come off again and the burst goes back whole.</summary>
+    public Darkroom PutBackBurst(DarkroomItem burst, IReadOnlyList<DarkroomItem> kept)
+    {
+        var ids = kept.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        return new Darkroom([.. Items.Where(item => !ids.Contains(item.Id))], chosen.Except(ids)).Add(burst);
+    }
+
     /// <summary>Records another try at a scan's handoff, for the row that shows it.</summary>
     public Darkroom WithAttempt(string id) =>
         new([.. Items.Select(item =>
             item.Id == id ? item with { Attempts = item.Attempts + 1 } : item)], chosen);
 }
+
+/// <summary>What keeping some of a burst left: the room, the pictures kept, and the frames to delete once the undo closes.</summary>
+public sealed record BurstKept(Darkroom Room, IReadOnlyList<DarkroomItem> Kept, IReadOnlyList<string> Dropped);

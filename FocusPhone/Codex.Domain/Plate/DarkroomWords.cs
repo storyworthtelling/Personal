@@ -11,6 +11,12 @@ public static class DarkroomWords
 {
     public static string Cell(DarkroomItem item, bool chosen, DateTime now)
     {
+        if (item.Kind == DarkroomKind.Burst)
+        {
+            var burst = BurstWords.Cell(item, now);
+            return chosen ? burst + ", chosen" : burst;
+        }
+
         var what = item.Kind switch
         {
             DarkroomKind.Scan => "Scan",
@@ -37,6 +43,11 @@ public static class DarkroomWords
         if (choosing)
         {
             return "Tap a print to choose it.";
+        }
+
+        if (item.Kind == DarkroomKind.Burst)
+        {
+            return BurstWords.Tray(item);
         }
 
         var video = item.Kind == DarkroomKind.Video;

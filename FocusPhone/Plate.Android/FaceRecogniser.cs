@@ -62,12 +62,17 @@ public sealed class FaceRecogniser(IFaceEmbedder embedder)
     /// there are none, when detection fails, or when the phone cannot run it — all of which
     /// are the same thing to the caller: nothing to offer the owner.
     /// </summary>
-    public async Task<IReadOnlyList<FoundFace>> FindAsync(Bitmap picture)
+    /// <param name="classify">
+    /// Also read how open the eyes are and how much the face smiles, and measure how sharp it is, which a burst's best
+    /// frame is judged on (the Plate card's boards 7 and 8). Off for a single picture, which only asks whose face it is.
+    /// </param>
+    public async Task<IReadOnlyList<FoundFace>> FindAsync(Bitmap picture, bool classify = false)
     {
         try
         {
             var options = new FaceDetectorOptions.Builder()
                 .SetPerformanceMode(FaceDetectorOptions.PerformanceModeAccurate)
+                .SetClassificationMode(classify ? FaceDetectorOptions.ClassificationModeAll : FaceDetectorOptions.ClassificationModeNone)
                 // Landmarks ON, for one reason: a face embedder is markedly more accurate
                 // on an eye-aligned crop, and the eyes are how we level it.
                 .SetLandmarkMode(FaceDetectorOptions.LandmarkModeAll)
@@ -112,7 +117,22 @@ public sealed class FaceRecogniser(IFaceEmbedder embedder)
 
                 var crop = Bitmap.CreateBitmap(picture, left, top, width, height)!;
                 var levelled = Level(crop, face);
-                found.Add(new FoundFace(levelled, embedder.Embed(levelled)));
+                var foundFace = new FoundFace(levelled, embedder.Embed(levelled))
+                {
+                    Box = new FaceBox(left / (float)picture.Width, top / (float)picture.Height,
+                        width / (float)picture.Width, height / (float)picture.Height),
+                };
+                if (classify)
+                {
+                    foundFace = foundFace with
+                    {
+                        EyesOpen = Math.Min(Probability(face.LeftEyeOpenProbability), Probability(face.RightEyeOpenProbability)),
+                        Smiling = Probability(face.SmilingProbability),
+                        TurnedDegrees = Math.Abs(face.HeadEulerAngleY) + Math.Abs(face.HeadEulerAngleX),
+                        Sharpness = SharpnessOf(levelled, Codex.Domain.Plate.Sharpness.Side),
+                    };
+                }
+                found.Add(foundFace);
                 if (!ReferenceEquals(levelled, crop))
                 {
                     crop.Recycle();
@@ -127,6 +147,28 @@ public sealed class FaceRecogniser(IFaceEmbedder embedder)
             HeadLog.Warn("Plate", $"Face detection did not run: {e.Message}");
             return [];
         }
+    }
+
+    // ML Kit leaves a probability null when it couldn't say; the burst's judge reads a negative as "couldn't say".
+    private static double Probability(Java.Lang.Float? value) => value is null ? -1 : value.FloatValue();
+
+    /// <summary>How sharp a picture is, measured on its grey scaled to <paramref name="side"/> square (<see cref="Sharpness"/>).</summary>
+    public static double SharpnessOf(Bitmap picture, int side)
+    {
+        var scaled = Bitmap.CreateScaledBitmap(picture, side, side, filter: true)!;
+        var pixels = new int[side * side];
+        scaled.GetPixels(pixels, 0, side, 0, 0, side, side);
+        if (!ReferenceEquals(scaled, picture))
+        {
+            scaled.Recycle();
+        }
+        var grey = new byte[pixels.Length];
+        for (var i = 0; i < pixels.Length; i++)
+        {
+            var (r, g, b) = ((pixels[i] >> 16) & 0xFF, (pixels[i] >> 8) & 0xFF, pixels[i] & 0xFF);
+            grey[i] = (byte)(((r * 299) + (g * 587) + (b * 114)) / 1000);
+        }
+        return Codex.Domain.Plate.Sharpness.Of(grey, side, side);
     }
 
     /// <summary>
@@ -156,9 +198,22 @@ public sealed class FaceRecogniser(IFaceEmbedder embedder)
     }
 }
 
-/// <summary>One face in a picture: the crop, and its numbers if a model could produce them.</summary>
+/// <summary>
+/// One face in a picture: the crop, and its numbers if a model could produce them; where it lies, and, when it was
+/// asked for, how open its eyes are, how much it smiles, how far it is turned and how sharp it is (negative: unread).
+/// </summary>
 public sealed record FoundFace(Bitmap Crop, float[] Descriptor)
 {
+    public FaceBox Box { get; init; }
+
+    public double EyesOpen { get; init; } = -1;
+
+    public double Smiling { get; init; } = -1;
+
+    public double TurnedDegrees { get; init; }
+
+    public double Sharpness { get; init; }
+
     public bool CanBeMatched => Descriptor.Length > 0;
 }
 

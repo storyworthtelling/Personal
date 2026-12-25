@@ -36,7 +36,10 @@ public static class DarkroomCodec
         int Destination,
         int Attempts,
         long LengthMilliseconds = 0,
-        string? From = null);
+        string? From = null,
+        List<string>? Frames = null,
+        List<int>? Picked = null,
+        List<string>? PickedNames = null);
 
     private sealed record StoredRoom(List<StoredItem> Items);
 
@@ -52,7 +55,10 @@ public static class DarkroomCodec
                 (int)item.Destination,
                 item.Attempts,
                 (long)item.Length.TotalMilliseconds,
-                item.From))]),
+                item.From,
+                item.Frames.Count > 0 ? [.. item.Frames] : null,
+                item.Picked.Count > 0 ? [.. item.Picked] : null,
+                item.PickedNames.Count > 0 ? [.. item.PickedNames] : null))]),
             Options);
 
     public static Darkroom Read(string? stored)
@@ -94,6 +100,11 @@ public static class DarkroomCodec
                     (ScanDestination)item.Destination) with { Attempts = item.Attempts },
                 DarkroomKind.Video => DarkroomItem.Video(item.Id, capturedAt,
                     TimeSpan.FromMilliseconds(Math.Max(0, item.LengthMilliseconds))),
+                DarkroomKind.Burst => DarkroomItem.Burst(item.Id, capturedAt, item.Frames ?? []) with
+                {
+                    Picked = item.Picked ?? [],
+                    PickedNames = item.PickedNames ?? [],
+                },
                 _ => DarkroomItem.Photo(item.Id, capturedAt),
             };
 

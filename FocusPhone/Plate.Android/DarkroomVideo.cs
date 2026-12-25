@@ -91,9 +91,12 @@ internal sealed class FilmStripView : View
 /// <summary>A video's length on a paper slip in the tile's corner, tilted a little as if laid there by hand.</summary>
 internal static class LengthSlip
 {
-    public static TextView For(Context context, TimeSpan length)
+    public static TextView For(Context context, TimeSpan length) => Words(context, Quantities.Clip(length));
+
+    /// <summary>A slip with any words on it, as a burst's count (board 6).</summary>
+    public static TextView Words(Context context, string words)
     {
-        var slip = PaperUi.Label(context, Quantities.Clip(length));
+        var slip = PaperUi.Label(context, words);
         slip.Background = PaperUi.Outline(context, PaperTheme.Paper, PaperTheme.Hairline, 0);
         var x = PaperTheme.Dp(context, DesignTokens.Space.X1);
         slip.SetPadding(x, 0, x, 0);
