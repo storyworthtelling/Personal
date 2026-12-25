@@ -1,12 +1,16 @@
 namespace Codex.Domain.Plate;
 
-/// <summary>Which corner of a free crop a drag is moving.</summary>
+/// <summary>Which corner or edge of a free crop a drag is moving.</summary>
 public enum CropHandle
 {
     TopLeft,
     TopRight,
     BottomLeft,
     BottomRight,
+    Top,
+    Bottom,
+    Left,
+    Right,
 }
 
 /// <summary>
@@ -48,7 +52,25 @@ public static class CropGesture
             }
         }
 
-        return closest <= radius * radius ? nearest : null;
+        if (closest <= radius * radius)
+        {
+            return nearest;
+        }
+
+        // No corner within reach: an edge, anywhere along its line between the corners (the approved board 1).
+        var (left, top, right, bottom) = (box.Left * width, box.Top * height, box.Right * width, box.Bottom * height);
+        var edges = new (CropHandle Handle, double Distance, bool Along)[]
+        {
+            (CropHandle.Top, Math.Abs(y - top), x >= left && x <= right),
+            (CropHandle.Bottom, Math.Abs(y - bottom), x >= left && x <= right),
+            (CropHandle.Left, Math.Abs(x - left), y >= top && y <= bottom),
+            (CropHandle.Right, Math.Abs(x - right), y >= top && y <= bottom),
+        };
+        var edge = edges.Where(entry => entry.Along && entry.Distance <= radius)
+            .OrderBy(entry => entry.Distance)
+            .Select(entry => (CropHandle?)entry.Handle)
+            .FirstOrDefault();
+        return edge;
     }
 
     /// <summary>
@@ -68,6 +90,10 @@ public static class CropGesture
             CropHandle.TopLeft => box with { Left = fractionX, Top = fractionY },
             CropHandle.TopRight => box with { Right = fractionX, Top = fractionY },
             CropHandle.BottomLeft => box with { Left = fractionX, Bottom = fractionY },
+            CropHandle.Top => box with { Top = fractionY },
+            CropHandle.Bottom => box with { Bottom = fractionY },
+            CropHandle.Left => box with { Left = fractionX },
+            CropHandle.Right => box with { Right = fractionX },
             _ => box with { Right = fractionX, Bottom = fractionY },
         };
     }
