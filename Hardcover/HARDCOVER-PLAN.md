@@ -46,7 +46,7 @@ This plan records the owner's answers to the 44 scoping questions (§1) and turn
 | H34 | First install | Flyleaf's custodian installs Hardcover from `apps-latest` as a new sibling. |
 | H35 | versionCode band | **2** (phone form). |
 | H36 | Children's devices | A seam only: the policy takes a named profile, and only `owner` exists. |
-| H37 | Pure code | `Codex.Domain/Policy`, `/Unlock` and the browser half of `/Web` move to `Hardcover.Domain`. |
+| H37 | Pure code | `Hardcover.Domain/Policy`, `/Unlock` and the browser half of `/Web` move to `Hardcover.Domain`. |
 | H38 | Browser behaviours kept | Suite-redirect hand-back, downloads, Post's Reading posture, the Blocked page. |
 | H39 | Log loop | Full head: outbox, `LoopUploadWorker`, key actions, guard tables. |
 | H40 | `PaperWebView` | Stays in `Codex.Ui.Android`, the one place the engine is configured. |
@@ -79,7 +79,7 @@ This plan records the owner's answers to the 44 scoping questions (§1) and turn
 
 **Stays in Flyleaf:** `HomeActivity`, `BookshelfView` and the shelf painters, `LauncherSettingsActivity` (minus Admin's body), `TileNotificationListener`, `CallAnswerActivity`, `CallScreen`, the caller-brief contract, `PlaybackSessionWatcher` (which feeds Pulp), category, feature and folder stores, `UsageStatsReader`, and a new `UnshelvedStore` (the hide list).
 
-**To `Hardcover.Domain`** (from `FocusPhone/Codex.Domain`): all of `Policy/`, all of `Unlock/`, and from `Web/` `LinkPolicy`, `DownloadHeuristics`, `WebHosts`, `PublicSuffixList`, `WebPermissionPlan` and `RedirectHop`. `Apps/PlayRating` and `Apps/RatingBook` go too. `SuiteRedirect` and `WebPosture` stay in `Codex.Domain`, since Post and the kit read them. `Hardcover.Domain` takes no reference to `Codex.Domain`. Anything both need moves to a BCL-only home: the suite prefix is already in `Storyworthtelling.Updates.SuiteApps`.
+**To `Hardcover.Domain`** (from `FocusPhone/Hardcover.Domain`): all of `Policy/`, all of `Unlock/`, and from `Web/` `LinkPolicy`, `DownloadHeuristics`, `WebHosts`, `PublicSuffixList`, `WebPermissionPlan` and `RedirectHop`. `Apps/PlayRating` and `Apps/RatingBook` go too. `SuiteRedirect` and `WebPosture` stay in `Hardcover.Domain`, since Post and the kit read them. `Hardcover.Domain` takes no reference to `Hardcover.Domain`. Anything both need moves to a BCL-only home: the suite prefix is already in `Storyworthtelling.Updates.SuiteApps`.
 
 **Tests:** the matching folders of `Codex.Tests` (`Policy/`, `Unlock/`, `Web/`, and the policy parts of `Guard/`) move to `Hardcover.Tests` and run there unchanged, then grow. The `FrozenInvariantsTests` entries for the admin receiver and the browser move to `HardcoverInvariantsTests`.
 
@@ -122,8 +122,8 @@ Nothing visible changes except the shelf's Block, which is now Unshelf. Flyleaf 
 
    **It deliberately leaves out** whether an Admin session is open or counting down (a session must never cross to another app or phone), the hotspot gate's memory (per boot, rebuilt in two minutes) and the shelf.
 
-   `Codex.Infrastructure/Lockdown/LockdownBackupPlan` builds the snapshot and decides whether it is due. `Flyleaf.Android/LockdownBackup` runs after every policy pass and after an Admin-delay change: only on the device owner, only when signed in, one run at a time. It logs one line in words (`LOCKDOWN backup written`) and remembers the fingerprint Drive confirmed (prefs `lockdown-backup`).
-3. **Unshelf.** The long-press **Block** is now **Unshelf** (key action `flyleaf.unshelf`), undone from the dog-ear ("Undo unshelving …"). `Codex.Domain/Apps/Unshelving` is the list, kept by `UnshelvedStore` (prefs `unshelved`). The first read seeds it once from the blocklist, so every book already off the shelf stays off. The shelf hides what either list holds. In this release Unshelf still blocks, and Admin's Unblock also puts the book back, so the lockdown is unchanged.
+   `Hardcover.Infrastructure/Lockdown/LockdownBackupPlan` builds the snapshot and decides whether it is due. `Flyleaf.Android/LockdownBackup` runs after every policy pass and after an Admin-delay change: only on the device owner, only when signed in, one run at a time. It logs one line in words (`LOCKDOWN backup written`) and remembers the fingerprint Drive confirmed (prefs `lockdown-backup`).
+3. **Unshelf.** The long-press **Block** is now **Unshelf** (key action `flyleaf.unshelf`), undone from the dog-ear ("Undo unshelving …"). `Hardcover.Domain/Apps/Unshelving` is the list, kept by `UnshelvedStore` (prefs `unshelved`). The first read seeds it once from the blocklist, so every book already off the shelf stays off. The shelf hides what either list holds. In this release Unshelf still blocks, and Admin's Unblock also puts the book back, so the lockdown is unchanged.
 4. **Bands.** `SuiteApps.HardcoverPackage` is `com.storyworthtelling.hardcover`. `SuiteVersionBands` has it at band 2 (phone) and band 11 (watch). Guard: `Storyworthtelling.Updates.Tests/HardcoverChannelTests`, including that Flyleaf's custodian installs a first Hardcover APK.
 5. **CI.** The new suite runs in `build-shared-libs.yml`. `Storyworthtelling.Lockdown/**` is in the path filters of `build-flyleaf`, `build-post`, `build-plate` and `test-focusphone`.
 
@@ -186,7 +186,7 @@ Before moving `AccountLock`, read the policy log for `ACCOUNT LOCK` lines from t
 One release of both apps, published together. Flyleaf's build is held until Hardcover's 7-day clock has run, so the phone has the active Hardcover before Flyleaf asks to transfer.
 
 ### 6.1 Flyleaf hands over
-`OwnershipTransfer` (pure decision in `Codex.Domain/Home`, Android glue in Flyleaf) transfers only when all of these hold:
+`OwnershipTransfer` (pure decision in `Hardcover.Domain/Home`, Android glue in Flyleaf) transfers only when all of these hold:
 1. Flyleaf is the device owner.
 2. Hardcover is installed at a version ≥ release 3's (read from its package info), and its admin receiver declares transfer support.
 3. Hardcover's state provider answers `vaultKept` and `fileRead` true.
@@ -228,7 +228,7 @@ With Hardcover missing or not owner, Flyleaf shows the shelf, hides unshelved bo
 ## 7. Release 4 — clean-up
 
 - Delete Flyleaf's dormant code: `PolicyManager` and everything in §2's move table, the old receivers and forwarders, `FocusDeviceAdminReceiver` (after the device check confirms ownership is Hardcover's), the location and policy permissions from Flyleaf's manifest, and `BlocklistStore`.
-- Delete `Codex.Domain/Policy`, `/Unlock` and the moved `/Web` files, and their tests in `Codex.Tests`.
+- Delete `Hardcover.Domain/Policy`, `/Unlock` and the moved `/Web` files, and their tests in `Codex.Tests`.
 - `NoLockdownInFlyleafTests`: Flyleaf's source names no `DevicePolicyManager` member and no lockdown permission.
 - CLAUDE.md: the Flyleaf section loses the lockdown bullets, and a **Hardcover** section takes them (commands, frozen ids, contracts, what's unverified).
 - Remove Flyleaf's watch-sending code once group E confirms the new installer.
