@@ -123,7 +123,7 @@ public sealed class TidalAuthClient(HttpClient httpClient)
         {
             return new TidalTokenPollResult(
                 TidalTokenPollStatus.Success, reply.AccessToken, reply.RefreshToken, reply.ExpiresIn,
-                reply.User?.UserId.ToString());
+                reply.User?.UserId.ToString() ?? reply.TopLevelUserId?.ToString());
         }
 
         var status = TidalPairing.Interpret(reply?.Error) switch
@@ -164,7 +164,9 @@ public sealed class TidalAuthClient(HttpClient httpClient)
         // field above, and case-insensitively matched against the reply's camelCase keys.
         int? SubStatus,
         string? UserMessage,
-        TokenUser? User);
+        TokenUser? User,
+        // A refresh reply may name the user only here.
+        [property: JsonPropertyName("user_id")] long? TopLevelUserId = null);
 
     private sealed record TokenUser(long UserId);
 

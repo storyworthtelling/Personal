@@ -30,6 +30,9 @@ public sealed class TidalAccessTokenProvider(Context context)
     private const string LogTag = "TidalToken";
     private static readonly TidalTokenCache Kept = new();
 
+    /// <summary>The portal app's client id, as the vault last gave it; the player's credentials carry it.</summary>
+    internal static string ClientId { get; private set; } = string.Empty;
+
     public async Task<TidalTokenPollResult> RefreshAsync(CancellationToken cancellationToken, bool fresh = false)
     {
         if (!fresh && Kept.Current(DateTimeOffset.UtcNow) is { } current)
@@ -51,6 +54,7 @@ public sealed class TidalAccessTokenProvider(Context context)
             return new TidalTokenPollResult(TidalTokenPollStatus.Error);
         }
 
+        ClientId = vaultResult.Vault.Tidal.ClientId;
         var result = await new TidalAuthClient(HeadHttp.Shared).RefreshAsync(
             vaultResult.Vault.Tidal.ClientId, vaultResult.Vault.Tidal.ClientSecret, account.RefreshToken,
             cancellationToken);
@@ -70,6 +74,8 @@ public sealed class TidalAccessTokenProvider(Context context)
             _ = BackUpRotationAsync();
         }
 
+        // The player streams whole tracks only for a user's credentials, so the user id is found wherever it is.
+        result = result with { UserId = TidalPlayerCredentials.UserId(result, account.UserId) };
         Kept.Keep(result, DateTimeOffset.UtcNow);
         return result;
     }

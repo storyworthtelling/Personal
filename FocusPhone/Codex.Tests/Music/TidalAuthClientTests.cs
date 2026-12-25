@@ -38,6 +38,18 @@ public class TidalAuthClientTests
         Assert.Contains("redirect_uri=app%3A%2F%2Fback", body);
     }
 
+    // A refresh reply may carry the user only as a top-level user_id.
+    [Fact]
+    public async Task RefreshAsync_ReadsATopLevelUserId()
+    {
+        var (client, handler) = Build();
+        handler.Respond(TokenUrl, """{"access_token":"a","refresh_token":"r","expires_in":3600,"user_id":67890}""");
+
+        var result = await client.RefreshAsync("cid", "sec", "old", CancellationToken.None);
+
+        Assert.Equal("67890", result.UserId);
+    }
+
     [Fact]
     public async Task ExchangeCodeAsync_AuthenticatesTheClient()
     {
