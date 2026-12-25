@@ -26,13 +26,13 @@ public static class TaskBoard
 {
     private static readonly TaskBand[] Order = [TaskBand.Morning, TaskBand.DuringTheDay, TaskBand.Evening];
 
-    public static IReadOnlyList<BoardBand> Lay(IReadOnlyList<ForewordTask> tasks) =>
+    public static IReadOnlyList<BoardBand> Lay(IReadOnlyList<ForewordTask> tasks, DateOnly? today = null) =>
         Order
             .Select(band => new BoardBand(
                 TaskBands.Heading(band),
                 tasks.Where(task => TaskBands.For(task) == band)
                     .OrderBy(task => IsDone(task) ? 1 : 0)
-                    .Select(Note)
+                    .Select(task => Note(task, today))
                     .ToList()))
             .Where(band => band.Notes.Count > 0)
             .ToList();
@@ -66,7 +66,7 @@ public static class TaskBoard
     }
 
     /// <summary>The line under a task's title: how it behaves in words, the same summary the edit form renders, and its minutes.</summary>
-    public static string Line(ForewordTask task)
+    public static string Line(ForewordTask task, DateOnly? today = null)
     {
         if (task.CompletedInGoogle)
         {
@@ -83,14 +83,20 @@ public static class TaskBoard
             return "Not read yet — kept as you wrote it";
         }
 
+        // A task put off three mornings says when its time on the calendar is, in place of how it behaves.
+        if (today is { } day && PutOffs.Line(task, day) is { } putOff)
+        {
+            return putOff;
+        }
+
         var said = TaskSummary.Rows(task).Select(row => row.Value).Append(Quantities.Minutes(TaskMinutes.For(task)));
         return string.Join(" · ", said);
     }
 
-    private static TaskNote Note(ForewordTask task) => new(
+    private static TaskNote Note(ForewordTask task, DateOnly? today) => new(
         task.Id,
         task.Title,
-        Line(task),
+        Line(task, today),
         task.Kind == TaskKind.Rule ? PostItPaper.Repeating : PostItPaper.Yellow,
         IsDone(task),
         0);

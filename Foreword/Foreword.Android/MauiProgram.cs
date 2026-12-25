@@ -240,6 +240,28 @@ public static class MauiProgram
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
         builder.Services.AddTransient<HomeLocator>();
         builder.Services.AddSingleton<IDayShapeSource>(sp => new OwnDayShape(sp));
+        // A task put off three mornings gets a time on this phone's own adult's calendar (Release 2).
+        builder.Services.AddTransient(sp => new Foreword.Infrastructure.Tasks.PutOffBlocks(
+            sp.GetRequiredService<Foreword.Domain.Interfaces.ITaskStore>(),
+            sp.GetRequiredService<Foreword.Infrastructure.Chores.ITaskTimeCalendar>(),
+            () =>
+            {
+                var household = ForewordHousehold.FileFrom(sp).People;
+                return ChoreMorning.MyPersonId(household) is { } me && household.Find(me) is { } person
+                    ? person.CalendarId ?? person.GoogleAddress
+                    : null;
+            },
+            async date =>
+            {
+                var calendar = sp.GetRequiredService<IGoogleCalendarClient>();
+                var mapper = sp.GetRequiredService<Foreword.Infrastructure.Calendar.CalendarColumnMapper>();
+                var work = sp.GetRequiredService<Foreword.Infrastructure.Calendar.WorkScheduleAugmenter>();
+                var read = await calendar.GetEventsForDay(date);
+                var day = work.Augment(mapper.Assign(read.Events.Where(e => !mapper.IsNotPrinted(e.SourceCalendarId))), date);
+                return [.. day.Where(e => e.Columns.Contains(mapper.Owner))];
+            },
+            () => DateTime.Now,
+            () => ForewordHousehold.FileFrom(sp).People.Rhythm.Bedtime));
         builder.Services.AddTransient<DailyDeliveryService>();
 
         // Prayer (P9 Release H): the third document. Its own composer and its own two Claude calls,

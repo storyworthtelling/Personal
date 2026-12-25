@@ -48,7 +48,7 @@ public static class BusyTimes
         return
         [
             .. events
-                .Where(e => !e.IsAllDay && e.Kind != EventKind.OffDay && e.TaskTimeKey is null)
+                .Where(e => !e.IsAllDay && e.Kind != EventKind.OffDay && (e.TaskTimeKey is not { } key || Foreword.Domain.Tasks.PutOffs.TaskIdOf(key) is not null))
                 .Select(e => new TimeBlock(e.Start < dayStart ? dayStart : e.Start, e.End > dayEnd ? dayEnd : e.End))
                 .Where(block => block.End > block.Start)
                 .OrderBy(block => block.Start),

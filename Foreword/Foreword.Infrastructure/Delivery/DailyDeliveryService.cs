@@ -40,7 +40,8 @@ public class DailyDeliveryService(
     IUndoMarkReader? undoMarks = null,
     IPostUndoRequests? undoRequests = null,
     IChecklistShownBook? checklistShown = null,
-    IChecklistTickReader? tickReader = null)
+    IChecklistTickReader? tickReader = null,
+    PutOffBlocks? putOffs = null)
 {
     /// <summary>The most the week-ahead page lists; the rest wait for the next morning rather than being cut.</summary>
     public const int MostPostLines = 10;
@@ -57,6 +58,7 @@ public class DailyDeliveryService(
     public async Task<DayResult> DeliverDailyDocuments(DateOnly date)
     {
         var (carryovers, yesterdayDocIds, report) = await ReadBackYesterday(date);
+        report = await GivePutOffsATime(date, report);
         logger.LogInformation("{Line}", report.LogLine(carryovers.Count));
 
         var agenda = await BuildAgenda(date);
@@ -331,6 +333,9 @@ public class DailyDeliveryService(
 
         foreach (var line in ticked)
             report = line.Chore ? await TickChore(line, page, report) : TickTask(line, page, report);
+
+        // Every once task the page printed and the pen left alone has been put off another morning.
+        PutOffBlocks.Count(taskStore, shown, ticked);
         return report;
     }
 
@@ -355,6 +360,24 @@ public class DailyDeliveryService(
             logger.LogWarning("A chore ticked on the page couldn’t be marked done ({Kind})", ex.GetType().Name);
             return report.WithTickNotLanded(line.Title);
         }
+    }
+
+    // A task put off three mornings is given a time on the owner's calendar before the agenda is read, so it prints.
+    private async Task<ReadBackReport> GivePutOffsATime(DateOnly date, ReadBackReport report)
+    {
+        if (putOffs is null)
+            return report;
+        try
+        {
+            report = await putOffs.RunAsync(date, report);
+            logger.LogInformation("{Line}", putOffs.LastLine);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("Put-off tasks weren’t given a time this morning ({Kind})", ex.GetType().Name);
+        }
+
+        return report;
     }
 
     // Only once the page is on the tablet: a checklist that never arrived has no boxes to read.

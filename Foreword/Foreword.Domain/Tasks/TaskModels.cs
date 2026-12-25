@@ -162,6 +162,12 @@ public sealed record ForewordTask
     /// </summary>
     public DateOnly? DoneOn { get; init; }
 
+    /// <summary>Mornings a once task printed and was not checked off (<see cref="PutOffs"/>).</summary>
+    public int PutOff { get; init; }
+
+    /// <summary>When its put-off block stands on the owner's calendar, followed if the owner moves it.</summary>
+    public DateTime? BlockAt { get; init; }
+
     /// <summary>
     /// The owner's sentence was kept but never parsed — the network was down when they typed it. It
     /// prints as a plain once task and is re-read on the next run that reaches Claude, so a rule
