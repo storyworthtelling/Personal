@@ -203,6 +203,17 @@ public sealed record Darkroom
     }
 
     /// <summary>
+    /// Takes the named items out of the room, leaving every other choice as it was: a send whose destination was asked
+    /// for after the prints stayed on the line (the Plate card's board 9). An id no longer here takes nothing.
+    /// </summary>
+    public (Darkroom Remaining, IReadOnlyList<DarkroomItem> Taken) Take(IReadOnlyCollection<string> ids)
+    {
+        var taken = Items.Where(item => ids.Contains(item.Id)).ToList();
+        var remaining = Items.Where(item => !taken.Contains(item)).ToList();
+        return (new Darkroom([.. remaining], chosen.Except(taken.Select(item => item.Id))), taken);
+    }
+
+    /// <summary>
     /// Puts taken items back — the undo. They land where they were, because the room is
     /// ordered by when each thing was captured rather than by when it arrived here.
     /// </summary>

@@ -11,7 +11,7 @@ namespace Plate;
 /// <summary>
 /// "It is someone else": a paper card over the editor with a name field and the address-book people it
 /// narrows to (<see cref="FacePicker"/>). Choosing one is the correction; tapping outside leaves the face
-/// as it was. It is a picker, not a confirm dialog: the tap that chooses is the act.
+/// as it was. The Darkroom's "To someone in Post" (board 9) opens the same card under its own heading. It is a picker, not a confirm dialog: the tap that chooses is the act.
 /// </summary>
 internal static class FaceNameChooser
 {
@@ -23,7 +23,7 @@ internal static class FaceNameChooser
 
     public static void Show(
         Context context, FrameLayout host, IReadOnlyList<PickablePerson> people, string? wronglySuggested,
-        Action<PickablePerson> chose)
+        Action<PickablePerson> chose, string heading = "Who is it?")
     {
         Dismiss(host);
 
@@ -39,7 +39,7 @@ internal static class FaceNameChooser
         card.Click += (_, _) => { };
         card.SetPadding(pad, pad, pad, PaperTheme.Dp(context, DesignTokens.Space.X2));
 
-        card.AddView(PaperUi.Heading(context, "Who is it?"));
+        card.AddView(PaperUi.Heading(context, heading));
         if (people.Count == 0)
         {
             card.AddView(PaperUi.Secondary(context,

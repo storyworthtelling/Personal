@@ -129,4 +129,62 @@ public sealed class Rolodex(Context context)
         }
         return book;
     }
+    /// <summary>A contact's numbers, the address book's own first, for a send through Post to one person (board 9).</summary>
+    public IReadOnlyList<string> NumbersFor(string contactId)
+    {
+        if (!CanRead)
+        {
+            return [];
+        }
+
+        var numbers = new List<string>();
+        try
+        {
+            using var cursor = context.ContentResolver!.Query(
+                ContactsContract.CommonDataKinds.Phone.ContentUri!,
+                [ContactsContract.CommonDataKinds.Phone.Number],
+                ContactsContract.CommonDataKinds.Phone.InterfaceConsts.ContactId + " = ?",
+                [contactId],
+                ContactsContract.CommonDataKinds.Phone.InterfaceConsts.IsSuperPrimary + " DESC");
+            while (cursor?.MoveToNext() == true)
+            {
+                if (cursor.GetString(0) is { Length: > 0 } number && !numbers.Contains(number))
+                {
+                    numbers.Add(number);
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            HeadLog.Quiet("Plate", "Could not read a contact's numbers", e); // not copy: a log line
+        }
+        return numbers;
+    }
+
+    /// <summary>The small photo of whoever has this number, for a face on the group card (board 10); null with none.</summary>
+    public Android.Graphics.Bitmap? ThumbnailForNumber(string number)
+    {
+        if (!CanRead || string.IsNullOrWhiteSpace(number))
+        {
+            return null;
+        }
+
+        try
+        {
+            var lookup = Android.Net.Uri.WithAppendedPath(ContactsContract.PhoneLookup.ContentFilterUri, Android.Net.Uri.Encode(number));
+            using var cursor = context.ContentResolver!.Query(
+                lookup!, [ContactsContract.PhoneLookup.InterfaceConsts.PhotoThumbnailUri], null, null, null);
+            if (cursor?.MoveToFirst() != true || cursor.GetString(0) is not { Length: > 0 } photo)
+            {
+                return null;
+            }
+            using var stream = context.ContentResolver.OpenInputStream(Android.Net.Uri.Parse(photo)!);
+            return stream is null ? null : Android.Graphics.BitmapFactory.DecodeStream(stream);
+        }
+        catch (Exception e)
+        {
+            HeadLog.Quiet("Plate", "Could not read a contact's small photo", e); // not copy: a log line
+            return null;
+        }
+    }
 }

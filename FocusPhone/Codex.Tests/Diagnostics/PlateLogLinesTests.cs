@@ -14,6 +14,8 @@ public class PlateLogLinesTests
     {
         Assert.Equal("SEND 3 to DCIM/Camera", PlateLogLines.Sent(3, 0));
         Assert.Equal("SEND 2 to DCIM/Camera · 1 put back in the Darkroom", PlateLogLines.Sent(2, 1));
+        Assert.Equal("SEND 2 of 2 through Post to a group · copies to DCIM/Camera", PlateLogLines.ToPost(SendPlace.Group, 2, 2, true));
+        Assert.Equal("SEND 0 of 3 through Post to a person", PlateLogLines.ToPost(SendPlace.Person, 0, 3, false));
     }
 
     [Theory]
