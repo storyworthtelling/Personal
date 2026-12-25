@@ -587,16 +587,58 @@ public sealed class MusicLibrary(
     /// Adds to the end of the music run — the only thing that builds a queue up
     /// rather than replacing it.
     /// </summary>
-    public void Enqueue(IReadOnlyList<Track> tracks) => AddToQueue(tracks, next: false);
+    public IReadOnlyList<string> Enqueue(IReadOnlyList<Track> tracks) => AddToQueue(tracks, next: false);
 
     /// <summary>Adds directly behind what is playing.</summary>
-    public void PlayNext(IReadOnlyList<Track> tracks) => AddToQueue(tracks, next: true);
+    public IReadOnlyList<string> PlayNext(IReadOnlyList<Track> tracks) => AddToQueue(tracks, next: true);
 
-    private void AddToQueue(IReadOnlyList<Track> tracks, bool next)
+    /// <summary>The ids in the stored music run: what a search's chip reads to say In the queue.</summary>
+    public IReadOnlyCollection<string> QueuedIds
+    {
+        get
+        {
+            Restore();
+            return queue.Items.ToHashSet(StringComparer.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// Takes back what a Play next added (the dog-ear's Undo, board 5): out of the stored run and the player's
+    /// timeline both, leaving whatever is playing alone.
+    /// </summary>
+    public void TakeOutOfQueue(IReadOnlyList<string> ids)
+    {
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        Restore();
+        foreach (var id in ids)
+        {
+            queue.Remove(id);
+        }
+
+        queueStore.Save(queue.Export());
+        if (playback.Controller is { } controller && playback.Kind == MediaKind.Music)
+        {
+            for (var i = controller.MediaItemCount - 1; i >= 0; i--)
+            {
+                if (i != controller.CurrentMediaItemIndex && controller.GetMediaItemAt(i)?.MediaId is { } media
+                    && ids.Contains(media))
+                {
+                    controller.RemoveMediaItem(i);
+                }
+            }
+        }
+    }
+
+    // Returns the ids it really added, so an Undo takes back only those.
+    private IReadOnlyList<string> AddToQueue(IReadOnlyList<Track> tracks, bool next)
     {
         if (playback.Controller is not { } controller || tracks.Count == 0)
         {
-            return;
+            return [];
         }
 
         Restore();
@@ -606,7 +648,7 @@ public sealed class MusicLibrary(
         if (playback.Kind != MediaKind.Music || controller.MediaItemCount == 0)
         {
             PlayTracks(tracks, 0);
-            return;
+            return [];
         }
 
         // Anything already queued is left where it is. The queue holds an id once,
@@ -616,7 +658,7 @@ public sealed class MusicLibrary(
         var fresh = tracks.Where(track => !queue.Items.Contains(track.Id)).ToList();
         if (fresh.Count == 0)
         {
-            return;
+            return [];
         }
 
         var items = fresh.Select(BuildItem).ToList();
@@ -636,6 +678,7 @@ public sealed class MusicLibrary(
         }
 
         queueStore.Save(queue.Export());
+        return [.. fresh.Select(track => track.Id)];
     }
 
     /// <summary>
