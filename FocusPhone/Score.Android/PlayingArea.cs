@@ -234,7 +234,9 @@ public sealed class PlayingArea : ScoreArea
         if (showingWords)
         {
             face = playback.Kind == MediaKind.Podcast ? BuildNotes() : BuildLyrics();
-            face.ContentDescription = "The words. Tap for the cover.";
+            face.ContentDescription = lyrics.Timed && playback.Kind != MediaKind.Podcast
+                ? "The words. Tap a line to go to it."
+                : "The words. Tap for the cover.";
         }
         else
         {
@@ -262,6 +264,11 @@ public sealed class PlayingArea : ScoreArea
         }
 
         showingWords = !showingWords;
+        if (playback.Kind == MediaKind.Music)
+        {
+            MusicSettingsStore.PlayingShowsWords = showingWords; // the next song opens on the same side
+        }
+
         Invalidate();
     }
 
@@ -446,9 +453,11 @@ public sealed class PlayingArea : ScoreArea
     }
 
     /// <summary>
-    /// The words, following along when somebody has timed them.
+    /// The words, following along when somebody has timed them (the Score card's approved board 1): the line being
+    /// sung in the Serif over a band of Playing's colour, the lines before it in the soft ink, the next four in full
+    /// ink, an instrumental as three quiet dots, and a tap on a timed line going to it. Untimed words are plain.
     ///
-    /// Built once and then only re-coloured: rebuilding the panel every second to move
+    /// Built once and then only re-set: rebuilding the panel every second to move
     /// the highlight would throw away the scroll position, which on a long song means
     /// the panel snaps back to the first verse once a second.
     /// </summary>
@@ -458,20 +467,38 @@ public sealed class PlayingArea : ScoreArea
         litLine = -1;
 
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
-        foreach (var line in lyrics.Lines)
+        for (var i = 0; i < lyrics.Lines.Count; i++)
         {
-            // An empty timed line is a rest — an instrumental — and it keeps its place
-            // so the highlight has somewhere to go that is not a lyric.
-            var view = PaperUi.Body(Host, line.Text);
-            view.SetTextColor(PaperTheme.InkSoft);
+            var view = PaperUi.Body(Host, LyricsPage.Words(lyrics, i));
+            if (LyricsPage.IsRest(lyrics, i))
+            {
+                view.ContentDescription = "Instrumental";
+            }
+
+            if (LyricsPage.GoTo(lyrics, i) is { } at)
+            {
+                view.Clickable = true;
+                view.Click += (_, _) => GoToLine(at);
+            }
+
             lyricViews.Add(view);
-            column.AddView(view);
+            column.AddView(view, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent));
         }
 
         lyricsScroll = new ScrollView(Host);
         lyricsScroll.AddView(column);
-        LightTheLine();
+        SetLines(lyrics.Timed ? lyrics.LineAt(playback.Position) : -1);
         return lyricsScroll;
+    }
+
+    private void GoToLine(TimeSpan at)
+    {
+        if (playback.Controller is { } controller)
+        {
+            controller.SeekTo((long)at.TotalMilliseconds);
+            LightTheLine();
+        }
     }
 
     // Untimed words are left plain: lighting the first line for the whole song would
@@ -489,22 +516,32 @@ public sealed class PlayingArea : ScoreArea
             return;
         }
 
-        if (litLine >= 0 && litLine < lyricViews.Count)
-        {
-            lyricViews[litLine].SetTextColor(PaperTheme.InkSoft);
-        }
-
-        litLine = at;
+        SetLines(at);
         if (at < 0 || at >= lyricViews.Count)
         {
             return;
         }
 
-        lyricViews[at].SetTextColor(PaperTheme.Ink);
-
         // Kept a third of the way down rather than at the top, so the next lines are
         // already readable when they arrive.
         lyricsScroll?.SmoothScrollTo(0, Math.Max(0, lyricViews[at].Top - (lyricsScroll.Height / 3)));
+    }
+
+    private void SetLines(int lit)
+    {
+        litLine = lit;
+        for (var i = 0; i < lyricViews.Count; i++)
+        {
+            var view = lyricViews[i];
+            var look = LyricsPage.Look(lyrics, i, lit);
+            var now = look == LyricLook.Now;
+            view.Typeface = now ? PaperTheme.SerifSemibold(Host) : PaperTheme.SansRegular(Host);
+            view.SetTextSize(global::Android.Util.ComplexUnitType.Sp, now ? DesignTokens.TypeSp.Heading : DesignTokens.TypeSp.Body);
+            view.Background = now ? PaperUi.Highlight(Host, Tab.Hue) : null;
+            view.SetTextColor(look is LyricLook.Now or LyricLook.Coming or LyricLook.Plain && !LyricsPage.IsRest(lyrics, i)
+                ? PaperTheme.Ink
+                : PaperTheme.InkSoft);
+        }
     }
 
     // Best-effort and quiet: no words is the ordinary case, not a failure.
@@ -526,6 +563,8 @@ public sealed class PlayingArea : ScoreArea
         lyrics = found;
         if (!found.IsEmpty)
         {
+            // The side last shown is remembered: a song opens on its words once they arrive.
+            showingWords = showingWords || LyricsPage.OpensOnWords(MusicSettingsStore.PlayingShowsWords, found);
             Invalidate(); // the switch's third segment has just become live
         }
     }
