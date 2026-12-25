@@ -7,7 +7,8 @@ namespace Plate;
 /// The one place a <see cref="PhotoEdit"/> becomes pixels.
 ///
 /// <para>Everything about <i>what</i> to do lives in the Domain where it is tested; this
-/// only carries it out. The order matters and is fixed here: crop, then turn, then colour —
+/// only carries it out. The order matters and is fixed here: straighten, then crop, then turn, then colour —
+/// the crop's fractions are of the straightened, unturned picture (what the window shows while cropping), and
 /// cropping after a turn would mean the owner's rect no longer describes what they framed.</para>
 /// </summary>
 public static class PhotoRender
@@ -25,16 +26,37 @@ public static class PhotoRender
 
         var working = source;
 
+        if (edit.Straighten != 0)
+        {
+            // Turned about its centre and enlarged just enough that its own frame shows no blank corner.
+            var scale = (float)edit.StraightenScale(source.Width, source.Height);
+            var level = Bitmap.CreateBitmap(source.Width, source.Height, Bitmap.Config.Argb8888!)!;
+            using (var canvas = new Canvas(level))
+            using (var paint = new Paint(PaintFlags.FilterBitmap | PaintFlags.AntiAlias))
+            {
+                var matrix = new Matrix();
+                matrix.PostRotate((float)edit.Straighten, source.Width / 2f, source.Height / 2f);
+                matrix.PostScale(scale, scale, source.Width / 2f, source.Height / 2f);
+                canvas.DrawBitmap(source, matrix, paint);
+            }
+            working = level;
+        }
+
         if (!edit.Crop.IsWhole)
         {
-            var left = (int)Math.Round(edit.Crop.Left * source.Width);
-            var top = (int)Math.Round(edit.Crop.Top * source.Height);
-            var width = Math.Max(1, (int)Math.Round((edit.Crop.Right - edit.Crop.Left) * source.Width));
-            var height = Math.Max(1, (int)Math.Round((edit.Crop.Bottom - edit.Crop.Top) * source.Height));
+            var left = (int)Math.Round(edit.Crop.Left * working.Width);
+            var top = (int)Math.Round(edit.Crop.Top * working.Height);
+            var width = Math.Max(1, (int)Math.Round((edit.Crop.Right - edit.Crop.Left) * working.Width));
+            var height = Math.Max(1, (int)Math.Round((edit.Crop.Bottom - edit.Crop.Top) * working.Height));
             // Rounding can push the far edge one pixel past the bitmap.
-            width = Math.Min(width, source.Width - left);
-            height = Math.Min(height, source.Height - top);
-            working = Bitmap.CreateBitmap(working, left, top, width, height)!;
+            width = Math.Min(width, working.Width - left);
+            height = Math.Min(height, working.Height - top);
+            var cropped = Bitmap.CreateBitmap(working, left, top, width, height)!;
+            if (!ReferenceEquals(working, source) && !ReferenceEquals(cropped, working))
+            {
+                working.Recycle();
+            }
+            working = cropped;
         }
 
         if (edit.QuarterTurns != 0)
@@ -50,7 +72,7 @@ public static class PhotoRender
             working = turned;
         }
 
-        if (edit.Tint == 0 && edit.Filter == PhotoFilter.None)
+        if (edit.Tint == 0 && edit.Filter == PhotoFilter.None && edit.Exposure == 0 && edit.Contrast == 0)
         {
             return ReferenceEquals(working, source) ? source.Copy(source.GetConfig()!, false) : working;
         }
@@ -70,19 +92,20 @@ public static class PhotoRender
         return painted;
     }
 
-    // One matrix for both the filter and the tint, because two passes over the pixels would
+    // One matrix for light, the filter and the tint, because two passes over the pixels would
     // round twice and drift.
     private static ColorMatrix ColourFor(PhotoEdit edit)
     {
-        var matrix = new ColorMatrix();
+        var matrix = new ColorMatrix(PhotoLight.Matrix(edit.Exposure, edit.Contrast));
+        var filter = new ColorMatrix();
         switch (edit.Filter)
         {
             case PhotoFilter.BlackAndWhite:
-                matrix.SetSaturation(0);
+                filter.SetSaturation(0);
                 break;
             case PhotoFilter.Faded:
                 // Lifted blacks and pulled-back contrast: the look of a print left in the sun.
-                matrix.Set([
+                filter.Set([
                     0.86f, 0, 0, 0, 22,
                     0, 0.86f, 0, 0, 22,
                     0, 0, 0.86f, 0, 26,
@@ -90,7 +113,7 @@ public static class PhotoRender
                 ]);
                 break;
             case PhotoFilter.Bright:
-                matrix.Set([
+                filter.Set([
                     1.12f, 0, 0, 0, 8,
                     0, 1.12f, 0, 0, 8,
                     0, 0, 1.12f, 0, 8,
@@ -98,6 +121,7 @@ public static class PhotoRender
                 ]);
                 break;
         }
+        matrix.PostConcat(filter);
 
         if (edit.Tint != 0)
         {

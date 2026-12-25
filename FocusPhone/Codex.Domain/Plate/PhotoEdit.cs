@@ -16,6 +16,9 @@ public enum CropShape
 
     /// <summary>9:16 — the same real capture ratio the viewfinder opens on.</summary>
     Portrait,
+
+    /// <summary>4:5, the shape most shared pictures are cut to (the Plate card's approved board 1).</summary>
+    FourFive,
 }
 
 /// <summary>A small, named set. Anything larger is a toy rather than a darkroom.</summary>
@@ -57,6 +60,12 @@ public sealed record PhotoEdit
     /// <summary>How far the tint goes in either direction.</summary>
     public const int TintSteps = 4;
 
+    /// <summary>How far exposure and contrast go in either direction (the Plate card's approved board 3).</summary>
+    public const int LightSteps = 10;
+
+    /// <summary>How far the straighten ruler turns either way, in degrees (approved board 2).</summary>
+    public const int StraightenRange = 15;
+
     public static readonly PhotoEdit None = new();
 
     private PhotoEdit()
@@ -73,9 +82,61 @@ public sealed record PhotoEdit
 
     public PhotoFilter Filter { get; private init; } = PhotoFilter.None;
 
+    /// <summary>Degrees the picture is turned to level it, in half degrees; negative is to the left (anticlockwise).</summary>
+    public double Straighten { get; private init; }
+
+    /// <summary>Darker to brighter, zero being as taken. A step is a tenth of a stop.</summary>
+    public int Exposure { get; private init; }
+
+    /// <summary>Less to more contrast, zero being as taken.</summary>
+    public int Contrast { get; private init; }
+
     /// <summary>Nothing was really done, so the original bytes go out untouched.</summary>
     public bool IsUnchanged =>
-        QuarterTurns == 0 && Crop.IsWhole && Tint == 0 && Filter == PhotoFilter.None;
+        QuarterTurns == 0 && Crop.IsWhole && Tint == 0 && Filter == PhotoFilter.None
+        && Straighten == 0 && Exposure == 0 && Contrast == 0;
+
+    /// <summary>Whether the crop, turn or straighten have been touched.</summary>
+    public bool IsReframed => QuarterTurns != 0 || !Crop.IsWhole || Straighten != 0;
+
+    /// <summary>Levels the picture by the ruler, snapped to half degrees and held within <see cref="StraightenRange"/>.</summary>
+    public PhotoEdit StraightenTo(double degrees) =>
+        this with { Straighten = Math.Clamp(Math.Round(degrees * 2, MidpointRounding.AwayFromZero) / 2, -StraightenRange, StraightenRange) };
+
+    public PhotoEdit ExposeBy(int steps) => ExposeTo(Exposure + steps);
+
+    public PhotoEdit ExposeTo(int steps) => this with { Exposure = Math.Clamp(steps, -LightSteps, LightSteps) };
+
+    public PhotoEdit ContrastBy(int steps) => ContrastTo(Contrast + steps);
+
+    public PhotoEdit ContrastTo(int steps) => this with { Contrast = Math.Clamp(steps, -LightSteps, LightSteps) };
+
+    public PhotoEdit TintTo(int steps) => this with { Tint = Math.Clamp(steps, -TintSteps, TintSteps) };
+
+    /// <summary>As taken (approved board 1): the whole picture back, unturned and level; light and colour stay.</summary>
+    public PhotoEdit AsTaken() => this with { QuarterTurns = 0, Crop = CropBox.Whole, Straighten = 0 };
+
+    /// <summary>
+    /// What the window shows while cropping: the whole straightened picture, unturned and uncropped, so the frame drawn
+    /// over it is the crop itself (its fractions are of the straightened, unturned picture).
+    /// </summary>
+    public PhotoEdit ForCropping() => this with { QuarterTurns = 0, Crop = CropBox.Whole };
+
+    /// <summary>
+    /// How much a straightened picture is enlarged about its centre so its own frame holds no blank corner: the
+    /// smallest scale at which the turned picture still covers a frame of the same size.
+    /// </summary>
+    public double StraightenScale(int width, int height)
+    {
+        if (Straighten == 0 || width <= 0 || height <= 0)
+        {
+            return 1;
+        }
+
+        var radians = Math.Abs(Straighten) * Math.PI / 180;
+        var longer = Math.Max((double)width / height, (double)height / width);
+        return Math.Cos(radians) + (Math.Sin(radians) * longer);
+    }
 
     public PhotoEdit Turn() => this with { QuarterTurns = (QuarterTurns + 1) % 4 };
 
@@ -115,7 +176,12 @@ public sealed record PhotoEdit
             return CropBox.Whole;
         }
 
-        var wanted = shape == CropShape.Square ? 1.0 : 9.0 / 16.0;
+        var wanted = shape switch
+        {
+            CropShape.Square => 1.0,
+            CropShape.FourFive => 4.0 / 5.0,
+            _ => 9.0 / 16.0,
+        };
         var actual = (double)width / height;
 
         if (actual > wanted)

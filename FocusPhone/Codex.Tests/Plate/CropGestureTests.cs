@@ -37,10 +37,15 @@ public class CropGestureTests
     [Fact]
     public void ATouchJustOutsideTheRadiusGrabsNothing()
     {
-        var nearest = CropGesture.Nearest(CropBox.Whole, Width, Height, 60, 0, radius: 50);
+        // Out of reach of every corner and every edge (since the approved board 1, an edge can be held too).
+        var nearest = CropGesture.Nearest(CropBox.Whole, Width, Height, 60, 60, radius: 50);
 
         Assert.Null(nearest);
     }
+
+    [Fact]
+    public void PastACornersReachAlongItsEdgeTheEdgeIsHeld() =>
+        Assert.Equal(CropHandle.Top, CropGesture.Nearest(CropBox.Whole, Width, Height, 60, 0, radius: 50));
 
     [Fact]
     public void TheNearestCornerWinsEvenOffARealHandle()

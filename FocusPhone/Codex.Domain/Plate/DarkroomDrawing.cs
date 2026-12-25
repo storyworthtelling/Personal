@@ -86,7 +86,7 @@ public static class DarkroomDrawing
     }
 
     // Adds points along each long straight run, so a hand-drawn edge wanders along its length and not only at its ends.
-    private static List<DrawPoint> Dense(List<DrawPoint> points)
+    internal static List<DrawPoint> Dense(List<DrawPoint> points)
     {
         const float step = 8f;
         var dense = new List<DrawPoint> { points[0] };
@@ -105,7 +105,7 @@ public static class DarkroomDrawing
     }
 
     // Moves each point a little off true, both ways; a closed run stays closed.
-    private static IReadOnlyList<DrawPoint> Wander(IReadOnlyList<DrawPoint> points, uint seed, float reach = 0.8f)
+    internal static IReadOnlyList<DrawPoint> Wander(IReadOnlyList<DrawPoint> points, uint seed, float reach = 0.8f)
     {
         var noise = new Xorshift(seed);
         var closed = points.Count > 1 && points[0] == points[^1];
@@ -120,7 +120,7 @@ public static class DarkroomDrawing
     }
 
     // Moves each point up or down only, so a line still starts and ends at the page's edges.
-    private static IReadOnlyList<DrawPoint> WanderAcross(IReadOnlyList<DrawPoint> points, uint seed)
+    internal static IReadOnlyList<DrawPoint> WanderAcross(IReadOnlyList<DrawPoint> points, uint seed)
     {
         var noise = new Xorshift(seed);
         return [.. points.Select(point => point with { Y = point.Y + noise.Within(0.8f) })];

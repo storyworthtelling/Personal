@@ -15,10 +15,12 @@ namespace Plate;
 /// <summary>
 /// One picture, open.
 ///
-/// <para>Crop, tint and filter — the part of the phase with no analogue anywhere in the
-/// suite, so the least borrowed and the most invented. The three are a segmented control
-/// under the window with a quiet row beneath for whichever is showing, which keeps §7's one
-/// primary action per screen: the primary is Send.</para>
+/// <para>Crop, Light and Color (the Plate card's approved boards 1 to 4, which drew it "Colour"; American spelling
+/// is the house style) are a segmented
+/// control under the window with the page for whichever is showing beneath it: the crop's
+/// shapes and the straighten ruler, exposure and contrast on pencil tracks, warmth and the
+/// filters. That keeps §7's one primary action per screen: the primary is Send. Holding the
+/// picture shows it as taken.</para>
 ///
 /// <para>Nothing is written until the owner sends. Backing out leaves the picture exactly as
 /// it was captured, because an editor that saves as it goes has quietly decided for them.</para>
@@ -38,8 +40,8 @@ public class EditorActivity : AppCompatActivity
     private enum Tool
     {
         Crop,
-        Tint,
-        Filter,
+        Light,
+        Color,
     }
 
     private DarkroomStore files = null!;
@@ -48,13 +50,18 @@ public class EditorActivity : AppCompatActivity
     private PhotoEdit edit = PhotoEdit.None;
     private Tool tool = Tool.Crop;
 
-    // Free crop is dragging rather than a one-tap shape, so it needs its own on/off switch —
-    // Square and Portrait stay one tap exactly as before regardless of this.
-    private bool freeCropping;
+    // The shape last chosen, drawn highlighted; a drag on the frame makes it Free again.
+    private CropShape shape = CropShape.Free;
 
     private ImageView? window;
+    private Bitmap? shown;
+    private bool holding;
     private CropOverlayView? cropOverlay;
     private LinearLayout? toolRow;
+    private TextView? status;
+    private TextView? straightenWords;
+    private StraightenRulerView? ruler;
+    private readonly Dictionary<string, TextView> trackWords = [];
     private FrameLayout? overlay;
     private FaceRecogniser recogniser = null!;
     private FaceBookStore faces = null!;
@@ -103,9 +110,34 @@ public class EditorActivity : AppCompatActivity
 
         var page = new LinearLayout(this) { Orientation = Orientation.Vertical };
 
+        status = PaperUi.Secondary(this, EditWords.Status(edit));
+        page.AddView(status);
+
         window = new ImageView(this);
         window.SetScaleType(ImageView.ScaleType.FitCenter);
         window.SetBackgroundColor(PaperTheme.PaperShade);
+        // Holding the picture shows it as taken (approved board 3).
+        window.ContentDescription = "The picture. Touch and hold to see it as taken.";
+        window.Touch += (_, e) =>
+        {
+            switch (e.Event?.Action)
+            {
+                case MotionEventActions.Down:
+                    holding = true;
+                    window.SetImageBitmap(original);
+                    e.Handled = true;
+                    break;
+                case MotionEventActions.Up:
+                case MotionEventActions.Cancel:
+                    holding = false;
+                    Repaint();
+                    e.Handled = true;
+                    break;
+                default:
+                    e.Handled = true;
+                    break;
+            }
+        };
 
         // The overlay sits ON the window, at the same bounds, rather than beside it — it has
         // to agree pixel-for-pixel with where FitCenter drew the picture, and a sibling view
@@ -117,28 +149,28 @@ public class EditorActivity : AppCompatActivity
         cropOverlay = new CropOverlayView(this, original.Width, original.Height, released =>
         {
             edit = released;
+            shape = CropShape.Free;
             Repaint();
-        })
-        {
-            Visibility = ViewStates.Gone,
-        };
+            BuildToolRow();
+        });
         windowFrame.AddView(cropOverlay, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
 
         page.AddView(windowFrame, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
 
-        var tools = PaperUi.Segmented(this, ["Crop", "Tint", "Filter"], index =>
+        var tools = PaperUi.Segmented(this, ["Crop", "Light", "Color"], index =>
         {
             tool = (Tool)index;
             BuildToolRow();
+            Repaint();
         }, 0, PaperTheme.ProgressMark);
         var toolsLayout = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
         toolsLayout.SetMargins(0, gap, 0, 0);
         page.AddView(tools, toolsLayout);
 
-        toolRow = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        toolRow = new LinearLayout(this) { Orientation = Orientation.Vertical };
         page.AddView(toolRow);
         BuildToolRow();
 
@@ -275,94 +307,164 @@ public class EditorActivity : AppCompatActivity
             return;
         }
 
-        // A tool switch away from Crop leaves the handles behind rather than carrying them
-        // to Tint or Filter, so freeCropping never survives one on its own.
-        if (tool != Tool.Crop)
-        {
-            freeCropping = false;
-        }
         if (cropOverlay is not null)
         {
-            cropOverlay.Visibility = tool == Tool.Crop && freeCropping
-                ? ViewStates.Visible : ViewStates.Gone;
+            cropOverlay.Visibility = tool == Tool.Crop ? ViewStates.Visible : ViewStates.Gone;
+            cropOverlay.Sync(edit);
         }
 
         toolRow.RemoveAllViews();
+        trackWords.Clear();
+        straightenWords = null;
+        ruler = null;
         switch (tool)
         {
             case Tool.Crop:
-                foreach (var shape in Enum.GetValues<CropShape>())
+                var shapes = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+                foreach (var each in Enum.GetValues<CropShape>().OrderBy(ShapeOrder))
                 {
-                    var chosen = shape;
-                    toolRow.AddView(PaperUi.QuietButton(this, Label(chosen), () =>
+                    var chosen = each;
+                    shapes.AddView(Chosen(PaperUi.QuietButton(this, Label(chosen), () =>
                     {
-                        if (chosen == CropShape.Free)
+                        shape = chosen;
+                        // Free keeps whatever has been framed so far; a shape is its centred box.
+                        if (chosen != CropShape.Free)
                         {
-                            // Turns on the handles rather than resetting the crop — dragging
-                            // starts from whatever the owner has framed so far.
-                            freeCropping = true;
-                            cropOverlay?.Sync(edit);
-                            BuildToolRow();
-                            return;
+                            edit = edit.CropTo(PhotoEdit.Shaped(chosen, original.Width, original.Height));
                         }
-
-                        freeCropping = false;
-                        edit = edit.CropTo(
-                            PhotoEdit.Shaped(chosen, original.Width, original.Height));
-                        Repaint();
-                    }));
+                        Changed();
+                    }), shape == chosen));
                 }
-                toolRow.AddView(PaperUi.QuietButton(this, "Turn", () =>
+                shapes.AddView(PaperUi.QuietButton(this, "Turn", () =>
                 {
-                    freeCropping = false;
                     edit = edit.Turn();
-                    Repaint();
+                    Changed();
                 }));
+                shapes.AddView(PaperUi.QuietButton(this, "As taken", () =>
+                {
+                    shape = CropShape.Free;
+                    edit = edit.AsTaken();
+                    Changed();
+                }));
+                var scroll = new HorizontalScrollView(this) { HorizontalScrollBarEnabled = false };
+                scroll.AddView(shapes);
+                toolRow.AddView(scroll);
+
+                straightenWords = Words(EditWords.Straighten(edit.Straighten));
+                toolRow.AddView(Named("Straighten", straightenWords, () =>
+                {
+                    edit = edit.StraightenTo(0);
+                    Changed();
+                }));
+                ruler = new StraightenRulerView(this, (degrees, final) =>
+                {
+                    edit = edit.StraightenTo(degrees);
+                    Repaint();
+                });
+                ruler.Show(edit.Straighten);
+                toolRow.AddView(ruler);
                 break;
 
-            case Tool.Tint:
-                toolRow.AddView(PaperUi.QuietButton(this, "Cooler", () =>
-                {
-                    edit = edit.TintBy(-1);
-                    Repaint();
-                }));
-                toolRow.AddView(PaperUi.Secondary(this, Warmth()));
-                toolRow.AddView(PaperUi.QuietButton(this, "Warmer", () =>
-                {
-                    edit = edit.TintBy(1);
-                    Repaint();
-                }));
+            case Tool.Light:
+                AddTrack("Exposure", PhotoEdit.LightSteps, edit.Exposure, EditWords.Exposure,
+                    steps => edit = edit.ExposeTo(steps));
+                AddTrack("Contrast", PhotoEdit.LightSteps, edit.Contrast, EditWords.Contrast,
+                    steps => edit = edit.ContrastTo(steps));
+                toolRow.AddView(PaperUi.Secondary(this, "Hold the picture to see it as taken."));
                 break;
 
             default:
+                AddTrack("Warmth", PhotoEdit.TintSteps, edit.Tint, EditWords.Warmth,
+                    steps => edit = edit.TintTo(steps));
+                var filters = new LinearLayout(this) { Orientation = Orientation.Horizontal };
                 foreach (var filter in Enum.GetValues<PhotoFilter>())
                 {
                     var chosen = filter;
-                    toolRow.AddView(PaperUi.QuietButton(this, PhotoEdit.NameOf(chosen), () =>
+                    filters.AddView(Chosen(PaperUi.QuietButton(this, PhotoEdit.NameOf(chosen), () =>
                     {
                         edit = edit.With(chosen);
-                        Repaint();
-                    }));
+                        Changed();
+                    }), edit.Filter == chosen));
                 }
+                toolRow.AddView(filters);
                 break;
         }
     }
 
+    // A discrete change: the page is drawn again so the highlight and words follow, then the picture.
+    private void Changed()
+    {
+        BuildToolRow();
+        Repaint();
+    }
+
+    private void AddTrack(string name, int steps, int at, Func<int, string> words, Action<int> set)
+    {
+        var said = Words(words(at));
+        trackWords[name] = said;
+        EditTrack? track = null;
+        toolRow!.AddView(Named(name, said, () =>
+        {
+            // A tap on a track's name puts it back (approved board 3).
+            set(0);
+            track?.Show(0);
+            said.Text = words(0);
+            Repaint();
+        }));
+        track = new EditTrack(this, name, steps, words, (value, _) =>
+        {
+            set(value);
+            said.Text = words(value);
+            Repaint();
+        });
+        track.Show(at);
+        toolRow.AddView(track, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+    }
+
+    // A tool's name, a tap putting it back, with its reading at the right in the soft ink.
+    private View Named(string name, TextView words, Action putBack)
+    {
+        var row = new LinearLayout(this) { Orientation = Orientation.Horizontal };
+        row.SetGravity(GravityFlags.CenterVertical);
+        var label = PaperUi.QuietButton(this, name, putBack);
+        label.ContentDescription = $"{name}. Tap to put it back.";
+        row.AddView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+        row.AddView(words);
+        return row;
+    }
+
+    private TextView Words(string text) => PaperUi.Secondary(this, text);
+
+    private View Chosen(Button button, bool on)
+    {
+        if (on)
+        {
+            button.Background = PaperUi.Highlight(this, PlateShellAreas.All[PlateShellAreas.Darkroom].Hue);
+        }
+        button.Selected = on;
+        return button;
+    }
+
+    // Free first, then the shapes smallest to tallest, as the board lays them.
+    private static int ShapeOrder(CropShape shape) => shape switch
+    {
+        CropShape.Free => 0,
+        CropShape.Square => 1,
+        CropShape.FourFive => 2,
+        _ => 3,
+    };
+
     private static string Label(CropShape shape) => shape switch
     {
         CropShape.Square => "1:1",
+        CropShape.FourFive => "4:5",
         CropShape.Portrait => "9:16",
         _ => "Free",
     };
 
-    private string Warmth() => edit.Tint switch
-    {
-        0 => "as taken",
-        < 0 => $"cool {-edit.Tint}",
-        _ => $"warm {edit.Tint}",
-    };
-
-    // The window always shows the edit as it stands, which is the only way to judge one.
+    // The window always shows the edit as it stands, which is the only way to judge one. While cropping it shows the
+    // whole straightened picture, so the frame drawn over it is the crop itself.
     private void Repaint()
     {
         if (window is null || original is null)
@@ -370,9 +472,22 @@ public class EditorActivity : AppCompatActivity
             return;
         }
 
-        var shown = PhotoRender.Apply(original, edit);
-        window.SetImageBitmap(shown ?? original);
-        BuildToolRow();
+        status!.Text = EditWords.Status(edit);
+        straightenWords?.SetText(EditWords.Straighten(edit.Straighten), TextView.BufferType.Normal);
+        cropOverlay?.Sync(edit);
+        if (holding)
+        {
+            return;
+        }
+
+        var showing = tool == Tool.Crop ? edit.ForCropping() : edit;
+        var next = PhotoRender.Apply(original, showing);
+        window.SetImageBitmap(next ?? original);
+        if (shown is not null && !ReferenceEquals(shown, next))
+        {
+            shown.Recycle();
+        }
+        shown = next;
     }
 
     private void Send()
@@ -464,6 +579,8 @@ public class EditorActivity : AppCompatActivity
     protected override void OnDestroy()
     {
         base.OnDestroy();
+        shown?.Recycle();
+        shown = null;
         original?.Recycle();
         original = null;
     }
