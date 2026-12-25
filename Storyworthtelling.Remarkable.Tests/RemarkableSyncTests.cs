@@ -15,26 +15,40 @@ public class RemarkableSyncTests
     }
 
     [Fact]
-    public void AnIndexRoundTripsAndIsNamedByItsSortedHashes()
+    public void ADocumentIndexIsNamedByItsSortedEntriesHashes()
     {
         var a = new IndexEntry(new string('a', 64), "0", "b.metadata", 0, 5);
         var b = new IndexEntry(new string('b', 64), "0", "a.pdf", 0, 9);
-        var index = new BlobIndex(3, [a, b]);
+        var index = new BlobIndex([a, b]);
 
         Assert.Equal(["a.pdf", "b.metadata"], index.Entries.Select(entry => entry.Id));
-        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Convert.FromHexString(b.Hash).Concat(Convert.FromHexString(a.Hash)).ToArray())).ToLowerInvariant(), index.Hash());
-        Assert.Equal(index.Serialize(), BlobIndex.TryParse(index.Serialize())!.Serialize());
+        Assert.Equal($"3\n{b.Hash}:0:a.pdf:0:9\n{a.Hash}:0:b.metadata:0:5\n", index.DocumentText());
+        Assert.Equal(FakeSyncCloud.Sha(Convert.FromHexString(b.Hash).Concat(Convert.FromHexString(a.Hash)).ToArray()), index.DocumentHash());
+    }
+
+    // The cloud takes no other root: schema 4, sorted, every entry's kind 0, named by the hash of the text itself.
+    [Fact]
+    public void ARootIsAlwaysWrittenAsSchemaFourAndNamedByItsText()
+    {
+        var hash = new string('c', 64);
+        var read = BlobIndex.TryParse($"3\n{hash}:80000000:doc-b:3:30\n{hash}:80000000:doc-a:2:12\n")!;
+
+        Assert.Equal($"4\n0:.:2:42\n{hash}:0:doc-a:2:12\n{hash}:0:doc-b:3:30\n", read.RootText());
+        Assert.Equal(FakeSyncCloud.Sha(Encoding.UTF8.GetBytes(read.RootText())), read.RootHash());
     }
 
     [Fact]
-    public void ASchemaFourIndexKeepsItsHeaderLine()
+    public void AnIndexIsReadInEitherSchemaWhoeverOwnsTheHeaderLine()
     {
-        var index = new BlobIndex(4, [new IndexEntry(new string('c', 64), "80000000", "doc", 3, 30)]);
+        var line = $"{new string('c', 64)}:0:doc.pdf:0:30\n";
 
-        Assert.StartsWith("4\n0:.:1:30\n", index.Serialize());
-        Assert.NotNull(BlobIndex.TryParse(index.Serialize()));
+        Assert.Single(BlobIndex.TryParse("3\n" + line)!.Entries);
+        Assert.Single(BlobIndex.TryParse("4\n0:.:1:30\n" + line)!.Entries);
+        Assert.Single(BlobIndex.TryParse("4\n0:some-document-id:1:30\n" + line)!.Entries);
         Assert.Null(BlobIndex.TryParse("9\n"));
         Assert.Null(BlobIndex.TryParse("3\nnot:an:index\n"));
+        // A header that counts more entries than arrived is a cut-off index: writing it back would drop documents.
+        Assert.Null(BlobIndex.TryParse("4\n0:.:2:60\n" + line));
     }
 
     [Fact]
@@ -72,10 +86,39 @@ public class RemarkableSyncTests
         Assert.Contains(lines, line => line.Line.Contains("fetched=0 cached=1"));
     }
 
+    // The live cloud's 400, logged in the week of 20 Dec 2026: a blob is only read under the name it was stored with.
     [Fact]
-    public async Task TrashingRewritesTheChainUpToTheRootAndMovesTheDocumentToTheTrash()
+    public async Task EveryBlobIsAskedForByTheNameItWasStoredUnder()
     {
         var (sync, cloud, _) = Make();
+        cloud.AddDocument("doc-1", "Workout Mon");
+
+        await sync.DownloadByTitleAsync("Workout Mon");
+
+        Assert.Equal(["root.docSchema", "doc-1.docSchema", "doc-1.metadata", "doc-1.docSchema", "doc-1.pdf"],
+            cloud.Calls.Where(call => call.Path.StartsWith("/sync/v3/files/")).Select(call => call.FileName));
+    }
+
+    // Weeks of refused replacements left several documents of one name on the tablet: the newest is the one written on.
+    [Fact]
+    public async Task OfSeveralDocumentsWithOneTitleTheNewestIsRead()
+    {
+        var (sync, cloud, _) = Make();
+        cloud.AddDocument("doc-1", "Worksheet", lastModified: "1000");
+        cloud.AddDocument("doc-2", "Worksheet", lastModified: "3000");
+        cloud.AddDocument("doc-3", "Worksheet", lastModified: "2000");
+
+        Assert.Equal("doc-2", (await sync.DownloadByTitleAsync("Worksheet"))!.Id);
+        Assert.Equal(["doc-2", "doc-3", "doc-1"], (await sync.ListAsync()).Select(doc => doc.Id));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task TrashingRewritesTheChainUpToTheRootAndMovesTheDocumentToTheTrash(int schema)
+    {
+        var (sync, cloud, _) = Make();
+        cloud.Schema = schema;
         cloud.AddDocument("doc-1", "Workout Mon");
         cloud.AddDocument("doc-2", "Workout Tue");
 
@@ -86,11 +129,12 @@ public class RemarkableSyncTests
         Assert.DoesNotContain("trash", cloud.MetadataOf("doc-2"));
         Assert.Equal(8, cloud.Generation);
         Assert.Equal(["doc-2"], (await sync.ListAsync()).Select(doc => doc.Id));
-        // Every blob it wrote is named by the hash of what it holds, or of its entries for an index.
+        Assert.StartsWith("4\n", cloud.RootText); // whatever schema it was read in
+        // Every blob it wrote is named by the hash of what it holds, or of its entries for a document's index.
         foreach (var (hash, bytes) in cloud.Blobs)
         {
             var asIndex = BlobIndex.TryParse(Encoding.UTF8.GetString(bytes));
-            Assert.True(hash == FakeSyncCloud.Sha(bytes) || (asIndex is not null && asIndex.Hash() == hash), "a blob is stored under a hash that is not its own");
+            Assert.True(hash == FakeSyncCloud.Sha(bytes) || (asIndex is not null && asIndex.DocumentHash() == hash), "a blob is stored under a hash that is not its own");
         }
 
         Assert.All(cloud.Calls.Where(call => call.Method == "PUT" && call.Path.Contains("/files/")), call => Assert.NotNull(call.FileName));
@@ -134,15 +178,32 @@ public class RemarkableSyncTests
     }
 
     [Fact]
-    public async Task APageWithPenStrokesIsRefusedNotReturnedAsBlank()
+    public async Task APageWithPenStrokesComesBackWithThemDrawn()
     {
         var (sync, cloud, lines) = Make();
-        cloud.AddDocument("doc-1", "Workout Mon", strokePages: 2);
+        cloud.AddDocument("doc-1", "Workout Mon", pdf: InkFixtures.Pdf(2), content: InkFixtures.Content(("page-a", 0), ("page-b", 1)),
+            ink: new Dictionary<string, byte[]> { ["page-b"] = InkFixtures.File(InkFixtures.Line((-100, 300), (100, 300))) });
+
+        var doc = await sync.DownloadByTitleAsync("Workout Mon");
+
+        Assert.Equal([0, 1], InkFixtures.PathsPerPage(doc!.PdfBytes));
+        Assert.Contains(lines, line => !line.Problem && line.Line.EndsWith("inkPages=1 marks=1 unplaced=0"));
+    }
+
+    // Handing back the printed page alone would read as "nothing was written", so ink that can't be read is a refusal.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task InkThatCannotBeReadIsRefusedNotReturnedAsBlank(bool withContent)
+    {
+        var (sync, cloud, lines) = Make();
+        cloud.AddDocument("doc-1", "Workout Mon", pdf: InkFixtures.Pdf(1), content: withContent ? InkFixtures.Content(("page-a", 0)) : null,
+            ink: new Dictionary<string, byte[]> { ["page-a"] = [1, 2, 3] });
 
         var failure = await Assert.ThrowsAsync<HttpRequestException>(() => sync.DownloadByTitleAsync("Workout Mon"));
 
         Assert.Equal(HttpStatusCode.NotImplemented, failure.StatusCode);
-        Assert.Contains(lines, line => line.Problem && line.Line.Contains("strokePages=2"));
+        Assert.Contains(lines, line => line.Problem && line.Line.StartsWith("REMARKABLE sync read: ink not readable"));
     }
 
     [Fact]
@@ -155,7 +216,7 @@ public class RemarkableSyncTests
         await Assert.ThrowsAsync<HttpRequestException>(() => sync.ListAsync());
 
         var failure = Assert.Single(lines, line => line.Problem).Line;
-        Assert.StartsWith("REMARKABLE sync root: HTTP 403 Forbidden [GET /sync/v3/root] headers{", failure);
+        Assert.StartsWith("REMARKABLE sync root: HTTP 403 Forbidden [GET /sync/v4/root] headers{", failure);
         Assert.EndsWith("body \"{\"error\":\"nope\"}\"", failure);
         Assert.DoesNotContain(lines, line => line.Line.Contains("private") || line.Line.Contains("doc-1"));
     }

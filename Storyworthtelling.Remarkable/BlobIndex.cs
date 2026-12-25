@@ -7,23 +7,22 @@ namespace Storyworthtelling.Remarkable;
 public sealed record IndexEntry(string Hash, string Type, string Id, long Subfiles, long Size);
 
 /// <summary>
-/// An index of the reMarkable sync cloud: the root lists every document, and each document lists its own files. Read from the
-/// published sync format (schema 3, and 4 with its header line); written back the way it was read, since a cloud that finds
-/// an index it did not expect refuses the whole root. A blob is named by the hash of its entries' hashes, sorted by name.
+/// An index of the reMarkable sync cloud: the root lists every document, and each document lists its own files. Read in the
+/// published format's schema 3 or 4 (4 adds a header line). Written the one way the cloud takes each kind, which is what the
+/// maintained rmapi client does: a root in schema 4, named by the SHA-256 of its text; a document's in schema 3, named by the
+/// SHA-256 of its entries' hashes; both sorted by name, since the cloud refuses a root that is not.
 /// </summary>
-public sealed class BlobIndex
+public sealed class BlobIndex(IEnumerable<IndexEntry> entries, int schema = 3)
 {
-    public BlobIndex(int schema, IEnumerable<IndexEntry> entries)
-    {
-        Schema = schema;
-        Entries = entries.OrderBy(entry => entry.Id, StringComparer.Ordinal).ToList();
-    }
+    /// <summary>The schema it was read in, for the log.</summary>
+    public int Schema { get; } = schema;
 
-    public int Schema { get; }
+    public IReadOnlyList<IndexEntry> Entries { get; } = entries.OrderBy(entry => entry.Id, StringComparer.Ordinal).ToList();
 
-    public IReadOnlyList<IndexEntry> Entries { get; }
-
-    /// <summary>Null when the text is not an index this reads (an unknown schema, a line of the wrong shape, a hash that is not hex).</summary>
+    /// <summary>
+    /// Null when the text is not an index this reads: an unknown schema, a line of the wrong shape, a hash that is not hex, or
+    /// fewer entries than its header counts (writing a cut-off root back would drop documents from the account).
+    /// </summary>
     public static BlobIndex? TryParse(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -37,15 +36,23 @@ public sealed class BlobIndex
             return null;
         }
 
-        var entries = new List<IndexEntry>();
-        foreach (var line in lines.Skip(1))
+        var counted = (long?)null;
+        if (schema == 4)
         {
-            var fields = line.Split(':');
-            if (fields.Length == 4 && fields[1] == ".")
+            // 0:<owner>:<entries>:<size>, the owner being "." for the root and the document's id for a document.
+            var header = lines.Length > 1 ? lines[1].Split(':') : [];
+            if (header.Length != 4 || !long.TryParse(header[2], out var count))
             {
-                continue;
+                return null;
             }
 
+            counted = count;
+        }
+
+        var entries = new List<IndexEntry>();
+        foreach (var line in lines.Skip(schema == 4 ? 2 : 1))
+        {
+            var fields = line.Split(':');
             if (fields.Length != 5 || fields[0].Length != 64 || !fields[0].All(Uri.IsHexDigit)
                 || !long.TryParse(fields[3], out var subfiles) || !long.TryParse(fields[4], out var size))
             {
@@ -55,41 +62,25 @@ public sealed class BlobIndex
             entries.Add(new IndexEntry(fields[0].ToLowerInvariant(), fields[1], fields[2], subfiles, size));
         }
 
-        return new BlobIndex(schema, entries);
+        return counted is { } expected && expected != entries.Count ? null : new BlobIndex(entries, schema);
     }
 
-    public string Serialize()
-    {
-        var text = new StringBuilder().Append(Schema).Append('\n');
-        if (Schema >= 4)
-        {
-            text.Append("0:.:").Append(Entries.Count).Append(':').Append(Entries.Sum(entry => entry.Size)).Append('\n');
-        }
+    public string RootText() =>
+        $"4\n0:.:{Entries.Count}:{Entries.Sum(entry => entry.Size)}\n" + Lines(Entries.Select(entry => entry with { Type = "0" }));
 
-        foreach (var entry in Entries)
-        {
-            text.Append(entry.Hash).Append(':').Append(entry.Type).Append(':').Append(entry.Id).Append(':').Append(entry.Subfiles).Append(':').Append(entry.Size).Append('\n');
-        }
+    public string RootHash() => Hex(SHA256.HashData(Encoding.UTF8.GetBytes(RootText())));
 
-        return text.ToString();
-    }
+    public string DocumentText() => "3\n" + Lines(Entries);
 
-    /// <summary>The index's own name in the cloud: SHA-256 over the entries' raw hashes, in the order of their names.</summary>
-    public string Hash()
-    {
-        using var sha = SHA256.Create();
-        foreach (var entry in Entries)
-        {
-            var raw = Convert.FromHexString(entry.Hash);
-            sha.TransformBlock(raw, 0, raw.Length, null, 0);
-        }
-
-        sha.TransformFinalBlock([], 0, 0);
-        return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
-    }
+    public string DocumentHash() => Hex(SHA256.HashData(Entries.SelectMany(entry => Convert.FromHexString(entry.Hash)).ToArray()));
 
     public BlobIndex Replacing(string id, IndexEntry replacement) =>
-        new(Schema, Entries.Select(entry => entry.Id == id ? replacement : entry));
+        new(Entries.Select(entry => entry.Id == id ? replacement : entry), Schema);
+
+    private static string Lines(IEnumerable<IndexEntry> entries) =>
+        string.Concat(entries.Select(entry => $"{entry.Hash}:{entry.Type}:{entry.Id}:{entry.Subfiles}:{entry.Size}\n"));
+
+    private static string Hex(byte[] hash) => Convert.ToHexString(hash).ToLowerInvariant();
 }
 
 /// <summary>CRC-32C (Castagnoli), which the cloud's blob store checks an upload against.</summary>
