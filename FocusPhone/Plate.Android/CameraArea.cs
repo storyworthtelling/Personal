@@ -52,7 +52,11 @@ public sealed class CameraArea(PlateActivity host) : PlateArea(host)
         column.AddView(window, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
 
-        column.AddView(QuietControls());
+        // A new lens, ratio or flash would bind the camera again and end the recording, so they wait until it stops.
+        if (!shell.Camera.IsRecording)
+        {
+            column.AddView(QuietControls());
+        }
 
         // Quiet inline status. §7 bans success toasts, so the shutter's only answer is this
         // line appearing under the window.
@@ -61,6 +65,11 @@ public sealed class CameraArea(PlateActivity host) : PlateArea(host)
         var gap = PaperTheme.Dp(Host, DesignTokens.Space.X3);
         statusLine.SetPadding(0, gap, 0, gap);
         column.AddView(statusLine);
+
+        if (shell.Camera.IsRecording)
+        {
+            ShowStatus(CameraWords.Recording);
+        }
 
         if (showing)
         {
@@ -195,7 +204,7 @@ public sealed class CameraArea(PlateActivity host) : PlateArea(host)
 
         shell.Camera.Recording = pending.Start(
             ContextCompat.GetMainExecutor(Host), new RecordListener(this, file));
-        ShowStatus("Recording…");
+        HeadLog.Info("Plate", "VIDEO recording started"); // not copy: a log line
         Invalidate();
     }
 

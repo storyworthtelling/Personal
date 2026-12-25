@@ -30,6 +30,8 @@ public sealed class PlateCamera(AppCompatActivity host)
 {
     private ProcessCameraProvider? provider;
     private PreviewView? boundTo;
+    private Preview? preview;
+    private CameraSetup? bound;
 
     /// <summary>The capture use case, or null when nothing is bound.</summary>
     public ImageCapture? Capture { get; private set; }
@@ -50,8 +52,9 @@ public sealed class PlateCamera(AppCompatActivity host)
 
     /// <summary>
     /// Binds a preview into <paramref name="into"/> alongside the shutter. Safe to call
-    /// again — the previous binding is dropped first, which is what lets a second area take
-    /// the camera over, and what lets a lens or ratio change take effect.
+    /// again: a new lens or ratio drops the previous binding first, which is what lets a second
+    /// area take the camera over, and the same setup only hands the live camera the new window
+    /// (<see cref="CameraBinding.Decide"/>), so a redraw never ends a recording.
     /// </summary>
     public void BindPreview(PreviewView into, Action? onReady = null)
     {
@@ -62,6 +65,20 @@ public sealed class PlateCamera(AppCompatActivity host)
         }
 
         boundTo = into;
+        var wanted = new CameraSetup(Lens, Ratio, Flash);
+        var step = preview is null ? BindStep.Bind : CameraBinding.Decide(bound, wanted, IsRecording);
+        if (step != BindStep.Bind)
+        {
+            preview!.SurfaceProvider = into.SurfaceProvider;
+            if (step == BindStep.SetFlash && Capture is not null)
+            {
+                Capture.FlashMode = FlashModeFor(Flash);
+                bound = wanted;
+            }
+            onReady?.Invoke();
+            return;
+        }
+
         var providerFuture = ProcessCameraProvider.GetInstance(host);
         providerFuture.AddListener(new Java.Lang.Runnable(() =>
         {
@@ -77,8 +94,8 @@ public sealed class PlateCamera(AppCompatActivity host)
                     : AspectRatioStrategy.Ratio169FallbackAutoStrategy!)
                 .Build();
 
-            var preview = new Preview.Builder().SetResolutionSelector(selector).Build()!;
-            preview.SurfaceProvider = boundTo.SurfaceProvider;
+            var shown = new Preview.Builder().SetResolutionSelector(selector).Build()!;
+            shown.SurfaceProvider = boundTo.SurfaceProvider;
 
             var capture = new ImageCapture.Builder().SetResolutionSelector(selector).Build()!;
             capture.FlashMode = FlashModeFor(Flash);
@@ -88,16 +105,24 @@ public sealed class PlateCamera(AppCompatActivity host)
             var video = VideoCapture.WithOutput(new Recorder.Builder().Build())!;
 
             provider.UnbindAll();
-            provider.BindToLifecycle(host, SelectorFor(Lens), preview, capture, video);
+            provider.BindToLifecycle(host, SelectorFor(Lens), shown, capture, video);
+            preview = shown;
+            bound = wanted;
             Capture = capture;
             Video = video;
             onReady?.Invoke();
         }), ContextCompat.GetMainExecutor(host));
     }
 
-    /// <summary>Re-binds with a new lens, ratio or flash. A no-op when nothing is bound.</summary>
+    /// <summary>Re-binds with a new lens, ratio or flash. A no-op when nothing is bound, or while a recording runs.</summary>
     public void Rebind(CaptureRatio? ratio = null, Lens? lens = null, Flash? flash = null)
     {
+        // Binding again would end the recording; the Camera page hides these controls while one runs.
+        if (IsRecording)
+        {
+            return;
+        }
+
         Ratio = ratio ?? Ratio;
         Lens = lens ?? Lens;
         Flash = flash ?? Flash;
@@ -121,6 +146,8 @@ public sealed class PlateCamera(AppCompatActivity host)
         Recording?.Stop();
         Recording = null;
         provider?.UnbindAll();
+        preview = null;
+        bound = null;
         Capture = null;
         Video = null;
         boundTo = null;
