@@ -19,5 +19,11 @@ public static class FolioKeyActions
     /// <summary>Diagnostics: Send logs now.</summary>
     public const string SendLogsNow = "folio.send-logs-now";
 
-    public static IReadOnlyList<string> All { get; } = [AddManuscript, Retry, OpenReport, SendLogsNow];
+    /// <summary>Asking a reader a question about a draft.</summary>
+    public const string AskReader = "folio.ask-reader";
+
+    /// <summary>Asking the series bible a question.</summary>
+    public const string AskBible = "folio.ask-bible";
+
+    public static IReadOnlyList<string> All { get; } = [AddManuscript, Retry, OpenReport, SendLogsNow, AskReader, AskBible];
 }

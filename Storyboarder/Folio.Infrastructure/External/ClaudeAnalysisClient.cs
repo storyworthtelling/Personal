@@ -1301,6 +1301,48 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
         return review;
     }
 
+    public async Task<Folio.Domain.Asking.ReaderAnswer> AskReader(
+        Persona persona, string manuscript, ReadingFrame frame, Review review,
+        IReadOnlyList<Folio.Domain.Asking.AskedTurn> earlier, string question, CancellationToken cancellationToken)
+    {
+        // The review's own request, so the reader is asked again exactly as it was asked to read (the
+        // manuscript first, then its brief), except that the cached blocks are kept an hour: a second
+        // question after a pause reads the book from the cache rather than paying for it again.
+        var pass = PassRequest(persona, manuscript, frame, ReaderFormat);
+        var system = ReadingPrompt.System(manuscript, persona, frame)
+            .Select(block => block.Cached
+                ? (object)new { type = "text", text = block.Text, cache_control = new { type = "ephemeral", ttl = "1h" } }
+                : new { type = "text", text = block.Text })
+            .ToArray();
+        var turns = Folio.Domain.Asking.ReaderAsk.Conversation(pass.User, ReviewAsWritten(review), earlier, question);
+        var messages = turns.Select(turn => (object)new { role = turn.Role, content = turn.Text }).ToArray();
+
+        var reply = await SendTurns(system, messages, options.AskMaxTokens, pass.Model,
+            $"{nameof(AskReader)}[{persona.Id}]", options.PassEffort, cancellationToken);
+        return Folio.Domain.Asking.ReaderAsk.Parse(reply);
+    }
+
+    // A review as the reader wrote it, in the shape ReaderFormat asked for, so the replay reads as its own.
+    private static string ReviewAsWritten(Review review) => JsonSerializer.Serialize(new
+    {
+        verdict = review.Verdict,
+        assessment = review.Assessment,
+        strengths = review.Strengths,
+        weaknesses = review.Weaknesses,
+        condition = review.Condition,
+        score = review.Score,
+        scoreReason = review.ScoreReason,
+    });
+
+    public async Task<Folio.Domain.Asking.BibleAnswer> AskBible(
+        SeriesBible bible, string question, CancellationToken cancellationToken)
+    {
+        var reply = await SendMessage(Folio.Domain.Asking.BibleAsk.Instruction, "QUESTION\n\n" + question.Trim(),
+            cancellationToken, maxTokens: options.AskMaxTokens, cachedContext: Folio.Domain.Asking.BibleAsk.Text(bible),
+            model: options.FastModel);
+        return Folio.Domain.Asking.BibleAsk.Parse(reply, bible);
+    }
+
     public async Task<SynthesisRead> Synthesise(
         string passId,
         IReadOnlyList<SectionRead> sections,
@@ -1424,8 +1466,14 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
 
     // The transport both paths share: everything below this line is the same whatever the system
     // blocks say, so the ordering decision lives entirely in the two callers above.
-    private async Task<string> SendRaw(
+    private Task<string> SendRaw(
         object[] system, object userText, int effectiveMaxTokens, string model, string call, string effort,
+        CancellationToken cancellationToken) =>
+        SendTurns(system, [new { role = "user", content = userText }], effectiveMaxTokens, model, call, effort, cancellationToken);
+
+    // The same transport for a whole conversation (a question to a reader replays its review first).
+    private async Task<string> SendTurns(
+        object[] system, object[] messages, int effectiveMaxTokens, string model, string call, string effort,
         CancellationToken cancellationToken)
     {
         // Every call is accounted for here, success or failure, because this is the one place that knows
@@ -1440,7 +1488,7 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
             new CallCost(model, false, usage.Input, usage.CacheWrite, usage.CacheRead, usage.Output)));
         try
         {
-            var text = await SendRawCore(system, userText, effectiveMaxTokens, model, effort, usage, cancellationToken);
+            var text = await SendRawCore(system, messages, effectiveMaxTokens, model, effort, usage, cancellationToken);
             logger?.LogInformation(
                 "Claude call {Call} succeeded in {Seconds:F1}s: model={Model} input={Input} cacheWrite={CacheWrite} " +
                 "cacheRead={CacheRead} output={Output} stop={Stop} requestId={RequestId}",
@@ -1480,7 +1528,7 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
     private static double Elapsed(long started) => Stopwatch.GetElapsedTime(started).TotalSeconds;
 
     private async Task<string> SendRawCore(
-        object[] system, object userText, int effectiveMaxTokens, string model, string effort, CallUsage usage,
+        object[] system, object[] messages, int effectiveMaxTokens, string model, string effort, CallUsage usage,
         CancellationToken cancellationToken)
     {
         // Effort is set explicitly, never inherited. See ClaudeOptions.Effort.
@@ -1491,10 +1539,7 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
             stream = true,
             output_config = new { effort },
             system,
-            messages = new[]
-            {
-                new { role = "user", content = userText }
-            }
+            messages,
         };
 
         var requestBody = JsonSerializer.SerializeToNode(payload)!.AsObject();

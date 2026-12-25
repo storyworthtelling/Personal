@@ -201,6 +201,7 @@ public class Novel
     public List<ModelBatch> ModelBatches { get; set; } = [];
     public List<Finding> Findings { get; set; } = [];
     public List<PassRead> PassReads { get; set; } = [];
+    public List<ReaderExchange> ReaderExchanges { get; set; } = [];
 
     // The per-chunk literary-analysis units (map step) and the consolidated revision-report record.
     public List<ChunkAnalysis> ChunkAnalyses { get; set; } = [];
@@ -466,6 +467,29 @@ public class PassRead
     public int Attempts { get; set; }
     public string? LastError { get; set; }
     public DateTimeOffset? CompletedAtUtc { get; set; }
+}
+
+/// <summary>
+/// One question the owner put to a reader about a draft, and the reader's answer (the Folio card, board 2).
+///
+/// <para>Kept with the draft so the conversation is still there next week, and replayed in order the
+/// next time the same reader is asked, so it remembers what it said. The question and answer are the
+/// owner's and the reader's words: they stay in this table and never reach a log.</para>
+/// </summary>
+public class ReaderExchange
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid NovelId { get; set; }
+
+    /// <summary>The reader's persona id from <c>PersonaCatalogue</c>.</summary>
+    public string PersonaId { get; set; } = string.Empty;
+
+    public string Question { get; set; } = string.Empty;
+
+    /// <summary>The answer as <c>ReaderAsk.Serialise</c> writes it.</summary>
+    public string AnswerJson { get; set; } = string.Empty;
+
+    public DateTimeOffset AskedAtUtc { get; set; }
 }
 
 // One story-integrity finding, promoted to a first-class row in Phase 2 (it lived only inside the report

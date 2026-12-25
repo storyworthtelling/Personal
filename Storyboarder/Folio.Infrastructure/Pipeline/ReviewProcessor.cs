@@ -742,6 +742,9 @@ public sealed class ReviewProcessor : IPipelineStep
         db.Scenes.AddRange(scenes);
 
         db.PassReads.RemoveRange(db.PassReads.Where(pass => pass.NovelId == novel.Id));
+        // A question was asked of the review being replaced; replayed against the new one it would be answered
+        // as if the reader had written both, so the conversation goes with the reads.
+        db.ReaderExchanges.RemoveRange(db.ReaderExchanges.Where(exchange => exchange.NovelId == novel.Id));
         db.Findings.RemoveRange(db.Findings.Where(finding => finding.NovelId == novel.Id));
         db.ModelBatches.RemoveRange(db.ModelBatches.Where(batch => batch.NovelId == novel.Id));
         if (await db.BookAnalyses.FirstOrDefaultAsync(a => a.NovelId == novel.Id, cancellationToken) is { } analysis)
@@ -2203,7 +2206,7 @@ public sealed class ReviewProcessor : IPipelineStep
     // The series' bible as stored, with every finished earlier book it does not yet hold seeded from that
     // book's stored canon, at no cost. Readable is false when the stored bible will not read: nothing may
     // then be written over it, and checks fall back to an empty bible.
-    private async Task<(bool Readable, SeriesBible Bible)> LoadSeriesBible(
+    internal static async Task<(bool Readable, SeriesBible Bible)> LoadSeriesBible(
         FolioDbContext db, Novel novel, CancellationToken cancellationToken)
     {
         if (novel.SeriesId is not { } seriesId)
@@ -2247,7 +2250,7 @@ public sealed class ReviewProcessor : IPipelineStep
     // cast/settings (name + established description), where its story stood (its continuity summary), and its
     // still-open finding threads. priorBookId is the specific prior-book draft the sequel was linked to (the
     // prior book's latest-completed draft, resolved at link time).
-    private async Task<SeriesCanon> LoadSeriesCanon(
+    private static async Task<SeriesCanon> LoadSeriesCanon(
         FolioDbContext db, Guid priorBookId, CancellationToken cancellationToken)
     {
         var prior = await db.Novels
@@ -2918,7 +2921,7 @@ public sealed class ReviewProcessor : IPipelineStep
     /// The genre the consolidation read from the text, and its market's usual length, for the
     /// whole-book passes. A label and a range, not anyone's notes, so the readers stay independent.
     /// </summary>
-    private static GenreFrame Genre(BookAnalysis analysis)
+    internal static GenreFrame Genre(BookAnalysis analysis)
     {
         if (analysis.ConsolidatedJson is null)
             return GenreFrame.Unknown;
@@ -2931,7 +2934,9 @@ public sealed class ReviewProcessor : IPipelineStep
     /// What every whole-book pass of this draft is told besides the manuscript: the genre, and for a
     /// series book the earlier book's canon (R27). The same for every pass, so the cached prefix holds.
     /// </summary>
-    private async Task<ReadingFrame> Frame(FolioDbContext db, Novel novel, BookAnalysis analysis, CancellationToken cancellationToken)
+    /// <remarks>Also what a question to a reader is framed with (<c>ReaderQuestions</c>), so the question's cached
+    /// prefix is the reads' own.</remarks>
+    internal static async Task<ReadingFrame> Frame(FolioDbContext db, Novel novel, BookAnalysis analysis, CancellationToken cancellationToken)
     {
         // The series bible of the other books when there is one (release G), else the earlier book's canon.
         var (_, bible) = await LoadSeriesBible(db, novel, cancellationToken);
@@ -2944,7 +2949,7 @@ public sealed class ReviewProcessor : IPipelineStep
             : string.Empty);
     }
 
-    private async Task<string> Manuscript(FolioDbContext db, Guid novelId, CancellationToken cancellationToken) =>
+    internal static async Task<string> Manuscript(FolioDbContext db, Guid novelId, CancellationToken cancellationToken) =>
         await db.SourceTexts.Where(source => source.NovelId == novelId)
             .Select(source => source.FullText).FirstOrDefaultAsync(cancellationToken) ?? string.Empty;
 
