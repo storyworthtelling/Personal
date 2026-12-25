@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using Foreword.Domain.Calendar;
 using Foreword.Domain.Health;
 using Foreword.Domain.Interfaces;
 using Foreword.Domain.Weather;
@@ -26,12 +27,14 @@ namespace Foreword.Infrastructure.Maps;
 public class GoogleRoutesClient(
     HttpClient httpClient,
     IOptions<MapsOptions> options,
-    ICredentialHealthSink? healthSink = null) : IRouteClient
+    ICredentialHealthSink? healthSink = null,
+    Func<DateTime>? now = null) : IRouteClient
 {
     private const string Endpoint = "https://routes.googleapis.com/directions/v2:computeRoutes";
     private const string FieldMask = "routes.duration,routes.distanceMeters";
 
     private readonly MapsOptions options = options.Value;
+    private readonly Func<DateTime> now = now ?? (() => DateTime.Now);
 
     public async Task<TravelLegs> Measure(
         IReadOnlyList<(string From, string To)> legs, DateTime departAfter)
@@ -43,11 +46,25 @@ public class GoogleRoutesClient(
 
         var measured = new List<(string From, string To, int Minutes)>();
 
+        // The API refuses a departure already past, and the morning asks about today from midnight.
+        var soonest = now().AddMinutes(1);
+        if (departAfter < soonest)
+        {
+            departAfter = soonest;
+        }
+
         // Deduplicated: a family's day repeats legs — both parents leaving the same house for the
         // same field — and Maps Platform bills per request.
         foreach (var leg in legs.Distinct())
         {
-            if (await Minutes(leg.From, leg.To, departAfter) is { } minutes)
+            // "Home" is a word, not a place Maps can find: it is sent as the house's point or address, and a leg
+            // from a house nobody has set is not asked at all.
+            if (Waypoint(leg.From) is not { } from || Waypoint(leg.To) is not { } to)
+            {
+                continue;
+            }
+
+            if (await Minutes(from, to, departAfter) is { } minutes)
             {
                 measured.Add((leg.From, leg.To, minutes));
             }
@@ -56,7 +73,22 @@ public class GoogleRoutesClient(
         return new TravelLegs(measured);
     }
 
-    private async Task<int?> Minutes(string from, string to, DateTime departAfter)
+    private object? Waypoint(string place)
+    {
+        if (!string.Equals(place.Trim(), TravelTable.DefaultHome, StringComparison.OrdinalIgnoreCase))
+        {
+            return new { address = place };
+        }
+
+        if (options.HomeLatitude != 0 || options.HomeLongitude != 0)
+        {
+            return new { location = new { latLng = new { latitude = options.HomeLatitude, longitude = options.HomeLongitude } } };
+        }
+
+        return string.IsNullOrWhiteSpace(options.HomeAddress) ? null : new { address = options.HomeAddress.Trim() };
+    }
+
+    private async Task<int?> Minutes(object from, object to, DateTime departAfter)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, Endpoint)
         {
@@ -96,11 +128,11 @@ public class GoogleRoutesClient(
         }
     }
 
-    private static string Body(string from, string to, DateTime departAfter) =>
+    private static string Body(object from, object to, DateTime departAfter) =>
         JsonSerializer.Serialize(new
         {
-            origin = new { address = from },
-            destination = new { address = to },
+            origin = from,
+            destination = to,
             travelMode = "DRIVE",
             routingPreference = "TRAFFIC_AWARE",
             departureTime = departAfter.ToUniversalTime().ToString("o", CultureInfo.InvariantCulture),

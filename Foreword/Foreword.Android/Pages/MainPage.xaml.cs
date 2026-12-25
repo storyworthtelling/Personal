@@ -76,6 +76,7 @@ public partial class MainPage : BinderPage
         var today = DateOnly.FromDateTime(DateTime.Today);
         WallCalendar.Show(MonthSheet.For(today, CredentialStore.WallCalendarBusyDays(today)), MonthPictures.PictureFor(today));
         RaiseMonthPictureNotice(today);
+        ConflictWatch.Raise(dogEarState, today);
 
         if (!CredentialStore.IsGoogleConfigured)
         {
@@ -100,6 +101,12 @@ public partial class MainPage : BinderPage
                 }
 
                 RaiseMonthPictureNotice(today);
+
+                // The week's conflicts, checked at most every three hours, behind the same fold.
+                if (await ConflictWatch.RunIfDueAsync(IPlatformApplication.Current!.Services, today, force: false))
+                {
+                    ConflictWatch.Raise(dogEarState, today);
+                }
             }
             catch (Exception exception)
             {

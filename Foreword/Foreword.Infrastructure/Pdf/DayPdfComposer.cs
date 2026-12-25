@@ -244,6 +244,15 @@ public class DayPdfComposer : IDayPdfComposer
 
                 DrawTravelBand(layout, colsLeft + col * colWidth + 1, top, colWidth - 2, height,
                     travel.Unreachable);
+
+                // The band says itself (Release 2): how long, and when to leave or how late. On a chip of the
+                // page's ground at the band's middle, so a short band still reads; the event above may cover it.
+                var words = layout.Truncate(TravelWords.Band(travel), eventFont, colWidth - 8);
+                var chipWidth = layout.MeasureText(words, eventFont) + 4;
+                var chipTop = top + (height - stripHeight) / 2;
+                layout.DrawRect(colsLeft + col * colWidth + 3, chipTop, chipWidth, stripHeight, fill: SkiaPageLayout.Ground);
+                layout.DrawText(words, eventFont, colsLeft + col * colWidth + 5, chipTop, chipWidth, stripHeight,
+                    TextAlign.TopLeft, travel.Unreachable ? UnreachableMark : SkiaPageLayout.InkSoft);
             }
         }
 

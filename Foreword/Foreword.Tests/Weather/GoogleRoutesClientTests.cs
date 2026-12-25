@@ -16,8 +16,9 @@ public class GoogleRoutesClientTests
 {
     private static readonly DateTime Morning = new(2026, 9, 13, 7, 0, 0, DateTimeKind.Local);
 
-    private static GoogleRoutesClient Client(StubHandler handler) =>
-        new(new HttpClient(handler), Options.Create(new MapsOptions { ApiKey = "key-abc" }));
+    private static GoogleRoutesClient Client(StubHandler handler, MapsOptions? maps = null, DateTime? now = null) =>
+        new(new HttpClient(handler), Options.Create(maps ?? new MapsOptions { ApiKey = "key-abc", HomeAddress = "12 Example Lane" }),
+            now: () => now ?? Morning.AddHours(-1));
 
     [Fact]
     public async Task ADriveComesBackInWholeMinutes()
@@ -76,7 +77,7 @@ public class GoogleRoutesClientTests
         await Client(handler).Measure([("Home", "The school")], Morning);
 
         using var body = JsonDocument.Parse(handler.Requests.Single().Body);
-        Assert.Equal("Home", body.RootElement.GetProperty("origin").GetProperty("address").GetString());
+        Assert.Equal("12 Example Lane", body.RootElement.GetProperty("origin").GetProperty("address").GetString());
         Assert.Equal("The school", body.RootElement.GetProperty("destination").GetProperty("address").GetString());
     }
 
@@ -152,6 +153,53 @@ public class GoogleRoutesClientTests
             Options.Create(new MapsOptions()));
 
         Assert.Empty((await client.Measure([("a", "b")], Morning)).Legs);
+    }
+
+    /// <summary>
+    /// "Home" is a word, not a place Maps can find, so the house's own point is sent instead; every drive from it
+    /// was coming back unmeasured and no band printed.
+    /// </summary>
+    [Fact]
+    public async Task HomeIsSentAsTheHousesPointWhenItHasOne()
+    {
+        var handler = new StubHandler(_ => """{"routes":[{"duration":"600s"}]}""");
+        var maps = new MapsOptions { ApiKey = "k", HomeAddress = "12 Example Lane", HomeLatitude = 40.5, HomeLongitude = -75.25 };
+
+        var measured = await Client(handler, maps).Measure([("The school", "home")], Morning);
+
+        using var body = JsonDocument.Parse(handler.Requests.Single().Body);
+        var point = body.RootElement.GetProperty("destination").GetProperty("location").GetProperty("latLng");
+        Assert.Equal(40.5, point.GetProperty("latitude").GetDouble());
+        Assert.Equal("home", measured.Legs.Single().To);
+    }
+
+    [Fact]
+    public async Task WithNowhereForHomeItsLegsAreNotAsked()
+    {
+        var handler = new StubHandler(_ => """{"routes":[{"duration":"600s"}]}""");
+
+        var measured = await Client(handler, new MapsOptions { ApiKey = "k" })
+            .Measure([("Home", "The school"), ("The school", "Park")], Morning);
+
+        Assert.Equal("Park", measured.Legs.Single().To);
+        Assert.Single(handler.Requests);
+    }
+
+    /// <summary>
+    /// The morning asks about today from midnight, already past by the time it runs, and the API refuses a past
+    /// departure. It is asked a minute from now instead.
+    /// </summary>
+    [Fact]
+    public async Task APastDepartureIsAskedFromNow()
+    {
+        var handler = new StubHandler(_ => """{"routes":[{"duration":"600s"}]}""");
+        var now = Morning.AddHours(3);
+
+        await Client(handler, now: now).Measure([("a", "b")], Morning);
+
+        using var body = JsonDocument.Parse(handler.Requests.Single().Body);
+        Assert.Equal(now.AddMinutes(1).ToUniversalTime(),
+            body.RootElement.GetProperty("departureTime").GetDateTime().ToUniversalTime());
     }
 
     private sealed class StubHandler(Func<string, string> respond) : HttpMessageHandler
