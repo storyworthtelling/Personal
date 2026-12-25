@@ -42,6 +42,9 @@ internal static class Morning
 
                 // This month's picture for Today's wall calendar, once The Day is on the tablet. Never throws.
                 await MonthPictures.RunIfDueAsync(services, today, CancellationToken.None);
+
+                // The week's conflicts for Today's fold. Never throws.
+                await ConflictWatch.RunIfDueAsync(services, today, force: true);
                 return null;
             }),
             // Prayer keeps its own outcome line as well: it reads a file the rest of the morning does not, behind a

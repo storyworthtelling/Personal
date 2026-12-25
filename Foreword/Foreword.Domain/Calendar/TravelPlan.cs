@@ -12,7 +12,7 @@ namespace Foreword.Domain.Calendar;
 /// both be reached, whatever the calendar says.
 /// </param>
 public readonly record struct Travel(
-    CalendarEvent Event, string From, DateTime Leave, int Minutes, bool Unreachable);
+    CalendarEvent Event, string From, DateTime Leave, int Minutes, bool Unreachable, int Late = 0);
 
 /// <summary>
 /// The travel bands on a column, and the clashes they expose (Gate 1 · Q74).
@@ -81,9 +81,11 @@ public static class TravelPlan
             // leave. Compared against everything earlier rather than only the one immediately
             // before, because the previous event by START time is not always the one that runs
             // latest — a long morning block can overlap a short meeting after it.
-            var unreachable = ordered.Take(i).Any(previous => previous.End > leave);
+            var latest = ordered.Take(i).Select(previous => previous.End).DefaultIfEmpty(DateTime.MinValue).Max();
+            var unreachable = latest > leave;
+            var late = unreachable ? (int)Math.Ceiling((latest - leave).TotalMinutes) : 0;
 
-            travels.Add(new Travel(e, from, leave, drive, unreachable));
+            travels.Add(new Travel(e, from, leave, drive, unreachable, late));
         }
 
         return travels;
