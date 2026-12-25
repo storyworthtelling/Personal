@@ -41,3 +41,7 @@ using Codex.Domain.Post;
 // A message turned into a task or a chore: Post sends, Foreword's PostWorkReceiver keeps it and answers.
 [assembly: Permission(Name = MessageWorkContract.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = MessageWorkContract.Permission)]
+
+// Plate's Darkroom sending to a group or a person: Plate reads PlateGroupsProvider and starts PlateSendActivity, both guarded by it.
+[assembly: Permission(Name = PostSend.Permission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = PostSend.Permission)]

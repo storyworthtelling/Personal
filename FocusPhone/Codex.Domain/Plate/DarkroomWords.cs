@@ -57,9 +57,12 @@ public static class DarkroomWords
         return $"{when}. Tap it to {(video ? "play" : "open")} it.";
     }
 
-    /// <summary>The line under the Darkroom's heading: how much waits, none of it backed up, or how much is chosen.</summary>
-    public static string Status(int waiting, int chosen, bool choosing) =>
+    /// <summary>
+    /// The line under the Darkroom's heading: how much waits, none of it backed up, or how much is chosen; after a send
+    /// through Post, where the last ones went (board 11, <see cref="SendWords.Sent"/>) in place of the backup note.
+    /// </summary>
+    public static string Status(int waiting, int chosen, bool choosing, string? lastSent = null) =>
         choosing
             ? $"{Quantities.Number(chosen)} chosen"
-            : $"{Quantities.Number(waiting)} waiting · nothing backed up";
+            : $"{Quantities.Number(waiting)} waiting · {lastSent ?? "nothing backed up"}";
 }

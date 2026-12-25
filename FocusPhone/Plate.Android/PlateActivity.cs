@@ -33,7 +33,7 @@ namespace Plate;
     Exported = true,
     Theme = "@style/Theme.FocusPhone.Paper.AppCompat")]
 [IntentFilter([Intent.ActionMain], Categories = [Intent.CategoryLauncher])]
-public class PlateActivity : AppCompatActivity
+public partial class PlateActivity : AppCompatActivity
 {
     // Set by a secondary screen's binder tab (via BinderFrame) just before it finishes, naming
     // the area this shell should land on once it resumes. A same-instance hand-off rather than
@@ -205,7 +205,7 @@ public class PlateActivity : AppCompatActivity
     /// backs up without being asked. Until this moment it existed only inside Plate.
     /// </summary>
     public void Send(IReadOnlyList<DarkroomItem> items) =>
-        KeyActs.Run(TapWatch.Action(PlateKeyActions.Send, KeyActs.Local), () => SendNow(items));
+        KeyActs.Run(TapWatch.Action(PlateKeyActions.Send, KeyActs.Local), () => AskWhere(items));
 
     private void SendNow(IReadOnlyList<DarkroomItem> items)
     {
@@ -588,6 +588,7 @@ public class PlateActivity : AppCompatActivity
         content.RemoveAllViews();
         content.AddView(Active.BuildView(), new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+        StateSendNotice();
 
         bottomBarSlot.RemoveAllViews();
         if (Active.BuildBottomBar() is { } bar)
@@ -685,6 +686,12 @@ public class PlateActivity : AppCompatActivity
         if (requestCode == BurstRequest)
         {
             BurstReturned(resultCode, data);
+            return;
+        }
+
+        if (requestCode == PostSendRequest)
+        {
+            PostSendReturned(resultCode, data);
             return;
         }
 

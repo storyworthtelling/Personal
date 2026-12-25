@@ -15,6 +15,11 @@ public static class PlateLogLines
             ? string.Create(CultureInfo.InvariantCulture, $"SEND {sent} to DCIM/Camera")
             : string.Create(CultureInfo.InvariantCulture, $"SEND {sent} to DCIM/Camera · {putBack} put back in the Darkroom");
 
+    /// <summary>A send through Post (the Plate card's boards 9 to 11): where to, as a kind, and counts only, never who.</summary>
+    public static string ToPost(SendPlace place, int sent, int total, bool keptCopy) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"SEND {sent} of {total} through Post to a {(place == SendPlace.Group ? "group" : "person")}{(keptCopy ? " · copies to DCIM/Camera" : string.Empty)}");
+
     public static string Delivered(ScanDestination destination, bool delivered, string? reason) =>
         delivered ? $"SCAN {destination}: handed over" : $"SCAN {destination}: not delivered — {reason ?? "no reason given"}";
 

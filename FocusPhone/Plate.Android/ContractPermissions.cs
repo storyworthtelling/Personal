@@ -16,3 +16,8 @@ using Codex.Domain.Plate;
 // A picture from a text: Post starts DarkroomIntakeActivity, which only a holder may start (Phase 2, release 1).
 [assembly: Permission(Name = DarkroomIntake.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = DarkroomIntake.Permission)]
+
+// Sending straight to Post (the Plate card's boards 9 to 11): Plate reads Post's PlateGroupsProvider and starts its
+// PlateSendActivity, both of which only a holder may reach.
+[assembly: Permission(Name = PostSend.Permission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = PostSend.Permission)]

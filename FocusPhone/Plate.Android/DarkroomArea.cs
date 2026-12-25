@@ -68,7 +68,7 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
         }
 
         var lay = DarkroomTray.Lay(room, focus);
-        column.AddView(PaperUi.Secondary(Host, DarkroomWords.Status(lay.Line.Count, room.ChosenCount, choosing)));
+        column.AddView(PaperUi.Secondary(Host, DarkroomWords.Status(lay.Line.Count, room.ChosenCount, choosing, shell.LastSent)));
 
         var caption = room.Items.FirstOrDefault(item =>
             item.Kind == DarkroomKind.Photo && item.Caption.Length > 0);
