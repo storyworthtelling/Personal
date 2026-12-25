@@ -27,6 +27,9 @@ public static class CameraWords
     /// <summary>Whether the shutter should ask for the permission again.</summary>
     public static bool ShouldAsk(CameraAccess access) => access == CameraAccess.NotAllowed;
 
+    /// <summary>The status line while a video records. Lens, ratio and flash are hidden until it stops.</summary>
+    public const string Recording = "Recording. Tap Stop to keep it.";
+
     public static string ForShutter(CameraAccess access) => access switch
     {
         CameraAccess.NotAllowed => "Plate needs the camera to take a picture. Allow it when the phone asks.",
