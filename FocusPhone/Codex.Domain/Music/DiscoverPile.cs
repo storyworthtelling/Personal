@@ -9,7 +9,7 @@ namespace Codex.Domain.Music;
 /// </summary>
 public sealed record CratePick(
     string Id, string Title, string Subtitle, string? ArtRef = null, string? Why = null,
-    DiscoveryKind Kind = DiscoveryKind.Song);
+    DiscoveryKind Kind = DiscoveryKind.Song, bool New = false);
 
 /// <summary>
 /// The week's picks as a pile on the desk (the owner's approved "Discover" board, Dec 2026): one on top, the rest
@@ -52,6 +52,12 @@ public sealed class DiscoveryPile
 
     /// <summary>How many are under the top one.</summary>
     public int Remaining => Math.Max(0, pile.Count - 1);
+
+    /// <summary>How many of those under the top one are new from the owner's artists.</summary>
+    public int RemainingNew => pile.Skip(1).Count(pick => pick.New);
+
+    /// <summary>Whether anything new from the owner's artists is still in the pile.</summary>
+    public bool AnyNew => pile.Any(pick => pick.New);
 
     /// <summary>Every pick dealt with: there were picks, and none is left on the pile.</summary>
     public bool IsGoneThrough => picks.Count > 0 && pile.Count == 0;
@@ -103,7 +109,8 @@ public sealed class DiscoveryPile
     }
 }
 
-/// <summary>Friday's new pile: what Later kept from the outgoing one lies on top, then the recommender's picks.</summary>
+/// <summary>Friday's new pile: what the owner's artists released, then what Later kept from the outgoing one, then the
+/// recommender's picks.</summary>
 public static class PileCarry
 {
     public static IReadOnlyList<Recommendation> Next(
@@ -112,7 +119,10 @@ public static class PileCarry
         var keep = held.ToHashSet(StringComparer.Ordinal);
         var carried = outgoing.Where(pick => keep.Contains(Discoveries.Key(pick))).ToList();
         var carriedKeys = carried.Select(Discoveries.Key).ToHashSet(StringComparer.Ordinal);
-        return [.. carried, .. fresh.Where(pick => !carriedKeys.Contains(Discoveries.Key(pick)))];
+        var rest = fresh.Where(pick => !carriedKeys.Contains(Discoveries.Key(pick))).ToList();
+
+        // The pile opens with what the owner's artists released that week (the Score card's board 2), then Later's.
+        return [.. rest.Where(pick => pick.FromYourArtist), .. carried, .. rest.Where(pick => !pick.FromYourArtist)];
     }
 }
 
@@ -189,13 +199,24 @@ public static class PileWords
     }
 
     /// <summary>The quiet line under the header: the board's "New albums" while the pile is all albums.</summary>
-    public static string Header(IReadOnlyCollection<DiscoveryKind> kinds) =>
-        kinds.Count > 0 && kinds.All(kind => kind == DiscoveryKind.Album)
+    public static string Header(IReadOnlyCollection<DiscoveryKind> kinds, bool anyFromYourArtists = false) =>
+        anyFromYourArtists ? "New from your artists first"
+        : kinds.Count > 0 && kinds.All(kind => kind == DiscoveryKind.Album)
             ? "New albums, one at a time"
             : "New finds, one at a time";
 
-    public static string Remaining(int count) =>
-        count == 0 ? "The last one in the pile" : $"{Quantities.Number(count)} more in the pile";
+    /// <summary>How many are left under the top one, the owner's artists' new ones named first (board 2).</summary>
+    public static string Remaining(int count, int fromYourArtists = 0)
+    {
+        if (fromYourArtists <= 0 || count <= 0)
+        {
+            return count == 0 ? "The last one in the pile" : $"{Quantities.Number(count)} more in the pile";
+        }
+
+        var finds = count - fromYourArtists;
+        var line = $"{Quantities.Number(fromYourArtists)} more new from your artists";
+        return finds > 0 ? $"{line}, then {Quantities.Count(finds, "new find")}" : line;
+    }
 
     /// <summary>The bar's primary: a record is listened to, a show is followed.</summary>
     public static string Primary(DiscoveryKind kind) => kind == DiscoveryKind.Podcast ? "Follow" : "Listen";

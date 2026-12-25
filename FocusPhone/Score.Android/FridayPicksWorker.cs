@@ -3,6 +3,8 @@ using global::Android.Content;
 using AndroidX.Work;
 using Score.Google;
 using Codex.Domain.Music;
+using Codex.Infrastructure.Music;
+using Codex.Ui.Http;
 
 namespace Score;
 
@@ -104,13 +106,35 @@ public class FridayPicksWorker : Worker
             catalog, music, podcasts, gap, subscribedShows, history, DateOnly.FromDateTime(now.LocalDateTime),
             CancellationToken.None)
             .GetAwaiter().GetResult();
-        if (picks.Count > 0)
+        // What the owner's artists released that week opens the pile (the Score card's board 2). Best-effort: a
+        // catalogue that won't answer leaves the week's finds as they were.
+        var fromYourArtists = NewFromYourArtists(catalog, history, DateOnly.FromDateTime(now.LocalDateTime));
+        IReadOnlyList<Recommendation> fresh = [.. fromYourArtists, .. picks];
+        if (fresh.Count > 0)
         {
-            // What Later kept lies on top of the new pile (owner's ruling, Dec 2026).
-            store.Save(PileCarry.Next(store.LoadPicks(), store.Held, picks), now);
+            // Then what Later kept, then the finds (PileCarry).
+            store.Save(PileCarry.Next(store.LoadPicks(), store.Held, fresh), now);
         }
 
         return Result.InvokeSuccess();
+    }
+
+    private static IReadOnlyList<Recommendation> NewFromYourArtists(
+        IReadOnlyList<Track> catalog, CrateHistory history, DateOnly today)
+    {
+        try
+        {
+            var run = ArtistReleaseRun.FindAsync(
+                new ArtistReleaseFinder(HeadHttp.Shared), catalog, history, today, CancellationToken.None)
+                .GetAwaiter().GetResult();
+            HeadLog.Info("Discover", run.Line);
+            return run.Picks;
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or InvalidOperationException)
+        {
+            HeadLog.Quiet("Discover", "NEW RELEASES run failed", e);
+            return [];
+        }
     }
 
     // The outgoing crate's struck records, named. They are read back out of the
