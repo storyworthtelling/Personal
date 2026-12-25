@@ -61,9 +61,7 @@ public static class TaskSummary
 
     private static IReadOnlyList<TaskRow> Rule(ForewordTask task) =>
     [
-        new TaskRow("How often", task.Repeat == Repeat.Daily
-            ? "Every day"
-            : task.On is { } day ? $"Every {day}" : "Every week"),
+        new TaskRow("How often", Recurrence.Words(task)),
         new TaskRow("Season", Season(task.Season)),
     ];
 

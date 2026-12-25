@@ -16,11 +16,29 @@ public enum TaskKind
     Once,
 }
 
-/// <summary>How often a rule repeats.</summary>
+/// <summary>
+/// The unit a rule repeats by. A rule repeats every <see cref="ForewordTask.Every"/> of these. Stored as a word,
+/// so the two added later read on any phone that has them.
+/// </summary>
 public enum Repeat
 {
     Daily,
     Weekly,
+    Monthly,
+    Yearly,
+}
+
+/// <summary>Which day of the month a monthly or yearly rule falls on, worked out from the day it started.</summary>
+public enum MonthlyBy
+{
+    /// <summary>The same date ("the 26th"), the month's last day when the month is shorter.</summary>
+    Date,
+
+    /// <summary>The same weekday counted from the start, or from the end when it started in the last week ("the last Friday").</summary>
+    Weekday,
+
+    /// <summary>The month's last day.</summary>
+    LastDay,
 }
 
 /// <summary>The stretch of a week a smart task may place itself in.</summary>
@@ -86,8 +104,28 @@ public sealed record ForewordTask
     // ---- a rule ----
     public Repeat Repeat { get; init; } = Repeat.Daily;
 
-    /// <summary>The day a weekly rule fires. Ignored by a daily one.</summary>
+    /// <summary>The day a weekly rule fires, from before a week could hold several. Read through <see cref="Recurrence.WeekDays"/>.</summary>
     public DayOfWeek? On { get; init; }
+
+    /// <summary>How many units apart: every 2 weeks, every 3 months. One unless the owner said otherwise.</summary>
+    public int Every { get; init; } = 1;
+
+    /// <summary>The days a weekly rule fires. Tuesday and Thursday are one task, not two.</summary>
+    public IReadOnlyList<DayOfWeek> Days { get; init; } = [];
+
+    /// <summary>
+    /// The day the rule started: what "every other", a month's date or weekday, and "after it's done" before its
+    /// first tick count from.
+    /// </summary>
+    public DateOnly? Starts { get; init; }
+
+    public MonthlyBy MonthlyBy { get; init; } = MonthlyBy.Date;
+
+    /// <summary>
+    /// Counts from when it was last done (<see cref="DoneOn"/>, the page's tick) rather than from the calendar, and
+    /// prints every morning once due until it is ticked. A filter, a haircut.
+    /// </summary>
+    public bool FromDone { get; init; }
 
     // ---- a smart task ----
     public TaskWindow Window { get; init; } = TaskWindow.AnyDay;

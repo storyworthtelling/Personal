@@ -81,9 +81,14 @@ public static class ChecklistTicks
 public static class TaskTicks
 {
     /// <summary>
-    /// A once task ticked is done on the day of its page, and never prints again. A repeating task has nothing to
-    /// close: it comes round again on its own day whether or not it was ticked, so null.
+    /// A once task ticked is done on the day of its page, and never prints again. A rule counted from when it was
+    /// last done restarts its clock from the tick. Any other repeating task has nothing to close: it comes round again
+    /// on its own day whether or not it was ticked, so null.
     /// </summary>
-    public static ForewordTask? Close(ForewordTask task, DateOnly day) =>
-        task.Kind == TaskKind.Once && task.DoneOn is null ? task with { DoneOn = day } : null;
+    public static ForewordTask? Close(ForewordTask task, DateOnly day) => task switch
+    {
+        { Kind: TaskKind.Once, DoneOn: null } => task with { DoneOn = day },
+        { Kind: TaskKind.Rule, FromDone: true } when task.DoneOn is not { } done || done < day => task with { DoneOn = day },
+        _ => null,
+    };
 }
