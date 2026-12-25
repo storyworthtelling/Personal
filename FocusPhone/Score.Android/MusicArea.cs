@@ -29,6 +29,7 @@ public sealed class MusicArea : ScoreArea
     // Screen 2, fourth frame); an artist or a genre narrows the song list rather than
     // getting a screen nobody has drawn.
     private Album? openAlbum;
+    private Playlist? openPlaylist;
     private (MusicView Axis, string Name)? narrowed;
     private string query = string.Empty;
     private PlaylistEditor? editor;
@@ -67,6 +68,7 @@ public sealed class MusicArea : ScoreArea
     // The page is named for what is open on it (the approved boards): the album, the artist, the list.
     public override string Title => !Browsing ? base.Title
         : openAlbum is { } album ? album.Name
+        : openPlaylist is { } list ? list.Name
         : narrowed is { } open ? open.Name
         : view == MusicView.Menu ? base.Title
         : view.ToString();
@@ -74,7 +76,7 @@ public sealed class MusicArea : ScoreArea
     // Back is named for where it goes: the artist an album was opened from, the list, then Music.
     public override string? HeaderBack => !Browsing || view == MusicView.Menu ? null
         : openAlbum is not null && OpenArtist is { } artist ? artist
-        : openAlbum is not null || narrowed is not null ? view.ToString()
+        : openAlbum is not null || narrowed is not null || openPlaylist is not null ? view.ToString()
         : base.Title;
 
     public override string? HeaderLine => !Browsing ? null
@@ -84,6 +86,8 @@ public sealed class MusicArea : ScoreArea
         })
         : OpenArtist is { } artist ? ArtistWords.Line(
             library.Catalog.AlbumsByArtist(artist), library.Catalog.TracksByArtist(artist))
+        : openPlaylist is { } list ? PlaylistPage.Line(list, list.Tracks(library.Catalog.Songs()))
+        : view == MusicView.Search ? SearchWords.Line
         : view == MusicView.Menu && !selection.IsActive ? "Pick a way in"
         : null;
 
@@ -111,6 +115,13 @@ public sealed class MusicArea : ScoreArea
         if (openAlbum is not null)
         {
             openAlbum = null;
+            Invalidate();
+            return true;
+        }
+
+        if (openPlaylist is not null)
+        {
+            openPlaylist = null;
             Invalidate();
             return true;
         }
@@ -294,8 +305,14 @@ public sealed class MusicArea : ScoreArea
                     genre => Narrow(MusicView.Genres, genre),
                     genre => library.PlayShuffled(catalog.TracksInGenre(genre)));
 
+            case MusicView.Playlists when openPlaylist is { } list && editor is null:
+                return BuildPlaylist(list);
+
             case MusicView.Playlists:
                 return BuildPlaylists();
+
+            case MusicView.Search:
+                return BuildSearch();
 
             default:
                 return BuildMenu();
@@ -389,7 +406,7 @@ public sealed class MusicArea : ScoreArea
             ? PaperUi.EmptyState(Host, "No playlists yet.")
             : Browse(playlists.Count,
                 [.. playlists.Select(list => (new PaperListRow(list.Name, list.Describe(songs)), list))],
-                list => library.PlayTracks(list.Tracks(songs), 0),
+                OpenPlaylist,
                 ShowPlaylistActions);
 
         column.AddView(body, new LinearLayout.LayoutParams(
@@ -534,8 +551,231 @@ public sealed class MusicArea : ScoreArea
         return row;
     }
 
+    private void OpenSearch()
+    {
+        view = MusicView.Search;
+        query = string.Empty;
+        Invalidate();
+    }
+
+    /// <summary>
+    /// Search (the approved board 5): one field, then what it finds in the library on paper cards, Songs, then Albums,
+    /// then Artists. A tap plays a song or opens an album or artist; Play next beside a song or album turns to In the
+    /// queue at once, and the dog-ear's Undo takes it out again. The long press is the song's card.
+    /// </summary>
+    private View BuildSearch()
+    {
+        var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        var field = new FilterField(Host, "Search", Tab.Hue);
+        field.SetQuery(query);
+        column.AddView(field);
+
+        var results = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        void Fill()
+        {
+            results.RemoveAllViews();
+            var found = LibrarySearch.Find(library.Catalog, query);
+            if (found.IsEmpty)
+            {
+                results.AddView(PaperUi.Secondary(Host, query.Trim().Length == 0
+                    ? SearchWords.Empty
+                    : $"Nothing matches \u201c{query.Trim()}\u201d."));
+                return;
+            }
+
+            var queued = library.QueuedIds;
+            if (found.Songs.Count > 0)
+            {
+                results.AddView(PaperUi.Label(Host, "Songs"));
+                foreach (var track in found.Songs)
+                {
+                    results.AddView(ResultLine(track.DisplayTitle, SearchWords.Song(track), track.ArtRef, [track], queued,
+                        () => library.PlayTracks(found.Songs, IndexIn(found.Songs, track)),
+                        () => ShowTrackActions(track), Fill));
+                }
+            }
+
+            if (found.Albums.Count > 0)
+            {
+                results.AddView(PaperUi.Label(Host, "Albums"));
+                foreach (var album in found.Albums)
+                {
+                    var tracks = library.Catalog.TracksInAlbum(album.AlbumArtist, album.Name);
+                    results.AddView(ResultLine(album.Name, SearchWords.Album(album), album.ArtRef, tracks, queued,
+                        () => { view = MusicView.Albums; Open(album); },
+                        () => ShowAlbumActions(album.Name, tracks), Fill));
+                }
+            }
+
+            if (found.Artists.Count > 0)
+            {
+                results.AddView(PaperUi.Label(Host, "Artists"));
+                foreach (var artist in found.Artists)
+                {
+                    results.AddView(ResultLine(artist.Name, Storyworthtelling.Time.Quantities.Count(artist.Tracks.Count, "song"),
+                        photos.Find(artist.Name), [], queued, () => OpenArtistPage(artist.Name), null, Fill));
+                }
+            }
+        }
+
+        // Only the results are drawn again as the words change, so the field keeps its focus and the keyboard.
+        field.QueryChanged += text =>
+        {
+            query = text;
+            Fill();
+        };
+        Fill();
+
+        var card = new LinearLayout(Host) { Orientation = Orientation.Vertical, Background = PaperUi.Fill(Host, PaperTheme.PaperBright, DesignTokens.Shape.RadiusCard) };
+        var pad = PaperTheme.Dp(Host, DesignTokens.Space.X3);
+        card.SetPadding(pad, pad, pad, pad);
+        card.AddView(results);
+        column.AddView(card);
+        return WrapScroll(column);
+    }
+
+    // One result: a small cover, its name and quiet line, and Play next beside a song or an album.
+    private View ResultLine(string title, string line, string? art, IReadOnlyList<Track> tracks,
+        IReadOnlyCollection<string> queued, Action onTap, Action? onLongPress, Action refill)
+    {
+        var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
+        row.SetGravity(GravityFlags.CenterVertical);
+        row.SetMinimumHeight(PaperTheme.Dp(Host, DesignTokens.Shape.TouchTargetDp));
+
+        var thumbPx = PaperTheme.Dp(Host, DesignTokens.Space.X12);
+        var thumb = new ImageView(Host);
+        thumb.SetScaleType(ImageView.ScaleType.CenterCrop);
+        if (Picture(art, thumbPx) is { } bitmap)
+        {
+            thumb.SetImageBitmap(bitmap);
+        }
+
+        thumb.ImportantForAccessibility = ImportantForAccessibility.No;
+        row.AddView(thumb, new LinearLayout.LayoutParams(thumbPx, thumbPx) { RightMargin = PaperTheme.Dp(Host, DesignTokens.Space.X3) });
+
+        var words = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        var name = PaperUi.Body(Host, title);
+        name.Typeface = PaperTheme.SerifRegular(Host);
+        words.AddView(name);
+        words.AddView(PaperUi.Secondary(Host, line));
+        row.AddView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+
+        if (tracks.Count > 0)
+        {
+            var inQueue = QueueChip.Queued(tracks, queued);
+            var chip = PaperUi.QuietButton(Host, QueueChip.Words(tracks, queued),
+                () => QueueNext(title, tracks, refill));
+            chip.Background = inQueue ? PaperUi.Chip(Host, PaperTheme.Hairline) : PaperUi.Chip(Host, Tab.Hue);
+            chip.SetTextColor(inQueue ? PaperTheme.InkSoft : Tab.Hue);
+            chip.Enabled = !inQueue;
+            chip.ContentDescription = inQueue ? $"{title}, in the queue" : $"Play {title} next";
+            row.AddView(chip);
+        }
+
+        row.Clickable = true;
+        row.Click += (_, _) => onTap();
+        if (onLongPress is not null)
+        {
+            row.LongClickable = true;
+            row.LongClick += (_, _) => onLongPress();
+            PaperUi.NameLongPress(row, "More for this");
+        }
+
+        row.ContentDescription = $"{title}, {line}";
+        return row;
+    }
+
+    private void OpenPlaylist(Playlist playlist)
+    {
+        openPlaylist = playlist;
+        query = string.Empty;
+        Invalidate();
+    }
+
+    /// <summary>
+    /// A playlist opened before it plays (the approved board 6): three of its covers taped across the top, then its
+    /// songs numbered with who and how long. A tap on a song plays the playlist from there; a rules playlist is worked
+    /// out as it opens, so it shows what it would play today.
+    /// </summary>
+    private View BuildPlaylist(Playlist playlist)
+    {
+        var tracks = playlist.Tracks(library.Catalog.Songs());
+        var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+
+        var covers = PlaylistPage.Covers(tracks);
+        if (covers.Count > 0)
+        {
+            var head = new ClippingPage(Host, PlaylistPage.HeightDp);
+            var overhang = TapedClipping.Overhang(Host);
+            for (var i = 0; i < covers.Count; i++)
+            {
+                var at = i;
+                var clipping = new TapedClipping(Host, playlist.Name, taped: i == 1, acrossTheTop: true,
+                    tilt: PlaylistPage.Cover(at, 1).Tilt);
+                clipping.Window.SetArtwork(Picture(covers[at], PaperTheme.Dp(Host, CoverGrid.CoverSizeDp)));
+                clipping.ImportantForAccessibility = ImportantForAccessibility.No;
+                head.Add(clipping, width => PlaylistPage.Cover(at, width), overhang);
+            }
+
+            column.AddView(head);
+        }
+
+        if (tracks.Count == 0)
+        {
+            column.AddView(PaperUi.EmptyState(Host, "Nothing in this playlist yet."));
+            return WrapScroll(column);
+        }
+
+        var list = new LinearLayout(Host) { Orientation = Orientation.Vertical, Background = PaperUi.Fill(Host, PaperTheme.PaperBright, DesignTokens.Shape.RadiusCard) };
+        var pad = PaperTheme.Dp(Host, DesignTokens.Space.X3);
+        list.SetPadding(pad, pad, pad, pad);
+        var playing = library.CurrentId;
+        for (var i = 0; i < tracks.Count; i++)
+        {
+            list.AddView(PlaylistLine(tracks, i, tracks[i].Id == playing));
+        }
+
+        column.AddView(list);
+        return WrapScroll(column);
+    }
+
+    // One song on a playlist's page: its number, its title in the Serif with who under it, its length at the right.
+    private View PlaylistLine(IReadOnlyList<Track> tracks, int index, bool playing)
+    {
+        var track = tracks[index];
+        var row = PlaylistPage.Row(track, index);
+        var line = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
+        line.SetGravity(GravityFlags.CenterVertical);
+        line.SetMinimumHeight(PaperTheme.Dp(Host, DesignTokens.Shape.TouchTargetDp));
+
+        line.AddView(PaperUi.Label(Host, row.Number),
+            new LinearLayout.LayoutParams(PaperTheme.Dp(Host, DesignTokens.Space.X8), ViewGroup.LayoutParams.WrapContent));
+
+        var words = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        var title = PaperUi.Body(Host, row.Title);
+        title.Typeface = playing ? PaperTheme.SerifSemibold(Host) : PaperTheme.SerifRegular(Host);
+        if (playing)
+        {
+            title.SetTextColor(PaperTheme.ScoreText);
+        }
+
+        words.AddView(title);
+        words.AddView(PaperUi.Secondary(Host, row.Who));
+        line.AddView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+        line.AddView(PaperUi.Label(Host, row.Length));
+
+        line.Clickable = true;
+        line.Click += (_, _) => library.PlayTracks(tracks, index);
+        line.LongClickable = true;
+        line.LongClick += (_, _) => ShowTrackActions(track);
+        PaperUi.NameLongPress(line, "More for this song");
+        line.ContentDescription = $"{row.Number}. {row.Title}, {row.Who}{(playing ? ", playing now" : string.Empty)}";
+        return line;
+    }
+
     private void OpenArtistPage(string artist)
     {
+        openPlaylist = null;
         view = MusicView.Artists;
         narrowed = (MusicView.Artists, artist);
         openAlbum = null;
@@ -683,11 +923,50 @@ public sealed class MusicArea : ScoreArea
         return column;
     }
 
+    // Every song's long press (board 3): the same four wherever the song is, and Download after them.
     private void ShowTrackActions(Track track)
     {
-        ActionCard.Show(Host, Overlay, track.DisplayTitle, track.DisplayArtist,
-            new CardAction("Start a mix from here", () => library.PlaySmartMix(track), Lead: true),
-            new CardAction("Download", () => Download(track.DisplayTitle, [track])));
+        var lines = SongCard.For(track)
+            .Select(line => new CardAction(line.Words, () => Act(line.Act, track), Lead: line.Lead))
+            .Append(new CardAction("Download", () => Download(track.DisplayTitle, [track])));
+        ActionCard.Show(Host, Overlay, track.DisplayTitle, track.DisplayArtist, [.. lines]);
+    }
+
+    private void Act(SongAct act, Track track)
+    {
+        switch (act)
+        {
+            case SongAct.PlayNext:
+                QueueNext(track.DisplayTitle, [track]);
+                break;
+            case SongAct.AddToEnd:
+                library.Enqueue([track]);
+                break;
+            case SongAct.Radio:
+                library.PlaySmartMix(track);
+                break;
+            case SongAct.GoToArtist:
+                openPlaylist = null;
+                OpenArtistPage(track.DisplayArtist);
+                break;
+        }
+    }
+
+    // Play next, said on the dog-ear with its Undo (board 5); the chip, where there is one, turns on the spot.
+    private void QueueNext(string what, IReadOnlyList<Track> tracks, Action? changed = null)
+    {
+        var added = library.PlayNext(tracks);
+        changed?.Invoke();
+        if (added.Count == 0)
+        {
+            return;
+        }
+
+        DogEar.Show(Host, Overlay, QueueChip.Notice(what), onUndo: () =>
+        {
+            library.TakeOutOfQueue(added);
+            changed?.Invoke();
+        });
     }
 
     // Anything at any level: one track or a whole album, against the same allowance.
@@ -934,9 +1213,29 @@ public sealed class MusicArea : ScoreArea
                 PaperUi.PrimaryButton(Host, "Play everything", () => library.PlayTracks(tracks, 0)));
         }
 
+        if (openPlaylist is { } playlist && editor is null)
+        {
+            var tracks = playlist.Tracks(catalog.Songs());
+            return PaperUi.BottomBar(Host,
+                PaperUi.SecondaryButton(Host, "Shuffle", () => library.PlayShuffled(tracks)),
+                PaperUi.PrimaryButton(Host, "Play the playlist", () => library.PlayTracks(tracks, 0)));
+        }
+
+        if (view == MusicView.Search)
+        {
+            return PaperUi.BottomBar(Host, PaperUi.PrimaryButton(Host, "Play the first song", () =>
+            {
+                var songs = LibrarySearch.Find(catalog, query).Songs;
+                if (songs.Count > 0)
+                {
+                    library.PlayTracks(songs, 0);
+                }
+            }));
+        }
+
         return view == MusicView.Menu
             ? PaperUi.BottomBar(Host,
-                PaperUi.SecondaryButton(Host, "Search", () => OpenWay(MusicWay.Songs)),
+                PaperUi.SecondaryButton(Host, "Search", OpenSearch),
                 PaperUi.PrimaryButton(Host, "Shuffle everything", () => library.PlayShuffled(catalog.Songs())))
             : null;
     }
@@ -1026,6 +1325,7 @@ public sealed class MusicArea : ScoreArea
 internal enum MusicView
 {
     Menu,
+    Search,
     Playlists,
     Artists,
     Albums,
