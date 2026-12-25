@@ -22,7 +22,7 @@ public partial class DesignLiteralsTests
     private static readonly string[] Heads =
     [
         "FocusPhone/Codex.Ui.Android", "FocusPhone/Flyleaf.Android", "FocusPhone/Score.Android", "FocusPhone/Post.Android",
-        "FocusPhone/Plate.Android", "Pulp/Pulp.Android", "Constitution/Constitution.Android", "Ledger/Ledger.Android",
+        "FocusPhone/Plate.Android", "Pulp/Pulp.Android", "Constitution/Constitution.Android", "Hardcover/Hardcover.Android", "Ledger/Ledger.Android",
         "Storyboarder/Folio.Android", "Foreword/Foreword.Android", "Storyworthtelling.Maui",
     ];
 

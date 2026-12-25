@@ -50,6 +50,7 @@ public sealed partial record LoopHealth(
                 ("WorkoutWeekWorker", TimeSpan.FromDays(1)), ("MealWeekWorker", TimeSpan.FromHours(1)),
                 ("DigestWorker", TimeSpan.FromHours(1)), ("LoopUploadWorker", TimeSpan.FromDays(1)),
             ],
+            ["hardcover"] = [("PolicyWorker", TimeSpan.FromHours(6)), ("UpdateWorker", TimeSpan.FromHours(6)), ("LoopUploadWorker", TimeSpan.FromDays(1))],
             ["index"] = [("RefreshWorker", TimeSpan.FromDays(1)), ("WorksheetDeliveryWorker", TimeSpan.FromDays(1))],
             ["folio"] = [("PipelineWorker", TimeSpan.FromMinutes(15))],
             ["foreword"] = [("DeliveryWorker", TimeSpan.FromDays(1))],

@@ -1,0 +1,19 @@
+<Solution>
+  <Project Path="../FocusPhone/Codex.Domain/Codex.Domain.csproj" />
+  <Project Path="../FocusPhone/Codex.Ui.Android/Codex.Ui.Android.csproj" />
+  <Project Path="../Storyworthtelling.CallSheet/Storyworthtelling.CallSheet.csproj" />
+  <Project Path="../Storyworthtelling.Diagnostics/Storyworthtelling.Diagnostics.csproj" />
+  <Project Path="../Storyworthtelling.Folds/Storyworthtelling.Folds.csproj" />
+  <Project Path="../Storyworthtelling.Google.Android/Storyworthtelling.Google.Android.csproj" />
+  <Project Path="../Storyworthtelling.Google/Storyworthtelling.Google.csproj" />
+  <Project Path="../Storyworthtelling.Lockdown/Storyworthtelling.Lockdown.csproj" />
+  <Project Path="../Storyworthtelling.Materials.Android/Storyworthtelling.Materials.Android.csproj" />
+  <Project Path="../Storyworthtelling.Materials/Storyworthtelling.Materials.csproj" />
+  <Project Path="../Storyworthtelling.Time/Storyworthtelling.Time.csproj" />
+  <Project Path="../Storyworthtelling.Updates/Storyworthtelling.Updates.csproj" />
+  <Project Path="../Storyworthtelling.Voice/Storyworthtelling.Voice.csproj" />
+  <Project Path="Hardcover.Android/Hardcover.Android.csproj" />
+  <Project Path="Hardcover.Domain/Hardcover.Domain.csproj" />
+  <Project Path="Hardcover.Infrastructure/Hardcover.Infrastructure.csproj" />
+  <Project Path="Hardcover.Tests/Hardcover.Tests.csproj" />
+</Solution>

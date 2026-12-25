@@ -23,6 +23,7 @@ on:
       - Build Android APK
       - Build Constitution APK
       - Build Flyleaf APKs
+      - Build Hardcover APK
       - Build Index APK
       - Build Plate APK
       - Build Post APK

@@ -46,6 +46,8 @@ public static class PolicyManager
         Apply(context, PolicyPlanBuilder.Build(policyContext));
         // The owner's choices go to Drive for Hardcover (Hardcover plan, release 1), only when they changed.
         LockdownBackup.AfterPolicyPass(context);
+        // A Hardcover the update channel just installed gets the passphrase on the next pass (H25).
+        HardcoverHandover.Offer(context);
     }
 
     private static PolicyContext BuildPolicyContext(Context context)

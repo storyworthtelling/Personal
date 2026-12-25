@@ -55,6 +55,7 @@ public class HardcoverInvariantsTests
         Assert.Equal("file-read", HardcoverIdentity.FileReadKey);
         Assert.Equal("file-read-summary", HardcoverIdentity.FileReadSummaryKey);
         Assert.Equal("policy-refusals", HardcoverIdentity.PolicyRefusalsKey);
+        Assert.Equal("lockdown-copy", HardcoverIdentity.LockdownCopyKey);
         Assert.Equal("storyworthtelling-hardcover-sealed.json", HardcoverIdentity.LockdownFileName);
         Assert.Equal(Storyworthtelling.Lockdown.LockdownFile.FileName, HardcoverIdentity.LockdownFileName);
     }

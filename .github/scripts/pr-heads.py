@@ -34,6 +34,8 @@ HEADS = [
      "projects": ["FocusPhone/Plate.Android/Plate.Android.csproj"]},
     {"head": "pulp", "workflow": "build-pulp.yml", "workload": "android",
      "projects": ["Pulp/Pulp.Android/Pulp.Android.csproj"]},
+    {"head": "hardcover", "workflow": "build-hardcover.yml", "workload": "android",
+     "projects": ["Hardcover/Hardcover.Android/Hardcover.Android.csproj"]},
     {"head": "constitution", "workflow": "build-constitution.yml", "workload": "android",
      "projects": ["Constitution/Constitution.Android/Constitution.Android.csproj"]},
     {"head": "index", "workflow": "build-index.yml", "workload": "maui-android",

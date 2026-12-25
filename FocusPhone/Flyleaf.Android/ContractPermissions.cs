@@ -2,6 +2,7 @@ using Android.App;
 using Android.Content.PM;
 using Codex.Domain.Apps;
 using Codex.Domain.Calls;
+using Storyworthtelling.Updates;
 
 // Every cross-app contract Flyleaf takes part in, from either end (RepoGuards ContractPermissionsTests).
 // Each is declared at signature level, so only an app signed with the suite's one keystore can hold it,
@@ -24,3 +25,15 @@ using Codex.Domain.Calls;
 // The answer screen's caller brief: CallerBriefCourier asks Post, CallerBriefReplyReceiver hears its answers.
 [assembly: Permission(Name = CallerBriefContract.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = CallerBriefContract.Permission)]
+
+// Hardcover's vault hand-over: HardcoverHandover sends (ordered), Hardcover's VaultHandoverReceiver answers.
+[assembly: Permission(Name = HardcoverContract.VaultHandoverPermission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = HardcoverContract.VaultHandoverPermission)]
+
+// Hardcover's state: Hardcover's HardcoverStateProvider answers; Flyleaf reads it from release 3.
+[assembly: Permission(Name = HardcoverContract.ReadStatePermission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = HardcoverContract.ReadStatePermission)]
+
+// Hardcover's Admin screen: only a holder may open AdminActivity, and Flyleaf's Settings does (H30).
+[assembly: Permission(Name = HardcoverContract.OpenAdminPermission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = HardcoverContract.OpenAdminPermission)]

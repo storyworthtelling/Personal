@@ -39,7 +39,7 @@ public class AdaptiveIconRendererTests : IDisposable
     [Fact]
     public void SpecsCoverAllApps()
     {
-        Assert.Equal(9, IconSpecs.All.Count);
+        Assert.Equal(10, IconSpecs.All.Count);
 
         // Counted by where the resources land, not by what the app is called. The
         // phase renames rebrand one head at a time — Launcher became Flyleaf, Audio
@@ -51,6 +51,7 @@ public class AdaptiveIconRendererTests : IDisposable
         Assert.Contains(IconSpecs.All, s => s.App == "Foreword" && s.Name == "ic_launcher");
         Assert.Contains(IconSpecs.All, s => s.App == "Index" && s.Name == "appicon");
         Assert.Contains(IconSpecs.All, s => s.App == "Pulp" && s.Name == "appicon");
+        Assert.Contains(IconSpecs.All, s => s.App == "Hardcover" && s.Name == "appicon");
     }
 
     // D266/D267: Pulp's icon is the den painting filling the mask — no keyline, no amber border —
@@ -392,13 +393,24 @@ public class AdaptiveIconRendererTests : IDisposable
         // way: its keyline and flourish are cream, not ink, and carry no terracotta at all. Pulp
         // draws nothing over its painting, so it has no line at all.
         foreach (var spec in IconSpecs.All.Where(
-            s => s.App is not ("Score" or "Post" or "Plate" or "Foreword" or "Folio" or "Index" or "Pulp" or "Constitution")))
+            s => s.App is not ("Score" or "Post" or "Plate" or "Foreword" or "Folio" or "Index" or "Pulp" or "Constitution" or "Hardcover")))
         {
             using var bitmap = Foreground(spec);
             var (ink, accent) = CountPalettePixels(bitmap);
             Assert.True(ink > 100, $"{spec.App}: expected ink glyph pixels, found {ink}");
             Assert.True(accent > 20, $"{spec.App}: expected one terracotta detail, found {accent} accent pixels");
         }
+    }
+
+    // Hardcover registers no hue (H27), so its gears are ink alone: no terracotta detail, which the retired accent
+    // would read as a role it does not have.
+    [Fact]
+    public void HardcoversGearsAreInkWithNoAccent()
+    {
+        using var bitmap = Foreground(IconSpecs.All.Single(s => s.App == "Hardcover"));
+        var (ink, accent) = CountPalettePixels(bitmap);
+        Assert.True(ink > 1000, $"expected the gears in ink, found {ink} ink pixels");
+        Assert.Equal(0, accent);
     }
 
     // The thing an image model could not do, asserted: within an octave the black

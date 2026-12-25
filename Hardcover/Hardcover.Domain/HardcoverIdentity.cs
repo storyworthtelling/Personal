@@ -46,5 +46,8 @@ public static class HardcoverIdentity
 
     public const string PolicyRefusalsKey = "policy-refusals";
 
+    /// <summary>The lockdown this phone last chose (<c>LockdownChoice</c>), as its codec writes it: what a pass enforces.</summary>
+    public const string LockdownCopyKey = "lockdown-copy";
+
     public const string LockdownFileName = "storyworthtelling-hardcover-sealed.json";
 }

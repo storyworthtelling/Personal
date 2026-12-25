@@ -31,6 +31,9 @@ public partial class ContractPermissionsTests
     private const string Newsletters = "com.storyworthtelling.dailyloader.RECEIVE_NEWSLETTERS";
     private const string PostWork = "com.storyworthtelling.dailyloader.RECEIVE_POST_WORK";
     private const string CallerBrief = "com.storyworthtelling.focusphone.communication.CALLER_BRIEF";
+    private const string VaultHandover = "com.storyworthtelling.hardcover.RECEIVE_VAULT_HANDOVER";
+    private const string HardcoverState = "com.storyworthtelling.hardcover.READ_STATE";
+    private const string OpenAdmin = "com.storyworthtelling.hardcover.OPEN_ADMIN";
 
     private const string Post = "FocusPhone/Post.Android";
     private const string Flyleaf = "FocusPhone/Flyleaf.Android";
@@ -39,6 +42,7 @@ public partial class ContractPermissionsTests
     private const string Pulp = "Pulp/Pulp.Android";
     private const string Constitution = "Constitution/Constitution.Android";
     private const string Foreword = "Foreword/Foreword.Android";
+    private const string Hardcover = "Hardcover/Hardcover.Android";
 
     /// <summary>Every contract, from both ends: (head, the constant it names, what that constant must be).</summary>
     public static readonly (string Head, string Constant, string Value)[] Contracts =
@@ -71,6 +75,12 @@ public partial class ContractPermissionsTests
         (Foreword, "PostUndoContract.Permission", PostUndo),
         (Flyleaf, "CallerBriefContract.Permission", CallerBrief),
         (Post, "CallerBriefContract.Permission", CallerBrief),
+        (Flyleaf, "HardcoverContract.VaultHandoverPermission", VaultHandover),
+        (Hardcover, "HardcoverContract.VaultHandoverPermission", VaultHandover),
+        (Flyleaf, "HardcoverContract.ReadStatePermission", HardcoverState),
+        (Hardcover, "HardcoverContract.ReadStatePermission", HardcoverState),
+        (Flyleaf, "HardcoverContract.OpenAdminPermission", OpenAdmin),
+        (Hardcover, "HardcoverContract.OpenAdminPermission", OpenAdmin),
     ];
 
     /// <summary>Heads that ask whether a peer is installed before sending, and the peer they ask about.</summary>
@@ -86,6 +96,7 @@ public partial class ContractPermissionsTests
         (Flyleaf, "com.storyworthtelling.pulp"),
         (Flyleaf, "com.storyworthtelling.focusphone.communication"),
         (Post, "com.storyworthtelling.focusphone.launcher"),
+        (Flyleaf, "com.storyworthtelling.hardcover"),
     ];
 
     public static IEnumerable<object[]> Heads() => Contracts.Select(row => row.Head).Distinct().Select(head => new object[] { head });
@@ -215,9 +226,10 @@ public partial class ContractPermissionsTests
         // timed release), Flyleaf send; Flyleaf (three, with the timed release), Pulp, Index (two), Constitution, Foreword (two, with the
         // newsletters) and Post (one) receive; Foreword sends too. The caller brief adds a sender and a receiver at each end:
         // Flyleaf's courier and reply receiver, Post's receiver (which answers, so it sends too). A message turned into a task or
-        // a chore adds Post's courier and Foreword's receiver.
-        Assert.Equal(14, senders);
-        Assert.Equal(13, receivers);
+        // a chore adds Post's courier and Foreword's receiver. The vault hand-over to Hardcover adds Flyleaf's courier and
+        // Hardcover's receiver.
+        Assert.Equal(15, senders);
+        Assert.Equal(14, receivers);
     }
 
     /// <summary>Post's list for Foreword is pinned on every name, not only the permission: package, receiver class, action and the permission.</summary>

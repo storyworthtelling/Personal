@@ -11,6 +11,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Hardcover.Domain\Hardcover.Domain.csproj" />
     <ProjectReference Include="..\Hardcover.Infrastructure\Hardcover.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Updates\Storyworthtelling.Updates.csproj" />
   </ItemGroup>
 
   <ItemGroup>

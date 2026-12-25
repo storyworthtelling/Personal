@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-policies>
+    <wipe-data />
+    <disable-camera />
+  </uses-policies>
+  <!-- Android transfers device ownership only to an admin that declares this (Hardcover plan §6.1, H2). -->
+  <support-transfer-ownership />
+</device-admin>
