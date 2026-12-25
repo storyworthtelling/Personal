@@ -257,6 +257,49 @@ public static class Glyphs
         canvas.DrawLine(left + s * 0.06f, c + s * 0.14f, c + s * 0.04f, c + s * 0.14f, ink);
     }
 
+    /// <summary>
+    /// Hardcover (H29): three ink gears meshed in a triangle, each a ring of square teeth round a hub, drawn on the
+    /// neutral Settings grey. Procedural, like Score's keyboard, so the tooth count is exact at every density.
+    /// </summary>
+    public static void ThreeGears(SKCanvas canvas, float s)
+    {
+        using var ink = new SKPaint { Style = SKPaintStyle.Fill, Color = Tokens.Ink, IsAntialias = true };
+        using var hole = new SKPaint { Style = SKPaintStyle.Fill, Color = SKColor.Parse(Tokens.ResolvedFillHex), IsAntialias = true };
+
+        // Centres inside the round mask's safe zone; the big gear leads, the two small ones mesh with it.
+        Gear(canvas, ink, hole, new SKPoint(s * 0.42f, s * 0.56f), s * 0.165f, 10, 0f);
+        Gear(canvas, ink, hole, new SKPoint(s * 0.645f, s * 0.415f), s * 0.105f, 7, 0.22f);
+        Gear(canvas, ink, hole, new SKPoint(s * 0.655f, s * 0.665f), s * 0.095f, 6, 0.4f);
+    }
+
+    private static void Gear(SKCanvas canvas, SKPaint ink, SKPaint hole, SKPoint centre, float radius, int teeth, float turn)
+    {
+        var root = radius * 0.78f;
+        var tooth = radius - root;
+        using var path = new SKPath();
+        for (var i = 0; i < teeth; i++)
+        {
+            // Each tooth is half its pitch wide at the root and a little narrower at the tip.
+            var pitch = 2f * MathF.PI / teeth;
+            var a = (i + turn) * pitch;
+            var half = pitch * 0.25f;
+            var tip = pitch * 0.18f;
+            SKPoint At(float angle, float r) => new(centre.X + (r * MathF.Cos(angle)), centre.Y + (r * MathF.Sin(angle)));
+            if (i == 0)
+            {
+                path.MoveTo(At(a - (pitch / 2f), root));
+            }
+            path.LineTo(At(a - half, root));
+            path.LineTo(At(a - tip, root + tooth));
+            path.LineTo(At(a + tip, root + tooth));
+            path.LineTo(At(a + half, root));
+            path.LineTo(At(a + (pitch / 2f), root));
+        }
+        path.Close();
+        canvas.DrawPath(path, ink);
+        canvas.DrawCircle(centre, root * 0.36f, hole);
+    }
+
     /// <summary>Flyleaf: a cream ex-libris bookplate (arch-into-study window + title rule),
     /// terracotta maker's mark. Drawn on the warm identity ground the icon spec sets.</summary>
     public static void Bookplate(SKCanvas canvas, float s)

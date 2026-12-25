@@ -572,6 +572,26 @@ public class LauncherSettingsActivity : Activity
         var card = StartGroup();
         AddNavRow(card, "Admin (device-owner controls)…", null,
             () => StartActivity(new Intent(this, typeof(UnlockActivity))));
+        // Hardcover, once installed (release 2): its read-only screen shows the passphrase arrived and what it read
+        // from the lockdown file, before it takes the lockdown over in release 3.
+        if (HardcoverInstalled())
+        {
+            AddNavRow(card, "Hardcover…", null, () => StartActivity(new Intent().SetComponent(
+                new ComponentName(HardcoverContract.Package, HardcoverContract.AdminActivity))));
+        }
+    }
+
+    private bool HardcoverInstalled()
+    {
+        try
+        {
+            PackageManager!.GetPackageInfo(HardcoverContract.Package, (Android.Content.PM.PackageInfoFlags)0);
+            return true;
+        }
+        catch (Android.Content.PM.PackageManager.NameNotFoundException)
+        {
+            return false;
+        }
     }
 
     private void RenderDiagnostics()

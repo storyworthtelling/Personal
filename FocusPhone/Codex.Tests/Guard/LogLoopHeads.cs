@@ -43,6 +43,10 @@ internal static class LogLoopHeads
             "constitution.google-sign-in", "constitution.sleep-number-login", "constitution.health-connect-permission",
             "constitution.scan-recipe", "constitution.cook-soon", "constitution.send-logs-now",
         ]),
+        new("hardcover", "Hardcover/Hardcover.Android", "Hardcover/Hardcover.Domain/Diagnostics/HardcoverKeyActions.cs", "HardcoverKeyActions",
+        [
+            "hardcover.send-logs-now", "hardcover.sign-in", "hardcover.read-lockdown",
+        ]),
     ];
 
     public static TheoryData<string> Folders() => [.. All.Select(h => h.Folder)];

@@ -26,7 +26,7 @@ public class PullRequestBuildCheckTests
     {
         var heads = Heads("FocusPhone/Codex.Domain/Apps/Anything.cs");
 
-        Assert.Equal(["constitution", "flyleaf", "plate", "post", "pulp"], heads.Order().ToArray());
+        Assert.Equal(["constitution", "flyleaf", "hardcover", "plate", "post", "pulp"], heads.Order().ToArray());
     }
 
     [Theory]
@@ -38,7 +38,7 @@ public class PullRequestBuildCheckTests
     {
         // Directory.Packages.props sits in no workflow's path filter, and a transitive pin once shipped four apps that died
         // on open without a build failing anywhere.
-        Assert.Equal(13, AllProjects(changed).Count);
+        Assert.Equal(14, AllProjects(changed).Count);
     }
 
     [Fact]

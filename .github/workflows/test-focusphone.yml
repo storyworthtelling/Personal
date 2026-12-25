@@ -33,6 +33,8 @@ on:
       - 'Watch/Dash.Wear/Resources/values/wear.xml'
       - 'Pulp/Pulp.Android/**'
       - 'Pulp/Pulp.Domain/**'
+      - 'Hardcover/Hardcover.Android/**'
+      - 'Hardcover/Hardcover.Domain/Diagnostics/**'
       - 'Constitution/Constitution.Android/**'
       - 'Constitution/Constitution.Domain/**'
       - 'Constitution/Constitution.Infrastructure/SleepNumber/SleepIqClient.cs'

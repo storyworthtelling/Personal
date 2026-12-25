@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Hardcover</RootNamespace>
+    <!-- Frozen: must equal HardcoverIdentity.ApplicationId (guarded by HardcoverInvariantsTests). -->
+    <ApplicationId>com.storyworthtelling.hardcover</ApplicationId>
+    <ApplicationTitle>Hardcover</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+    <SupportedOSPlatformVersion>34</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Xamarin.AndroidX.Work.Runtime" />
+    <!-- WorkManager needs androidx.concurrent.futures; without a direct reference, transitive pinning drops it from
+         the APK and the app dies at start (OneBuildSettingTests.EveryProjectWithWorkManagerNamesConcurrentFuturesItself). -->
+    <PackageReference Include="Xamarin.AndroidX.Concurrent.Futures" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Hardcover.Domain\Hardcover.Domain.csproj" />
+    <ProjectReference Include="..\Hardcover.Infrastructure\Hardcover.Infrastructure.csproj" />
+    <!-- Flyleaf's look (H28): the Paper & Ink theme, PaperUi, the fonts, the hardened web view (H40) and the log loop. -->
+    <ProjectReference Include="..\..\FocusPhone\Codex.Ui.Android\Codex.Ui.Android.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Google.Android\Storyworthtelling.Google.Android.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Voice\Storyworthtelling.Voice.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Updates\Storyworthtelling.Updates.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Lockdown\Storyworthtelling.Lockdown.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Diagnostics\Storyworthtelling.Diagnostics.csproj" />
+  </ItemGroup>
+</Project>

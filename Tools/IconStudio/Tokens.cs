@@ -18,6 +18,10 @@ public static class Tokens
     public const string FlyleafMarkHex = "#B4552F";
     public const string FlyleafDeepHex = "#8A4A22";
 
+    // Hardcover registers no identity hue (H27): its icon stands on the Resolved fill, the neutral grey Settings
+    // wears in every app (DESIGN.md §3, §9), because Hardcover is the suite's infrastructure, not a book.
+    public const string ResolvedFillHex = "#C0BDB9";
+
     public static readonly SKColor Paper = SKColor.Parse(PaperHex);
     public static readonly SKColor Ink = SKColor.Parse(InkHex);
     public static readonly SKColor Accent = SKColor.Parse(AccentHex);
