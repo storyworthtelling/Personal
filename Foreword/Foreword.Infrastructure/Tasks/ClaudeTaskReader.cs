@@ -23,7 +23,8 @@ public class ClaudeTaskReader(
     HttpClient httpClient,
     IOptions<AnthropicOptions> options,
     ILogger<ClaudeTaskReader> logger,
-    ICredentialHealthSink? healthSink = null) : ITaskReadingClient
+    ICredentialHealthSink? healthSink = null,
+    Func<DateOnly>? today = null) : ITaskReadingClient
 {
     private const string Instruction =
         "You turn one sentence from a personal planner into a structured task rule. Respond with " +
@@ -32,8 +33,15 @@ public class ClaudeTaskReader(
         "\"Mow the lawn on Saturday\"), " +
         "\"kind\": \"rule\" (repeats on a fixed schedule) | \"smart\" (places itself in a window by " +
         "conditions) | \"once\" (happens once), " +
-        "\"repeat\": \"daily\" | \"weekly\" (rule only), " +
-        "\"on\": a day name (a weekly rule only), " +
+        "\"repeat\": \"daily\" | \"weekly\" | \"monthly\" | \"yearly\" (rule only), " +
+        "\"every\": a whole number, how many of those apart (2 for every other week), default 1, " +
+        "\"on\": an array of day names (a weekly rule only; [\"Tuesday\", \"Thursday\"] for both), " +
+        "\"start\": the ISO date it first falls on, or null — for a monthly or yearly rule a date that " +
+        "shows the day meant (for \"the last Friday\", a last Friday), " +
+        "\"monthlyBy\": \"date\" | \"weekday\" | \"lastDay\" (monthly or yearly only: the same date, the " +
+        "same weekday counted as the start is, or the month's last day), " +
+        "\"fromDone\": true when it counts from when it was last done (\"three months after I change it\") " +
+        "rather than the calendar, " +
         "\"window\": \"anyDay\" | \"weekend\" | \"weekdays\" (smart only), " +
         "\"prefers\": a day name or null (smart only), " +
         "\"dryHoursNeeded\": integer or null — consecutive hours without rain the task needs; null " +
@@ -51,6 +59,7 @@ public class ClaudeTaskReader(
         "plain schedule is a \"rule\"; one with neither is \"once\".";
 
     private readonly AnthropicOptions options = options.Value;
+    private readonly Func<DateOnly> today = today ?? (() => DateOnly.FromDateTime(DateTime.Now));
     private readonly ClaudeMessagesClient claude = new(httpClient, () => options.Value.ApiKey, healthSink);
 
     public async Task<ForewordTask?> Read(string sentence, DayShape? shape = null)
@@ -64,8 +73,8 @@ public class ClaudeTaskReader(
         try
         {
             var reply = await claude.SendAsync(
-                ClaudeRequest.Plain(options.Model, 512, Instruction, WithContext(sentence, shape)), CancellationToken.None);
-            return Parse(reply.Text, sentence);
+                ClaudeRequest.Plain(options.Model, 512, Instruction, WithContext(sentence, shape, today())), CancellationToken.None);
+            return Parse(reply.Text, sentence, today());
         }
         catch (ClaudeRequestException ex)
         {
@@ -83,9 +92,9 @@ public class ClaudeTaskReader(
     /// The sentence, and under it what the model needs to place the task in the day. Only what is
     /// known: an unset edge is left out rather than filled with a guess.
     /// </summary>
-    private static string WithContext(string sentence, DayShape? shape)
+    private static string WithContext(string sentence, DayShape? shape, DateOnly today)
     {
-        var facts = new List<string>();
+        var facts = new List<string> { $"today is {today:yyyy-MM-dd} ({today.DayOfWeek})" };
 
         if (shape?.WorkStart is { } start)
         {
@@ -97,10 +106,10 @@ public class ClaudeTaskReader(
             facts.Add($"the children's bedtime is {bedtime:HH\\:mm}");
         }
 
-        return facts.Count == 0 ? sentence : $"{sentence}\n\nContext: {string.Join(" and ", facts)}.";
+        return $"{sentence}\n\nContext: {string.Join(" and ", facts)}.";
     }
 
-    private static ForewordTask? Parse(string text, string sentence)
+    private static ForewordTask? Parse(string text, string sentence, DateOnly today)
     {
         if (Object(text) is not { } rule)
         {
@@ -125,8 +134,24 @@ public class ClaudeTaskReader(
             Id = Guid.NewGuid().ToString("n"),
             Title = title,
             Kind = kind,
-            Repeat = String(rule, "repeat").ToLowerInvariant() == "weekly" ? Repeat.Weekly : Repeat.Daily,
+            Repeat = String(rule, "repeat").ToLowerInvariant() switch
+            {
+                "weekly" => Repeat.Weekly,
+                "monthly" => Repeat.Monthly,
+                "yearly" => Repeat.Yearly,
+                _ => Repeat.Daily,
+            },
+            Every = Int(rule, "every") is >= 1 and <= 365 and var every ? every : 1,
+            Days = Days(rule),
             On = Day(String(rule, "on")),
+            Starts = kind == TaskKind.Rule ? Date(String(rule, "start")) ?? today : null,
+            MonthlyBy = String(rule, "monthlyBy").ToLowerInvariant() switch
+            {
+                "weekday" => MonthlyBy.Weekday,
+                "lastday" => MonthlyBy.LastDay,
+                _ => MonthlyBy.Date,
+            },
+            FromDone = rule.TryGetProperty("fromDone", out var fromDone) && fromDone.ValueKind == JsonValueKind.True,
             Window = String(rule, "window").ToLowerInvariant() switch
             {
                 "weekend" => TaskWindow.Weekend,
@@ -199,6 +224,24 @@ public class ClaudeTaskReader(
         rule.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number
             ? value.GetInt32()
             : null;
+
+    /// <summary>The weekly rule's days: an array of names, or one name as an older reply gave it.</summary>
+    private static IReadOnlyList<DayOfWeek> Days(JsonElement rule)
+    {
+        if (!rule.TryGetProperty("on", out var on))
+        {
+            return [];
+        }
+
+        var names = on.ValueKind switch
+        {
+            JsonValueKind.Array => on.EnumerateArray().Where(item => item.ValueKind == JsonValueKind.String).Select(item => item.GetString() ?? string.Empty),
+            JsonValueKind.String => [on.GetString() ?? string.Empty],
+            _ => [],
+        };
+
+        return [.. names.Select(Day).OfType<DayOfWeek>().Distinct()];
+    }
 
     private static DayOfWeek? Day(string name) =>
         Enum.TryParse<DayOfWeek>(name, ignoreCase: true, out var day) ? day : null;

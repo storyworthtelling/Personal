@@ -51,6 +51,10 @@ public partial class TaskEditPage : BinderPage
             ["Not set", "Morning", "During the day", "Evening"], WhenName(task.When),
             picked => Commit(task with { When = WhenOf(picked) })));
 
+        AddRow("Takes", Steps(Storyworthtelling.Time.Quantities.Minutes(TaskMinutes.For(task)),
+            () => Commit(task with { Minutes = TaskMinutes.Clamp(Math.Max(1, TaskMinutes.For(task) - 5)) }),
+            () => Commit(task with { Minutes = TaskMinutes.Clamp(TaskMinutes.For(task) + 5) })));
+
         switch (task.Kind)
         {
             case TaskKind.Rule:
@@ -68,18 +72,72 @@ public partial class TaskEditPage : BinderPage
         RetypeButton.IsVisible = task.Kind != TaskKind.Once;
     }
 
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+
+    /// <summary>
+    /// The repeating-task editor (Release 2, the owner's approved mock-up): the rule said out loud, a row at a
+    /// time, growing to the rule. The next three times it prints are under it.
+    /// </summary>
     private void RenderRule()
     {
-        AddRow("How often", Segmented(["Daily", "Weekly"], task.Repeat.ToString(), picked =>
-            Commit(task with { Repeat = picked == "Weekly" ? Repeat.Weekly : Repeat.Daily })));
+        AddRow("Repeats", Chips(
+            ["Days", "Weeks", "Months", "Years", "After it’s done"], RepeatsName(task),
+            picked => Commit(Repeats(task, picked))));
 
-        if (task.Repeat == Repeat.Weekly)
+        AddRow("Every", Steps(Recurrence.Interval(task),
+            () => Commit(task.FromDone ? Recurrence.StepAfterDone(task, -1) : task with { Every = Math.Max(1, task.Every - 1) }),
+            () => Commit(task.FromDone ? Recurrence.StepAfterDone(task, +1) : task with { Every = Math.Min(99, task.Every + 1), Starts = task.Starts ?? Today })));
+
+        if (!task.FromDone && task.Repeat == Repeat.Weekly)
         {
-            AddRow("On", Days(task.On, day => Commit(task with { On = day })));
+            AddRow("On", WeekDays(Recurrence.WeekDays(task), days => Commit(task with { Days = days, On = null })));
+        }
+
+        if (!task.FromDone && task.Repeat is Repeat.Monthly or Repeat.Yearly)
+        {
+            var choices = Recurrence.MonthChoices(task.Starts ?? Today, task.Repeat);
+            AddRow("On", Chips(
+                choices.Select(choice => choice.Words), choices.First(choice => choice.By == task.MonthlyBy).Words,
+                picked => Commit(task with { MonthlyBy = choices.First(choice => choice.Words == picked).By, Starts = task.Starts ?? Today }),
+                stacked: true));
+        }
+
+        if (task.FromDone)
+        {
+            AddRow("Last done", Reading(Recurrence.LastDone(task)));
         }
 
         AddRow("Season", SeasonRow());
     }
+
+    private static string RepeatsName(ForewordTask task) => task.FromDone ? "After it’s done" : task.Repeat switch
+    {
+        Repeat.Weekly => "Weeks",
+        Repeat.Monthly => "Months",
+        Repeat.Yearly => "Years",
+        _ => "Days",
+    };
+
+    /// <summary>A new unit keeps what it can and gives a rule the day it counts from, today, when it has none.</summary>
+    private static ForewordTask Repeats(ForewordTask task, string picked) => picked switch
+    {
+        "Weeks" => task with
+        {
+            FromDone = false,
+            Repeat = Repeat.Weekly,
+            Days = Recurrence.WeekDays(task).Count > 0 ? Recurrence.WeekDays(task) : [Today.DayOfWeek],
+            Starts = task.Starts ?? Today,
+        },
+        "Months" => task with { FromDone = false, Repeat = Repeat.Monthly, Starts = task.Starts ?? Today },
+        "Years" => task with { FromDone = false, Repeat = Repeat.Yearly, Starts = task.Starts ?? Today },
+        "After it’s done" => task with
+        {
+            FromDone = true,
+            Repeat = task.Repeat == Repeat.Daily && task.Every == 1 ? Repeat.Monthly : task.Repeat,
+            Starts = task.Starts ?? Today,
+        },
+        _ => task with { FromDone = false, Repeat = Repeat.Daily },
+    };
 
     private void RenderSmart()
     {
@@ -138,17 +196,20 @@ public partial class TaskEditPage : BinderPage
     /// <summary>
     /// What the screen says under the form.
     /// </summary>
-    private string Foot() => task.Kind switch
-    {
-        TaskKind.Rule when task.Repeat == Repeat.Daily =>
-            "Printed every morning. Paused only while you are away.",
-        _ => string.Empty,
-    };
+    private string Foot() => task.Kind == TaskKind.Rule ? Recurrence.NextLine(task, Today) : string.Empty;
 
     private void Commit(ForewordTask updated)
     {
+        var redraw = updated with { Title = task.Title } != task with { Title = task.Title };
         task = updated;
         HeaderText = updated.Title;
+
+        // The form grows to the rule, so anything but the title redraws it. The title's own field is left alone
+        // while it is typed in.
+        if (redraw)
+        {
+            Dispatcher.Dispatch(Render);
+        }
 
         // An unaccepted rule is not stored. The read-back screen is where it becomes real, and
         // committing here would save something the owner has not agreed to.
@@ -281,6 +342,105 @@ public partial class TaskEditPage : BinderPage
         }
 
         return row;
+    }
+
+    /// <summary>
+    /// A wrapping row of pencil chips, one picked, the highlighter band behind it (§8 Selected). Wraps rather than
+    /// splitting the width, because "After it’s done" does not fit a fifth of a phone.
+    /// </summary>
+    private static View Chips(IEnumerable<string> options, string picked, Action<string> commit, bool stacked = false)
+    {
+        Layout row = stacked
+            ? new VerticalStackLayout { Spacing = DesignTokens.Space.X1 }
+            : new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
+
+        foreach (var option in options)
+        {
+            row.Add(Chip(option, option == picked, () => commit(option), stacked));
+        }
+
+        return row;
+    }
+
+    private static View Chip(string words, bool on, Action tapped, bool stacked = false)
+    {
+        var label = new Label
+        {
+            Text = words,
+            Style = PaperResources.Token<Style>(on ? "ChipLabelActive" : "ChipLabel"),
+            VerticalTextAlignment = TextAlignment.Center,
+            HorizontalTextAlignment = TextAlignment.Center,
+        };
+        PaperMaterials.Highlight(label, PaperResources.Colour("ActionMark"), on);
+
+        var chip = new Border
+        {
+            MinimumHeightRequest = DesignTokens.Shape.TouchTargetDp,
+            Padding = new Thickness(DesignTokens.Space.X3, 0),
+            Margin = new Thickness(0, 0, DesignTokens.Space.X1, DesignTokens.Space.X1),
+            HorizontalOptions = stacked ? LayoutOptions.Start : LayoutOptions.Fill,
+            Stroke = PaperResources.Colour(on ? "Ink" : "Hairline"),
+            StrokeThickness = DesignTokens.Shape.HairlineDp,
+            Content = label,
+        };
+        SemanticProperties.SetDescription(chip, on ? words + ", chosen" : words);
+
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += (_, _) => tapped();
+        chip.GestureRecognizers.Add(tap);
+        return chip;
+    }
+
+    /// <summary>A week's days, Sunday first as the wall calendar has them; several may be chosen, never none.</summary>
+    private static View WeekDays(IReadOnlyList<DayOfWeek> picked, Action<IReadOnlyList<DayOfWeek>> commit)
+    {
+        var row = new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap };
+        foreach (var day in Enum.GetValues<DayOfWeek>())
+        {
+            var on = picked.Contains(day);
+            var chip = Chip(day.ToString()[..1], on, () =>
+            {
+                var days = on ? picked.Where(other => other != day).ToList() : [.. picked, day];
+                if (days.Count > 0)
+                {
+                    commit([.. days.OrderBy(other => other)]);
+                }
+            });
+            chip.WidthRequest = DesignTokens.Shape.TouchTargetDp;
+            SemanticProperties.SetDescription(chip, on ? day + ", chosen" : day.ToString());
+            row.Add(chip);
+        }
+
+        return row;
+    }
+
+    /// <summary>A value between a pencil − and +, each a full touch target.</summary>
+    private static View Steps(string value, Action fewer, Action more)
+    {
+        Button Step(string glyph, string words, Action act)
+        {
+            var button = new Button
+            {
+                Text = glyph,
+                Style = PaperResources.Token<Style>("SecondaryButton"),
+                WidthRequest = DesignTokens.Shape.TouchTargetDp,
+                Padding = new Thickness(0),
+            };
+            SemanticProperties.SetDescription(button, words);
+            button.Clicked += (_, _) => act();
+            return button;
+        }
+
+        return new HorizontalStackLayout
+        {
+            Spacing = DesignTokens.Space.X3,
+            Children =
+            {
+                Step("−", "Fewer", fewer),
+                new Label { Text = value, Style = PaperResources.Token<Style>("CardRowTitle"), VerticalOptions = LayoutOptions.Center },
+                Step("+", "More", more),
+            },
+        };
     }
 
     private static View Stepper(int value, Action<int> commit)

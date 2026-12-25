@@ -73,7 +73,7 @@ public static class TaskBoard
             return "Done in Google Tasks — won’t print";
         }
 
-        if (task.DoneOn is not null)
+        if (task.Kind == TaskKind.Once && task.DoneOn is not null)
         {
             return "Checked off on the page — won’t print";
         }
@@ -95,5 +95,5 @@ public static class TaskBoard
         IsDone(task),
         0);
 
-    private static bool IsDone(ForewordTask task) => task.CompletedInGoogle || task.DoneOn is not null;
+    private static bool IsDone(ForewordTask task) => task.CompletedInGoogle || (task.Kind == TaskKind.Once && task.DoneOn is not null);
 }

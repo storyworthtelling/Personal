@@ -84,6 +84,79 @@ public class TaskReadingTests
     /// preamble would be a rule the owner has to type twice.
     /// </summary>
     [Fact]
+    public async Task SeveralDaysAndAnIntervalAreRead()
+    {
+        var reader = Reader(_ => Reply(
+            """{"title":"Swim","kind":"rule","repeat":"weekly","every":2,"on":["Tuesday","Thursday"],"start":"2026-12-22"}"""));
+
+        var task = await reader.Read("swim every other tuesday and thursday");
+
+        Assert.Equal(2, task!.Every);
+        Assert.Equal([DayOfWeek.Tuesday, DayOfWeek.Thursday], task.Days);
+        Assert.Equal(new DateOnly(2026, 12, 22), task.Starts);
+    }
+
+    [Fact]
+    public async Task AMonthlyRuleByWeekdayIsRead()
+    {
+        var reader = Reader(_ => Reply(
+            """{"title":"Pay the water bill","kind":"rule","repeat":"monthly","monthlyBy":"weekday","start":"2026-12-25"}"""));
+
+        var task = await reader.Read("pay the water bill the last friday of every month");
+
+        Assert.Equal(Repeat.Monthly, task!.Repeat);
+        Assert.Equal(MonthlyBy.Weekday, task.MonthlyBy);
+        Assert.Equal("The last Friday of every month", Recurrence.Words(task));
+    }
+
+    [Fact]
+    public async Task AfterItsDoneIsRead()
+    {
+        var reader = Reader(_ => Reply(
+            """{"title":"Change the furnace filter","kind":"rule","repeat":"monthly","every":3,"fromDone":true}"""));
+
+        var task = await reader.Read("change the furnace filter three months after I last did it");
+
+        Assert.True(task!.FromDone);
+        Assert.Equal("3 months after it’s done", Recurrence.Words(task));
+    }
+
+    /// <summary>A rule needs a day to count from; with none in the reply it counts from the day it was read.</summary>
+    [Fact]
+    public async Task ARuleWithNoStartCountsFromToday()
+    {
+        var reader = new ClaudeTaskReader(
+            new HttpClient(new StubHandler(_ => Reply("""{"title":"Haircut","kind":"rule","repeat":"weekly","every":6}"""))),
+            Options.Create(new AnthropicOptions { ApiKey = "key", Model = "m" }),
+            NullLogger<ClaudeTaskReader>.Instance,
+            today: () => new DateOnly(2026, 12, 21));
+
+        var task = await reader.Read("haircut every six weeks");
+
+        Assert.Equal(new DateOnly(2026, 12, 21), task!.Starts);
+    }
+
+    /// <summary>The model is told today's date, so "the last Friday" and "starting next week" land on real days.</summary>
+    [Fact]
+    public async Task TheModelIsToldToday()
+    {
+        string? sent = null;
+        var reader = new ClaudeTaskReader(
+            new HttpClient(new StubHandler(request =>
+            {
+                sent = request.Content!.ReadAsStringAsync().Result;
+                return Reply("""{"title":"Vitamins","kind":"rule","repeat":"daily"}""");
+            })),
+            Options.Create(new AnthropicOptions { ApiKey = "key", Model = "m" }),
+            NullLogger<ClaudeTaskReader>.Instance,
+            today: () => new DateOnly(2026, 12, 21));
+
+        await reader.Read("vitamins every day");
+
+        Assert.Contains("2026-12-21 (Monday)", sent, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task JsonWrappedInProseIsStillRead()
     {
         var reader = Reader(_ => Reply(

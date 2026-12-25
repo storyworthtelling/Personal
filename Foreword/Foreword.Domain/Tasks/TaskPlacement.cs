@@ -95,16 +95,15 @@ public static class TaskPlacement
 
     private static string? Rule(ForewordTask task, DateOnly today)
     {
-        if (!task.Season.Includes(today))
+        if (!Recurrence.Prints(task, today))
         {
             return null;
         }
 
-        return task.Repeat switch
-        {
-            Repeat.Daily => string.Empty,
-            _ => task.On == today.DayOfWeek ? string.Empty : null,
-        };
+        // A rule counted from its last tick keeps printing until ticked, and says since when, as a late once task does.
+        return task.FromDone && Recurrence.NextAfterDone(task) is { } due && due < today
+            ? $"due {due.DayOfWeek}"
+            : string.Empty;
     }
 
     // ---- a smart task ----
