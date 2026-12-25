@@ -6,23 +6,31 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Storyworthtelling.Diagnostics;
+using Storyworthtelling.Remarkable.Ink;
 
 namespace Storyworthtelling.Remarkable;
 
 /// <summary>
-/// List, read and trash through the cloud's sync protocol, for when the document route refuses them. BEST ATTEMPT: written
-/// from the published protocol (a root hash and generation, content-addressed index and metadata blobs) and never run against
-/// the live cloud, so every step says what it did and what the cloud answered (<see cref="RemarkableReply"/>: a refusal's status,
-/// method, route without ids, headers and body, redacted) for the weekly log loop to read.
+/// List, read and trash through the cloud's sync protocol, for when the document route refuses them: a root hash and
+/// generation, then content-addressed index and file blobs. It follows the maintained rmapi client call for call. A blob is
+/// asked for by its hash <b>and</b> the name it was stored under (<c>rm-filename</c>): without the name the cloud answers 400,
+/// which is what kept every read-back from working until Dec 2026. Every step says what it did and what the cloud answered
+/// (<see cref="RemarkableReply"/>: a refusal's status, method, route without ids, headers and body, redacted) for the weekly
+/// log loop to read.
 ///
-/// <para>Reading a page back does <b>not</b> flatten pen strokes: a page with strokes is refused (501), because handing back the
-/// unmarked PDF would read as a blank page, and Constitution records a blank page as a skip.</para>
+/// <para>The cloud keeps a page and what was written on it apart, so a read draws the ink onto the PDF (<see cref="InkOnPdf"/>).
+/// Ink that can't be read is refused (501): handing back the unmarked PDF would read as a blank page, and Constitution
+/// records a blank page as a skip.</para>
 /// </summary>
 public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvider authProvider, Action<bool, string>? trail = null, Func<DateTimeOffset>? clock = null)
 {
     private const string Host = "https://internal.cloud.remarkable.com";
-    private const string RootUrl = Host + "/sync/v3/root";
+    // Read and written at different versions, as the maintained clients do.
+    private const string RootReadUrl = Host + "/sync/v4/root";
+    private const string RootWriteUrl = Host + "/sync/v3/root";
     private const string BlobUrl = Host + "/sync/v3/files/";
+    private const string RootName = "root.docSchema";
+    private const string DocumentSuffix = ".docSchema";
     private const int RootAttempts = 3;
     private const int ListConcurrency = 4;
 
@@ -32,9 +40,9 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
 
     private sealed record Root(string Hash, long Generation);
 
-    public sealed record SyncDoc(string Id, string Title, string Parent, string Type, bool Deleted, string EntryHash);
+    public sealed record SyncDoc(string Id, string Title, string Parent, string Type, bool Deleted, string EntryHash, long LastModified = 0);
 
-    /// <summary>Every document that is not a folder and not in the trash. A document's metadata is fetched once for as long as its hash does not change.</summary>
+    /// <summary>Every document that is not a folder and not in the trash, the newest first. A document's metadata is fetched once for as long as its hash does not change.</summary>
     public async Task<IReadOnlyList<RemarkableDoc>> ListAsync(CancellationToken cancellation = default) =>
         (await ListDocsAsync(cancellation)).Select(doc => new RemarkableDoc { Id = doc.Id, Title = doc.Title, PdfBytes = [] }).ToList();
 
@@ -101,7 +109,7 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
             throw firstFailure;
         }
 
-        return docs.Where(doc => doc.Type == "DocumentType" && !doc.Deleted && doc.Parent != "trash").ToList();
+        return docs.Where(doc => doc.Type == "DocumentType" && !doc.Deleted && doc.Parent != "trash").OrderByDescending(doc => doc.LastModified).ToList();
     }
 
     /// <summary>Moves a document to the trash: its metadata gets the trash as its parent, and the new blobs and the root are written up the chain.</summary>
@@ -118,28 +126,28 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
                 throw new HttpRequestException("reMarkable trash failed: the document is not in the cloud's root index.", null, HttpStatusCode.NotFound);
             }
 
-            var docIndex = await ReadIndexAsync(entry.Hash, "document index", cancellation);
+            var docIndex = await ReadIndexAsync(entry.Hash, entry.Id + DocumentSuffix, "document index", cancellation);
             var metaEntry = docIndex.Entries.FirstOrDefault(item => item.Id.EndsWith(".metadata", StringComparison.Ordinal))
                 ?? throw Unreadable("document index has no metadata file");
 
-            var metadata = JsonNode.Parse(await GetTextAsync(metaEntry.Hash, "metadata", cancellation)) as JsonObject
+            var metadata = JsonNode.Parse(await GetTextAsync(metaEntry.Hash, metaEntry.Id, "metadata", cancellation)) as JsonObject
                 ?? throw Unreadable("metadata is not an object");
             metadata["parent"] = "trash";
             metadata["metadatamodified"] = true;
             metadata["lastModified"] = clock().ToUnixTimeMilliseconds().ToString();
             var metaBytes = Encoding.UTF8.GetBytes(metadata.ToJsonString());
             var metaHash = Sha256(metaBytes);
-            await PutBlobAsync(metaHash, docId + ".metadata", metaBytes, "put metadata", cancellation);
+            await PutBlobAsync(metaHash, metaEntry.Id, metaBytes, "put metadata", cancellation);
 
             var newDoc = docIndex.Replacing(metaEntry.Id, metaEntry with { Hash = metaHash, Size = metaBytes.Length });
-            var docBytes = Encoding.UTF8.GetBytes(newDoc.Serialize());
-            var docHash = newDoc.Hash();
-            await PutBlobAsync(docHash, docId + ".docSchema", docBytes, "put document index", cancellation);
+            var docBytes = Encoding.UTF8.GetBytes(newDoc.DocumentText());
+            var docHash = newDoc.DocumentHash();
+            await PutBlobAsync(docHash, docId + DocumentSuffix, docBytes, "put document index", cancellation);
 
             var newRoot = rootIndex.Replacing(docId, entry with { Hash = docHash, Size = newDoc.Entries.Sum(item => item.Size) });
-            var rootBytes = Encoding.UTF8.GetBytes(newRoot.Serialize());
-            var rootHash = newRoot.Hash();
-            await PutBlobAsync(rootHash, "root.docSchema", rootBytes, "put root index", cancellation);
+            var rootBytes = Encoding.UTF8.GetBytes(newRoot.RootText());
+            var rootHash = newRoot.RootHash();
+            await PutBlobAsync(rootHash, RootName, rootBytes, "put root index", cancellation);
 
             if (await PutRootAsync(rootHash, root.Generation, cancellation))
             {
@@ -153,7 +161,10 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
         throw new HttpRequestException("reMarkable trash failed: the cloud's root kept changing.", null, HttpStatusCode.Conflict);
     }
 
-    /// <summary>The page's PDF by the document's title; null when no such document. A page with pen strokes is refused (501): they are not flattened here.</summary>
+    /// <summary>
+    /// The document's PDF by its title with whatever was written on it drawn in, the newest when several share the title; null
+    /// when there is none. One whose ink can't be read is refused (501).
+    /// </summary>
     public async Task<RemarkableDoc?> DownloadByTitleAsync(string title, CancellationToken cancellation = default)
     {
         var doc = (await ListDocsAsync(cancellation)).FirstOrDefault(item => string.Equals(item.Title, title, StringComparison.OrdinalIgnoreCase));
@@ -162,26 +173,51 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
             return null;
         }
 
-        var index = await ReadIndexAsync(doc.EntryHash, "document index", cancellation);
-        var strokes = index.Entries.Where(item => item.Id.EndsWith(".rm", StringComparison.Ordinal)).ToList();
-        var pdf = index.Entries.FirstOrDefault(item => item.Id.EndsWith(".pdf", StringComparison.Ordinal));
-        trail?.Invoke(strokes.Count > 0 || pdf is null, $"REMARKABLE sync read: files={index.Entries.Count} pdf={(pdf is null ? 0 : 1)} strokePages={strokes.Count} strokeBytes={strokes.Sum(item => item.Size)}");
-        if (strokes.Count > 0 || pdf is null)
+        var index = await ReadIndexAsync(doc.EntryHash, doc.Id + DocumentSuffix, "document index", cancellation);
+        var ink = index.Entries.Where(item => item.Id.EndsWith(".rm", StringComparison.Ordinal)).ToList();
+        if (Find(index, ".pdf") is not { } pdf)
         {
-            var why = pdf is null ? "it has no PDF to hand back" : "its pen strokes cannot be flattened into the PDF yet";
-            throw new HttpRequestException($"reMarkable read-back failed: {why}.", null, HttpStatusCode.NotImplemented);
+            trail?.Invoke(true, $"REMARKABLE sync read: no PDF among files={index.Entries.Count} inkPages={ink.Count}");
+            throw new HttpRequestException("reMarkable read-back failed: it has no PDF to hand back.", null, HttpStatusCode.NotImplemented);
         }
 
-        var bytes = await GetBytesAsync(pdf.Hash, "pdf", cancellation);
-        return new RemarkableDoc { Id = doc.Id, Title = doc.Title, PdfBytes = bytes };
+        var bytes = await GetBytesAsync(pdf.Hash, pdf.Id, "pdf", cancellation);
+        if (ink.Count == 0)
+        {
+            trail?.Invoke(false, $"REMARKABLE sync read: ok files={index.Entries.Count} inkPages=0");
+            return new RemarkableDoc { Id = doc.Id, Title = doc.Title, PdfBytes = bytes };
+        }
+
+        try
+        {
+            var content = Find(index, ".content") ?? throw new InkUnreadableException("the document has no page list");
+            var pages = await GetTextAsync(content.Hash, content.Id, "content", cancellation);
+            var inkByPage = new Dictionary<string, byte[]>();
+            foreach (var page in ink)
+            {
+                inkByPage[Path.GetFileNameWithoutExtension(page.Id)] = await GetBytesAsync(page.Hash, page.Id, "ink", cancellation);
+            }
+
+            var drawn = InkOnPdf.Draw(bytes, pages, inkByPage);
+            trail?.Invoke(drawn.Unplaced > 0, $"REMARKABLE sync read: ok files={index.Entries.Count} inkPages={ink.Count} marks={drawn.Marks} unplaced={drawn.Unplaced}");
+            return new RemarkableDoc { Id = doc.Id, Title = doc.Title, PdfBytes = drawn.Pdf };
+        }
+        catch (InkUnreadableException unreadable)
+        {
+            trail?.Invoke(true, $"REMARKABLE sync read: ink not readable, {unreadable.Message} ({ExceptionShape.TypeChain(unreadable)}) inkPages={ink.Count} inkBytes={ink.Sum(item => item.Size)}");
+            throw new HttpRequestException($"reMarkable read-back failed: {unreadable.Message}.", unreadable, HttpStatusCode.NotImplemented);
+        }
     }
+
+    private static IndexEntry? Find(BlobIndex index, string suffix) =>
+        index.Entries.FirstOrDefault(item => item.Id.EndsWith(suffix, StringComparison.Ordinal));
 
     private async Task<SyncDoc> ReadMetadataAsync(IndexEntry entry, CancellationToken cancellation)
     {
-        var index = await ReadIndexAsync(entry.Hash, "document index", cancellation);
+        var index = await ReadIndexAsync(entry.Hash, entry.Id + DocumentSuffix, "document index", cancellation);
         var meta = index.Entries.FirstOrDefault(item => item.Id.EndsWith(".metadata", StringComparison.Ordinal))
             ?? throw Unreadable("document index has no metadata file");
-        using var json = JsonDocument.Parse(await GetTextAsync(meta.Hash, "metadata", cancellation));
+        using var json = JsonDocument.Parse(await GetTextAsync(meta.Hash, meta.Id, "metadata", cancellation));
         var root = json.RootElement;
         return new SyncDoc(
             entry.Id,
@@ -189,7 +225,8 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
             Text(root, "parent"),
             Text(root, "type"),
             root.TryGetProperty("deleted", out var deleted) && deleted.ValueKind == JsonValueKind.True,
-            entry.Hash);
+            entry.Hash,
+            long.TryParse(Text(root, "lastModified"), out var modified) ? modified : 0);
     }
 
     private static string Text(JsonElement element, string name) =>
@@ -197,19 +234,19 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
 
     private async Task<(Root Root, BlobIndex Index)> ReadRootAsync(CancellationToken cancellation)
     {
-        using var request = await CreateRequest(HttpMethod.Get, RootUrl, cancellation);
+        using var request = await CreateRequest(HttpMethod.Get, RootReadUrl, cancellation);
         var body = await SendAsync(request, "root", cancellation);
         using var json = JsonDocument.Parse(Encoding.UTF8.GetString(body));
         var hash = Text(json.RootElement, "hash");
         var generation = json.RootElement.TryGetProperty("generation", out var value) && value.TryGetInt64(out var number) ? number : 0;
-        var index = await ReadIndexAsync(hash, "root index", cancellation);
+        var index = await ReadIndexAsync(hash, RootName, "root index", cancellation);
         trail?.Invoke(false, $"REMARKABLE sync root: schema={index.Schema} entries={index.Entries.Count}");
         return (new Root(hash, generation), index);
     }
 
-    private async Task<BlobIndex> ReadIndexAsync(string hash, string step, CancellationToken cancellation)
+    private async Task<BlobIndex> ReadIndexAsync(string hash, string fileName, string step, CancellationToken cancellation)
     {
-        var text = await GetTextAsync(hash, step, cancellation);
+        var text = await GetTextAsync(hash, fileName, step, cancellation);
         var index = BlobIndex.TryParse(text);
         if (index is null)
         {
@@ -227,12 +264,13 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
         return line.Length is > 0 and <= 3 && line.All(char.IsAsciiDigit) ? line : "(not a schema number)";
     }
 
-    private async Task<string> GetTextAsync(string hash, string step, CancellationToken cancellation) =>
-        Encoding.UTF8.GetString(await GetBytesAsync(hash, step, cancellation));
+    private async Task<string> GetTextAsync(string hash, string fileName, string step, CancellationToken cancellation) =>
+        Encoding.UTF8.GetString(await GetBytesAsync(hash, fileName, step, cancellation));
 
-    private async Task<byte[]> GetBytesAsync(string hash, string step, CancellationToken cancellation)
+    private async Task<byte[]> GetBytesAsync(string hash, string fileName, string step, CancellationToken cancellation)
     {
         using var request = await CreateRequest(HttpMethod.Get, BlobUrl + hash, cancellation);
+        request.Headers.Add("rm-filename", fileName);
         return await SendAsync(request, "get " + step, cancellation);
     }
 
@@ -242,13 +280,16 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
         request.Headers.Add("rm-filename", fileName);
         request.Headers.Add("x-goog-hash", "crc32c=" + Crc32C.Base64(bytes));
         request.Content = new ByteArrayContent(bytes);
+        request.Content.Headers.ContentType = fileName == RootName
+            ? new MediaTypeHeaderValue("text/plain", "UTF-8")
+            : new MediaTypeHeaderValue("application/octet-stream");
         await SendAsync(request, step, cancellation);
     }
 
     // True when the cloud took the new root; false when its generation had moved (412 or 409), so the chain is built again from the new root.
     private async Task<bool> PutRootAsync(string hash, long generation, CancellationToken cancellation)
     {
-        using var request = await CreateRequest(HttpMethod.Put, RootUrl, cancellation);
+        using var request = await CreateRequest(HttpMethod.Put, RootWriteUrl, cancellation);
         request.Headers.Add("rm-filename", "roothash");
         request.Content = new StringContent(JsonSerializer.Serialize(new { hash, generation, broadcast = true }), Encoding.UTF8, "application/json");
         try

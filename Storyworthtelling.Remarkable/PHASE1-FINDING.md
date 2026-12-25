@@ -34,6 +34,16 @@ The `RoR-Browser` source is the upload-only "Read on reMarkable" route. Nothing 
 2. You: paste the failing `reMarkable list/trash failed ... [GET /doc/v2/files; allows ...]` line from a diagnostics export (counts only, no content), so B can be scoped.
 3. If the log confirms the route is upload-only, B becomes its own phase and Phase 6 (pen-mark undo) waits on it.
 
+## Resolved, 25 December 2026
+The sections below and above are the record of the guess; this is what was wrong.
+
+1. **The document route is upload-only.** `GET /doc/v2/files` answers 405, in our logs every week since November.
+2. **The sync route was refused for a missing header.** The live reply logged in the week of 20 December (issue #512) is a 400: a blob is only handed over when `rm-filename` names it as it was stored (`root.docSchema`, `<id>.docSchema`, `<id>.metadata`, `<id>/<page>.rm`). The client sent it on writes and never on reads.
+3. **Written-on pages were refused by our own code.** Behind the header, any page with strokes was a 501. The cloud never puts ink and PDF together, so `Ink/` now reads the ink files (version 6) and draws them on.
+4. **The trash write would have been refused too.** The cloud takes only a schema 4 root, sorted by id and named by the SHA-256 of its text (the maintained ddvk/rmapi client); ours echoed the schema it read and named the root by its entries' hashes. A schema 4 document index names its owner in the header line, which the parser refused.
+
+Sources: ddvk/rmapi (`api/sync15`, `encoding/rm/v6.go`, `annotations/pdf.go`) and ricklupton/rmscene. **Still not run against the live cloud from here.** The lines to look for are `REMARKABLE sync read: ok … marks=n` and `REMARKABLE sync trash: ok`.
+
 ## Status after the build
 - **A (corrects the section above):** Constitution's deliveries already went ahead on a 405 or 501 listing (commit fb97139), which also confirms the 405 reading. Added: a 404 counts the same. Replacements still leave the old page when the tablet can't be listed, so a second document is never made.
 - **B (best attempt, never run against the live cloud):** `RemarkableSyncClient` lists, trashes and reads through the sync protocol. `RemarkableStorageClient` tries the document route first and falls back on 404/405/501, remembering a refused listing for six hours. If the sync route fails too, callers still see the document route's original status, so A's behavior holds.

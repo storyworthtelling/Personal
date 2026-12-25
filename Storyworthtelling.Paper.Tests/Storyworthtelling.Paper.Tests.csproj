@@ -27,6 +27,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Storyworthtelling.Paper\Storyworthtelling.Paper.csproj" />
+    <!-- Ink files as the tablet writes them, built by the reMarkable tests. -->
+    <Compile Include="..\Storyworthtelling.Remarkable.Tests\Support\InkFixtures.cs" Link="Support\InkFixtures.cs" />
   </ItemGroup>
 
 </Project>

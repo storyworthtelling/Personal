@@ -28,8 +28,9 @@ public interface IRemarkableClient
     // The most recent documents in the account's root, used to locate documents by their (dated) titles.
     Task<IReadOnlyList<RemarkableDoc>> ListRecent();
 
-    // Downloads a document by its exact title, flattened to PDF (annotations included when the cloud can
-    // render them). Null when no document with that title exists.
+    // Downloads a document by its title as a PDF with whatever was written on it drawn in, the newest when several
+    // share the title. Null when there is none; an HttpRequestException (501) when its ink can't be read, since the
+    // page without it would read as a blank one.
     Task<RemarkableDoc?> DownloadByTitle(string title);
 
     // Moves a document to the reMarkable trash.

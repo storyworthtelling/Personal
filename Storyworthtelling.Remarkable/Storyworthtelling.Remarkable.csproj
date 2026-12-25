@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Options" />
+    <!-- Draws the pen marks read back from the tablet onto the PDF they were written on (Ink/InkOnPdf). -->
+    <PackageReference Include="PDFsharp" />
   </ItemGroup>
 
   <ItemGroup>
