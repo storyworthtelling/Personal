@@ -77,7 +77,11 @@ public sealed class SettingsArea : ScoreArea
                 body.AddView(FolderRow());
                 body.AddView(LibraryRow());
             }),
-            new("Listening", null, body => body.AddView(StackSizeRow())),
+            new("Listening", CrossfadeWords.Line(MusicSettingsStore.Crossfade.Seconds), body =>
+            {
+                body.AddView(CrossfadeRows());
+                body.AddView(StackSizeRow());
+            }),
             new("Downloads", null, body => body.AddView(PaperUi.SecondaryButton(Host, "Manage downloads",
                 () => Host.StartActivity(new Android.Content.Intent(Host, typeof(DownloadsActivity)))))),
         };
@@ -194,6 +198,89 @@ public sealed class SettingsArea : ScoreArea
             ? PaperUi.SecondaryButton(Host, "Rescan", () => KeyActs.Run(
                 TapWatch.Action(ScoreKeyActions.Rescan, KeyActs.Local), () => _ = library.ScanAsync()))
             : PaperUi.Secondary(Host, library.Status);
+    }
+
+    // The Score card's board 7, above the pile's size: a pencil slider from Off to twelve seconds a second at a time,
+    // then two ticks. Each saves as it changes; the group's quiet line follows once the finger lifts.
+    private View CrossfadeRows()
+    {
+        var settings = MusicSettingsStore.Crossfade;
+        var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        column.AddView(PaperUi.Label(Host, "Crossfade"));
+
+        var where = PaperUi.Secondary(Host, CrossfadeWords.Slider(settings.Seconds));
+        where.Gravity = GravityFlags.CenterHorizontal;
+        var slider = new SeekBar(Host) { Max = CrossfadeSettings.Longest, Progress = settings.Seconds };
+        slider.ProgressDrawable = new PencilTrack(Host, Tab.Hue);
+        var thumb = new Android.Graphics.Drawables.GradientDrawable();
+        thumb.SetShape(Android.Graphics.Drawables.ShapeType.Oval);
+        thumb.SetColor(Tab.Hue);
+        var dot = PaperTheme.Dp(Host, DesignTokens.Space.X3);
+        thumb.SetSize(dot, dot);
+        slider.SetThumb(thumb);
+        slider.SplitTrack = false;
+        slider.ContentDescription = "Crossfade";
+        slider.StateDescription = CrossfadeWords.Slider(settings.Seconds);
+        slider.SetMinimumHeight(PaperTheme.Dp(Host, DesignTokens.Shape.TouchTargetDp));
+        slider.ProgressChanged += (_, e) =>
+        {
+            var words = CrossfadeWords.Slider(e.Progress);
+            where.Text = words;
+            slider.StateDescription = words;
+            MusicSettingsStore.Crossfade = MusicSettingsStore.Crossfade with { Seconds = e.Progress };
+        };
+        slider.StopTrackingTouch += (_, _) => Invalidate();
+        column.AddView(slider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+
+        var scale = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
+        scale.AddView(PaperUi.Secondary(Host, "Off"));
+        scale.AddView(where, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+        scale.AddView(PaperUi.Secondary(Host, CrossfadeSettings.Longest.ToString(CultureInfo.InvariantCulture)));
+        scale.ImportantForAccessibility = ImportantForAccessibility.NoHideDescendants;
+        column.AddView(scale);
+
+        column.AddView(TickRow("Play albums straight through",
+            "No gap and no crossfade between songs of one album played in order",
+            settings.AlbumsStraightThrough,
+            on => MusicSettingsStore.Crossfade = MusicSettingsStore.Crossfade with { AlbumsStraightThrough = on }));
+        column.AddView(TickRow("Crossfade podcasts",
+            "Off, so an episode never talks over the next",
+            settings.Podcasts,
+            on => MusicSettingsStore.Crossfade = MusicSettingsStore.Crossfade with { Podcasts = on }));
+        return column;
+    }
+
+    // A tick and its words, the row the target (§7): the title in the body, what it means under it.
+    private View TickRow(string title, string note, bool picked, Action<bool> save)
+    {
+        var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
+        row.SetGravity(GravityFlags.CenterVertical);
+        var vertical = PaperTheme.Dp(Host, DesignTokens.Space.X2);
+        row.SetPadding(0, vertical, 0, vertical);
+        row.SetMinimumHeight(PaperTheme.Dp(Host, DesignTokens.Shape.TouchTargetDp));
+
+        var tick = new Checkbox(Host) { ImportantForAccessibility = ImportantForAccessibility.No };
+        tick.SetPicked(picked);
+        var size = PaperTheme.Dp(Host, DesignTokens.Shape.CheckboxDp);
+        row.AddView(tick, new LinearLayout.LayoutParams(size, size) { MarginEnd = PaperTheme.Dp(Host, DesignTokens.Space.X3) });
+
+        var words = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        words.AddView(PaperUi.Body(Host, title));
+        words.AddView(PaperUi.Secondary(Host, note));
+        row.AddView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+
+        row.Clickable = true;
+        row.ContentDescription = title + ". " + note;
+        row.StateDescription = picked ? "On" : "Off";
+        var on = picked;
+        row.Click += (_, _) =>
+        {
+            on = !on;
+            tick.SetPicked(on);
+            row.StateDescription = on ? "On" : "Off";
+            save(on);
+        };
+        return row;
     }
 
     // Two counts, typed in rather than picked from a ladder: the owner knows the number

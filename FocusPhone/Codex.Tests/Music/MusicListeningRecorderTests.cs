@@ -46,6 +46,21 @@ public class MusicListeningRecorderTests
     }
 
     [Fact]
+    public void ASongThatFadedIntoTheNextStillCountsAsHeard()
+    {
+        // The longest fade a four-minute song takes (Crossfade.MostOfASong), seen a tick before it began.
+        var recorder = Recorder();
+        recorder.BeginSelection([T("t1"), T("t2")], 0, PlaybackLaunch.Shuffle, _ => false);
+        var fade = Crossfade.Between(new CrossfadeSettings(12, true, false),
+            FadeSide.Of(T("t1")), FadeSide.Of(T("t2") with { AlbumName = "Another" }))!.Value;
+        recorder.Observe("t1", Min(4) - fade - TimeSpan.FromSeconds(1), Min(4));
+        var events = recorder.Observe("t2", TimeSpan.Zero, Min(4));
+
+        Assert.Contains(ListeningSignal.Completed, events.Select(e => e.Signal));
+        Assert.DoesNotContain(ListeningSignal.Skipped, events.Select(e => e.Signal));
+    }
+
+    [Fact]
     public void EarlySwitch_RecordsSkipped()
     {
         var recorder = Recorder();

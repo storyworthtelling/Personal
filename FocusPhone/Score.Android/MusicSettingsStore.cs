@@ -20,6 +20,9 @@ public static class MusicSettingsStore
     private const string FridayPodcastKey = "fridayPodcastCount";
     private const string TempoGapKey = "tempoGap";
     private const string LastGreetingDateKey = "lastGreetingLocalDate";
+    private const string CrossfadeSecondsKey = "crossfadeSeconds";
+    private const string AlbumsStraightThroughKey = "albumsStraightThrough";
+    private const string CrossfadePodcastsKey = "crossfadePodcasts";
 
     private static ISharedPreferences Preferences =>
         global::Android.App.Application.Context.GetSharedPreferences(PreferencesName, FileCreationMode.Private)!;
@@ -74,6 +77,23 @@ public static class MusicSettingsStore
     {
         get => Preferences.GetString(TempoGapKey, null);
         set => Preferences.Edit()!.PutString(TempoGapKey, value)!.Apply();
+    }
+
+    /// <summary>
+    /// The Listening group's crossfade (the Score card's board 7). Read by the playback service on every song
+    /// change, so a change here takes effect at the next one; the length is clamped on the way out as well as in.
+    /// </summary>
+    public static CrossfadeSettings Crossfade
+    {
+        get => new(
+            CrossfadeSettings.Clamp(Preferences.GetInt(CrossfadeSecondsKey, CrossfadeSettings.Default.Seconds)),
+            Preferences.GetBoolean(AlbumsStraightThroughKey, CrossfadeSettings.Default.AlbumsStraightThrough),
+            Preferences.GetBoolean(CrossfadePodcastsKey, CrossfadeSettings.Default.Podcasts));
+        set => Preferences.Edit()!
+            .PutInt(CrossfadeSecondsKey, CrossfadeSettings.Clamp(value.Seconds))!
+            .PutBoolean(AlbumsStraightThroughKey, value.AlbumsStraightThrough)!
+            .PutBoolean(CrossfadePodcastsKey, value.Podcasts)!
+            .Apply();
     }
 
     /// <summary>When the Taste Profile was last refreshed, so the app throttles the Claude refine.</summary>

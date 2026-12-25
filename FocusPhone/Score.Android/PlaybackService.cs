@@ -85,6 +85,13 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
     // Each track's ReplayGain, for sound check (W7.3). Read with the catalog; refreshed when effects are re-applied.
     private IReadOnlyDictionary<string, double?> replayGains = new Dictionary<string, double?>();
 
+    // The library's tracks by media id, for the crossfade's rule (board 7); read with the catalog.
+    private IReadOnlyDictionary<string, Track> tracks = new Dictionary<string, Track>();
+    private Crossfader? crossfader;
+
+    // The volume sound check set for the song playing, before the crossfade's own fade on top of it.
+    private float loudnessVolume = 1f;
+
     // Which session OnGetSession hands back to a controller that connects without naming one —
     // see ConnectionHintSessionKey. Defaults to Drive: until something has actually started TIDAL
     // playback, the lockscreen/Bluetooth/Auto should see the session that might have something in
@@ -114,8 +121,9 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
             .SetUsage(C.UsageMedia)!
             .SetContentType(C.AudioContentTypeMusic)!
             .Build()!;
+        var sources = new DefaultMediaSourceFactory(readFactory);
         player = new ExoPlayerBuilder(this)
-            .SetMediaSourceFactory(new DefaultMediaSourceFactory(readFactory))
+            .SetMediaSourceFactory(sources)
             .SetAudioAttributes(audioAttributes, true)
             .SetHandleAudioBecomingNoisy(true)
             .Build()!;
@@ -123,6 +131,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         player.AddListener(new PlayerErrorListener(player));
         var catalog = LoadCatalog();
         replayGains = GainsOf(catalog);
+        tracks = TracksOf(catalog);
         var tree = new MediaBrowseTree(catalog);
         driveMediaSession = new MediaLibrarySession.Builder(this, player, new LibraryCallback(tree))
             .SetId(DriveSessionId)!
@@ -132,6 +141,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         ApplyAudioEffects();
 
         handler = new Handler(Looper.MainLooper!);
+        crossfader = new Crossfader(this, player, sources, FadeSideOf, ApplyVolume, handler);
         recorder = new Java.Lang.Runnable(RecordTick);
         audio = (Android.Media.AudioManager)GetSystemService(AudioService)!;
 
@@ -261,8 +271,38 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         var loudness = SoundCheck.Plan(gain, equalizerStore.SoundCheck, equalizerStore.LoudnessMillibels);
         audioEffects.Apply(player.AudioSessionId, settings, loudness.BoostMillibels);
         // A cut is the player's own volume: Android's loudness enhancer only raises (sound check, W7.3).
-        player.Volume = loudness.Volume;
+        loudnessVolume = loudness.Volume;
+        if (crossfader is { IsFading: false } fader)
+        {
+            fader.TailVolume = loudness.Volume;
+        }
+        ApplyVolume();
     }
+
+    // Sound check's volume with the crossfade's fade on top (board 7): the fade runs many times a second, so it
+    // sets only the volume rather than reading the equalizer again.
+    private void ApplyVolume()
+    {
+        if (player is not null)
+        {
+            player.Volume = loudnessVolume * (crossfader?.MainGain ?? 1f);
+        }
+    }
+
+    // What the crossfade's rule knows of an item: a library track, an episode (it carries its feed), or neither.
+    private FadeSide FadeSideOf(MediaItem item)
+    {
+        if (item.MediaId is { } id && tracks.TryGetValue(id, out var track))
+        {
+            return FadeSide.Of(track);
+        }
+        return item.MediaMetadata?.Extras?.ContainsKey(PodcastsArea.FeedIdExtraKey) == true
+            ? FadeSide.Episode(TimeSpan.Zero)
+            : FadeSide.Unknown;
+    }
+
+    private static IReadOnlyDictionary<string, Track> TracksOf(MusicCatalog catalog) =>
+        catalog.Songs().GroupBy(track => track.Id).ToDictionary(group => group.Key, group => group.First());
 
     private static IReadOnlyDictionary<string, double?> GainsOf(MusicCatalog catalog) =>
         catalog.Songs().Where(track => track.ReplayGainDb is not null)
@@ -325,7 +365,9 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         if (intent?.Action == AudioPlaybackCommands.ActionApplyAudioEffects)
         {
             // The equalizer screen may have turned sound check on after a rescan read new tags.
-            replayGains = GainsOf(LoadCatalog());
+            var catalog = LoadCatalog();
+            replayGains = GainsOf(catalog);
+            tracks = TracksOf(catalog);
             ApplyAudioEffects();
             return StartCommandResult.Sticky;
         }
@@ -383,6 +425,8 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
             handler.RemoveCallbacks(recorder);
         }
 
+        crossfader?.Stop();
+        crossfader = null;
         audioEffects.Release();
         deviceAudio?.Stop();
         deviceAudio = null;
