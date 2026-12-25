@@ -55,8 +55,10 @@ public static class PlayingWords
     public static string? From(string? album) =>
         string.IsNullOrWhiteSpace(album) ? null : "From " + album.Trim();
 
-    /// <summary>"1:42 of 4:05 · song 3 of 11": the clock, then the place in the queue when there is more than one.</summary>
-    public static string Where(TimeSpan position, TimeSpan duration, int index, int count, bool podcast)
+    /// <summary>"1:42 of 4:05 · song 3 of 11": the clock, then the place in the queue when there is more than one. A
+    /// radio grows as it plays, so its place is "song 2 of the radio" (board 4).</summary>
+    public static string Where(TimeSpan position, TimeSpan duration, int index, int count, bool podcast,
+        bool radio = false)
     {
         var clock = duration > TimeSpan.Zero
             ? $"{PlaybackTimeline.Elapsed(position)} of {PlaybackTimeline.Elapsed(duration)}"
@@ -67,6 +69,11 @@ public static class PlayingWords
         }
 
         var noun = podcast ? "episode" : "song"; // not copy: a noun the line is built around
+        if (radio && !podcast)
+        {
+            return $"{clock} · song {index + 1} of the radio";
+        }
+
         return $"{clock} · {noun} {index + 1} of {count}";
     }
 }

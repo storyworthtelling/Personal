@@ -30,6 +30,22 @@ public class MusicListeningRecorderTests
     }
 
     [Fact]
+    public void ASongAddedToTheQueueLaterIsCountedToo()
+    {
+        // A radio grows as it plays and Add to the end grows any queue: a song added after the selection began used to be
+        // unknown to the recorder, so its play was never counted.
+        var recorder = Recorder();
+        recorder.BeginSelection([T("t1")], 0, PlaybackLaunch.Shuffle, _ => false);
+        recorder.Extend([T("t2"), T("t1")]);
+        recorder.Observe("t1", Min(3.9), Min(4));
+        recorder.Observe("t2", TimeSpan.Zero, Min(4));
+        recorder.Observe("t2", Min(0.3), Min(4));
+        var events = recorder.Stop();
+
+        Assert.Contains(events, e => e.TrackId == "t2" && e.Signal == ListeningSignal.Skipped);
+    }
+
+    [Fact]
     public void EarlySwitch_RecordsSkipped()
     {
         var recorder = Recorder();

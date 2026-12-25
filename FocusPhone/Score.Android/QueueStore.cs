@@ -30,6 +30,7 @@ public class QueueStore
     private const string ArrangementKey = "arrangement";
     private const string WaveEditKey = "waveEdit";
     private const string ChangedAtKey = "waveChangedAt";
+    private const string RadioSeedKey = "radioSeed";
 
     private readonly ISharedPreferences preferences;
 
@@ -93,4 +94,22 @@ public class QueueStore
 
     public void SaveEdit(QueueEdit edit) =>
         preferences.Edit()!.PutString(WaveEditKey, QueueEditCodec.Encode(edit))!.Apply();
+
+    /// <summary>The song the stored music run is a radio from (board 4), or null when it is an ordinary queue.</summary>
+    public string? LoadRadioSeed() => preferences.GetString(RadioSeedKey, null);
+
+    public void SaveRadioSeed(string? seedId)
+    {
+        var edit = preferences.Edit()!;
+        if (seedId is null)
+        {
+            edit.Remove(RadioSeedKey);
+        }
+        else
+        {
+            edit.PutString(RadioSeedKey, seedId);
+        }
+
+        edit.Apply();
+    }
 }

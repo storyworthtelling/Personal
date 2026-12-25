@@ -30,6 +30,7 @@ public sealed class PlayingArea : ScoreArea
 
     private readonly ScorePlayback playback;
     private readonly Func<string?, string?> artRefFor;
+    private readonly Func<string?, string?> radioLine;
     private readonly Action openMusic;
     private readonly QueueSides sides;
     private readonly PlaybackProgressStore progressStore;
@@ -66,10 +67,12 @@ public sealed class PlayingArea : ScoreArea
 
     /// <param name="artRefFor">A song's cover in the library, by its media id, for the up-next clippings and a
     /// song whose file carries no art of its own.</param>
+    /// <param name="radioLine">"Radio from Harbour Light" while the song playing is on a radio (board 4), else null.</param>
     /// <param name="openMusic">Turns the binder to Music, from the empty page.</param>
     /// <param name="sides">The stored music and podcast queues the switch at the top moves between.</param>
     public PlayingArea(
-        Android.App.Activity host, ScorePlayback playback, Func<string?, string?> artRefFor, Action openMusic,
+        Android.App.Activity host, ScorePlayback playback, Func<string?, string?> artRefFor,
+        Func<string?, string?> radioLine, Action openMusic,
         QueueSides sides, PlaybackProgressStore progressStore)
         : base(host)
     {
@@ -77,6 +80,7 @@ public sealed class PlayingArea : ScoreArea
         this.sides = sides;
         this.progressStore = progressStore;
         this.artRefFor = artRefFor;
+        this.radioLine = radioLine;
         this.openMusic = openMusic;
         artworkStore = new ArtworkOverrideStore(host);
         settingsStore = new PlaybackSettingsStore(host);
@@ -84,6 +88,9 @@ public sealed class PlayingArea : ScoreArea
     }
 
     public override BinderArea Tab => new("Playing", TabGlyphs.PlayCircle, PaperTheme.ScoreMark, PaperTheme.ScoreFill);
+
+    /// <summary>The header names the song a radio came from (board 4).</summary>
+    public override string? HeaderLine => radioLine(playback.CurrentMediaId);
 
     /// <summary>This screen <i>is</i> the current track, so the bar would only repeat it.</summary>
     public override bool ShowsNowPlayingBar => false;
@@ -602,7 +609,8 @@ public sealed class PlayingArea : ScoreArea
         }
 
         whereView.Text = PlayingWords.Where(position, playback.Duration,
-            controller.CurrentMediaItemIndex, controller.MediaItemCount, playback.Kind == MediaKind.Podcast);
+            controller.CurrentMediaItemIndex, controller.MediaItemCount, playback.Kind == MediaKind.Podcast,
+            radio: radioLine(playback.CurrentMediaId) is not null);
     }
 
     // Show notes ride with the media item rather than being looked up here, so this
