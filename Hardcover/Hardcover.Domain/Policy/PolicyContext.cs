@@ -23,8 +23,6 @@ public record PolicyContext(
     // "other home", but it must stay runnable or leaving an app opens the suspension dialog instead
     // of Flyleaf. Null when the platform names none.
     string? SystemRecentsPackage = null,
-    // Every account type the device knows, with the package that registers it (AccountLock).
-    IReadOnlyCollection<AccountAuthenticator>? Authenticators = null,
     // The streaming services a timed release has lifted for the title now playing (TimedReleases). A
     // release takes its package out of the hard suspension for the window only; the next pass after it
     // closes suspends it again.
@@ -45,7 +43,9 @@ public record PolicyContext(
     // The sign-in sites the owner added in Admin mode (SignInSites): a bank's own sign-in page, say, which
     // Plaid sends Chrome to. Kept on the phone, never in code, since which banks the household uses is not
     // the public repository's to say.
-    IReadOnlyList<string>? SignInSites = null)
+    IReadOnlyList<string>? SignInSites = null,
+    // Whose phone this is (H36). Only the owner's profile exists.
+    PolicyProfile Profile = PolicyProfile.Owner)
 {
     // Every first-party app the owner ships lives under this namespace. Anything
     // matching it is known-good: the categorizer clears it outright so a
@@ -55,6 +55,9 @@ public record PolicyContext(
     public const string OwnerPackagePrefix = "com.storyworthtelling.";
 
     public const string LauncherPackage = "com.storyworthtelling.focusphone.launcher";
+
+    // Hardcover itself, the device owner from release 3. Among its own packages, so it never suspends itself.
+    public const string HardcoverPackage = Storyworthtelling.Updates.SuiteApps.HardcoverPackage;
     public const string CommunicationPackage = "com.storyworthtelling.focusphone.communication";
     // Frozen: the head is renamed to Plate IN PLACE, so the package id never moves.
     public const string PlatePackage = "com.storyworthtelling.focusphone.camera";
@@ -138,6 +141,7 @@ public record PolicyContext(
         CommunicationPackage,
         PlatePackage,
         AudioPackage,
+        HardcoverPackage,
     };
 
     // Third-party apps the owner keeps through the cutover. None is first-party,

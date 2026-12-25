@@ -14,10 +14,16 @@ public record PolicyPlan(
     string PrivateDnsHost,
     bool DisableStatusBar,
     LoginBrowserPolicy LoginBrowser,
-    // Account types locked one by one (setAccountManagementDisabled) in place of the device-wide
-    // no_modify_accounts restriction, while an exempt app is installed (AccountLock). Every other
-    // type the device knows is unlocked, so a type locked by an earlier pass is released.
-    IReadOnlySet<string> LockedAccountTypes);
+    // Account types locked one by one (setAccountManagementDisabled). Always empty here: Hardcover has no exception
+    // to the device-wide no_modify_accounts restriction (owner's ruling, Dec 2026), and the head unlocks every type
+    // the device knows that is not listed, so a type Flyleaf's Cigna exception locked is released on the first pass.
+    IReadOnlySet<string> LockedAccountTypes,
+    // H20: the packages DevicePolicyManager.setUninstallBlocked holds, Hardcover and Flyleaf.
+    IReadOnlySet<string> UninstallBlocked,
+    // H17: the package whose home activity is pinned as the persistent home (the head resolves its activity), and
+    // the registered name of the activity pinned as the web handler.
+    string PinnedHomePackage,
+    string PinnedWebHandler);
 
 /// <summary>
 /// Chrome's managed configuration for the login browser. Incognito is always disabled. When

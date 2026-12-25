@@ -175,14 +175,6 @@ public class PolicyPlanBuilderTests
     }
 
     [Fact]
-    public void DebuggingRestriction_AbsentBeforeCutoverFinalization()
-    {
-        var plan = PolicyPlanBuilder.Build(DefaultContext(finalized: false));
-
-        Assert.DoesNotContain(AndroidUserRestrictions.NoDebuggingFeatures, plan.UserRestrictions);
-    }
-
-    [Fact]
     public void DebuggingRestriction_PresentAfterCutoverFinalization()
     {
         var plan = PolicyPlanBuilder.Build(DefaultContext(finalized: true));
@@ -432,15 +424,6 @@ public class PolicyPlanBuilderTests
         Assert.Contains(
             new PermissionGrant(PolicyContext.CommunicationPackage, PolicyContext.SendSmsPermission),
             plan.PermissionGrants);
-    }
-
-    [Fact]
-    public void Plan_GrantsAreScopedToTheCommunicationApp()
-    {
-        var plan = PolicyPlanBuilder.Build(DefaultContext());
-
-        Assert.All(plan.PermissionGrants,
-            grant => Assert.Equal(PolicyContext.CommunicationPackage, grant.Package));
     }
 
     [Fact]

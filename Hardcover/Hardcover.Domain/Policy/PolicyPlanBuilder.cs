@@ -27,10 +27,9 @@ public static class PolicyPlanBuilder
             AndroidUserRestrictions.NoConfigVpn,
             AndroidUserRestrictions.NoInstallUnknownSources,
         };
-        if (context.DebuggingLockedDown)
-        {
-            restrictions.Add(AndroidUserRestrictions.NoDebuggingFeatures);
-        }
+        // Debugging is locked from Hardcover's first pass as owner (H45): it arrives by transfer, or by adb after a
+        // reset, so there is no setup left for adb to do. DebuggingLockedDown is kept for the lockdown file only.
+        restrictions.Add(AndroidUserRestrictions.NoDebuggingFeatures);
 
         // The hotspot is available only while Wi-Fi is on and the phone is finding no safe network to join
         // (owner's ruling, Dec 2026; HotspotGate decides). Admin mode does not open it.
@@ -41,10 +40,9 @@ public static class PolicyPlanBuilder
 
         // Accounts are added and removed only inside the owner's Admin session (owner's ruling, audit W7).
         // A token refresh or a consent screen for an existing account is not a modification, so the apps'
-        // sign-ins keep working; adding a new account waits for Admin mode. An app that signs in by adding
-        // an account of its own (Cigna) is the exception: AccountLock locks every other type instead.
-        var accounts = AccountLock.Decide(context.AdminModeActive, context.Authenticators ?? []);
-        if (accounts.RestrictAll)
+        // sign-ins keep working; adding a new account waits for Admin mode. Flyleaf's Cigna exception is not carried
+        // over (owner's ruling, Dec 2026: its account is already signed in).
+        if (!context.AdminModeActive)
         {
             restrictions.Add(AndroidUserRestrictions.NoModifyAccounts);
         }
@@ -85,7 +83,7 @@ public static class PolicyPlanBuilder
         // carried out as RunnablePackages below so a package already quarantined
         // by the install watcher is actively released on the next policy pass —
         // omitting it from the suspend set alone would not un-suspend it.
-        var runnable = new HashSet<string>(PolicyContext.AllowlistedPackages);
+        var runnable = new HashSet<string>(PolicyProfiles.For(context.Profile).AllowlistedPackages);
         // ...except one the owner has blocked: the allowlist keeps an app from being quarantined by default,
         // it is not a promise against the owner's own explicit block.
         runnable.ExceptWith(ownerBlocked);
@@ -116,19 +114,7 @@ public static class PolicyPlanBuilder
         // dialog (unusable on the kiosk), survives a fresh reinstall through the
         // silent-update channel (which arrives whitelisted but not granted), and
         // pins the grant against Android auto-resetting unused-app permissions.
-        var permissionGrants = new List<PermissionGrant>
-        {
-            new(PolicyContext.CommunicationPackage, PolicyContext.ReadSmsPermission),
-            new(PolicyContext.CommunicationPackage, PolicyContext.ReadCallLogPermission),
-            // Deleting a call/voicemail from the log, and saving/linking a sender
-            // into Contacts, are the unified inbox's destructive-CRUD writes.
-            new(PolicyContext.CommunicationPackage, PolicyContext.WriteCallLogPermission),
-            new(PolicyContext.CommunicationPackage, PolicyContext.WriteContactsPermission),
-            new(PolicyContext.CommunicationPackage, PolicyContext.ReadPhoneNumbersPermission),
-            // Hearing that a call ended, so Post can offer a note on it (P14 B7): without it the broadcast never comes.
-            new(PolicyContext.CommunicationPackage, PolicyContext.ReadPhoneStatePermission),
-            new(PolicyContext.CommunicationPackage, PolicyContext.SendSmsPermission),
-        };
+        var permissionGrants = PermissionGrantTable.For(context.Profile);
 
         // Disable the status bar so its swipe-down shade — notifications, quick
         // settings, and the shortcut into system Settings — can't be pulled onto
@@ -145,6 +131,9 @@ public static class PolicyPlanBuilder
             LoginBrowser: new LoginBrowserPolicy(
                 PolicyContext.LoginBrowserPackage, Hardcover.Domain.Policy.SignInSites.Allowlist(context.SignInSites),
                 BlockNonAllowlisted: context.AdminModeActive),
-            LockedAccountTypes: accounts.LockedTypes);
+            LockedAccountTypes: new HashSet<string>(StringComparer.Ordinal),
+            UninstallBlocked: new HashSet<string>(StringComparer.Ordinal) { PolicyContext.HardcoverPackage, PolicyContext.LauncherPackage },
+            PinnedHomePackage: PolicyContext.LauncherPackage,
+            PinnedWebHandler: RestrictedBrowserHandoff.Activity);
     }
 }
