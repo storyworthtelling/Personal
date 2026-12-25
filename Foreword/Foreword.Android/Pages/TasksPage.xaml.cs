@@ -120,7 +120,7 @@ public partial class TasksPage : BinderPage
         EmptyLabel.IsVisible = tasks.Count == 0;
 
         var byId = tasks.ToDictionary(task => task.Id, StringComparer.Ordinal);
-        foreach (var band in TaskBoard.Lay(tasks))
+        foreach (var band in TaskBoard.Lay(tasks, DateOnly.FromDateTime(DateTime.Now)))
         {
             Board.Add(new Label
             {

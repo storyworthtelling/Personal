@@ -43,7 +43,8 @@ public sealed class TaskTimeWriter(ITaskTimeCalendar calendar)
             IReadOnlyList<ExistingTaskTime> held;
             try
             {
-                held = await calendar.ReadAsync(calendarId, from, to);
+                // Only chore blocks: a put-off task's block shares the property and is never this writer's to move.
+                held = [.. (await calendar.ReadAsync(calendarId, from, to)).Where(existing => Foreword.Domain.Tasks.PutOffs.TaskIdOf(existing.Key) is null)];
             }
             catch (Exception failure)
             {

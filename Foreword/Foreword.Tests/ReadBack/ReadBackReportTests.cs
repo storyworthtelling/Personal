@@ -55,7 +55,7 @@ public class ReadBackReportTests
 
         var line = report.LogLine(carried: 2);
 
-        Assert.Equal("READBACK 1 events, 1 tasks, 1 ticks, 1 not added, 0 not ticked, 2 carried, page read", line);
+        Assert.Equal("READBACK 1 events, 1 tasks, 1 ticks, 1 not added, 0 not ticked, 0 given a time, 2 carried, page read", line);
         Assert.DoesNotContain("Dentist", line);
     }
 }

@@ -16,6 +16,7 @@ public sealed record ReadBackReport
     public IReadOnlyList<string> Ticked { get; init; } = [];
     public IReadOnlyList<string> EventsNotAdded { get; init; } = [];
     public IReadOnlyList<string> TicksNotLanded { get; init; } = [];
+    public IReadOnlyList<string> Blocked { get; init; } = [];
 
     /// <summary>The page was there and could not be read, so something written on it may be lost.</summary>
     public bool PageUnread { get; init; }
@@ -25,6 +26,8 @@ public sealed record ReadBackReport
     public ReadBackReport WithTick(string title) => this with { Ticked = [.. Ticked, title] };
     public ReadBackReport WithEventNotAdded(string title) => this with { EventsNotAdded = [.. EventsNotAdded, title] };
     public ReadBackReport WithTickNotLanded(string title) => this with { TicksNotLanded = [.. TicksNotLanded, title] };
+    public ReadBackReport WithBlock(string title, DateTime at) =>
+        this with { Blocked = [.. Blocked, $"{title} at {Storyworthtelling.Time.TimeFormats.Clock12(at)}"] };
     public ReadBackReport WithPageUnread() => this with { PageUnread = true };
 
     /// <summary>The lines the page prints, the failure first; none when the pen did nothing.</summary>
@@ -41,13 +44,14 @@ public sealed record ReadBackReport
         Add(lines, "Checked off: ", Ticked);
         Add(lines, "Couldn’t add to the calendar — write it again: ", EventsNotAdded);
         Add(lines, "Couldn’t check off: ", TicksNotLanded);
+        Add(lines, "Given a time on your calendar: ", Blocked);
         return lines;
     }
 
     /// <summary>One line for the weekly log loop: counts only, never what was written.</summary>
     public string LogLine(int carried) => string.Create(CultureInfo.InvariantCulture,
         $"READBACK {EventsAdded.Count} events, {TasksAdded.Count} tasks, {Ticked.Count} ticks, {EventsNotAdded.Count} not added, " +
-        $"{TicksNotLanded.Count} not ticked, {carried} carried, {(PageUnread ? "page unread" : "page read")}");
+        $"{TicksNotLanded.Count} not ticked, {Blocked.Count} given a time, {carried} carried, {(PageUnread ? "page unread" : "page read")}");
 
     private static void Add(List<string> lines, string lead, IReadOnlyList<string> titles)
     {
