@@ -199,7 +199,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
                 return;
             }
 
-            var credentialsProvider = new TidalCredentialsProvider(() => tokenProvider.RefreshAsync(CancellationToken.None, fresh: true));
+            var credentialsProvider = new TidalCredentialsProvider(fresh => tokenProvider.RefreshAsync(CancellationToken.None, fresh));
             var tidalPlayer = TidalPlayerFactory.Create(Application!, credentialsProvider, appVersion: "1.0.0");
             if (tidalPlayer is null)
             {

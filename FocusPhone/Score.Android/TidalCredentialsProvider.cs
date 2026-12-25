@@ -2,6 +2,7 @@ using Com.Tidal.Sdk.Auth;
 using Com.Tidal.Sdk.Auth.Model;
 using Kotlin.Coroutines;
 using Codex.Infrastructure.Music;
+using Codex.Ui;
 
 namespace Score;
 
@@ -25,11 +26,10 @@ namespace Score;
 /// running it on a device, so any wrong assumption about that ABI needs to show up in
 /// Logcat as a specific failed step, not as a silent hang.
 /// </summary>
-public sealed class TidalCredentialsProvider(Func<Task<TidalTokenPollResult>> refreshAccessToken)
+public sealed class TidalCredentialsProvider(Func<bool, Task<TidalTokenPollResult>> refreshAccessToken)
     : Java.Lang.Object, ICredentialsProvider
 {
     private const string LogTag = "TidalCredentialsProvider";
-    private const string ClientId = "";
 
     /// <summary>
     /// Push-based credential-change notifications — nothing in Score refreshes
@@ -66,12 +66,16 @@ public sealed class TidalCredentialsProvider(Func<Task<TidalTokenPollResult>> re
             AuthResult result;
             try
             {
-                var poll = await refreshAccessToken();
+                var poll = await refreshAccessToken(TidalPlayerCredentials.Fresh(apiErrorSubStatus));
                 Android.Util.Log.Debug(LogTag, $"refreshAccessToken completed: status={poll.Status}");
                 result = poll.Status == TidalTokenPollStatus.Success
                     ? BuildSuccess(poll)
                     : BuildFailure(poll.Status.ToString(), apiErrorSubStatus);
-                IsUserLoggedIn = poll.Status == TidalTokenPollStatus.Success;
+                IsUserLoggedIn = poll.Status == TidalTokenPollStatus.Success && !string.IsNullOrWhiteSpace(poll.UserId);
+                if (poll.Status == TidalTokenPollStatus.Success)
+                {
+                    Said(TidalPlayerCredentials.Line(poll.UserId));
+                }
             }
             catch (Exception e)
             {
@@ -108,13 +112,34 @@ public sealed class TidalCredentialsProvider(Func<Task<TidalTokenPollResult>> re
         return sentinel;
     }
 
+    private static string? lastSaid;
+
+    // Once a process for each level, so the weekly log says which credentials the player got without a line a track.
+    private static void Said(string line)
+    {
+        if (line == lastSaid)
+        {
+            return;
+        }
+
+        lastSaid = line;
+        if (line.Contains("client level", StringComparison.Ordinal))
+        {
+            HeadLog.Warn(LogTag, line);
+        }
+        else
+        {
+            HeadLog.Info(LogTag, line);
+        }
+    }
+
     private static AuthResult BuildSuccess(TidalTokenPollResult poll)
     {
         var credentials = new Credentials(
-            clientId: ClientId,
-            requestedScopes: [],
+            clientId: TidalAccessTokenProvider.ClientId,
+            requestedScopes: [.. TidalPlayerCredentials.Scopes],
             clientUniqueKey: null,
-            grantedScopes: [],
+            grantedScopes: [.. TidalPlayerCredentials.Scopes],
             userId: poll.UserId,
             expires: poll.ExpiresIn > 0
                 ? Java.Lang.Long.ValueOf(DateTimeOffset.UtcNow.AddSeconds(poll.ExpiresIn).ToUnixTimeMilliseconds())
