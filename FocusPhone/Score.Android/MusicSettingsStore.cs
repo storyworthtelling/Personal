@@ -23,6 +23,7 @@ public static class MusicSettingsStore
     private const string CrossfadeSecondsKey = "crossfadeSeconds";
     private const string AlbumsStraightThroughKey = "albumsStraightThrough";
     private const string CrossfadePodcastsKey = "crossfadePodcasts";
+    private const string PlayingShowsWordsKey = "playingShowsWords";
 
     private static ISharedPreferences Preferences =>
         global::Android.App.Application.Context.GetSharedPreferences(PreferencesName, FileCreationMode.Private)!;
@@ -94,6 +95,16 @@ public static class MusicSettingsStore
             .PutBoolean(AlbumsStraightThroughKey, value.AlbumsStraightThrough)!
             .PutBoolean(CrossfadePodcastsKey, value.Podcasts)!
             .Apply();
+    }
+
+    /// <summary>
+    /// Whether Playing's clipping was last turned over to the words (the Score card's board 1), so the next song opens
+    /// on its words once they arrive. Off to start.
+    /// </summary>
+    public static bool PlayingShowsWords
+    {
+        get => Preferences.GetBoolean(PlayingShowsWordsKey, false);
+        set => Preferences.Edit()!.PutBoolean(PlayingShowsWordsKey, value)!.Apply();
     }
 
     /// <summary>When the Taste Profile was last refreshed, so the app throttles the Claude refine.</summary>
