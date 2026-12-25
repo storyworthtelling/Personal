@@ -52,6 +52,12 @@ public sealed class MusicLibrary(
     private readonly QueueStore queueStore = QueueStore.ForMusic(host);
     private bool queueRestored;
 
+    // The radio (board 4): the taste profile it leans on, and the queue length at which it last found nothing more.
+    private readonly Random random = new();
+    private TasteProfile taste = TasteProfile.Empty;
+    private bool tasteAsked;
+    private int? radioSpent;
+
     /// <summary>Raised when the catalog, the folder list or the status line moved.</summary>
     public event Action? Changed;
 
@@ -526,7 +532,10 @@ public sealed class MusicLibrary(
         }
     });
 
-    public void PlayTracks(IReadOnlyList<Track> tracks, int index, PlaybackLaunch launch = PlaybackLaunch.Album)
+    public void PlayTracks(IReadOnlyList<Track> tracks, int index, PlaybackLaunch launch = PlaybackLaunch.Album) =>
+        PlayTracks(tracks, index, launch, radioSeed: null);
+
+    private void PlayTracks(IReadOnlyList<Track> tracks, int index, PlaybackLaunch launch, string? radioSeed)
     {
         if (tracks.Count == 0)
         {
@@ -547,6 +556,10 @@ public sealed class MusicLibrary(
             Restore();
             queue.ReplaceWith(tracks.Select(track => track.Id));
             queueStore.Save(queue.Export());
+
+            // Anything put on replaces a radio, so the header stops naming the song it came from.
+            queueStore.SaveRadioSeed(radioSeed);
+            radioSpent = null;
 
             // Speed 1.0 and skip-silence off: both are podcast settings, and a track must
             // not inherit them from whatever episode played last.
@@ -678,6 +691,7 @@ public sealed class MusicLibrary(
         }
 
         queueStore.Save(queue.Export());
+        listening.Extend(fresh);
         return [.. fresh.Select(track => track.Id)];
     }
 
@@ -739,8 +753,78 @@ public sealed class MusicLibrary(
     public void PlayShuffled(IReadOnlyList<Track> tracks) =>
         PlayTracks(new ShufflePlanner().Shuffle(tracks), 0, PlaybackLaunch.Shuffle);
 
-    public void PlaySmartMix(Track seed) =>
-        PlayTracks(new SmartMixBuilder(new ShufflePlanner()).Build(seed, Catalog), 0, PlaybackLaunch.Shuffle);
+    /// <summary>
+    /// Starts a radio from <paramref name="seed"/> (board 4): the song, then about twenty-five from the library like it,
+    /// as the music run. <see cref="KeepRadioGoing"/> adds more as it runs out.
+    /// </summary>
+    public void StartRadio(Track seed)
+    {
+        LoadTasteOnce();
+        PlayTracks(SongRadio.Start(seed, Catalog, taste, random), 0, PlaybackLaunch.Shuffle, seed.Id);
+    }
+
+    /// <summary>
+    /// "Radio from Harbour Light" while the run playing is a radio and <paramref name="mediaId"/> is on it, else null.
+    /// </summary>
+    public string? RadioLine(string? mediaId)
+    {
+        if (RadioSeed() is not { } seed || mediaId is null || playback.Kind != MediaKind.Music)
+        {
+            return null;
+        }
+
+        Restore();
+        return queue.Items.Contains(mediaId) ? RadioWords.Header(seed.DisplayTitle) : null;
+    }
+
+    /// <summary>
+    /// Adds the radio's next batch once fewer than <see cref="SongRadio.TopUpWhenLeft"/> are left after the song playing.
+    /// Called once a second from Score's tick; a library with nothing more like the seed is asked once, not every second.
+    /// </summary>
+    public void KeepRadioGoing()
+    {
+        if (playback.Controller is not { } controller || playback.Kind != MediaKind.Music
+            || !SongRadio.NeedsMore(controller.CurrentMediaItemIndex, controller.MediaItemCount)
+            || radioSpent == controller.MediaItemCount || RadioSeed() is not { } seed)
+        {
+            return;
+        }
+
+        Restore();
+        var songs = Catalog.Songs().ToDictionary(track => track.Id, StringComparer.Ordinal);
+        var sofar = queue.Items.Where(songs.ContainsKey).Select(id => songs[id]).ToList();
+        var more = SongRadio.More(seed, sofar, Catalog, taste, random);
+        if (more.Count == 0 || Enqueue(more).Count == 0)
+        {
+            radioSpent = controller.MediaItemCount;
+        }
+    }
+
+    private Track? RadioSeed() =>
+        queueStore.LoadRadioSeed() is { } id ? Catalog.Songs().FirstOrDefault(track => track.Id == id) : null;
+
+    // The taste profile leans a radio toward what the owner plays (board 4). Read from Drive once a process, in the
+    // background: a radio started before it arrives is simply drawn from the library without it.
+    private void LoadTasteOnce()
+    {
+        if (tasteAsked || listening.Taste is not { } service)
+        {
+            return;
+        }
+
+        tasteAsked = true;
+        Task.Run(async () =>
+        {
+            try
+            {
+                taste = await service.LoadAsync(CancellationToken.None);
+            }
+            catch (Exception e)
+            {
+                HeadLog.Quiet(LogSources.Drive, "Taste profile for the radio didn’t load", e);
+            }
+        });
+    }
 
     private static AndroidX.Media3.Common.MediaItem BuildItem(Track track) => ScoreMediaItems.ForTrack(track);
 

@@ -943,7 +943,7 @@ public sealed class MusicArea : ScoreArea
                 library.Enqueue([track]);
                 break;
             case SongAct.Radio:
-                library.PlaySmartMix(track);
+                library.StartRadio(track);
                 break;
             case SongAct.GoToArtist:
                 openPlaylist = null;

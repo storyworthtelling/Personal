@@ -59,6 +59,16 @@ public sealed class MusicListeningRecorder
         return carried;
     }
 
+    /// <summary>
+    /// Songs added to the queue after the selection began (Add to the end, Play next, a radio's next batch), so their
+    /// plays are counted as part of the same sitting. A song already in the selection is not added twice.
+    /// </summary>
+    public void Extend(IEnumerable<Track> tracks)
+    {
+        var held = selection.Select(track => track.Id).ToHashSet(StringComparer.Ordinal);
+        selection = [.. selection, .. tracks.Where(track => held.Add(track.Id))];
+    }
+
     /// <summary>Feeds one sample of the player state; finalizes the previous track when the id changes.</summary>
     public IReadOnlyList<ListeningEvent> Observe(string? mediaId, TimeSpan position, TimeSpan trackDuration)
     {

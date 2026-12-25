@@ -43,6 +43,7 @@ public class ScoreActivity : Activity
 
     private ScorePlayback playback = null!;
     private ListeningLog listening = null!;
+    private MusicLibrary? radioLibrary;
 
     private ScoreArea[] areas = [];
     private int activeIndex;
@@ -93,6 +94,7 @@ public class ScoreActivity : Activity
             this, new Score.Google.MusicTasteService(musicTokens.GetAccessToken, "Score"));
         var progressStore = new PlaybackProgressStore(this);
         var musicLibrary = new MusicLibrary(this, musicTokens, playback, listening, progressStore);
+        radioLibrary = musicLibrary;
         musicLibrary.LoadCatalogInBackground();
 
         var podcasts = new PodcastsArea(this, playback, progressStore);
@@ -101,7 +103,7 @@ public class ScoreActivity : Activity
         areas =
         [
             // Playing first: Score opens on it (owner's ruling, Dec 2026).
-            new PlayingArea(this, playback, musicLibrary.ArtRefFor, () => TurnTo(typeof(MusicArea)), sides, progressStore),
+            new PlayingArea(this, playback, musicLibrary.ArtRefFor, musicLibrary.RadioLine, () => TurnTo(typeof(MusicArea)), sides, progressStore),
             new MusicArea(this, musicLibrary),
             podcasts,
             new DiscoverArea(this, musicLibrary),
@@ -475,6 +477,7 @@ public class ScoreActivity : Activity
         {
             nowPlayingBar.Update(playback.CurrentTitle, playback.IsPlaying);
             ObserveListening();
+            radioLibrary?.KeepRadioGoing();
             Active.OnTick();
         }
 

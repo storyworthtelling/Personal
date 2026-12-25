@@ -45,6 +45,10 @@ public sealed class ListeningLog
         IReadOnlyList<Track> tracks, int index, PlaybackLaunch launch, Func<string, bool> isComplete) =>
         Append(recorder.BeginSelection(tracks, index, launch, isComplete));
 
+    /// <summary>Songs added to the queue after the selection began, so their plays count (a radio's next batch, Add to
+    /// the end).</summary>
+    public void Extend(IReadOnlyList<Track> tracks) => recorder.Extend(tracks);
+
     /// <summary>One sample of the player. The recorder decides what that means.</summary>
     public void Observe(string? mediaId, TimeSpan position, TimeSpan duration)
     {
