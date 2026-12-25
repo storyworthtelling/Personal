@@ -130,7 +130,7 @@ public sealed class DiscoverArea : ScoreArea
 
     /// <summary>The board's quiet line under the rule, while there is a pile.</summary>
     public override string? HeaderLine => pile is { IsGoneThrough: false } shown && shown.Picks.Count > 0
-        ? PileWords.Header([.. shown.Picks.Select(pick => pick.Kind)])
+        ? PileWords.Header([.. shown.Picks.Select(pick => pick.Kind)], shown.AnyNew)
         : null;
 
     // Two search fields, a crate and a disclosure stacked with no air between them is
@@ -402,7 +402,7 @@ public sealed class DiscoverArea : ScoreArea
 
         column.AddView(BuildNote(current));
 
-        var left = PaperUi.Secondary(Host, PileWords.Remaining(pile.Remaining));
+        var left = PaperUi.Secondary(Host, PileWords.Remaining(pile.Remaining, pile.RemainingNew));
         left.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X3), 0, 0);
         column.AddView(left);
         if (!string.IsNullOrEmpty(actionStatus))
@@ -438,8 +438,39 @@ public sealed class DiscoverArea : ScoreArea
         top.LongClick += (_, _) => ShowPickActions(current);
         PaperUi.NameLongPress(top, "Save to your library");
         page.Add(top, PileLayout.Top, overhang);
-        return page;
+        if (!current.New)
+        {
+            return page;
+        }
+
+        // New from the owner's artists (the Score card's board 2): a New slip pressed on the top cover's corner.
+        var framed = new FrameLayout(Host);
+        framed.AddView(page);
+        framed.AddView(BuildNewSlip(), new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Top | GravityFlags.End)
+        {
+            TopMargin = PaperTheme.Dp(Host, DesignTokens.Space.X8),
+            RightMargin = PaperTheme.Dp(Host, DesignTokens.Space.X4),
+        });
+        return framed;
     }
+
+    private View BuildNewSlip()
+    {
+        var slip = PaperUi.Label(Host, "New");
+        slip.Typeface = PaperTheme.SansSemibold(Host);
+        slip.SetTextColor(PaperTheme.Ink);
+        slip.Background = PaperUi.Tag(Host, Tab.Hue);
+        var x = PaperTheme.Dp(Host, DesignTokens.Space.X2);
+        var y = PaperTheme.Dp(Host, DesignTokens.Space.X1);
+        slip.SetPadding(x, y, x, y);
+        slip.Rotation = NewSlipTilt;
+        slip.Elevation = PaperTheme.Dp(Host, DesignTokens.Space.X1);
+        slip.ContentDescription = "New from an artist in your library";
+        return slip;
+    }
+
+    private const float NewSlipTilt = 6f;
 
     private const int PileCoverDp = 240;
 
@@ -517,7 +548,7 @@ public sealed class DiscoverArea : ScoreArea
         {
             pile = new DiscoveryPile(
                 [.. recommendations.Select(pick => new CratePick(
-                    Discoveries.Key(pick), pick.Title, pick.Artist, Why: pick.Why, Kind: pick.Kind))],
+                    Discoveries.Key(pick), pick.Title, pick.Artist, Why: pick.Why, Kind: pick.Kind, New: pick.FromYourArtist))],
                 picksStore.Vetoed, picksStore.Held);
             pileKey = key;
             covers.Fill(recommendations, () => Host.RunOnUiThread(Invalidate));

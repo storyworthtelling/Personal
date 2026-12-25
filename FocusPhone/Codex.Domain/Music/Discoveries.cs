@@ -24,7 +24,10 @@ public enum DiscoveryKind
 /// <see cref="Artist"/> holds the show's network/publisher when the recommender named one, and
 /// is blank otherwise — a show does not always have one worth stating.
 /// </summary>
-public sealed record Recommendation(string Title, string Artist, string? Why = null, DiscoveryKind Kind = DiscoveryKind.Song);
+/// <para><see cref="FromYourArtist"/> marks a release from an artist already in the library (the Score card's board 2),
+/// which leads Friday's pile under a New slip.</para>
+public sealed record Recommendation(
+    string Title, string Artist, string? Why = null, DiscoveryKind Kind = DiscoveryKind.Song, bool FromYourArtist = false);
 
 /// <summary>
 /// Turning what a recommender proposed into what the crate may actually show.
