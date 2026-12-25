@@ -40,6 +40,18 @@ public static class PlateLogLines
             : string.Create(CultureInfo.InvariantCulture, $"RECOGNISE {count} · nobody within {FaceBook.SameFace:0.00}");
     }
 
+    /// <summary>A burst that went into the Darkroom (the Plate card's board 5): how many were taken.</summary>
+    public static string Burst(int taken) => string.Create(CultureInfo.InvariantCulture, $"BURST {taken} taken");
+
+    /// <summary>What Plate picked in a burst, counts only (boards 7 and 8), never a name or a picture.</summary>
+    public static string BurstPicked(int frames, int known, BurstChoice choice) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"BURST PICK {frames} frames, {known} known · {(choice.OneFrame ? "one frame" : "a frame each")} · {choice.Picked.Count} ringed, {choice.CrossedOut.Count} crossed out");
+
+    /// <summary>What the owner kept of a burst.</summary>
+    public static string BurstKept(int kept, int dropped) =>
+        string.Create(CultureInfo.InvariantCulture, $"BURST KEPT {kept}, {dropped} to go");
+
     public static string Errand(string action, bool returned) =>
         returned ? $"ERRAND {action}: returned a result" : $"ERRAND {action}: cancelled";  // not copy: a stage, id or wire word
 }

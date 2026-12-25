@@ -240,6 +240,10 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
         {
             ShowVideo(picture, image, item, sidePx);
         }
+        else if (item.Kind == DarkroomKind.Burst)
+        {
+            ShowBurst(picture, image, item);
+        }
         else
         {
             image.SetImageURI(Android.Net.Uri.FromFile(shell.DarkroomFiles.FileFor(item)));
@@ -272,7 +276,12 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
     private void Actions(View print, DarkroomItem item)
     {
         print.LongClickable = true;
-        PaperUi.NameLongPress(print, item.Kind == DarkroomKind.Video ? "Actions for this video" : "Actions for this picture");
+        PaperUi.NameLongPress(print, item.Kind switch
+        {
+            DarkroomKind.Video => "Actions for this video",
+            DarkroomKind.Burst => "Actions for this burst",
+            _ => "Actions for this picture",
+        });
         print.LongClick += (_, _) =>
         {
             if (choosing)
@@ -331,8 +340,58 @@ public sealed class DarkroomArea(PlateActivity host) : PlateArea(host)
         });
     }
 
+    // A burst's print (the approved board 6): a small fanned stack of its first frames, the newest on top, with its count
+    // on a slip. It counts as one thing waiting.
+    private void ShowBurst(FrameLayout frame, ImageView image, DarkroomItem item)
+    {
+        frame.RemoveView(image);
+        int[] turns = [6, -5, -2];
+        var inset = PaperTheme.Dp(Host, DesignTokens.Space.X2);
+        var shown = item.Frames.Take(turns.Length).ToList();
+        for (var k = shown.Count - 1; k >= 0; k--)
+        {
+            var sheet = new FrameLayout(Host)
+            {
+                Background = PaperUi.Outline(Host, PaperTheme.PaperBright, PaperTheme.Hairline, 0),
+                Rotation = turns[k],
+                TranslationX = (k - 1) * PaperTheme.Dp(Host, DesignTokens.Space.X1),
+                ImportantForAccessibility = ImportantForAccessibility.No,
+            };
+            var border = PaperTheme.Dp(Host, DesignTokens.Space.X1);
+            sheet.SetPadding(border, border, border, border);
+            var each = new ImageView(Host) { ImportantForAccessibility = ImportantForAccessibility.No };
+            each.SetScaleType(ImageView.ScaleType.CenterCrop);
+            each.SetImageURI(Android.Net.Uri.FromFile(shell.DarkroomFiles.FileNamed(shown[k])));
+            sheet.AddView(each, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+            frame.AddView(sheet, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent)
+            {
+                LeftMargin = inset,
+                RightMargin = inset,
+                TopMargin = inset,
+                BottomMargin = inset,
+            });
+        }
+
+        frame.AddView(LengthSlip.Words(Host, BurstWords.Slip(item)), new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent, GravityFlags.Bottom | GravityFlags.End));
+    }
+
     private void ShowPhotoActions(DarkroomItem item)
     {
+        if (item.Kind == DarkroomKind.Burst)
+        {
+            ActionCard.Show(Host, Overlay, "This burst",
+                BurstWords.Cell(item, DateTime.Now),
+                new CardAction("Open it", () => Open(item), Lead: true),
+                new CardAction("Start choosing", () =>
+                {
+                    choosing = true;
+                    shell.Room = shell.Room.Choose(item.Id);
+                    Invalidate();
+                }));
+            return;
+        }
+
         if (item.Kind == DarkroomKind.Video)
         {
             // A video has no caption to write: the voice reads pictures only.

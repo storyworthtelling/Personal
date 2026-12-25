@@ -124,7 +124,7 @@ public sealed class CameraArea(PlateActivity host) : PlateArea(host)
         ? PaperUi.BottomBar(Host,
             PaperUi.SecondaryButton(Host, "Stop", StopVideo))
         : PaperUi.BottomBar(Host,
-            PaperUi.PrimaryButton(Host, "Capture", TakePhoto),
+            HoldForBurst(PaperUi.PrimaryButton(Host, "Capture", TakePhoto)),
             PaperUi.SecondaryButton(Host, "Video", StartVideo),
             PaperUi.SecondaryButton(Host, "Photos", OpenGooglePhotos));
 
@@ -137,11 +137,16 @@ public sealed class CameraArea(PlateActivity host) : PlateArea(host)
         }
         else if (!nowShowing)
         {
+            StopBurst();
             shell.Camera.Release();
         }
     }
 
-    public override void Pause() => shell.Camera.Release();
+    public override void Pause()
+    {
+        StopBurst();
+        shell.Camera.Release();
+    }
 
     public override void OnPermissionsResult()
     {
@@ -180,6 +185,166 @@ public sealed class CameraArea(PlateActivity host) : PlateArea(host)
         var options = new ImageCapture.OutputFileOptions.Builder(file).Build();
         capture.TakePicture(options, ContextCompat.GetMainExecutor(Host),
             new CaptureCallback(this, file, shooting));
+    }
+
+    // A burst (the Plate card's approved board 5): held, Capture takes pictures one after another until it is let go,
+    // up to BurstRun.Most, the count under the switches; a tap still takes one. The frames go to the private folder like
+    // any capture, and the burst waits in the Darkroom as one thing.
+    private string? burstId;
+    private BurstRun burstRun;
+    private readonly List<string> burstFrames = [];
+    private bool bursting;
+    private bool frameInFlight;
+    private KeyAction? burstShooting;
+    private Java.Lang.Runnable? holdStarts;
+
+    private Button HoldForBurst(Button capture)
+    {
+        capture.Touch += (_, args) =>
+        {
+            args.Handled = false;
+            switch (args.Event?.Action)
+            {
+                case MotionEventActions.Down:
+                    holdStarts = new Java.Lang.Runnable(StartBurst);
+                    capture.PostDelayed(holdStarts, ViewConfiguration.LongPressTimeout);
+                    break;
+                case MotionEventActions.Up:
+                case MotionEventActions.Cancel:
+                    capture.RemoveCallbacks(holdStarts);
+                    holdStarts = null;
+                    if (burstId is not null)
+                    {
+                        // Held, not tapped: letting go ends the burst and takes no single picture besides.
+                        capture.Pressed = false;
+                        args.Handled = true;
+                        StopBurst();
+                    }
+                    break;
+            }
+        };
+        return capture;
+    }
+
+    private void StartBurst()
+    {
+        holdStarts = null;
+        if (shell.Camera.Capture is null || burstId is not null)
+        {
+            return;
+        }
+
+        burstId = DarkroomStore.NewBurstId();
+        burstRun = BurstRun.Start;
+        burstFrames.Clear();
+        bursting = true;
+        burstShooting = TapWatch.Action(PlateKeyActions.Shutter, TimeSpan.FromSeconds(60));
+        ShowStatus(BurstWords.Holding(0));
+        TakeFrame();
+    }
+
+    private void TakeFrame()
+    {
+        if (shell.Camera.Capture is not { } capture || burstId is null)
+        {
+            FinishBurst();
+            return;
+        }
+
+        var file = shell.DarkroomFiles.BurstFrame(burstId, burstRun.Count);
+        frameInFlight = true;
+        capture.TakePicture(new ImageCapture.OutputFileOptions.Builder(file).Build(),
+            ContextCompat.GetMainExecutor(Host), new FrameCallback(this, file));
+    }
+
+    private void FrameDone(Java.IO.File? saved)
+    {
+        frameInFlight = false;
+        if (burstId is null)
+        {
+            return;
+        }
+
+        if (saved is not null)
+        {
+            burstRun = burstRun.Taken();
+            burstFrames.Add(saved.Name!);
+            ShowStatus(BurstWords.Holding(burstRun.Count));
+        }
+
+        if (bursting && saved is not null && burstRun.MayTakeAnother)
+        {
+            TakeFrame();
+        }
+        else if (!bursting || saved is null)
+        {
+            FinishBurst();
+        }
+    }
+
+    private void StopBurst()
+    {
+        if (burstId is null)
+        {
+            return;
+        }
+
+        bursting = false;
+        if (!frameInFlight)
+        {
+            FinishBurst();
+        }
+    }
+
+    private void FinishBurst()
+    {
+        if (burstId is not { } id)
+        {
+            return;
+        }
+
+        burstId = null;
+        bursting = false;
+        var now = DateTime.Now;
+        switch (burstFrames.Count)
+        {
+            case 0:
+                burstShooting?.Failed("burst took nothing"); // not copy: a log line
+                ShowStatus("That one didn’t save. Take it again.");
+                break;
+            case 1:
+                shell.Kept(DarkroomItem.Photo(burstFrames[0], now));
+                burstShooting?.Succeeded();
+                ShowStatus($"In the Darkroom · {TimeFormats.Clock12(now)}");
+                break;
+            default:
+                shell.Kept(DarkroomItem.Burst(id, now, [.. burstFrames]));
+                burstShooting?.Succeeded();
+                ShowStatus(BurstWords.Kept(burstFrames.Count, now));
+                break;
+        }
+        HeadLog.Info("Plate", PlateLogLines.Burst(burstFrames.Count));
+        burstFrames.Clear();
+        burstShooting = null;
+    }
+
+    private sealed class FrameCallback(CameraArea area, Java.IO.File file)
+        : Java.Lang.Object, ImageCapture.IOnImageSavedCallback
+    {
+        public void OnImageSaved(ImageCapture.OutputFileResults? results) =>
+            area.Host.RunOnUiThread(() => area.FrameDone(file));
+
+        // A frame that won't save ends the burst with what it has; nothing half-written is left for the sweep.
+        public void OnError(ImageCaptureException? exception) =>
+            area.Host.RunOnUiThread(() =>
+            {
+                if (file.Exists())
+                {
+                    file.Delete();
+                }
+                HeadLog.Warn("Plate", $"A burst frame didn’t save: {exception?.ImageCaptureError}"); // not copy: a log line
+                area.FrameDone(null);
+            });
     }
 
     private void StartVideo()

@@ -25,8 +25,16 @@ public static class DarkroomSweep
     /// </summary>
     public static Darkroom Recover(Darkroom room, IEnumerable<SweptFile> files, Darkroom stored)
     {
-        var known = stored.Items.ToDictionary(item => item.Id, StringComparer.Ordinal);
-        var listed = room.Items.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        // A burst is known by each of its frames too, so its files bring the burst back once rather than as pictures.
+        var known = new Dictionary<string, DarkroomItem>(StringComparer.Ordinal);
+        foreach (var item in stored.Items)
+        {
+            foreach (var name in item.Files.Append(item.Id))
+            {
+                known.TryAdd(name, item);
+            }
+        }
+        var listed = room.Items.SelectMany(item => item.Files.Append(item.Id)).ToHashSet(StringComparer.Ordinal);
         var recovered = room;
         foreach (var file in files)
         {
@@ -38,6 +46,7 @@ public static class DarkroomSweep
             if (known.TryGetValue(file.Name, out var entry))
             {
                 recovered = recovered.Add(entry);
+                listed.UnionWith(entry.Files);
                 continue;
             }
 
