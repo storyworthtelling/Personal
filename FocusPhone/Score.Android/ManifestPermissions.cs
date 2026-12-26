@@ -15,6 +15,10 @@ using Android.App;
 [assembly: UsesPermission(Manifest.Permission.ForegroundServiceDataSync)]
 [assembly: UsesPermission(Manifest.Permission.PostNotifications)]
 
+// Charting a streamed song, which has no file to read: Score hears it through the microphone, only while its Listening
+// page is up, and never saves it. Asked for the first time one is charted.
+[assembly: UsesPermission(Manifest.Permission.RecordAudio)]
+
 // Score keeps itself current on a phone with no device owner, where the only install
 // route is the one the person confirms. On the locked phone this permission is never
 // exercised: the launcher is the custodian there and Score's update run stops before

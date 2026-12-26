@@ -172,33 +172,58 @@ internal sealed class BarRules(Context context, bool top, bool right, bool unsur
 #pragma warning restore CS0672
 }
 
-/// <summary>The song's loudness from end to end in pencil strokes.</summary>
+/// <summary>The song's loudness from end to end in pencil strokes, the room's own in rose, and dots for what is still to be
+/// heard.</summary>
 internal sealed class LoudnessView : View
 {
     public const int HeightDp = 68;
 
-    private readonly IReadOnlyList<float> strokes;
     private readonly Paint pencil = new(PaintFlags.AntiAlias);
+    private readonly Paint room = new(PaintFlags.AntiAlias);
+    private readonly Paint ahead = new(PaintFlags.AntiAlias) { Color = PaperTheme.Hairline };
+    private IReadOnlyList<RoomStroke> strokes;
+    private readonly int count;
 
-    public LoudnessView(Context context, IReadOnlyList<float> strokes, Color hue) : base(context)
+    public LoudnessView(Context context, IReadOnlyList<float> strokes, Color hue)
+        : this(context, [.. strokes.Select(height => new RoomStroke(height, false))], strokes.Count, hue)
     {
-        this.strokes = strokes;
+    }
+
+    /// <param name="count">How many strokes the whole song has.</param>
+    public LoudnessView(Context context, IReadOnlyList<RoomStroke> strokes, int count, Color hue) : base(context)
+    {
+        (this.strokes, this.count) = (strokes, count);
         var unit = context.Resources!.DisplayMetrics!.Density;
-        MaterialPainters.Pencil(pencil, hue, unit);
-        pencil.SetStyle(Paint.Style.Stroke);
-        pencil.StrokeWidth = 2.2f * unit;
-        pencil.StrokeCap = Paint.Cap.Round;
+        foreach (var (paint, color) in new[] { (pencil, hue), (room, PaperTheme.ProblemMark) })
+        {
+            MaterialPainters.Pencil(paint, color, unit);
+            paint.SetStyle(Paint.Style.Stroke);
+            paint.StrokeWidth = 2.2f * unit;
+            paint.StrokeCap = Paint.Cap.Round;
+        }
         ImportantForAccessibility = ImportantForAccessibility.No; // the words beside it say what matters
+    }
+
+    public void Show(IReadOnlyList<RoomStroke> heard)
+    {
+        strokes = heard;
+        Invalidate();
     }
 
     protected override void OnDraw(Canvas canvas)
     {
-        var step = (float)Width / Math.Max(1, strokes.Count);
+        var step = (float)Width / Math.Max(1, count);
         var most = (Height / 2f) - pencil.StrokeWidth;
-        for (var at = 0; at < strokes.Count; at++)
+        for (var at = 0; at < count; at++)
         {
-            var half = Math.Max(pencil.StrokeWidth, strokes[at] * most);
-            canvas.DrawLine((at + 0.5f) * step, (Height / 2f) - half, (at + 0.5f) * step, (Height / 2f) + half, pencil);
+            var x = (at + 0.5f) * step;
+            if (at >= strokes.Count)
+            {
+                canvas.DrawCircle(x, Height / 2f, pencil.StrokeWidth / 2, ahead);
+                continue;
+            }
+            var half = Math.Max(pencil.StrokeWidth, strokes[at].Height * most);
+            canvas.DrawLine(x, (Height / 2f) - half, x, (Height / 2f) + half, strokes[at].Loud ? room : pencil);
         }
     }
 }

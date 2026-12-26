@@ -13,8 +13,8 @@ using Codex.Ui.Http;
 namespace Score;
 
 /// <summary>
-/// A song's chart, a level below Playing (the owner's approved boards 4 and 6 to 12, Dec 2026): what Score is doing
-/// while it is worked out, then the chords for piano, guitar or singing, the bass line, the tune for alto sax and the piano
+/// A song's chart, a level below Playing (the owner's approved boards 2 to 4 and 6 to 12, Dec 2026): a streamed song heard
+/// through the microphone first, what Score is doing while the chart is worked out, then the chords for piano, guitar or singing, the bass line, the tune for alto sax and the piano
 /// score, on sheets pasted on the score paper. A tap on a
 /// chord puts it right, a tap on a section's name renames it, and each change is kept at once and undone from the dog-ear.
 /// </summary>
@@ -30,6 +30,7 @@ public sealed class ChartPage
     private readonly ScorePlayback playback;
     private readonly ILyricsSource lyrics = new LrcLibClient(HeadHttp.Shared);
     private readonly Handler handler = new(Looper.MainLooper!);
+    private readonly ChartListening listening;
 
     private Track? track;
     private SongChart? chart;
@@ -55,6 +56,10 @@ public sealed class ChartPage
         this.host = host;
         this.library = library;
         this.playback = playback;
+        listening = new ChartListening(host, library, playback);
+        listening.Changed += () => Changed?.Invoke();
+        listening.Ticked += ShowHeard;
+        listening.Ready += (song, heard) => ChartJob.Start(host, library.Charts, song, heard);
     }
 
     /// <summary>The page should be drawn again.</summary>
@@ -68,15 +73,26 @@ public sealed class ChartPage
 
     public bool IsOpen => track is not null;
 
-    public string Title => onPianoScore ? ChartPages.PianoScore : track?.DisplayTitle ?? string.Empty;
+    private bool IsListening => track is { } song && listening.Song?.Id == song.Id;
+
+    public string Title => IsListening ? ListeningWords.Title : onPianoScore ? ChartPages.PianoScore : track?.DisplayTitle ?? string.Empty;
+
+    /// <summary>What the header's way back is named for, or null while it listens, when the way out is to stop.</summary>
+    public string? HeaderBack => IsListening && listening.Now == ChartListening.Phase.Hearing ? null : BackTo;
 
     /// <summary>What back is named for.</summary>
-    public string BackTo => onPianoScore ? ChartPages.TheChart : from;
+    private string BackTo => onPianoScore ? ChartPages.TheChart : from;
 
     private string from = string.Empty;
 
     public string? HeaderLine => chart is { } made
         ? onPianoScore ? ChartPages.PianoScoreLine(track!.DisplayTitle) : ChartPages.Line(made, PartOf(made))
+        : IsListening ? listening.Now switch
+        {
+            ChartListening.Phase.Asking => ListeningWords.SongFinished,
+            ChartListening.Phase.Stopped => ListeningWords.Interrupted,
+            _ => ListeningWords.KeepNear,
+        }
         : IsWorking ? ChartWords.Working : track?.DisplayArtist;
 
     private bool IsWorking => track is { } song && ChartJob.Current?.Track.Id == song.Id;
@@ -93,6 +109,7 @@ public sealed class ChartPage
     /// <param name="back">Where back goes.</param>
     public void Open(Track song, string from, Action back)
     {
+        listening.PutAway();
         track = song;
         this.from = from;
         leave = back;
@@ -113,13 +130,29 @@ public sealed class ChartPage
         {
             problem = $"Score is still charting {other.Track.DisplayTitle}. Ask again when it’s done.";
         }
-        else
+        else if (ChartJob.Current?.Track.Id != song.Id)
         {
-            ChartJob.Start(host, library.Charts, song);
+            Make(song);
         }
         TurnToPlaying?.Invoke();
         Changed?.Invoke();
     }
+
+    // From the owner's own file, else by listening to it.
+    private void Make(Track song)
+    {
+        if (song.Availability == TrackAvailability.Local)
+        {
+            ChartJob.Start(host, library.Charts, song);
+        }
+        else
+        {
+            listening.Begin(song);
+        }
+    }
+
+    /// <summary>The answer to being asked for the microphone.</summary>
+    public void OnMicrophone(bool allowed) => listening.OnPermission(allowed);
 
     public bool GoBack()
     {
@@ -136,6 +169,7 @@ public sealed class ChartPage
         }
 
         passage++;
+        listening.PutAway();
         if (ChartJob.Current is { Problem: not null })
         {
             ChartJob.Stop();
@@ -164,6 +198,7 @@ public sealed class ChartPage
 
     public void Pause()
     {
+        listening.Left();
         ChartJob.Changed -= OnJob;
         ChartSend.Changed -= OnSend;
     }
@@ -277,6 +312,10 @@ public sealed class ChartPage
                     break;
             }
         }
+        else if (IsListening)
+        {
+            BuildListening(column);
+        }
         else if (IsWorking)
         {
             BuildWorking(column, ChartJob.Current!);
@@ -334,6 +373,11 @@ public sealed class ChartPage
             return ChartBar(made);
         }
 
+        if (IsListening)
+        {
+            return ListeningBar(track!);
+        }
+
         if (!IsWorking)
         {
             return null;
@@ -349,9 +393,17 @@ public sealed class ChartPage
                 PaperUi.PrimaryButton(host, "Back to " + BackTo, () => GoBack()))
             : PaperUi.BottomBar(host, PaperUi.PrimaryButton(host, "Try again", () =>
             {
-                var song = track!;
+                // What was heard is still held, so only a recording with nothing in it has to be heard again.
+                var (song, heard, silent) = (track!, ChartJob.Current!.Heard, ChartJob.Current.Problem == ChartWords.NothingHeard);
                 ChartJob.Stop();
-                ChartJob.Start(host, library.Charts, song);
+                if (heard is null || silent)
+                {
+                    Make(song);
+                }
+                else
+                {
+                    ChartJob.Start(host, library.Charts, song, heard);
+                }
             }));
     }
 
@@ -428,8 +480,90 @@ public sealed class ChartPage
         }
     }
 
+    // ---- Listening (boards 2 and 3) ----
+
+    private TextView? saying;
+    private LoudnessView? hearing;
+    private TextView? clock;
+
+    private void BuildListening(LinearLayout column)
+    {
+        (saying, hearing, clock) = (null, null, null);
+        AddSong(column, track!);
+        var phase = listening.Now;
+        var sheet = new PastedSheet(host, 0.4f);
+        sheet.AddView(phase switch
+        {
+            ChartListening.Phase.Hearing => saying = PaperUi.StatusLine(host, ListeningWords.Say(listening.Room, listening.HasStarted)),
+            ChartListening.Phase.Waiting => PaperUi.StatusLine(host, listening.Say),
+            _ => PaperUi.ProblemLine(host, listening.Say),
+        });
+        if (phase is ChartListening.Phase.Hearing or ChartListening.Phase.Asking)
+        {
+            sheet.AddView(hearing = new LoudnessView(host, listening.Strokes, Loudness.Strokes, tab.Hue), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MatchParent, PaperTheme.Dp(host, LoudnessView.HeightDp)));
+            sheet.AddView(clock = PaperUi.Secondary(host, ListeningWords.At(listening.At, track!.Duration)));
+        }
+        Paste(column, sheet);
+
+        if (phase != ChartListening.Phase.Stopped)
+        {
+            var told = new PastedSheet(host, -0.3f);
+            told.AddView(PaperUi.Body(host, phase != ChartListening.Phase.Asking ? ListeningWords.HowItWorks
+                : listening.Loud.Count > 0 ? ListeningWords.LoudChoice : ListeningWords.FaintChoice));
+            Paste(column, told);
+        }
+    }
+
+    // A little more has been heard: the page's own views change, so nothing is redrawn or read out again.
+    private void ShowHeard()
+    {
+        if (!IsListening)
+        {
+            return;
+        }
+
+        var said = ListeningWords.Say(listening.Room, listening.HasStarted);
+        if (saying is { } line && line.Text != said)
+        {
+            line.Text = said;
+        }
+        hearing?.Show(listening.Strokes);
+        if (clock is { } time)
+        {
+            time.Text = ListeningWords.At(listening.At, track!.Duration);
+        }
+    }
+
+    private View ListeningBar(Track song) => listening.Now switch
+    {
+        ChartListening.Phase.Hearing => PaperUi.BottomBar(host, PaperUi.PrimaryButton(host, ListeningWords.Stop, () => GoBack())),
+        ChartListening.Phase.Asking => PaperUi.BottomBar(host,
+            PaperUi.SecondaryButton(host, ListeningWords.MakeAnyway, listening.MakeAnyway),
+            PaperUi.PrimaryButton(host, ListeningWords.Again, () => listening.Begin(song))),
+        ChartListening.Phase.Waiting => PaperUi.BottomBar(host, PaperUi.PrimaryButton(host, ListeningWords.Begin, () => listening.Begin(song))),
+        _ => PaperUi.BottomBar(host, PaperUi.PrimaryButton(host, ListeningWords.Again, () => listening.Begin(song))),
+    };
+
+    // The song on its slip, with its cover taped beside it.
+    private void AddSong(LinearLayout column, Track song)
+    {
+        var row = new LinearLayout(host) { Orientation = Orientation.Horizontal };
+        row.SetClipChildren(false);
+        var slip = new PastedSheet(host, -0.5f);
+        slip.AddView(PaperUi.Title(host, song.DisplayTitle));
+        slip.AddView(PaperUi.Secondary(host, song.DisplayArtist));
+        row.AddView(slip, Fills());
+        var cover = new TapedClipping(host, song.DisplayAlbum, taped: true, acrossTheTop: true) { ImportantForAccessibility = ImportantForAccessibility.NoHideDescendants };
+        var size = PaperTheme.Dp(host, DesignTokens.Notebook.UpNextDp) + (2 * TapedClipping.Overhang(host));
+        cover.Window.SetArtwork(CoverCache.Get(song.ArtRef, size));
+        row.AddView(cover, new LinearLayout.LayoutParams(size, size));
+        Paste(column, row);
+    }
+
     private void BuildWorking(LinearLayout column, ChartJob.State job)
     {
+        AddSong(column, job.Track);
         var doing = new PastedSheet(host, 0.4f);
         doing.AddView(job.Problem is { } said ? PaperUi.ProblemLine(host, said) : PaperUi.StatusLine(host, ChartWords.Doing(job.Step)));
         if (job.Strokes is { } strokes)
@@ -448,7 +582,7 @@ public sealed class ChartPage
         }
 
         var steps = new PastedSheet(host, -0.3f);
-        for (var at = 0; at < ChartWords.Steps.Count; at++)
+        for (var at = job.Heard is null ? 0 : 1; at < ChartWords.Steps.Count; at++)
         {
             var row = Row();
             var state = ChartWords.State(at, job.Step);

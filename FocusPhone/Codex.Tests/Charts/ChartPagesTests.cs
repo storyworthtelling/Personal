@@ -92,8 +92,14 @@ public class ChartPagesTests
         Assert.Equal(ChartWords.TooLong, ChartWords.Row(own with { Duration = TimeSpan.FromMinutes(21) }, false, null)!.Value.Detail);
 
         var streamed = own with { Availability = TrackAvailability.Streaming };
-        Assert.Null(ChartWords.Row(streamed, false, null));
-        Assert.NotNull(ChartWords.Row(streamed, true, null)); // one already made still opens
+        Assert.Equal(("Chart this song", "Score has to listen all the way through, 4 min 5 sec, somewhere quiet"), ChartWords.Row(streamed, false, null));
+        Assert.Equal("Score has to listen all the way through, somewhere quiet", ChartWords.Row(streamed with { Duration = TimeSpan.Zero }, false, null)!.Value.Detail);
+        Assert.Equal("Score is still charting Small Rain", ChartWords.Row(streamed, false, "Small Rain")!.Value.Detail);
+        Assert.Equal(ChartWords.TooLong, ChartWords.Row(streamed with { Duration = TimeSpan.FromMinutes(21) }, false, null)!.Value.Detail);
+
+        var gone = own with { Availability = TrackAvailability.Unavailable };
+        Assert.Null(ChartWords.Row(gone, false, null));
+        Assert.NotNull(ChartWords.Row(gone, true, null)); // one already made still opens
     }
 
     [Fact]
