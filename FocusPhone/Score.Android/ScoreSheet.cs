@@ -1,5 +1,6 @@
 using Android.Content;
 using Android.Graphics;
+using Android.Graphics.Drawables;
 using Android.Views;
 using Android.Widget;
 using Codex.Domain.Charts;
@@ -19,14 +20,37 @@ internal sealed class ScoreSheet : LinearLayout
 
     private readonly WrittenScore score;
     private readonly ScoreInk ink;
+    private readonly Color hue;
     private int setFor;
+    private int bar = -1;
 
-    public ScoreSheet(Context context, WrittenScore score, float spaceDp) : base(context)
+    /// <param name="hue">The band's, as the song reaches each bar.</param>
+    public ScoreSheet(Context context, WrittenScore score, float spaceDp, Color hue) : base(context)
     {
         this.score = score;
+        this.hue = hue;
         ink = new ScoreInk(context, spaceDp * context.Resources!.DisplayMetrics!.Density);
         Orientation = Orientation.Vertical;
     }
+
+    /// <summary>Moves the band to a bar, or takes it off with -1.</summary>
+    /// <returns>The line it has just moved to, to bring onto the screen, or null while it stays on the same one.</returns>
+    public View? Follow(int bar)
+    {
+        if (bar == this.bar)
+        {
+            return null;
+        }
+
+        var before = LineOf(this.bar);
+        this.bar = bar;
+        before?.Mark(bar);
+        var line = LineOf(bar);
+        line?.Mark(bar);
+        return line == before ? null : line;
+    }
+
+    private ScoreLine? LineOf(int bar) => Enumerable.Range(0, ChildCount).Select(GetChildAt).OfType<ScoreLine>().FirstOrDefault(line => line.Holds(bar));
 
     protected override void OnMeasure(int widthMeasureSpec, int heightMeasureSpec)
     {
@@ -37,7 +61,8 @@ internal sealed class ScoreSheet : LinearLayout
             RemoveAllViewsInLayout();
             foreach (var system in ScoreEngraver.Engrave(score, width / ink.Space, ink.Measure))
             {
-                var line = new ScoreLine(Context!, system, ink, ChartPages.Spoken(score, system.From, system.Until));
+                var line = new ScoreLine(Context!, system, ink, hue, ChartPages.Spoken(score, system.From, system.Until));
+                line.Mark(bar);
                 AddViewInLayout(line, -1, new LayoutParams(ViewGroup.LayoutParams.MatchParent, (int)Math.Ceiling(system.Height * system.Scale * ink.Space))
                 {
                     TopMargin = PaperTheme.Dp(Context!, DesignTokens.Space.X2),
@@ -91,18 +116,36 @@ internal sealed class ScoreLine : View
 {
     private readonly ScoreSystem system;
     private readonly ScoreInk ink;
+    private readonly Color hue;
+    private Drawable? band;
 
-    public ScoreLine(Context context, ScoreSystem system, ScoreInk ink, string spoken) : base(context)
+    public ScoreLine(Context context, ScoreSystem system, ScoreInk ink, Color hue, string spoken) : base(context)
     {
+        this.hue = hue;
         this.system = system;
         this.ink = ink;
         ContentDescription = spoken;
+    }
+
+    public bool Holds(int bar) => bar >= system.From && bar < system.Until;
+
+    /// <summary>Puts the band behind a bar, or takes it off when the bar is on another line.</summary>
+    public void Mark(int bar)
+    {
+        band = null;
+        if (system.BandOf(bar) is { } box)
+        {
+            band = PaperUi.Highlight(Context!, hue);
+            band.SetBounds((int)(box.Left * ink.Space), (int)(box.Top * ink.Space), (int)(box.Right * ink.Space), (int)(box.Bottom * ink.Space));
+        }
+        Invalidate();
     }
 
     // The canvas is scaled to the staff, so everything is drawn at the engraver's own measures; lettering is set in
     // pixels, which keeps its shapes crisp.
     protected override void OnDraw(Canvas canvas)
     {
+        band?.Draw(canvas);
         canvas.Scale((float)system.Scale, (float)system.Scale);
         foreach (var word in system.Words)
         {

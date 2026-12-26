@@ -110,7 +110,7 @@ public class ScoreActivity : Activity
         areas =
         [
             // Playing first: Score opens on it (owner's ruling, Dec 2026).
-            new PlayingArea(this, playback, musicLibrary.ArtRefFor, musicLibrary.RadioLine, () => TurnTo(typeof(MusicArea)), sides, progressStore, chart),
+            new PlayingArea(this, playback, musicLibrary.ArtRefFor, musicLibrary.RadioLine, () => TurnTo(typeof(MusicArea)), sides, progressStore, chart, musicLibrary.Charts),
             new MusicArea(this, musicLibrary) { OpenChart = OpenChartFromMusic },
             podcasts,
             new DiscoverArea(this, musicLibrary),

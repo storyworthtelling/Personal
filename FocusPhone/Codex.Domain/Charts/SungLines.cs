@@ -6,7 +6,8 @@ namespace Codex.Domain.Charts;
 /// <param name="Chord">Which of the chart's chords.</param>
 public readonly record struct SungWord(string Text, int? Chord);
 
-public sealed record SungLine(IReadOnlyList<SungWord> Words)
+/// <param name="From">When it starts being sung, in seconds.</param>
+public sealed record SungLine(IReadOnlyList<SungWord> Words, double From = 0)
 {
     /// <summary>The line cut at its chords, each with the words sung until the next: what the page lays out.</summary>
     public IReadOnlyList<SungWord> Pieces
@@ -29,7 +30,7 @@ public sealed record SungLine(IReadOnlyList<SungWord> Words)
         }
     }
 
-    // SungWord compares by value, so a line does too.
+    // By its words alone, each compared by value.
     public bool Equals(SungLine? other) => other is not null && Words.SequenceEqual(other.Words);
 
     public override int GetHashCode() => Words.Count;
@@ -144,7 +145,7 @@ public static class SungLines
             }
         }
 
-        return [.. lines.Select((line, at) => new SungLine(Over(chart, line, onLine[at], early)))];
+        return [.. lines.Select((line, at) => new SungLine(Over(chart, line, onLine[at], early), line.From))];
     }
 
     private static List<SungWord> Over(SongChart chart, Line line, List<(int Chord, double At)> chords, double early)

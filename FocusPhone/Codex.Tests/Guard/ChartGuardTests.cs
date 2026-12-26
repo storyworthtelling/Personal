@@ -32,4 +32,15 @@ public class ChartGuardTests
     [Fact]
     public void ComingUpALevelStopsWhenTheTabTurns() =>
         Assert.Contains("while (Active == area && area.GoBack())", LogLoopSource.File("FocusPhone/Score.Android/ScoreActivity.cs"), StringComparison.Ordinal);
+
+    /// <summary>The clock that follows the song by the beat stops when Score goes to the back, on both pages that use it.</summary>
+    [Theory]
+    [InlineData("ChartPage.cs", "beat")]
+    [InlineData("PlayingArea.cs", "clock")]
+    public void FollowingStopsWhenScoreIsLeft(string file, string clock)
+    {
+        var source = LogLoopSource.File("FocusPhone/Score.Android/" + file);
+        Assert.Matches(new Regex($@"public (override )?void Pause\(\)\s*\{{[^}}]*{clock}\.Hold\(\);"), source);
+        Assert.Matches(new Regex($@"public (override )?void Resume\([^)]*\)\s*\{{[^}}]*{clock}\.Go\(\);"), source);
+    }
 }

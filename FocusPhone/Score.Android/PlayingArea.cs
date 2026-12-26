@@ -3,6 +3,7 @@ using Android.Graphics.Drawables;
 using Android.Views;
 using AndroidX.Media3.Common;
 using Codex.Domain.Audio;
+using Codex.Domain.Charts;
 using Codex.Domain.Design;
 using Codex.Domain.Music;
 using Codex.Infrastructure.Music;
@@ -18,7 +19,7 @@ namespace Score;
 /// next few taped in a row under "Up next". The transport is the bar: Back, Skip and Pause.
 ///
 /// What the mock-up left off the page is still here, behind the cover: a tap turns the clipping over to the words
-/// (lyrics following along for music, show notes for a podcast), and a long press opens a card with the whole queue,
+/// (lyrics following along for music, show notes for a podcast), another to the chords of a song that has a chart, and a long press opens a card with the whole queue,
 /// shuffle, repeat, the equalizer and choosing the art. A podcast's speed stays on the page, under where you are.
 /// </summary>
 /// <summary>The two stored queues Playing switches between, each with whether there is anything to go back to.</summary>
@@ -48,7 +49,14 @@ public sealed class PlayingArea : ScoreArea
     private Button? playPause;
     private bool builtEmpty;
 
-    private bool showingWords;
+    // The side last turned to, and the chart of the song playing, if it has one.
+    private PlayingSide wanted;
+    private readonly ChartShelf charts;
+    private readonly SongClock clock;
+    private (string? Song, int Version) chartFor = (null, -1);
+    private SongChart? songChart;
+    private (SongChart Chart, Lyrics Words, ChartPart Part, FollowAlong Follow)? following;
+    private FollowPanel? panel;
     private bool dragging;
     private string? pendingAlbumKey;
     private string? lastMediaId;
@@ -71,15 +79,20 @@ public sealed class PlayingArea : ScoreArea
     /// <param name="radioLine">"Radio from Harbour Light" while the song playing is on a radio (board 4), else null.</param>
     /// <param name="openMusic">Turns the binder to Music, from the empty page.</param>
     /// <param name="chart">A song's chart, a level below Playing.</param>
+    /// <param name="charts">The charts made so far, for the clipping's third side.</param>
     /// <param name="sides">The stored music and podcast queues the switch at the top moves between.</param>
     public PlayingArea(
         Android.App.Activity host, ScorePlayback playback, Func<string?, string?> artRefFor,
         Func<string?, string?> radioLine, Action openMusic,
-        QueueSides sides, PlaybackProgressStore progressStore, ChartPage chart)
+        QueueSides sides, PlaybackProgressStore progressStore, ChartPage chart, ChartShelf charts)
         : base(host)
     {
         this.chart = chart;
         chart.Changed += Invalidate;
+        chart.ShowChords = () => TurnTo(PlayingSide.Chords);
+        this.charts = charts;
+        clock = new SongClock(playback, time => panel?.Show(time));
+        wanted = MusicSettingsStore.PlayingSide;
         this.playback = playback;
         this.sides = sides;
         this.progressStore = progressStore;
@@ -102,9 +115,17 @@ public sealed class PlayingArea : ScoreArea
 
     public override bool GoBack() => chart.GoBack();
 
-    public override void Resume() => chart.Resume(Overlay);
+    public override void Resume()
+    {
+        chart.Resume(Overlay);
+        clock.Go();
+    }
 
-    public override void Pause() => chart.Pause();
+    public override void Pause()
+    {
+        chart.Pause();
+        clock.Hold();
+    }
 
     /// <summary>This screen <i>is</i> the current track, so the bar would only repeat it.</summary>
     public override bool ShowsNowPlayingBar => false;
@@ -131,7 +152,13 @@ public sealed class PlayingArea : ScoreArea
             return page;
         }
 
-        var edge = PaperTheme.Dp(Host, DesignTokens.Shape.ScreenEdgeDp);
+        if (Side == PlayingSide.Chords)
+        {
+            page.AddView(BuildChords(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
+            Render();
+            return page;
+        }
+
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
         column.SetPadding(0, 0, 0, PaperTheme.Dp(Host, DesignTokens.Space.X4));
 
@@ -168,7 +195,6 @@ public sealed class PlayingArea : ScoreArea
         scroll.AddView(column);
         page.AddView(scroll, new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent));
-        _ = edge;
 
         Render();
         return page;
@@ -177,6 +203,7 @@ public sealed class PlayingArea : ScoreArea
     private void ClearViews()
     {
         artwork = null;
+        panel = null;
         fromView = titleView = subtitleView = whereView = null;
         scrubber = null;
         lyricsScroll = null;
@@ -251,12 +278,12 @@ public sealed class PlayingArea : ScoreArea
         holder.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X2), 0, PaperTheme.Dp(Host, DesignTokens.Space.X3));
 
         View face;
-        if (showingWords)
+        if (Side == PlayingSide.Words)
         {
             face = playback.Kind == MediaKind.Podcast ? BuildNotes() : BuildLyrics();
             face.ContentDescription = lyrics.Timed && playback.Kind != MediaKind.Podcast
                 ? "The words. Tap a line to go to it."
-                : "The words. Tap for the cover.";
+                : PlayingSides.Said(PlayingSide.Words, words: true, songChart is not null);
         }
         else
         {
@@ -264,7 +291,7 @@ public sealed class PlayingArea : ScoreArea
             artwork = clipping.Window;
             artworkRefresh.Forget(); // a new window has nothing on it yet
             face = clipping;
-            face.ContentDescription = HasWords() ? "The cover. Tap for the words." : "The cover.";
+            face.ContentDescription = PlayingSides.Said(PlayingSide.Cover, HasWords(), songChart is not null);
         }
 
         face.Clickable = true;
@@ -276,20 +303,110 @@ public sealed class PlayingArea : ScoreArea
         return holder;
     }
 
+    /// <summary>The side on show: the one last turned to, or the nearest this song has.</summary>
+    private PlayingSide Side => PlayingSides.Shown(wanted, HasWords(), songChart is not null);
+
     private void TurnOver()
     {
-        if (!showingWords && !HasWords())
+        var next = PlayingSides.Next(Side, HasWords(), songChart is not null);
+        if (next != Side)
+        {
+            TurnTo(next);
+        }
+    }
+
+    private void TurnTo(PlayingSide side)
+    {
+        wanted = side;
+        if (side == PlayingSide.Chords || playback.Kind == MediaKind.Music)
+        {
+            MusicSettingsStore.PlayingSide = side; // the next song opens on the same side
+        }
+
+        Invalidate();
+    }
+
+    /// <summary>
+    /// The clipping's third side (the approved board 5): the chord being played, the words with their chords following
+    /// along, and where you are in the song, each on a sheet of its own.
+    /// </summary>
+    private LinearLayout BuildChords()
+    {
+        var part = MusicSettingsStore.ChartPart;
+        if (following is not { } set || set.Chart != songChart || set.Words != lyrics || set.Part != part)
+        {
+            following = set = (songChart!, lyrics, part, FollowAlong.Of(songChart!, lyrics, part));
+        }
+
+        var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        column.SetClipChildren(false);
+        var gap = PaperTheme.Dp(Host, DesignTokens.Space.X1);
+        column.SetPadding(gap, 0, gap, PaperTheme.Dp(Host, DesignTokens.Space.X4));
+        column.AddView(BuildSides());
+        fromView = PaperUi.Secondary(Host, string.Empty);
+        fromView.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X2), 0, 0);
+        column.AddView(fromView);
+
+        panel = new FollowPanel(Host, set.Follow, Tab, GoToLine, TurnOver, ShowMore);
+        column.AddView(panel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
+        clock.Follow(panel);
+
+        var sheet = new PastedSheet(Host, -0.2f);
+        sheet.AddView(BuildScrubber());
+        whereView = PaperUi.Secondary(Host, string.Empty);
+        sheet.AddView(whereView);
+        column.AddView(sheet, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent)
+        {
+            TopMargin = PaperTheme.Dp(Host, DesignTokens.Space.X3),
+        });
+        return column;
+    }
+
+    /// <summary>The chart of the song playing, read again when the song or the chart has changed.</summary>
+    private void FindTheChart(string? song)
+    {
+        var asked = (song, charts.Version);
+        if (asked == chartFor)
         {
             return;
         }
 
-        showingWords = !showingWords;
-        if (playback.Kind == MediaKind.Music)
+        var moved = chartFor.Song != song;
+        chartFor = asked;
+        if (song is null || playback.Kind != MediaKind.Music || !charts.Has(song))
         {
-            MusicSettingsStore.PlayingShowsWords = showingWords; // the next song opens on the same side
+            songChart = null;
+            return;
         }
 
-        Invalidate();
+        if (moved)
+        {
+            songChart = null; // never the last song's
+        }
+        _ = Task.Run(() =>
+        {
+            SongChart? found = null;
+            try
+            {
+                found = charts.Load(song);
+            }
+            catch (Exception e)
+            {
+                AudioDiagnostics.LogWarning("Chart", "Opening a chart to follow failed", e);
+            }
+
+            Host.RunOnUiThread(() =>
+            {
+                if (chartFor == asked)
+                {
+                    songChart = found;
+                    if (!chart.IsOpen)
+                    {
+                        Invalidate();
+                    }
+                }
+            });
+        });
     }
 
     private bool HasWords() =>
@@ -398,9 +515,9 @@ public sealed class PlayingArea : ScoreArea
             actions.Add(row);
         }
 
-        if (HasWords())
+        foreach (var side in Enum.GetValues<PlayingSide>().Where(side => side != Side && PlayingSides.Shown(side, HasWords(), songChart is not null) == side))
         {
-            actions.Add(new CardAction(showingWords ? "Show the cover" : "Show the words", TurnOver));
+            actions.Add(new CardAction($"Show the {PlayingSides.Name(side)}", () => TurnTo(side)));
         }
 
         if (playback.Queued().Count > 1)
@@ -591,9 +708,7 @@ public sealed class PlayingArea : ScoreArea
         lyrics = found;
         if (!found.IsEmpty)
         {
-            // The side last shown is remembered: a song opens on its words once they arrive.
-            showingWords = showingWords || LyricsPage.OpensOnWords(MusicSettingsStore.PlayingShowsWords, found);
-            Invalidate(); // the switch's third segment has just become live
+            Invalidate(); // a song opens on the side last turned to once it has it
         }
     }
 
@@ -605,7 +720,7 @@ public sealed class PlayingArea : ScoreArea
         }
 
         Render();
-        if (showingWords && playback.Kind != MediaKind.Podcast)
+        if (Side == PlayingSide.Words && playback.Kind != MediaKind.Podcast)
         {
             LightTheLine();
         }
@@ -630,7 +745,7 @@ public sealed class PlayingArea : ScoreArea
         if (mediaId != lastMediaId)
         {
             lastMediaId = mediaId;
-            showingWords = false;
+            wanted = playback.Kind == MediaKind.Music ? MusicSettingsStore.PlayingSide : PlayingSide.Cover;
 
             // New track, new words. Cleared before the fetch so the cover does not offer the last song's lyrics.
             lyrics = Lyrics.None;
@@ -640,22 +755,27 @@ public sealed class PlayingArea : ScoreArea
                 _ = LoadLyricsAsync(mediaId);
             }
 
+            FindTheChart(mediaId);
             Invalidate();
             return;
         }
 
-        if (titleView is null)
+        FindTheChart(mediaId);
+        if (fromView is null)
         {
             return;
         }
 
         var metadata = controller.MediaMetadata;
-        fromView!.Text = PlayingWords.From(metadata?.AlbumTitle?.ToString()) ?? string.Empty;
+        fromView.Text = PlayingWords.From(metadata?.AlbumTitle?.ToString()) ?? string.Empty;
         fromView.Visibility = fromView.Text!.Length > 0 ? ViewStates.Visible : ViewStates.Gone;
-        titleView.Text = metadata?.Title?.ToString() ?? string.Empty;
-        subtitleView!.Text = Join(metadata?.Artist?.ToString(), metadata?.AlbumTitle?.ToString());
+        if (titleView is not null)
+        {
+            titleView.Text = metadata?.Title?.ToString() ?? string.Empty;
+            subtitleView!.Text = Join(metadata?.Artist?.ToString(), metadata?.AlbumTitle?.ToString());
+        }
 
-        if (!showingWords)
+        if (artwork is not null)
         {
             RenderArtwork();
         }

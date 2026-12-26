@@ -33,6 +33,12 @@ public sealed record BeatGrid(IReadOnlyList<double> Beats, int BeatsInBar, bool 
         }
         return low + ((time - Beats[low]) / (Beats[low + 1] - Beats[low]));
     }
+
+    /// <summary>How early, in seconds, a player's clock may be and still have reached a beat.</summary>
+    internal const double AHair = 0.02;
+
+    /// <summary>The beat being played, or -1 before the first. The last one holds to the end.</summary>
+    public int BeatAt(double time) => Math.Clamp((int)Math.Floor(PlaceOf(time + AHair)), -1, Math.Max(0, (Bars * BeatsInBar) - 1));
 }
 
 /// <summary>

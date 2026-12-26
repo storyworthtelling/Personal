@@ -24,6 +24,7 @@ public static class MusicSettingsStore
     private const string AlbumsStraightThroughKey = "albumsStraightThrough";
     private const string CrossfadePodcastsKey = "crossfadePodcasts";
     private const string PlayingShowsWordsKey = "playingShowsWords";
+    private const string PlayingSideKey = "playingSide";
     private const string ChartPartKey = "chartPart";
     private const string TabletPartsKey = "tabletParts";
 
@@ -116,13 +117,13 @@ public static class MusicSettingsStore
     }
 
     /// <summary>
-    /// Whether Playing's clipping was last turned over to the words (the Score card's board 1), so the next song opens
-    /// on its words once they arrive. Off to start.
+    /// The side Playing's clipping was last turned to, so the next song opens on the same one once it arrives. The cover
+    /// to start.
     /// </summary>
-    public static bool PlayingShowsWords
+    public static Codex.Domain.Music.PlayingSide PlayingSide
     {
-        get => Preferences.GetBoolean(PlayingShowsWordsKey, false);
-        set => Preferences.Edit()!.PutBoolean(PlayingShowsWordsKey, value)!.Apply();
+        get => Codex.Domain.Music.PlayingSides.Read(Preferences.GetString(PlayingSideKey, null), Preferences.GetBoolean(PlayingShowsWordsKey, false));
+        set => Preferences.Edit()!.PutString(PlayingSideKey, value.ToString())!.Apply();
     }
 
     /// <summary>When the Taste Profile was last refreshed, so the app throttles the Claude refine.</summary>
