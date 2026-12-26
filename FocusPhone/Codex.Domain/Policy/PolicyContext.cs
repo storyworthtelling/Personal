@@ -45,7 +45,10 @@ public record PolicyContext(
     // The sign-in sites the owner added in Admin mode (SignInSites): a bank's own sign-in page, say, which
     // Plaid sends Chrome to. Kept on the phone, never in code, since which banks the household uses is not
     // the public repository's to say.
-    IReadOnlyList<string>? SignInSites = null)
+    IReadOnlyList<string>? SignInSites = null,
+    // The apps hidden for now for being opened and closed within ten seconds (HiddenForNow.Blocked), suspended
+    // until they are back. Admin mode doesn't release one; Settings does, after five minutes.
+    IReadOnlySet<string>? HiddenForNowPackages = null)
 {
     // Every first-party app the owner ships lives under this namespace. Anything
     // matching it is known-good: the categorizer clears it outright so a

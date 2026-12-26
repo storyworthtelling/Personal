@@ -220,6 +220,10 @@ public class HomeActivity : Activity
         base.OnResume();
         // Home coming to the front while a locked hand-off runs is Home pressed: the way out (D288).
         LockedSessionController.OnHome(this);
+        // Before the scene is drawn: what was left within ten seconds is worked out behind it and redraws the shelf.
+        HiddenForNowWatch.Changed += OnHiddenForNowChanged;
+        HiddenForNowWatch.Look(this);
+        UpdateUsageAccessNotice();
         ReloadScene();
         UpdateClock();
         // Google turned the background sign-in away: say so behind the fold (audit 11 §4).
@@ -249,6 +253,7 @@ public class HomeActivity : Activity
     protected override void OnPause()
     {
         base.OnPause();
+        HiddenForNowWatch.Changed -= OnHiddenForNowChanged;
         UnregisterReceiver(timeTickReceiver);
         UnregisterReceiver(notificationsReceiver);
         UnregisterReceiver(uninstallReceiver);
@@ -320,6 +325,26 @@ public class HomeActivity : Activity
         var scene = new ShelfSceneBuilder(this).Build(catalog, home);
         shelf!.SetScene(scene);
     }
+
+    private void OnHiddenForNowChanged() => RunOnUiThread(() =>
+    {
+        if (!IsFinishing)
+        {
+            ReloadScene();
+        }
+    });
+
+    // Without usage access nothing is ever hidden, and nothing else would say so.
+    private void UpdateUsageAccessNotice() => DogEar.SetNotice(this, root!, UsageAccessNotice, HiddenForNowWatch.HasAccess(this)
+        ? null
+        : new DogEar.Notice(
+            "Flyleaf needs usage access.",
+            "It’s how Flyleaf sees that an app was opened and closed within ten seconds. Until you allow it, no app is hidden.",
+            DogEar.Hues.Caution,
+            "Allow",
+            () => HiddenForNowWatch.OpenAccessSettings(this)));
+
+    private const string UsageAccessNotice = "usage-access";
 
     private void UpdateClock() => shelf?.SetTime(DateTime.Now.TimeOfDay);
 

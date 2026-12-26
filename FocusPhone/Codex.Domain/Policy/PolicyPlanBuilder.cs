@@ -67,6 +67,12 @@ public static class PolicyPlanBuilder
         suspended.UnionWith(ownerBlocked);
         // The approved-apps rule (AppAllowlist): an app the owner has not approved is held until Admin mode approves it.
         suspended.UnionWith(context.UnapprovedPackages ?? new HashSet<string>(StringComparer.Ordinal));
+        // An app hidden for now is suspended until it's back (owner's ruling, Dec 2026), so a link, Gemini or the
+        // Play Store can't open it either.
+        var hiddenForNow = (context.HiddenForNowPackages ?? new HashSet<string>(StringComparer.Ordinal))
+            .Where(package => package != context.SystemRecentsPackage)
+            .ToHashSet(StringComparer.Ordinal);
+        suspended.UnionWith(hiddenForNow);
         // A timed release (a title's window, Entertainment block) lifts the hold on its one service for
         // that window only: it leaves the suspend set here, and the release pass un-suspends it.
         suspended.ExceptWith(context.TimedReleasedPackages ?? new HashSet<string>(StringComparer.Ordinal));
@@ -108,6 +114,7 @@ public static class PolicyPlanBuilder
         {
             runnable.Add(recents);
         }
+        runnable.ExceptWith(hiddenForNow);
         suspended.ExceptWith(runnable);
 
         // READ_SMS and READ_CALL_LOG are hard-restricted: the installer only

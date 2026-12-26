@@ -9,6 +9,11 @@ using Android;
 // Play), so QUERY_ALL_PACKAGES is unrestricted here.
 [assembly: UsesPermission(Manifest.Permission.QueryAllPackages)]
 
+// Usage access: which app came to the front and when, for the apps hidden for being opened and closed within ten
+// seconds (HiddenForNowWatch), and the time spent in each, for the spines' widths (UsageStatsReader). Declaring it only
+// lists Flyleaf under Usage access; the owner allows it there once, since not even a device owner can grant it.
+[assembly: UsesPermission(Manifest.Permission.PackageUsageStats)]
+
 // RestrictedBrowserActivity hosts the device's only WebView; without INTERNET
 // every page load fails at the network layer with net::ERR_CACHE_MISS.
 [assembly: UsesPermission(Manifest.Permission.Internet)]

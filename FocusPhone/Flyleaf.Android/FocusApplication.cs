@@ -31,6 +31,8 @@ public class FocusApplication : Application
         LockedSessionController.EndStaleAtStart(this);
         // A timed release the reboot cut short gets its alarm back, so its service is closed at its end (Entertainment block).
         TimedReleaseController.OnProcessStart(this);
+        // An app hidden for now whose alarm a reboot lost gets it back.
+        HiddenForNowWatch.OnProcessStart(this);
         UpdateService.Schedule(this);
         // Hardcover gets the vault passphrase once it is installed (H25), so it can read the lockdown file.
         HardcoverHandover.Offer(this);

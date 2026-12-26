@@ -145,4 +145,16 @@ public class ShelfComposerTests
         Assert.Equal(SpineSizing.Size.Broad, busy.Size);
         Assert.Equal(SpineSizing.Size.Slim, quiet.Size);
     }
+
+    [Fact]
+    public void AFeaturedBookHiddenForNow_LeavesNoGap_AndTheHomeKeepsItsShelves()
+    {
+        var gone = Home.Packages.Take(2).ToHashSet();
+
+        var shelves = ShelfComposer.Compose(Home, new TrayModel([], [], []), NoUsage, gone).Where(s => s.Home).Skip(1).ToList();
+
+        Assert.Equal(Home.Packages.Skip(2), shelves.SelectMany(s => s.Entries).Select(e => e.Key));
+        Assert.Equal(3, shelves.Count);
+        Assert.Empty(shelves[^1].Entries);
+    }
 }

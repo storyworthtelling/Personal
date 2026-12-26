@@ -310,7 +310,7 @@ internal static class LockedSessionController
     }
 
     // The phone app must stay allowed so an incoming call can still surface over a locked task.
-    private static IReadOnlyList<string> DialerPackages(Context context)
+    internal static IReadOnlyList<string> DialerPackages(Context context)
     {
         var telecom = (TelecomManager?)context.GetSystemService(Context.TelecomService);
         return new[] { telecom?.DefaultDialerPackage, telecom?.SystemDialerPackage }
