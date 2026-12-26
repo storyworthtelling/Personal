@@ -14,7 +14,7 @@ public static class HomeNeeds
         "done at home. Watering plants, taking bins out, cleaning, laundry, feeding a pet and anything done to the house, " +
         "yard or car at home are true. Reading, exercise, vitamins, phone calls, messages, paying a bill and anything a " +
         "person can do from a hotel are false. Reply with only JSON of the form {\"1\": true, \"2\": false}, using the numbers " +
-        "given. Leave a number out when you cannot tell.";
+        "given. Leave a number out when you aren’t sure.";
 
     public static string Ask(IReadOnlyList<string> titles) =>
         string.Join('\n', titles.Select((title, index) => $"{index + 1}. {title.ReplaceLineEndings(" ")}"));
