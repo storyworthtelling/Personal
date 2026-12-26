@@ -29,6 +29,7 @@ public sealed class ComingUpRunTests : IDisposable
     private readonly ChoreFile chores;
     private readonly ComingUpFile file;
     private IReadOnlyList<ContactBirthday>? contacts = [];
+    private IReadOnlyList<PostAsk> asks = [];
 
     public ComingUpRunTests()
     {
@@ -77,7 +78,7 @@ public sealed class ComingUpRunTests : IDisposable
                 EveryoneCalendars = ["family"],
             }),
             Options.Create(new InstallOptions())),
-        reader.Object, store, chores, file, () => People, () => "alex", () => contacts);
+        reader.Object, store, chores, file, () => People, () => "alex", () => contacts, () => asks);
 
     [Fact]
     public async Task AMorningLeavesItsLinesAndAsksForTheGiftsOnce()
@@ -136,6 +137,26 @@ public sealed class ComingUpRunTests : IDisposable
 
         Assert.Equal(1, result.GiftsGone);
         Assert.DoesNotContain((await chores.ReadAsync(default)).Chores, chore => chore.Task.Title == "Get a gift for Casey");
+    }
+
+    [Fact]
+    public async Task ASlipFromSchoolMailGoesOnThisPhonesTasksAndItsEventIsSaidWithoutAsking()
+    {
+        asks = [new PostAsk("a1", "e1", "Bridge build night", Today.AddDays(6), "Sign the bridge night slip", null, "school")];
+        Reads(Event("e1", "Bridge build night", 6, "riley-cal"));
+
+        var result = await Run().RunAsync(Today, default);
+
+        Assert.Equal("Sign the bridge night slip", Assert.Single(store.All()).Title);
+        Assert.Empty((await chores.ReadAsync(default)).Chores.Where(chore => chore.Task.Title.StartsWith("Sign", StringComparison.Ordinal)));
+        Assert.Contains(file.For(Today, 6), line => line.Text.StartsWith("Bridge build night", StringComparison.Ordinal));
+        reader.Verify(r => r.ReadAsync(It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Equal((1, 0), (result.AsksMade, result.AsksGone));
+        Assert.DoesNotContain("ridge", result.LogLine(), StringComparison.Ordinal);
+
+        Reads();
+        Assert.Equal(1, (await Run().RunAsync(Today, default)).AsksGone);
+        Assert.Empty(store.All());
     }
 
     private sealed class Store : ITaskStore

@@ -24,7 +24,7 @@ namespace Codex.Infrastructure.Email;
 /// </summary>
 public sealed class MailReadingClient
 {
-    private const int MaxTokens = 900;
+    private const int MaxTokens = 1500;
 
     // Bodies are truncated hard. The kind of a message and any date in it are decided in
     // the first screenful; the rest is signature, quoted history and legal boilerplate,
@@ -36,6 +36,7 @@ public sealed class MailReadingClient
         "Reply with ONLY a JSON object: {\"kind\":string,\"events\":[{\"title\":string,\"startsOn\":\"YYYY-MM-DD\"," +
         "\"startsAt\":\"HH:MM\",\"endsAt\":\"HH:MM\",\"endsOn\":\"YYYY-MM-DD\",\"location\":string,\"who\":string," +
         "\"repeat\":{\"every\":\"week\"|\"day\",\"days\":[\"MO\",\"TU\",\"WE\",\"TH\",\"FR\",\"SA\",\"SU\"],\"until\":\"YYYY-MM-DD\",\"count\":number}," +
+        "\"asks\":[{\"do\":string,\"by\":\"YYYY-MM-DD\"}],\"school\":boolean," +
         "\"confidence\":\"high\"|\"medium\"|\"low\"}]}. " +
         "kind is exactly one of: human, marketing, newsletter, bill, transactional. " +
         "human = written by a person to this person, including a person writing on behalf of a business. " +
@@ -47,6 +48,11 @@ public sealed class MailReadingClient
         "Omit startsAt for an all-day occasion, and omit endsAt, endsOn, location and who when the message does not say. " +
         "Use repeat only when the message states a series (weekly practice), with the weekdays it names, and give until or count only if it does. " +
         "who is the person or team the message says it concerns, in the message's own words. " +
+        "asks is what the message says a parent must do before the occasion for a child's school, class, team or club: a form or slip to sign and return, " +
+        "money to send, something particular to bring or wear. Each do is a short task in plain words that stands on its own ('Sign the museum trip slip', " +
+        "'Find a white shirt for the concert'), with no date in it, and by is the day it is due back only if the message says one. " +
+        "A slip or a thing to bring belongs in the asks of the occasion it is for, not in an event of its own. Leave asks out when nothing is asked: " +
+        "coming along, being on time and saying whether you are coming are not asks. school is true only when a school or daycare sent the message. " +
         "confidence is high only when the date and the time are both stated outright. No prose outside the JSON.";
 
     private readonly ClaudeMessagesClient claude;

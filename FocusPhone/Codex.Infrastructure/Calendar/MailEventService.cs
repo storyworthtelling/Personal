@@ -95,7 +95,7 @@ public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffse
         trail?.Invoke(
             outcomes.Any(outcome => outcome.Result == EventResult.Failed),
             $"POST EVENTS read: events={events.Count} created={Count(outcomes, EventResult.Created)} updated={Count(outcomes, EventResult.Updated)} " +
-            $"same={Count(outcomes, EventResult.Unchanged)} asked={Count(outcomes, EventResult.NeedsConfirmation)} nowhere={Count(outcomes, EventResult.NoCalendar)} failed={Count(outcomes, EventResult.Failed)}");
+            $"same={Count(outcomes, EventResult.Unchanged)} asked={Count(outcomes, EventResult.NeedsConfirmation)} nowhere={Count(outcomes, EventResult.NoCalendar)} failed={Count(outcomes, EventResult.Failed)} asks={events.Sum(item => item.Asks.Count)}");
         return new MailEventRun(book.Prune(now), outcomes);
     }
 
@@ -182,7 +182,7 @@ public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffse
                     var id = await calendar.InsertAsync(calendarId, create.Event, create.Slot, household.Zone, cancellation);
                     var created = NewId();
                     var after = new EventSnapshot(item.Title, slot.AllDay, slot.Start, slot.End, item.Location, item.Repeat?.Rule(slot.AllDay, household.Zone));
-                    return (book.Record(new ChangeEntry(created, now, ChangeKind.Created, calendarId, id, message.SourceId, null, after, false)),
+                    return (PostAsks.Note(book, message.SourceId, calendarId, id, item).Record(new ChangeEntry(created, now, ChangeKind.Created, calendarId, id, message.SourceId, null, after, false)),
                         new EventOutcome(EventResult.Created, item.Title, item.StartsOn, calendarId, created));
 
                 case EventDecision.Update update:
@@ -191,12 +191,15 @@ public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffse
                     var changed = NewId();
                     var before = new EventSnapshot(update.Existing.Title, update.Existing.AllDay, update.Existing.Start, update.Existing.End, update.Existing.Location, null);
                     var result = new EventSnapshot(update.Title ?? update.Existing.Title, update.Slot.AllDay, update.Slot.Start, update.Slot.End, update.Location ?? update.Existing.Location, null);
-                    return (book.Record(new ChangeEntry(changed, now, ChangeKind.Updated, calendarId, update.Existing.Id, message.SourceId, before, result, false)),
+                    return (PostAsks.Note(book, message.SourceId, calendarId, update.Existing.Id, item).Record(new ChangeEntry(changed, now, ChangeKind.Updated, calendarId, update.Existing.Id, message.SourceId, before, result, false)),
                         new EventOutcome(EventResult.Updated, item.Title, item.StartsOn, calendarId, changed));
 
                 case EventDecision.Confirm confirm:
                     var ask = new PendingEvent(NewId(), message.SourceId, now, calendarId, confirm.Existing?.Id, confirm.Reason, item);
                     return (book.AddPending(ask), new EventOutcome(EventResult.NeedsConfirmation, item.Title, item.StartsOn, calendarId, null));
+
+                case EventDecision.NoChange same:
+                    return (PostAsks.Note(book, message.SourceId, calendarId, same.Existing.Id, item), new EventOutcome(EventResult.Unchanged, item.Title, item.StartsOn, calendarId, null));
 
                 default:
                     return (book, new EventOutcome(EventResult.Unchanged, item.Title, item.StartsOn, calendarId, null));

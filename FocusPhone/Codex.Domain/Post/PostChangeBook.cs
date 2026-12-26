@@ -41,6 +41,12 @@ public sealed record PostChangeBook(
     public static readonly TimeSpan Keep = TimeSpan.FromDays(90);
     public static readonly TimeSpan KeepAsks = TimeSpan.FromDays(60);
 
+    /// <summary>How long after its day an event's asks are kept: it may yet be moved.</summary>
+    public static readonly TimeSpan KeepNotes = TimeSpan.FromDays(30);
+
+    /// <summary>What the messages asked for beside each event (<see cref="PostAsks"/>).</summary>
+    public IReadOnlyList<EventNote> Notes { get; init; } = [];
+
     public static PostChangeBook Empty { get; } = new([], new Dictionary<string, DateTimeOffset>(), []);
 
     public PostChangeBook Record(ChangeEntry entry) => this with { Entries = [.. Entries, entry] };
@@ -54,8 +60,18 @@ public sealed record PostChangeBook(
 
     public PostChangeBook Resolve(string pendingId) => this with { Pending = Pending.Where(item => item.Id != pendingId).ToList() };
 
-    public PostChangeBook MarkUndone(string changeId) =>
-        this with { Entries = Entries.Select(entry => entry.Id == changeId ? entry with { Undone = true } : entry).ToList() };
+    /// <summary>A change taken back takes with it what its message asked for.</summary>
+    public PostChangeBook MarkUndone(string changeId)
+    {
+        var undone = Entries.FirstOrDefault(entry => entry.Id == changeId);
+        return this with
+        {
+            Entries = Entries.Select(entry => entry.Id == changeId ? entry with { Undone = true } : entry).ToList(),
+            Notes = undone is null
+                ? Notes
+                : Notes.Where(note => note.CalendarId != undone.CalendarId || note.EventId != undone.EventId || note.SourceId != undone.SourceId).ToList(),
+        };
+    }
 
     public UndoPlan? PlanUndo(string changeId)
     {
@@ -70,10 +86,13 @@ public sealed record PostChangeBook(
             : new UndoPlan.Restore(entry.CalendarId, entry.EventId, entry.Before);
     }
 
-    public PostChangeBook Prune(DateTimeOffset now) => new(
-        Entries.Where(entry => now - entry.At <= Keep).TakeLast(MaxEntries).ToList(),
-        Seen.Where(pair => now - pair.Value <= Keep).ToDictionary(pair => pair.Key, pair => pair.Value),
-        Pending.Where(ask => now - ask.At <= KeepAsks).ToList());
+    public PostChangeBook Prune(DateTimeOffset now) => this with
+    {
+        Entries = Entries.Where(entry => now - entry.At <= Keep).TakeLast(MaxEntries).ToList(),
+        Seen = Seen.Where(pair => now - pair.Value <= Keep).ToDictionary(pair => pair.Key, pair => pair.Value),
+        Pending = Pending.Where(ask => now - ask.At <= KeepAsks).ToList(),
+        Notes = Notes.Where(note => note.On.AddDays(KeepNotes.Days) >= DateOnly.FromDateTime(now.DateTime)).ToList(),
+    };
 }
 
 public static class PostChangeBookCodec

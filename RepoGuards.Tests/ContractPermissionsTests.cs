@@ -29,6 +29,7 @@ public partial class ContractPermissionsTests
     private const string FromPlate = "com.storyworthtelling.focusphone.communication.SEND_FROM_PLATE";
     private const string PostUndo = "com.storyworthtelling.focusphone.communication.RECEIVE_POST_UNDO";
     private const string PostAdded = "com.storyworthtelling.dailyloader.RECEIVE_POST_ADDED";
+    private const string PostAsks = "com.storyworthtelling.dailyloader.RECEIVE_POST_ASKS";
     private const string Newsletters = "com.storyworthtelling.dailyloader.RECEIVE_NEWSLETTERS";
     private const string PostWork = "com.storyworthtelling.dailyloader.RECEIVE_POST_WORK";
     private const string CallerBrief = "com.storyworthtelling.focusphone.communication.CALLER_BRIEF";
@@ -70,6 +71,8 @@ public partial class ContractPermissionsTests
         (Post, "PostAddedContract.Permission", PostAdded),
         (Foreword, "ForewordIdentity.PostAddedPermission", PostAdded),
         (Index, "ForewordListContract.Permission", PostAdded),
+        (Post, "PostAsksContract.Permission", PostAsks),
+        (Foreword, "ForewordIdentity.PostAsksPermission", PostAsks),
         (Post, "NewsletterContract.Permission", Newsletters),
         (Foreword, "ForewordIdentity.NewsletterPermission", Newsletters),
         (Post, "MessageWorkContract.Permission", PostWork),
@@ -230,9 +233,9 @@ public partial class ContractPermissionsTests
         // newsletters) and Post (one) receive; Foreword sends too. The caller brief adds a sender and a receiver at each end:
         // Flyleaf's courier and reply receiver, Post's receiver (which answers, so it sends too). A message turned into a task or
         // a chore adds Post's courier and Foreword's receiver. The vault hand-over to Hardcover adds Flyleaf's courier and
-        // Hardcover's receiver.
-        Assert.Equal(15, senders);
-        Assert.Equal(14, receivers);
+        // Hardcover's receiver. What mail and flyers ask for adds Post's courier and Foreword's receiver.
+        Assert.Equal(16, senders);
+        Assert.Equal(15, receivers);
     }
 
     /// <summary>Post's list for Foreword is pinned on every name, not only the permission: package, receiver class, action and the permission.</summary>
@@ -249,6 +252,11 @@ public partial class ContractPermissionsTests
             ("ForewordListContract.Receiver", "ForewordIdentity.PostAddedReceiver"),
             ("ForewordListContract.Action", "ForewordIdentity.PostAddedAction"),
             ("ForewordListContract.Permission", "ForewordIdentity.PostAddedPermission"),
+            ("PostAsksContract.Package", "ForewordIdentity.ApplicationId"),
+            ("PostAsksContract.Receiver", "ForewordIdentity.PostAsksReceiver"),
+            ("PostAsksContract.Action", "ForewordIdentity.PostAsksAction"),
+            ("PostAsksContract.Permission", "ForewordIdentity.PostAsksPermission"),
+            ("PostAsksContract.AsksExtra", "ForewordIdentity.PostAsksExtra"),
             ("NewsletterContract.Package", "ForewordIdentity.ApplicationId"),
             ("NewsletterContract.Receiver", "ForewordIdentity.NewsletterReceiver"),
             ("NewsletterContract.Action", "ForewordIdentity.NewsletterAction"),

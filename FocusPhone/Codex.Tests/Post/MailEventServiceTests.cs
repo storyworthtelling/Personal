@@ -279,7 +279,7 @@ public class MailEventServiceTests
         await service.ApplyAsync(PostChangeBook.Empty, Message(), [Event("Secret recital")], Household);
 
         var line = Assert.Single(lines).Line;
-        Assert.Equal("POST EVENTS read: events=1 created=1 updated=0 same=0 asked=0 nowhere=0 failed=0", line);
+        Assert.Equal("POST EVENTS read: events=1 created=1 updated=0 same=0 asked=0 nowhere=0 failed=0 asks=0", line);
     }
 
     [Fact]

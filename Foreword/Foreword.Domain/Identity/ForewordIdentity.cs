@@ -28,6 +28,16 @@ public static class ForewordIdentity
 
     public const string PostAddedReceiver = ApplicationId + ".PostAddedReceiver";
 
+    /// <summary>What Post found asked for in school mail and flyers: Post sends its whole list, <c>PostAsksReceiver</c> keeps it. Pinned equal to Post's own constants by RepoGuards.</summary>
+    public const string PostAsksPermission = ApplicationId + ".RECEIVE_POST_ASKS";
+
+    public const string PostAsksAction = ApplicationId + ".action.POST_ASKS";
+
+    public const string PostAsksReceiver = ApplicationId + ".PostAsksReceiver";
+
+    // not copy: the wire name of the one extra, a JSON list
+    public const string PostAsksExtra = "asks";
+
     /// <summary>Post's newsletters for the morning brief: Post sends, <c>NewsletterReceiver</c> keeps and answers. Pinned equal to Post's own constants by RepoGuards.</summary>
     public const string NewsletterPermission = ApplicationId + ".RECEIVE_NEWSLETTERS";
 

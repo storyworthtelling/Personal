@@ -13,6 +13,9 @@ public sealed record HeardOf(DateOnly On, DateOnly Heard, DateOnly? Said = null)
 /// <summary>A gift task already made, so one deleted or checked off is never made again.</summary>
 public sealed record GiftMade(string Source, string TaskId, string? Person, DateOnly On);
 
+/// <summary>A task already made of something Post found asked for, so one deleted or checked off is never made again.</summary>
+public sealed record AskMade(string Id, DateOnly On);
+
 /// <summary>
 /// What is coming up and what has been said of it, on this phone. A thing is said once a week ahead and again on the day;
 /// one heard of later than that is said the next morning, marked just added (the owner's approved board 4).
@@ -34,6 +37,8 @@ public sealed record ComingUpBook
 
     public IReadOnlyList<GiftMade> Gifts { get; init; } = [];
 
+    public IReadOnlyList<AskMade> Asks { get; init; } = [];
+
     /// <summary>What Claude said of each title asked about: whether it is a school event.</summary>
     public IReadOnlyDictionary<string, bool> Judged { get; init; } = new Dictionary<string, bool>();
 
@@ -54,6 +59,7 @@ public sealed record ComingUpBook
             Found = found,
             Known = known,
             Gifts = [.. Gifts.Where(gift => gift.On >= today.AddDays(-KeepDays))],
+            Asks = [.. Asks.Where(ask => ask.On >= today.AddDays(-KeepDays))],
         };
     }
 

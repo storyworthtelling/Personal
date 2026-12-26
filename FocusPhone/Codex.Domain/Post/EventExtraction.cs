@@ -73,6 +73,12 @@ public sealed record ExtractedEvent(
     string? Who,
     EventConfidence Confidence)
 {
+    /// <summary>What it asks a parent to do beforehand: a slip to sign, a thing to bring.</summary>
+    public IReadOnlyList<EventAsk> Asks { get; init; } = [];
+
+    /// <summary>A school or daycare sent or holds it, by the reader's word.</summary>
+    public bool School { get; init; }
+
     public bool AllDay => StartsAt is null;
 
     public ProposedEvent AsProposal() => new(Title, StartsOn, StartsAt);
@@ -158,7 +164,11 @@ public static class EventExtraction
 
         return new ExtractedEvent(
             title, startsOn, startsAt, endsAt, endsOn,
-            Clean(Text(item, "location")), ReadRepeat(item, startsOn), Clean(Text(item, "who")), ReadConfidence(item));
+            Clean(Text(item, "location")), ReadRepeat(item, startsOn), Clean(Text(item, "who")), ReadConfidence(item))
+        {
+            Asks = EventAsk.ReadAll(item, sent, endsOn ?? startsOn),
+            School = item.TryGetProperty("school", out var school) && school.ValueKind == JsonValueKind.True,
+        };
     }
 
     private static EventRepeat? ReadRepeat(JsonElement item, DateOnly startsOn)
