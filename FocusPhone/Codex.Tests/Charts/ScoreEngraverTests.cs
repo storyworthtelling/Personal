@@ -128,6 +128,17 @@ public class ScoreEngraverTests
     }
 
     [Fact]
+    public void NoWordRunsIntoABarLine()
+    {
+        var bar = Lettered([], [new(0, "strength", false), new(12, "through", false)], new(0, 12, [68]), new(12, 4, [70]));
+        foreach (var system in Engrave(Score([.. Enumerable.Repeat(bar, 9)])))
+        {
+            var words = system.Words.Where(word => word.Kind == ScoreLettering.Word).ToList();
+            Assert.All(system.Bars.SkipLast(1), drawn => Assert.DoesNotContain(words, word => word.X < drawn.Right && word.X + Measure(word.Text, word.Kind) > drawn.Right));
+        }
+    }
+
+    [Fact]
     public void NotesAStepApartSitEitherSideOfTheStem()
     {
         var heads = Engrave(Score(Bar(new StruckNotes(0, 4, [68, 70]))))[0].Signs.Where(sign => sign.Sign == MusicSign.BlackHead).ToList();

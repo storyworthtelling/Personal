@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The native heads' end of the reMarkable: pairing, its place in the vault, the send, and the pairing rows in Settings.
+       Apart from Codex.Ui.Android so that the heads that send nothing don't ship the document library. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>34</SupportedOSPlatformVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Codex.Tablet</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Codex.Ui.Android\Codex.Ui.Android.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Paper\Storyworthtelling.Paper.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -25,6 +25,7 @@ public static class MusicSettingsStore
     private const string CrossfadePodcastsKey = "crossfadePodcasts";
     private const string PlayingShowsWordsKey = "playingShowsWords";
     private const string ChartPartKey = "chartPart";
+    private const string TabletPartsKey = "tabletParts";
 
     private static ISharedPreferences Preferences =>
         global::Android.App.Application.Context.GetSharedPreferences(PreferencesName, FileCreationMode.Private)!;
@@ -46,6 +47,15 @@ public static class MusicSettingsStore
     {
         get => Enum.TryParse<Codex.Domain.Charts.ChartPart>(Preferences.GetString(ChartPartKey, null), out var part) ? part : default;
         set => Preferences.Edit()!.PutString(ChartPartKey, value.ToString())!.Apply();
+    }
+
+    /// <summary>The parts of a chart last sent to the reMarkable, ticked again next time; null before the first.</summary>
+    public static IReadOnlyList<Codex.Domain.Charts.TabletPart>? TabletParts
+    {
+        get => Preferences.GetString(TabletPartsKey, null)?.Split(',')
+            .Select(name => Enum.TryParse<Codex.Domain.Charts.TabletPart>(name, out var part) ? part : (Codex.Domain.Charts.TabletPart?)null)
+            .OfType<Codex.Domain.Charts.TabletPart>().ToList();
+        set => Preferences.Edit()!.PutString(TabletPartsKey, value is null ? null : string.Join(',', value))!.Apply();
     }
 
     /// <summary>Listening Genius kill switch. On by default — the owner asked for the feature; off stops

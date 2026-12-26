@@ -66,9 +66,8 @@ internal sealed class KeyboardView : View
 /// <summary>A guitar chord's diagram: six strings, four frets, a dot for each finger and the fret it starts at when that isn't the nut.</summary>
 internal sealed class FretView : View
 {
-    public const int WidthDp = 74;
-    public const int HeightDp = 84;
-    private const int FretsShown = 4;
+    public const int WidthDp = (int)FretDiagram.Width;
+    public const int HeightDp = (int)FretDiagram.Height;
 
     private readonly GuitarShape shape;
     private readonly float unit;
@@ -96,11 +95,10 @@ internal sealed class FretView : View
 
     protected override void OnDraw(Canvas canvas)
     {
-        // The board's own drawing, scaled to the view: strings across, frets down, room above for the open rings.
         var scale = Math.Min(Width / (WidthDp * unit), Height / (HeightDp * unit)) * unit;
-        var (left, top, across, down) = (13 * scale, 20 * scale, 10.8f * scale, 15 * scale);
-        var right = left + (5 * across);
-        for (var fret = 1; fret <= FretsShown; fret++)
+        var (left, top, across, down) = (FretDiagram.Left * scale, FretDiagram.Top * scale, FretDiagram.Across * scale, FretDiagram.Down * scale);
+        var (right, ring) = (left + (5 * across), FretDiagram.RingY * scale);
+        for (var fret = 1; fret <= FretDiagram.Frets; fret++)
         {
             canvas.DrawLine(left, top + (fret * down), right, top + (fret * down), line);
         }
@@ -113,21 +111,21 @@ internal sealed class FretView : View
         for (var at = 0; at < shape.Frets.Count; at++)
         {
             var x = left + (at * across);
-            canvas.DrawLine(x, top, x, top + (FretsShown * down), line);
+            canvas.DrawLine(x, top, x, top + (FretDiagram.Frets * down), line);
             var fret = shape.Frets[at];
             if (fret == GuitarShape.Muted)
             {
-                var arm = 3 * scale;
-                canvas.DrawLine(x - arm, (11 * scale) - arm, x + arm, (11 * scale) + arm, line);
-                canvas.DrawLine(x + arm, (11 * scale) - arm, x - arm, (11 * scale) + arm, line);
+                var arm = FretDiagram.Ring * scale;
+                canvas.DrawLine(x - arm, ring - arm, x + arm, ring + arm, line);
+                canvas.DrawLine(x + arm, ring - arm, x - arm, ring + arm, line);
             }
             else if (fret == 0)
             {
-                canvas.DrawCircle(x, 11 * scale, 3 * scale, line);
+                canvas.DrawCircle(x, ring, FretDiagram.Ring * scale, line);
             }
             else
             {
-                canvas.DrawCircle(x, top + ((fret - shape.TopFret + 0.5f) * down), 4.8f * scale, dot);
+                canvas.DrawCircle(x, FretDiagram.DotY(shape, fret) * scale, FretDiagram.Dot * scale, dot);
             }
         }
     }

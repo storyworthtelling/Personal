@@ -91,7 +91,7 @@ public static class ScoreParts
         [
             .. Enumerable.Range(0, chart.Grid.Bars).Select(bar => new WrittenBar(
                 [.. staves(bar).Select(voices => ScoreScribe.Marked(voices, key))],
-                [.. names[bar].Select(name => (name.Step - (bar * length), name.Name))],
+                [.. names[bar].Where(_ => !chart.IsBlank(bar)).Select(name => (name.Step - (bar * length), name.Name))],
                 [.. sung[bar].Select(word => word with { Step = word.Step - (bar * length) })],
                 chart.IsBlank(bar))),
         ]);

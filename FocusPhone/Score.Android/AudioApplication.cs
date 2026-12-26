@@ -27,6 +27,8 @@ public class AudioApplication : Application
         HeadDiagnostics.Install(this, new HeadSetup(
             "Score", "score", ScoreKeyActions.SendLogsNow,
             new Score.Google.DeviceAccountTokenProvider().GetAccessToken,
-            () => !string.IsNullOrEmpty(MusicSettingsStore.GoogleAccountEmail)));
+            () => !string.IsNullOrEmpty(MusicSettingsStore.GoogleAccountEmail),
+            // Score keeps its own copy of the reMarkable token.
+            LocalKeyValue: id => id == Storyworthtelling.Voice.Health.SharedCredentialIds.Remarkable ? Codex.Tablet.TabletPairing.DeviceToken : null));
     }
 }

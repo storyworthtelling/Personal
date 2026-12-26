@@ -39,6 +39,9 @@ public class AppIdentityParityTests
     [InlineData("ConstitutionTextHex", AppIdentityTokens.ConstitutionTextHex)]
     [InlineData("ConstitutionDeepHex", AppIdentityTokens.ConstitutionDeepHex)]
     [InlineData("ConstitutionClothHex", AppIdentityTokens.ConstitutionClothHex)]
+    [InlineData("ScoreGroundHex", AppIdentityTokens.ScoreGroundHex)]
+    [InlineData("ScoreMarkHex", AppIdentityTokens.ScoreMarkHex)]
+    [InlineData("ScoreDeepHex", AppIdentityTokens.ScoreDeepHex)]
     public void TheValueMatchesIconStudio(string constant, string here)
     {
         var source = File.ReadAllText(Path.Combine(RepoRoot(), "Tools", "IconStudio", "Tokens.cs"));

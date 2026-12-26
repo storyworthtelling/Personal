@@ -40,6 +40,26 @@ public sealed record GuitarShape(IReadOnlyList<int> Frets)
 }
 
 /// <summary>
+/// How a shape is drawn, on the phone and on paper alike: strings across, frets down, and room above for the rings and
+/// crosses of the strings that aren't held.
+/// </summary>
+public static class FretDiagram
+{
+    public const float Width = 74;
+    public const float Height = 84;
+    public const int Frets = 4;
+    public const float Left = 13;
+    public const float Top = 20;
+    public const float Across = 10.8f;
+    public const float Down = 15;
+    public const float RingY = 11;
+    public const float Ring = 3;
+    public const float Dot = 4.8f;
+
+    public static float DotY(GuitarShape shape, int fret) => Top + ((fret - shape.TopFret + 0.5f) * Down);
+}
+
+/// <summary>
 /// The shapes a guitarist would reach for: the open ones everybody learns, else a barre moved up the neck, and for a chord
 /// over another bass the usual slash shape, else the easiest that has its notes.
 /// </summary>

@@ -27,7 +27,7 @@ internal static class LogLoopHeads
         ]),
         new("score", "FocusPhone/Score.Android", "FocusPhone/Codex.Domain/Diagnostics/ScoreKeyActions.cs", "ScoreKeyActions",
         [
-            "score.tidal-sign-in", "score.rescan", "score.play", "score.mark-played", "score.discovery-playlist",
+            "score.tidal-sign-in", "score.rescan", "score.send-chart", "score.play", "score.mark-played", "score.discovery-playlist",
             "score.send-logs-now", "score.tidal-app-test",
         ]),
         new("plate", "FocusPhone/Plate.Android", "FocusPhone/Codex.Domain/Diagnostics/PlateKeyActions.cs", "PlateKeyActions",

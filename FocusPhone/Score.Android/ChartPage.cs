@@ -6,6 +6,7 @@ using Codex.Domain.Charts;
 using Codex.Domain.Design;
 using Codex.Domain.Music;
 using Codex.Infrastructure.Music;
+using Codex.Tablet;
 using Codex.Ui;
 using Codex.Ui.Http;
 
@@ -20,6 +21,7 @@ namespace Score;
 public sealed class ChartPage
 {
     private const string ReadyKey = "chart-ready"; // not copy: a notice key
+    private const string NotSentKey = "chart-not-sent"; // not copy: a notice key
     private const int PassageCheckMs = 100;
     private const int LongestStartMs = 15_000;
 
@@ -33,6 +35,7 @@ public sealed class ChartPage
     private SongChart? chart;
     private Lyrics words = Lyrics.None;
     private bool lookingForWords;
+    private Task<Lyrics> findingWords = Task.FromResult(Lyrics.None);
     private string? problem;
     private Action? leave;
     private FrameLayout overlay = null!;
@@ -59,6 +62,9 @@ public sealed class ChartPage
 
     /// <summary>Turns the binder to Playing, where a chart is shown whichever tab asked for it.</summary>
     public Action? TurnToPlaying { get; set; }
+
+    /// <summary>Turns the binder to Settings, where the reMarkable is paired.</summary>
+    public Action? TurnToSettings { get; set; }
 
     public bool IsOpen => track is not null;
 
@@ -150,10 +156,17 @@ public sealed class ChartPage
         overlay = page;
         ChartJob.Changed -= OnJob;
         ChartJob.Changed += OnJob;
+        ChartSend.Changed -= OnSend;
+        ChartSend.Changed += OnSend;
         OnJob();
+        OnSend();
     }
 
-    public void Pause() => ChartJob.Changed -= OnJob;
+    public void Pause()
+    {
+        ChartJob.Changed -= OnJob;
+        ChartSend.Changed -= OnSend;
+    }
 
     private void OnJob()
     {
@@ -184,7 +197,7 @@ public sealed class ChartPage
     private void Load(Track song)
     {
         lookingForWords = true;
-        _ = Task.Run(async () =>
+        findingWords = Task.Run(async () =>
         {
             SongChart? made = null;
             try
@@ -213,6 +226,7 @@ public sealed class ChartPage
                     Save(song, named);
                 }
             });
+            return found;
         });
 
         void Show(Action change) => host.RunOnUiThread(() =>
@@ -315,16 +329,12 @@ public sealed class ChartPage
 
     public View? BuildBottomBar()
     {
-        if (chart is { } made && !onPianoScore && PartOf(made) == ChartPart.Piano)
+        if (chart is { } made)
         {
-            return PaperUi.BottomBar(host, PaperUi.PrimaryButton(host, ChartPages.PianoScore, () =>
-            {
-                onPianoScore = true;
-                Changed?.Invoke();
-            }));
+            return ChartBar(made);
         }
 
-        if (!IsWorking || chart is not null)
+        if (!IsWorking)
         {
             return null;
         }
@@ -343,6 +353,79 @@ public sealed class ChartPage
                 ChartJob.Stop();
                 ChartJob.Start(host, library.Charts, song);
             }));
+    }
+
+    // The send, and what became of the last one over it.
+    private View ChartBar(SongChart made)
+    {
+        var sent = ChartSend.Current is { } last && last.Track.Id == track!.Id ? last : null;
+        var send = PaperUi.SecondaryButton(host, TabletPages.Send, AskWhichParts);
+        send.Enabled = sent is not { Sending: true };
+        var bar = !onPianoScore && PartOf(made) == ChartPart.Piano
+            ? PaperUi.BottomBar(host, send, PaperUi.PrimaryButton(host, ChartPages.PianoScore, () =>
+            {
+                onPianoScore = true;
+                Changed?.Invoke();
+            }))
+            : PaperUi.BottomBar(host, send);
+        if (sent is null)
+        {
+            return bar;
+        }
+
+        var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
+        var said = PaperUi.StatusLine(host, sent.Sending ? TabletPages.Sending : TabletPages.Sent(sent.Parts, sent.Sung));
+        var edge = PaperTheme.Dp(host, DesignTokens.Shape.ScreenEdgeDp);
+        said.SetPadding(edge, PaperTheme.Dp(host, DesignTokens.Space.X2), edge, 0);
+        column.AddView(said);
+        column.AddView(bar);
+        return column;
+    }
+
+    // ---- To the reMarkable (board 13) ----
+
+    private void AskWhichParts()
+    {
+        if (!TabletPairing.IsPaired)
+        {
+            ActionCard.Show(host, overlay, TabletPages.NotPairedTitle, TabletPages.NotPaired,
+                new CardAction("Open Settings", () => TurnToSettings?.Invoke(), Lead: true));
+            return;
+        }
+
+        var (song, made) = (track!, chart!);
+        var parts = TabletPages.Parts(made);
+        var last = MusicSettingsStore.TabletParts;
+        ActionCard.ChooseMany(host, overlay, TabletPages.Send, TabletPages.Which,
+            [.. parts.Select(part => TabletPages.Name(part, words.Timed))], "Send", picked =>
+            {
+                if (picked.Count == 0)
+                {
+                    return;
+                }
+                List<TabletPart> chosen = [.. picked.Select(at => parts[at])];
+                MusicSettingsStore.TabletParts = chosen;
+                ChartSend.Start(song, made, findingWords, chosen);
+            }, [.. parts.Select(part => last is null || last.Contains(part))]);
+    }
+
+    private void OnSend()
+    {
+        if (ChartSend.Current is { Problem: { } said } failed)
+        {
+            ChartSend.PutAway();
+            DogEar.SetNotice(host, overlay, NotSentKey, new DogEar.Notice(
+                TabletPages.NotSent(failed.Track.DisplayTitle), said, DogEar.Hues.Problem, "Try again", () =>
+                {
+                    DogEar.SetNotice(host, overlay, NotSentKey, null);
+                    ChartSend.Again(failed);
+                }));
+        }
+        if (IsOpen && chart is not null)
+        {
+            keepPlace = true;
+            Changed?.Invoke();
+        }
     }
 
     private void BuildWorking(LinearLayout column, ChartJob.State job)
