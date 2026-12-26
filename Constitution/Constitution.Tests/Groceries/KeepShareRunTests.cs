@@ -67,6 +67,10 @@ public class KeepShareRunTests
     }
 
     [Fact]
+    public void TheTickedStaplesGoWithTheListSoTheirTicksCanBeCleared() =>
+        Assert.Equal(["olive oil"], Ready(Prepare()).Restocked);
+
+    [Fact]
     public void TheHeadcountScalesTheQuantities()
     {
         var four = Ready(Prepare()).Decision.Body;

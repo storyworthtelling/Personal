@@ -20,11 +20,12 @@ using Constitution.WorkoutsTab;
 using Constitution.WeeklyMeals;
 using Constitution.Domain.Meals;
 using Storyworthtelling.Materials;
+using MealPantryRead = Constitution.Domain.Meals.Pipeline.MealPantryRead;
 
 namespace Constitution;
 
 /// <summary>
-/// The Meals tab (book pp.13-14): the on-page switcher between This week and the Recipe box. The area owns what the box
+/// The Meals tab (book pp.13-14): the on-page switcher between This week, the Recipe box and Staples (D184). The area owns what the box
 /// shows: the cards as the source last read them, the search, the card out of its pile, what each card's Cook this soon says,
 /// and a cuisine move waiting out its undo window. Every decision is in <see cref="RecipeBoxScreenModel"/>,
 /// <see cref="PileLayout"/>, <see cref="CardSelection"/>, <see cref="CardPickModel"/>, <see cref="CookSoon"/>,
@@ -80,6 +81,13 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
     private KeepShareRun? share;
     private bool sharing;
     private bool shareWhenReady;
+    private readonly StapleUndo stapleUndo = new();
+    private IStapleBook? staples;
+    private MealPantryRead? pantryRead;
+    private int staplesScroll;
+    private int stapleEdits;
+    private Task stapleWork = Task.CompletedTask;
+    private IReadOnlyList<string> clearedByTheList = [];
 
     public MealsArea(Activity host)
         : base(host, "meals", TabGlyphs.Bowl)
@@ -106,6 +114,13 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
     {
         get => share;
         set => share = value;
+    }
+
+    /// <summary>Where the staples are kept (D184); set by whoever wires the household file.</summary>
+    public IStapleBook? Staples
+    {
+        get => staples;
+        set => staples = value;
     }
 
     /// <summary>Where the cards come from and where a change goes; set by whoever wires the household file.</summary>
@@ -161,7 +176,10 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
 
     private bool HasCamera() => Host.PackageManager?.HasSystemFeature(PackageManager.FeatureCameraAny) == true;
 
-    public override string? Subtitle => notice;
+    // On Staples the count of what is ticked stands beside whatever was last said ("The list went to Keep. Nothing to buy yet.").
+    public override string? Subtitle => view == MealsView.Staples && !typing && !signingIn && HeldStaples() is { } pantry
+        ? string.Join(' ', new[] { notice, StaplesModel.Build(pantry).Line }.Where(part => !string.IsNullOrEmpty(part)))
+        : notice;
 
     protected override string LoadingSentence => "Reading the recipe box.";
 
@@ -184,6 +202,10 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         if (view == MealsView.ThisWeek)
         {
             body = ThisWeekBody();
+        }
+        else if (view == MealsView.Staples)
+        {
+            body = StaplesBody();
         }
         else
         {
@@ -278,6 +300,13 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
             return ThisWeekBar();
         }
 
+        if (view == MealsView.Staples)
+        {
+            var add = PaperUi.PrimaryButton(Host, StapleWords.AddTitle, AddStaples);
+            add.Enabled = HeldStaples() is not null;
+            return PaperUi.BottomBar(Host, add);
+        }
+
         if (view != MealsView.RecipeBox || read is not RecipeBoxRead.Ready ready)
         {
             return null;
@@ -366,6 +395,12 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         {
             // The list went: the hand-off for this week is taken away and not offered again (a small local write, off the UI thread).
             _ = Task.Run(() => KeepHandoffNotice.Sent(Host, week, weekStart));
+            if (prepared is KeepSharePrepared.Ready { Restocked: { Count: > 0 } restocked })
+            {
+                // What was ticked is on its way to being bought. The undo waits for the person to come back from Keep.
+                clearedByTheList = restocked;
+                EditStaples(book => book.Need(restocked, false), pantry => Ticked(pantry, restocked, false));
+            }
         }
 
         RaiseChanged();
@@ -390,6 +425,17 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
     {
         Ate?.LoadOnce();
         ExpireMove();
+        if (clearedByTheList.Count > 0)
+        {
+            var cleared = clearedByTheList;
+            clearedByTheList = [];
+            ConnectionNoticeBoard.With(board =>
+            {
+                stapleUndo.Cleared(board, cleared, DateTimeOffset.UtcNow);
+                return true;
+            });
+        }
+
         if (read is null)
         {
             Loading = true;
@@ -413,6 +459,7 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         var number = Interlocked.Increment(ref loadNumber);
         var current = source;
         var currentWeek = weekSource;
+        var currentStaples = staples;
         _ = Task.Run(() =>
         {
             var week = ReadWeek(currentWeek);
@@ -430,7 +477,8 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
                 result = read ?? new RecipeBoxRead.Unavailable("The recipe box couldn’t be read just now (" + e.GetType().Name + ").");
             }
 
-            Host.RunOnUiThread(() => Adopt(result, week, number));
+            var pantry = currentStaples is null ? null : ReadPantry(currentStaples);
+            Host.RunOnUiThread(() => Adopt(result, week, pantry, number));
         });
     }
 
@@ -447,7 +495,7 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         }
     }
 
-    private void Adopt(RecipeBoxRead result, MealWeekScreenRead week, int number)
+    private void Adopt(RecipeBoxRead result, MealWeekScreenRead week, MealPantryRead? pantry, int number)
     {
         if (number != Volatile.Read(ref loadNumber))
         {
@@ -456,6 +504,12 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
 
         read = result;
         weekRead = week;
+        if (stapleEdits == 0)
+        {
+            // With a change still being kept, the page already shows it and this read may not have it yet.
+            pantryRead = pantry;
+        }
+
         Loading = false;
         RaiseChanged();
         if (shareWhenReady)
@@ -1073,6 +1127,159 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
     private HashSet<RecipeId> ExistingIds() =>
         read is RecipeBoxRead.Ready ready ? ready.Snapshot.Cards.Select(card => card.Id).ToHashSet() : [];
 
+    // ---- staples (D184) ----
+
+    private Pantry? HeldStaples() => pantryRead switch
+    {
+        MealPantryRead.Ready ready => ready.Pantry,
+        MealPantryRead.NoneYet => Pantry.Empty,
+        _ => null,
+    };
+
+    private MealPantryRead ReadPantry(IStapleBook book)
+    {
+        try
+        {
+            return book.Read();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return pantryRead ?? new MealPantryRead.Unreadable("The staples couldn’t be read just now (" + e.GetType().Name + ").");
+        }
+    }
+
+    private View StaplesBody()
+    {
+        if (HeldStaples() is not { } pantry)
+        {
+            return pantryRead is MealPantryRead.Unreadable damaged ? PageFurniture.Sentence(Host, damaged.Reason) : PageFurniture.StatusSentence(Host, LoadingSentence);
+        }
+
+        return new StaplesPage(Host, StaplesModel.Build(pantry), Tab.Hue, staplesScroll, top => staplesScroll = top, TickStaple, HoldStaple);
+    }
+
+    private void TickStaple(StapleRow row)
+    {
+        var needed = !row.Needed;
+        notice = null;
+        EditStaples(book => book.Need([row.Item.Name], needed), pantry => Ticked(pantry, [row.Item.Name], needed));
+    }
+
+    private void AddStaples()
+    {
+        if (HeldStaples() is not { } pantry)
+        {
+            return;
+        }
+
+        var cards = read is RecipeBoxRead.Ready ready ? ready.Snapshot.Cards : [];
+        StapleAddCard.Show(Host, StapleSuggestions.From(cards, pantry), names =>
+        {
+            notice = null;
+            EditStaples(book => book.Add(names), current => names.Aggregate(current, (held, name) =>
+                held.Find(name) is null ? held.With(new Staple(name, Aisles.Of(name), needMore: false)) : held));
+        });
+    }
+
+    private void HoldStaple(StapleRow row)
+    {
+        var frame = StapleAddCard.FrameOf(Host);
+        ActionCard.Show(Host, frame, row.Name, null,
+            new CardAction(StapleWords.RenameTitle, () => RenameStaple(row)),
+            new CardAction(StapleWords.MoveTitle, () => MoveStaple(row), Detail: StapleWords.NowIn(row.Item.Aisle)),
+            new CardAction(StapleWords.RemoveTitle, () => RemoveStaple(row), Detail: StapleWords.RemoveDetail));
+    }
+
+    private void RenameStaple(StapleRow row) =>
+        ActionCard.AskText(Host, StapleAddCard.FrameOf(Host), StapleWords.RenameTitle, null, row.Name, row.Name, StapleWords.RenameAction, typedName =>
+        {
+            var to = typedName.Trim();
+            if (to.Length == 0)
+            {
+                return StapleWords.NeedsAName;
+            }
+
+            var same = IngredientNames.Key(to) == IngredientNames.Key(row.Item.Name);
+            if (!same && HeldStaples()?.Find(to) is not null)
+            {
+                return StapleWords.AlreadyKept;
+            }
+
+            notice = null;
+            EditStaples(book => book.Rename(row.Item.Name, to), pantry => Without(pantry, row.Item).With(row.Item with { Name = to }));
+            return null;
+        });
+
+    private void MoveStaple(StapleRow row) =>
+        ActionCard.Show(Host, StapleAddCard.FrameOf(Host), StapleWords.MoveTitle, row.Name, Aisles.All
+            .Where(aisle => aisle != row.Item.Aisle)
+            .Select(aisle => new CardAction(Aisles.Label(aisle), () =>
+            {
+                notice = null;
+                EditStaples(book => book.Move(row.Item.Name, aisle), pantry => pantry.With(row.Item with { Aisle = aisle }));
+            }))
+            .ToArray());
+
+    private void RemoveStaple(StapleRow row)
+    {
+        ConnectionNoticeBoard.With(board =>
+        {
+            stapleUndo.Removed(board, row.Item, DateTimeOffset.UtcNow);
+            return true;
+        });
+        notice = null;
+        EditStaples(book => book.Remove(row.Item.Name), pantry => Without(pantry, row.Item));
+        ScheduleExpiry();
+    }
+
+    private static Pantry Ticked(Pantry pantry, IReadOnlyList<string> names, bool needed) => names.Aggregate(pantry, (held, name) =>
+        held.Find(name) is { } staple ? held.With(staple with { NeedMore = needed }) : held);
+
+    private static Pantry Without(Pantry pantry, Staple staple) =>
+        Pantry.From(pantry.Items.Where(item => IngredientNames.Key(item.Name) != IngredientNames.Key(staple.Name)));
+
+    // The page changes at once; the change is kept off the UI thread, one at a time in the order made, and the list is read again after the last.
+    private void EditStaples(Func<IStapleBook, string?> keep, Func<Pantry, Pantry> show)
+    {
+        if (staples is not { } book)
+        {
+            return;
+        }
+
+        if (HeldStaples() is { } pantry)
+        {
+            pantryRead = new MealPantryRead.Ready(show(pantry), 0);
+        }
+
+        stapleEdits++;
+        RaiseChanged();
+        stapleWork = stapleWork.ContinueWith(
+            _ =>
+            {
+                string? sentence;
+                try
+                {
+                    sentence = keep(book);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+                {
+                    HeadLog.Quiet("Staples", "A staple change wasn’t kept", e);
+                    sentence = StapleWords.NotKept;
+                }
+
+                Host.RunOnUiThread(() =>
+                {
+                    stapleEdits--;
+                    notice = sentence ?? notice;
+                    if (stapleEdits == 0)
+                    {
+                        Load();
+                    }
+                });
+            },
+            CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+    }
+
     // ---- moving a card's cuisine, with undo ----
 
     private void OnHold(Recipe card)
@@ -1124,6 +1331,21 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
             return;
         }
 
+        if (stapleUndo.Reverse(actKey) is { } reversal)
+        {
+            handler.RemoveCallbacksAndMessages(null);
+            if (reversal.PutBack is { } staple)
+            {
+                EditStaples(book => book.PutBack(staple), pantry => pantry.With(staple));
+            }
+            else
+            {
+                EditStaples(book => book.Need(reversal.TickAgain, true), pantry => Ticked(pantry, reversal.TickAgain, true));
+            }
+
+            return;
+        }
+
         if (undo.Reverse(actKey) is { } inverse)
         {
             handler.RemoveCallbacksAndMessages(null);
@@ -1157,7 +1379,7 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
 
     private void ScheduleExpiry()
     {
-        if (undo.Pending is null && typedUndo.Pending is null)
+        if (undo.Pending is null && typedUndo.Pending is null && stapleUndo.Pending is null)
         {
             return;
         }
@@ -1175,5 +1397,6 @@ public sealed class MealsArea : ConstitutionAreaBase, IUndoableArea
         var now = DateTimeOffset.UtcNow;
         undo.Expire(now);
         typedUndo.Expire(now);
+        stapleUndo.Expire(now);
     }
 }

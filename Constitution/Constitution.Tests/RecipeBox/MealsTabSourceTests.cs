@@ -59,6 +59,20 @@ public class MealsTabSourceTests
     [InlineData("view.SetTextSize(ComplexUnitType.Sp, 15f);")]
     public void TheLiteralDetectorFiresOnPlantedLiterals(string planted) => Assert.True(Literal.IsMatch(planted), planted);
 
+    /// <summary>D184: the staples are wired to the household file, a sent list clears its ticks, and the sheet's ink is told where to say what it kept.</summary>
+    [Fact]
+    public void TheStaplesReachThePageAndTheFile()
+    {
+        var head = Path.Combine(ConstitutionSource.Root(), "Constitution.Android");
+        var area = File.ReadAllText(Path.Combine(head, "MealsArea.cs"));
+
+        Assert.Contains("mealsArea.Staples = new HouseholdStaples(household.Service);", File.ReadAllText(Path.Combine(head, "ConstitutionActivity.cs")));
+        Assert.Contains("new StaplesPage(", area);
+        Assert.Contains("book.Need(restocked, false)", area);
+        Assert.Contains("stapleUndo.Cleared(board, cleared", area);
+        Assert.Contains("stapleUndo.Reverse(actKey)", area);
+    }
+
     [Fact]
     public void NoToastAnywhereInTheTab()
     {

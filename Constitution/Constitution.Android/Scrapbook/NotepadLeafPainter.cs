@@ -29,7 +29,8 @@ public sealed class NotepadLeafPainter : IScrapPainter
         canvas.Save();
         canvas.ClipPath(CutPaths.For(Kind, paper));
         canvas.DrawRect(left, (float)paper.Y, right, (float)(paper.Y + paper.Height), leaf);
-        foreach (var top in ScrapRuling.NotepadRuleTops(surface.HeightDp, MaterialTokens.NotepadRulePitchDp))
+        // A leaf whose content rules its own rows (the staples' tall ones) is left blank.
+        foreach (var top in surface.Ruled ? ScrapRuling.NotepadRuleTops(surface.HeightDp, MaterialTokens.NotepadRulePitchDp) : [])
         {
             canvas.DrawRect(left, (float)(paper.Y + top), right, (float)(paper.Y + top + ScrapRuling.RuleThicknessDp), rule);
         }

@@ -35,7 +35,11 @@ public abstract record KeepSharePrepared
     {
     }
 
-    public sealed record Ready(GroceryShareDecision Decision, string? Caveat) : KeepSharePrepared;
+    public sealed record Ready(GroceryShareDecision Decision, string? Caveat) : KeepSharePrepared
+    {
+        /// <summary>The staples ticked when the list was built. Once it has gone to Keep their ticks are cleared.</summary>
+        public IReadOnlyList<string> Restocked { get; init; } = [];
+    }
 
     public sealed record Settled(KeepShareReport Report) : KeepSharePrepared;
 }
@@ -108,6 +112,9 @@ public sealed class KeepShareRun(IMealPantrySource pantry, IMealRosterSource ros
         var decision = GroceryShare.Plan(list, keepIsInstalled: true);
         return decision.Outcome == GroceryShareOutcome.Send
             ? new KeepSharePrepared.Ready(decision, extra.UnreadableBecause is null ? null : RecordSentence)
+            {
+                Restocked = held.Items.Where(item => item.NeedMore).Select(item => item.Name).ToList(),
+            }
             : Settled(KeepShareOutcome.NothingToSend, decision.Notice);
     }
 

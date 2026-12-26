@@ -43,7 +43,7 @@ public class PantryMapTests
     {
         var names = PantryMaps.Staple.FieldsOf(Out("Olive oil", Aisle.BakingAndSpices)).Keys.Order(StringComparer.Ordinal).ToList();
 
-        Assert.Equal(["aisle", "need", "staple", "stock"], names);
+        Assert.Equal(["aisle", "ink-week", "need", "staple", "stock"], names);
     }
 
     [Fact]

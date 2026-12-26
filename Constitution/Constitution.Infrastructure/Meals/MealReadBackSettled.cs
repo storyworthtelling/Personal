@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Constitution.Domain.Delivery;
 using Constitution.Domain.Documents;
+using Constitution.Domain.Groceries;
 using Constitution.Domain.Household;
 using Constitution.Domain.Household.Records;
 using Constitution.Domain.Ink;
@@ -26,6 +27,9 @@ public sealed class MealReadBackException(string message) : InvalidOperationExce
 /// and when it is kept for its deadline (<see cref="Observed"/>), so a no written on Saturday is recorded with Saturday's reading, not with the Monday
 /// reading on which the whole sheet can finally be settled and the same ink would be late.</para>
 ///
+/// <para><b>The sheet's staples</b> (D184): a ticked box ticks that staple, and a legible word on a blank line adds one, unticked. A blank box is not a
+/// "no": it never takes off a tick made on the phone. Each sheet's ink counts once (<see cref="Staple.InkWeek"/>).</para>
+///
 /// <para><b>A recipe page</b>: each eater's circled lane is a <see cref="TasteRating"/> for that person's own dish (<see cref="TasteInk.ReadRatings"/>);
 /// "We didn't cook this tonight" ignores them all. Words written beside a no on a meal sheet live only on that answer; nothing else is stored.</para>
 ///
@@ -37,7 +41,7 @@ public sealed class MealReadBackException(string message) : InvalidOperationExce
 /// <para>The household service is blocked on, as the rest of the head does: the read-back's persist step is synchronous and runs on a worker thread,
 /// and the phone's copy of the file is local.</para>
 /// </summary>
-public sealed class MealReadBackSettled(HouseholdFileService household) : IReadBackSettled, IReadBackObserved
+public sealed class MealReadBackSettled(HouseholdFileService household, Action<string>? trail = null) : IReadBackSettled, IReadBackObserved
 {
     // The rating rule's words as RecipeRatingPage.Rules writes them: "<name>’s rating of <dish>".
     private static readonly Regex RatingSubject = new(
@@ -53,6 +57,7 @@ public sealed class MealReadBackSettled(HouseholdFileService household) : IReadB
         switch (document.Kind)
         {
             case DeliveryKind.Meals:
+                RecordStaples(document, result);
                 RecordAnswers(document, result);
                 break;
             case DeliveryKind.Recipe:
@@ -67,6 +72,7 @@ public sealed class MealReadBackSettled(HouseholdFileService household) : IReadB
         ArgumentNullException.ThrowIfNull(result);
         if (document.Kind == DeliveryKind.Meals)
         {
+            RecordStaples(document, result);
             RecordAnswers(document, result);
         }
     }
@@ -127,6 +133,34 @@ public sealed class MealReadBackSettled(HouseholdFileService household) : IReadB
             ? matches[0].Id
             : throw new MealReadBackException(
                 $"The adult this tablet belongs to is on the household roster {matches.Count} times as an adult, so their answers weren’t recorded and the page is kept.");
+    }
+
+    // ---- the sheet's staples ----
+
+    private void RecordStaples(ExpectedDocument document, DocumentResult result)
+    {
+        var subjects = document.Pages.SelectMany(page => page.Rules).OfType<StapleRule>().ToDictionary(rule => rule.LineId, rule => rule.Subject, StringComparer.Ordinal);
+        var blankLines = Enumerable.Range(1, MealSheetIds.NewStapleLines).Select(MealSheetIds.NewStaple).ToHashSet(StringComparer.Ordinal);
+        var marked = result.All.OfType<InkResolution.Needed>().Where(item => subjects.ContainsKey(item.SubjectId)).ToList();
+        var ticked = marked.Where(item => !blankLines.Contains(item.SubjectId)).Select(item => subjects[item.SubjectId]).ToList();
+        var words = marked.Where(item => blankLines.Contains(item.SubjectId)).SelectMany(item => StapleEntry.Read(item.Text)).ToList();
+        if (ticked.Count == 0 && words.Count == 0)
+        {
+            return;
+        }
+
+        var outcome = new StapleInkOutcome(0, 0);
+        household.EditAsync(
+            (HouseholdDocument held, HlcTimestamp stamp, string writer) =>
+            {
+                (var next, outcome) = StapleRecords.FromInk(held, document.Day, ticked, words, stamp, writer);
+                return next;
+            },
+            CancellationToken.None).GetAwaiter().GetResult();
+        if (outcome.Marked + outcome.Added > 0)
+        {
+            trail?.Invoke($"STAPLES from the meal sheet: {outcome.Marked} marked, {outcome.Added} added");
+        }
     }
 
     // ---- the recipe page ----

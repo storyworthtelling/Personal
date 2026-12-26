@@ -8,7 +8,7 @@ namespace Constitution.Scrapbook;
 /// What a painter is handed to draw one scrap's paper: the size of the scrap's box in dp, the
 /// folio a clipping prints (null for the kinds that have none), and a context for typefaces.
 /// </summary>
-public readonly record struct ScrapSurface(Context Context, float WidthDp, float HeightDp, string? Folio);
+public readonly record struct ScrapSurface(Context Context, float WidthDp, float HeightDp, string? Folio, bool Ruled = true);
 
 /// <summary>
 /// The thin painter for one <see cref="ScrapKind"/> (C-3.2.3): it draws the paper, its cut edge and

@@ -26,6 +26,12 @@ public sealed record Staple
 
     public bool Standing { get; init; }
 
+    /// <summary>
+    /// The week (its Sunday) of the last meal sheet whose ink ticked or added this. The same ink is read again each morning the page is kept, and
+    /// from both tablets, so without it a staple already bought would be ticked again.
+    /// </summary>
+    public DateOnly? InkWeek { get; init; }
+
     public void EnsureValid()
     {
         if (string.IsNullOrWhiteSpace(Name) || Name.Length > MaxNameLength)

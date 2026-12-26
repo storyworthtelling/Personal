@@ -73,7 +73,7 @@ public sealed class ReadBackServices
         var appContext = context.ApplicationContext ?? context;
         return new SettledHooks(
             new FileWorkoutLearning(LedgerOf(appContext), WorkoutWeekPaths.Learning(Root(appContext))),
-            new MealReadBackSettled(ConstitutionHousehold.For(appContext).Service));
+            new MealReadBackSettled(ConstitutionHousehold.For(appContext).Service, line => HeadLog.Info(LogSources.Worker, line)));
     }
 
     /// <summary>
