@@ -14,6 +14,9 @@ public class MusicCatalogCache
 {
     private readonly SqliteConnection connection;
 
+    /// <summary>The tempos learned from anywhere but a file's own tag, which <see cref="LoadAll"/> lays over the rows.</summary>
+    public TempoStore Tempos { get; }
+
     public MusicCatalogCache(SqliteConnection connection)
     {
         this.connection = connection;
@@ -98,6 +101,16 @@ public class MusicCatalogCache
             seed.Parameters.AddWithValue("$version", ReaderVersion);
             seed.ExecuteNonQuery();
         }
+
+        // The old lookup wrote its tempos over the catalog's rows and took the file's signature off them, which is how to
+        // tell one from a tag's. They are taken across before the next scan reads those files again.
+        Tempos = new TempoStore(connection);
+        using var across = connection.CreateCommand();
+        across.CommandText = """
+            INSERT OR IGNORE INTO tempos (id, bpm, origin)
+            SELECT id, bpm, 'Catalog' FROM tracks WHERE bpm > 0 AND modifiedTimeTicks = 0 AND sizeBytes = 0
+            """;
+        across.ExecuteNonQuery();
     }
 
     /// <summary>
@@ -382,6 +395,6 @@ public class MusicCatalogCache
                 ReplayGainDb: reader.IsDBNull(14) ? null : reader.GetDouble(14)));
         }
 
-        return tracks;
+        return Codex.Domain.Music.Tempos.Fill(tracks, Tempos.LoadAll());
     }
 }

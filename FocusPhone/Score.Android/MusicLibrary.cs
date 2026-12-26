@@ -8,6 +8,7 @@ using Codex.Domain.Music;
 using Codex.Infrastructure.Music;
 using Codex.Ui.Voice;
 using Score.Google;
+using Storyworthtelling.Time;
 using Storyworthtelling.Voice.Secrets;
 using Codex.Ui.Http;
 
@@ -113,10 +114,14 @@ public sealed class MusicLibrary(
     // so those re-merge from this rather than reading every owned track again (efficiency audit §15).
     private IReadOnlyList<Track>? owned;
 
+    // The tempos in the database, for the streamed half; the owned half is read with them already on.
+    private IReadOnlyDictionary<string, TempoEntry> tempos = new Dictionary<string, TempoEntry>();
+
     /// <summary>Reads the owned library from the database and merges it; for a scan or a tempo lookup that changed it.</summary>
     public void LoadCatalog()
     {
         using var database = MusicDatabase.Open(host);
+        tempos = database.Catalog.Tempos.LoadAll();
         owned = database.Catalog.LoadAll();
         Remerge();
     }
@@ -157,7 +162,7 @@ public sealed class MusicLibrary(
     // which is why this is not the same thing as "everything TIDAL search has ever
     // returned". This is the fill spoken of above: nothing downstream had to change
     // to pick these up once there was something here.
-    private IReadOnlyList<Track> Streamed() => savedTidal.Load();
+    private IReadOnlyList<Track> Streamed() => Tempos.Fill(savedTidal.Load(), tempos);
 
     public bool IsTrackSaved(string trackId) => savedTidal.Contains(trackId);
 
@@ -172,6 +177,7 @@ public sealed class MusicLibrary(
         savedTidal.Add(track);
         Remerge();
         Changed?.Invoke();
+        TempoWorker.Enqueue(host);
         _ = EnrichSavedTrackAsync(track);
     }
 
@@ -190,6 +196,7 @@ public sealed class MusicLibrary(
 
         Remerge();
         Changed?.Invoke();
+        TempoWorker.Enqueue(host);
         var addedSet = added.ToHashSet();
         _ = EnrichSavedTracksAsync(tracks.Where(track => addedSet.Contains(track.Id)).ToList());
         return added;
@@ -218,14 +225,13 @@ public sealed class MusicLibrary(
     }
 
     /// <summary>
-    /// Fills in what TIDAL search results never carry — cover art (its own
+    /// Fills in the cover art TIDAL search results never carry (its own
     /// relationship, not a search result attribute; see
-    /// <c>TidalCatalogClient.GetTrackArtworkUrlAsync</c>'s remarks) and tempo (TIDAL's
-    /// catalogue does not report BPM at all, the same reason Drive files fall back to
-    /// Deezer's keyless lookup — see CLAUDE.md's "Not from TIDAL" note). Run after
+    /// <c>TidalCatalogClient.GetTrackArtworkUrlAsync</c>'s remarks). The tempo, which
+    /// TIDAL doesn't report either, is <see cref="TempoWorker"/>'s. Run after
     /// the save completes, not before, so the inline Saved state change (§7) never
-    /// waits on two extra network calls; best-effort throughout, since a track with
-    /// no artwork or no known tempo is still a perfectly usable saved track.
+    /// waits on extra network calls; best-effort throughout, since a track with
+    /// no artwork is still a perfectly usable saved track.
     /// </summary>
     private async Task EnrichSavedTrackAsync(Track track)
     {
@@ -247,15 +253,12 @@ public sealed class MusicLibrary(
                 ? null
                 : await new TidalArtworkCache(host).DownloadAsync(rawId, artworkUrl, CancellationToken.None);
 
-            var bpm = await new DeezerTempoClient(HeadHttp.Shared)
-                .LookupAsync(track.ArtistName, track.Title, CancellationToken.None);
-
-            if (artPath is null && bpm == 0)
+            if (artPath is null)
             {
                 return; // Nothing learned — no point rewriting the record.
             }
 
-            savedTidal.Replace(track with { ArtRef = artPath ?? track.ArtRef, Bpm = bpm != 0 ? bpm : track.Bpm });
+            savedTidal.Replace(track with { ArtRef = artPath });
             Remerge();
             Changed?.Invoke();
         }
@@ -416,7 +419,7 @@ public sealed class MusicLibrary(
             return; // Already watching this unique work.
         }
 
-        scanObserver = new WorkInfoObserver(this);
+        scanObserver = new WorkInfoObserver(OnScanWorkInfo);
         WorkManager.GetInstance(host)
             .GetWorkInfosForUniqueWorkLiveData(MusicScanWorker.WorkName)!
             .ObserveForever(scanObserver);
@@ -469,9 +472,67 @@ public sealed class MusicLibrary(
         Changed?.Invoke();
     }
 
+    private WorkInfoObserver? tempoObserver;
+
+    /// <summary>What finding tempos is doing or found, said plainly, or null.</summary>
+    public string? TempoStatus { get; private set; }
+
+    public bool IsFindingTempos { get; private set; }
+
+    /// <summary>How many songs still have a way to a tempo that hasn't been tried.</summary>
+    public int TemposToFind => Tempos.Due(Catalog.Songs(), tempos, DateTimeOffset.UtcNow);
+
+    /// <summary>Finds the missing tempos now rather than after tonight's scan. It goes on with the app closed.</summary>
+    public void FindTempos()
+    {
+        if (IsFindingTempos)
+        {
+            return;
+        }
+
+        IsFindingTempos = true;
+        TempoStatus = "Finding tempos…";
+
+        // Watched only once this run is in: before that, WorkManager's answer is how the last one ended.
+        TempoWorker.Enqueue(host).Result.AddListener(new Java.Lang.Runnable(() =>
+        {
+            tempoObserver = new WorkInfoObserver(OnTempoWorkInfo);
+            WorkManager.GetInstance(host)
+                .GetWorkInfosForUniqueWorkLiveData(TempoWorker.WorkName)!
+                .ObserveForever(tempoObserver);
+        }), host.MainExecutor!);
+    }
+
+    private void OnTempoWorkInfo(WorkInfo info)
+    {
+        var state = info.GetState();
+        if (state == WorkInfo.State.Running)
+        {
+            var done = info.Progress!.GetInt(TempoWorker.ProgressDone, 0);
+            var total = info.Progress.GetInt(TempoWorker.ProgressTotal, 0);
+            TempoStatus = total > 0 ? $"Finding tempos… {Quantities.Number(done)} of {Quantities.Number(total)}." : "Finding tempos…";
+            return;
+        }
+
+        if (tempoObserver is null || state is null || !state.IsFinished)
+        {
+            return; // Between two runs of a long library, or waiting for a connection.
+        }
+
+        LoadCatalog();
+        TempoStatus = state == WorkInfo.State.Succeeded
+            ? TempoWords.Finished(info.OutputData.GetInt(TempoWorker.Found, 0), info.OutputData.GetInt(TempoWorker.Waiting, 0))
+            : "Finding tempos stopped. It tries again after tonight’s scan.";
+        WorkManager.GetInstance(host)
+            .GetWorkInfosForUniqueWorkLiveData(TempoWorker.WorkName)!
+            .RemoveObserver(tempoObserver);
+        tempoObserver = null;
+        IsFindingTempos = false;
+    }
+
     // WorkManager hands progress and terminal state back on the main thread as a list
     // of WorkInfo for the unique work — there is only ever one, so the first is it.
-    private sealed class WorkInfoObserver(MusicLibrary owner) : Java.Lang.Object, IObserver
+    private sealed class WorkInfoObserver(Action<WorkInfo> told) : Java.Lang.Object, IObserver
     {
         public void OnChanged(Java.Lang.Object? value)
         {
@@ -484,7 +545,7 @@ public sealed class MusicLibrary(
             {
                 if (item is WorkInfo info)
                 {
-                    owner.OnScanWorkInfo(info);
+                    told(info);
                     return;
                 }
             }
