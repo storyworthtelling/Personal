@@ -36,7 +36,7 @@ public sealed class ChartShelf
     public SongChart? Load(string id)
     {
         using var database = MusicDatabase.Open(context);
-        return database.Catalog.Charts.Load(id);
+        return database.Catalog.Charts.Load(id) is { } chart ? ChartMaker.Renewed(chart) : null;
     }
 
     /// <summary>One write at a time, so quick changes land in the order they were made.</summary>

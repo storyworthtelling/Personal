@@ -47,4 +47,26 @@ public class LineFinderTests
             Assert.All(line.Zip(line.Skip(1)), pair => Assert.True(pair.First.Step + pair.First.Steps <= pair.Second.Step));
         }
     }
+
+    [Fact]
+    public void ANoteStillRingingIsNotStruckAgain()
+    {
+        // A sixteenth later, and an eighth later but faint: both the first one ringing. The last is struck as hard.
+        var grid = Song.Grid();
+        HeardNote At(int step, int steps, double loudness) => new(grid.TimeAt(step / 4.0), grid.TimeAt((step + steps) / 4.0), 72, loudness);
+        var quiet = Enumerable.Range(0, 5).Select(which => new HeardNote(grid.TimeAt(0), grid.TimeAt(4), 55 + (which * 3), 0.4));
+        var melody = LineFinder.Melody([At(0, 3, 0.9), At(3, 3, 0.9), At(6, 2, 0.72), At(8, 4, 0.9), .. quiet], grid);
+
+        Assert.Equal([new LineNote(0, 8, 72), new(8, 4, 72)], melody);
+    }
+
+    [Fact]
+    public void AnOlderChartIsWrittenAgainFromItsNotes()
+    {
+        var old = ChartSamples.Sung() with { Version = 1, Grid = Song.Grid(), Notes = Song.Notes(), Moved = 2 };
+        var renewed = ChartMaker.Renewed(old);
+        Assert.Equal(LineFinder.Melody(Song.Notes(), Song.Grid()), renewed.Melody);
+        Assert.Equal((ChartMaker.Version, 2), (renewed.Version, renewed.Moved));
+        Assert.Same(renewed, ChartMaker.Renewed(renewed));
+    }
 }

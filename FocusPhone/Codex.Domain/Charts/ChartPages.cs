@@ -9,6 +9,8 @@ public enum ChartPart
     Piano,
     Guitar,
     Singing,
+    Bass,
+    AltoSax,
 }
 
 /// <summary>One bar on the page and which of the chart's chords sound in it.</summary>
@@ -43,14 +45,48 @@ public static class ChartPages
     /// <summary>How far the key can be moved either way: six half steps reach every key there is.</summary>
     public const int FurthestMove = 6;
 
-    /// <summary>The parts a chart has: singing only for a song somebody sings.</summary>
-    public static IReadOnlyList<ChartPart> Parts(SongChart chart) => chart.Sections.All(section => section.Kind == SectionKind.Part)
-        ? [ChartPart.Piano, ChartPart.Guitar]
-        : [ChartPart.Piano, ChartPart.Guitar, ChartPart.Singing];
+    /// <summary>The parts a chart has: singing only for a song somebody sings, a line only where one was heard.</summary>
+    public static IReadOnlyList<ChartPart> Parts(SongChart chart) =>
+    [
+        .. Enum.GetValues<ChartPart>().Where(part => part switch
+        {
+            ChartPart.Singing => chart.Sections.Any(section => section.Kind != SectionKind.Part),
+            ChartPart.Bass => chart.Bass.Count > 0,
+            ChartPart.AltoSax => chart.Melody.Count > 0,
+            _ => true,
+        }),
+    ];
 
-    /// <summary>"A♭ · 92 beats a minute · 4/4", or "G, moved from A♭ · 92 beats a minute · 4/4".</summary>
-    public static string Line(SongChart chart)
+    public static string PartName(ChartPart part) => part == ChartPart.AltoSax ? "Alto sax" : part.ToString();
+
+    public const string BassHeading = "The bass line";
+    public const string AltoHeading = "The melody, written for alto";
+    public const string PianoScore = "Piano score";
+
+    /// <summary>What back is named for from the piano score.</summary>
+    public const string TheChart = "The chart";
+
+    /// <summary>"Harbour Light · for two hands".</summary>
+    public static string PianoScoreLine(string title) => $"{title} · for two hands";
+
+    /// <summary>A line of the score read aloud: "Bars 3 to 4. Fm7, D♭".</summary>
+    public static string Spoken(WrittenScore score, int from, int until)
     {
+        var bars = until - from <= 1 ? $"Bar {from + 1}" : $"Bars {from + 1} to {until}";
+        var names = score.Bars.Skip(from).Take(until - from).SelectMany(bar => bar.Blank ? ["not heard"] : bar.Names.Select(name => name.Name)).ToList();
+        return names.Count == 0 ? bars : $"{bars}. {string.Join(", ", names)}";
+    }
+
+    /// <summary>"A♭ · 92 beats a minute · 4/4", or "G, moved from A♭ · 92 beats a minute · 4/4". The alto's says the key it
+    /// reads and the key the room hears: "F on the page, A♭ in the room · 92 beats a minute".</summary>
+    public static string Line(SongChart chart, ChartPart part = ChartPart.Piano)
+    {
+        if (part == ChartPart.AltoSax && chart.Grid.Steady)
+        {
+            return $"{chart.Key.Moved(Shift(chart, part)).Name} on the page, {chart.PlayedKey.Name} in the room · "
+                + $"{Quantities.Number((long)Math.Round(chart.Grid.BeatsPerMinute))} beats a minute";
+        }
+
         var key = chart.Moved == 0 ? chart.Key.Name : $"{chart.PlayedKey.Name}, moved from {chart.Key.Name}";
         return chart.Grid.Steady
             ? $"{key} · {Quantities.Number((long)Math.Round(chart.Grid.BeatsPerMinute))} beats a minute · {chart.Grid.BeatsInBar}/4"
@@ -78,8 +114,14 @@ public static class ChartPages
         return heard.Moved(by).Name(chart.Key.Moved(by));
     }
 
-    /// <summary>How far a part's page is from what was heard, in half steps: the moved key, and for the guitar the capo.</summary>
-    public static int Shift(SongChart chart, ChartPart part) => chart.Moved - (part == ChartPart.Guitar ? CapoOf(chart) : 0);
+    /// <summary>How far a part's page is from what was heard, in half steps: the moved key, for the
+    /// guitar the capo, and for the alto the major sixth it sounds below what it reads.</summary>
+    public static int Shift(SongChart chart, ChartPart part) => chart.Moved + part switch
+    {
+        ChartPart.Guitar => -CapoOf(chart),
+        ChartPart.AltoSax => ScoreParts.AltoReadsAbove,
+        _ => 0,
+    };
 
     public static string CapoHeading(int capo) => capo == 0 ? "No capo" : $"Capo on fret {capo}";
 
@@ -105,6 +147,9 @@ public static class ChartPages
         : $"Score heard {name}, and isn’t sure";
 
     public const string NotHeard = "Something was too loud here for Score to hear it";
+
+    /// <summary>In a bar the room drowned out, on every page.</summary>
+    public const string BarNotHeard = "Not heard";
 
     /// <summary>Under the first bars, while a chord is still in doubt.</summary>
     public const string UnsureHint = "A dotted ring is a chord Score isn’t sure of. Tap it.";

@@ -12,8 +12,9 @@ using Codex.Ui.Http;
 namespace Score;
 
 /// <summary>
-/// A song's chart, a level below Playing (the owner's approved boards 4, 6, 7, 8 and 12, Dec 2026): what Score is doing
-/// while it is worked out, then the chords for piano, guitar or singing on sheets pasted on the score paper. A tap on a
+/// A song's chart, a level below Playing (the owner's approved boards 4 and 6 to 12, Dec 2026): what Score is doing
+/// while it is worked out, then the chords for piano, guitar or singing, the bass line, the tune for alto sax and the piano
+/// score, on sheets pasted on the score paper. A tap on a
 /// chord puts it right, a tap on a section's name renames it, and each change is kept at once and undone from the dog-ear.
 /// </summary>
 public sealed class ChartPage
@@ -38,6 +39,10 @@ public sealed class ChartPage
     private BinderArea tab = null!;
     private int passage;
 
+    // The piano score, a level below the chart.
+    private bool onPianoScore;
+    private (SongChart Chart, Lyrics Words, ChartPart Part, WrittenScore Score)? written;
+
     // Where the page was, so a changed chord doesn't send it back to the top.
     private ScrollView? scroll;
     private bool keepPlace;
@@ -57,12 +62,16 @@ public sealed class ChartPage
 
     public bool IsOpen => track is not null;
 
-    public string Title => track?.DisplayTitle ?? string.Empty;
+    public string Title => onPianoScore ? ChartPages.PianoScore : track?.DisplayTitle ?? string.Empty;
 
     /// <summary>What back is named for.</summary>
-    public string BackTo { get; private set; } = string.Empty;
+    public string BackTo => onPianoScore ? ChartPages.TheChart : from;
 
-    public string? HeaderLine => chart is { } made ? ChartPages.Line(made) : IsWorking ? ChartWords.Working : track?.DisplayArtist;
+    private string from = string.Empty;
+
+    public string? HeaderLine => chart is { } made
+        ? onPianoScore ? ChartPages.PianoScoreLine(track!.DisplayTitle) : ChartPages.Line(made, PartOf(made))
+        : IsWorking ? ChartWords.Working : track?.DisplayArtist;
 
     private bool IsWorking => track is { } song && ChartJob.Current?.Track.Id == song.Id;
 
@@ -79,8 +88,9 @@ public sealed class ChartPage
     public void Open(Track song, string from, Action back)
     {
         track = song;
-        BackTo = from;
+        this.from = from;
         leave = back;
+        onPianoScore = false;
         chart = null;
         problem = null;
         words = Lyrics.None;
@@ -112,6 +122,13 @@ public sealed class ChartPage
             return false;
         }
 
+        if (onPianoScore)
+        {
+            onPianoScore = false;
+            Changed?.Invoke();
+            return true;
+        }
+
         passage++;
         if (ChartJob.Current is { Problem: not null })
         {
@@ -120,6 +137,7 @@ public sealed class ChartPage
 
         track = null;
         chart = null;
+        written = null;
         scroll = null;
         var back = leave;
         leave = null;
@@ -217,11 +235,22 @@ public sealed class ChartPage
         column.SetPadding(gap, 0, gap, PaperTheme.Dp(host, DesignTokens.Space.X6));
         if (chart is { } made)
         {
-            var parts = ChartPages.Parts(made);
-            var part = parts.Contains(MusicSettingsStore.ChartPart) ? MusicSettingsStore.ChartPart : parts[0];
-            column.AddView(PartChips(parts, part));
+            var part = onPianoScore ? ChartPart.Piano : PartOf(made);
+            if (!onPianoScore)
+            {
+                column.AddView(PartChips(ChartPages.Parts(made), part));
+            }
             switch (part)
             {
+                case ChartPart.Piano when onPianoScore:
+                    Paste(column, Sheet(made, part, null, ScoreSheet.PianoSpaceDp), 0.2f);
+                    break;
+                case ChartPart.Bass:
+                    Paste(column, Sheet(made, part, ChartPages.BassHeading, ScoreSheet.LineSpaceDp), -0.3f);
+                    break;
+                case ChartPart.AltoSax:
+                    Paste(column, Sheet(made, part, ChartPages.AltoHeading, ScoreSheet.LineSpaceDp), 0.3f);
+                    break;
                 case ChartPart.Guitar:
                     BuildGuitar(column, made);
                     break;
@@ -255,8 +284,46 @@ public sealed class ChartPage
         return scroll;
     }
 
+    private static ChartPart PartOf(SongChart made)
+    {
+        var parts = ChartPages.Parts(made);
+        return parts.Contains(MusicSettingsStore.ChartPart) ? MusicSettingsStore.ChartPart : parts[0];
+    }
+
+    // A part engraved on a sheet of its own.
+    private PastedSheet Sheet(SongChart made, ChartPart part, string? heading, float space)
+    {
+        if (written is not { } kept || kept.Chart != made || kept.Words != words || kept.Part != part)
+        {
+            written = kept = (made, words, part, part switch
+            {
+                ChartPart.Bass => ScoreParts.Bass(made),
+                ChartPart.AltoSax => ScoreParts.Alto(made),
+                _ => ScoreParts.Piano(made, words),
+            });
+        }
+
+        var sheet = new PastedSheet(host, 0);
+        if (heading is not null)
+        {
+            sheet.AddView(PaperUi.Heading(host, heading));
+        }
+        sheet.AddView(new ScoreSheet(host, kept.Score, space), new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+        return sheet;
+    }
+
     public View? BuildBottomBar()
     {
+        if (chart is { } made && !onPianoScore && PartOf(made) == ChartPart.Piano)
+        {
+            return PaperUi.BottomBar(host, PaperUi.PrimaryButton(host, ChartPages.PianoScore, () =>
+            {
+                onPianoScore = true;
+                Changed?.Invoke();
+            }));
+        }
+
         if (!IsWorking || chart is not null)
         {
             return null;
@@ -319,7 +386,7 @@ public sealed class ChartPage
         var chips = new WrapRow(host, PaperTheme.Dp(host, DesignTokens.Space.X2));
         foreach (var part in parts)
         {
-            chips.AddView(Chip(part.ToString(), part == on, () =>
+            chips.AddView(Chip(ChartPages.PartName(part), part == on, () =>
             {
                 MusicSettingsStore.ChartPart = part;
                 Changed?.Invoke();
@@ -472,7 +539,7 @@ public sealed class ChartPage
     private TextView BarCellView(SongChart made, ChartPart part, BarCell bar, bool top, bool last)
     {
         var names = bar.Chords.Select(at => ChartPages.Name(made, part, made.Chords[at].Chord)).ToList();
-        var said = bar.Blank ? "Not heard" : string.Join(' ', names);
+        var said = bar.Blank ? ChartPages.BarNotHeard : string.Join(' ', names);
         var cell = ChordName(said);
         cell.Gravity = GravityFlags.Center;
         cell.SetMaxLines(2);
