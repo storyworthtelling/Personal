@@ -7,6 +7,8 @@ on:
     paths:
       - 'FocusPhone/Flyleaf.Android/**'
       - 'FocusPhone/Score.Android/**'
+      - 'FocusPhone/Codex.Tidal.Binding/**'
+      - '.github/scripts/check-tidal-runtime.py'
       - 'FocusPhone/Codex.Ui.Android/**'
       - 'FocusPhone/Codex.Domain/**'
       - 'Storyworthtelling.Diagnostics/**'
@@ -130,6 +132,14 @@ jobs:
       # (RepoGuards.Tests/DependencyGraphCheckTests).
       - name: DEPENDENCY CHECK
         run: python3 .github/scripts/check-dependency-graph.py .
+
+      # Fatal: Score's APK holds every class and member TIDAL's player calls. An .aar doesn't say what it needs, so
+      # Score shipped for months with a player that died at its first missing library (RepoGuards.Tests/TidalRuntimeCheckTests).
+      - name: TIDAL CHECK
+        run: |
+          set -euo pipefail
+          APK=$(ls -1 FocusPhone/Score.Android/bin/Release/net10.0-android/publish/*-Signed.apk | head -1)
+          python3 .github/scripts/check-tidal-runtime.py "$APK" FocusPhone/Codex.Tidal.Binding/Jars
 
       # Prove the Paper & Ink launcher icons are packaged (same rationale as
       # Storyboarder's ICON CHECK: don't trust "it built"). Print-only /

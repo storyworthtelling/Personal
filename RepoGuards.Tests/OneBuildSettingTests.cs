@@ -121,7 +121,13 @@ public partial class OneBuildSettingTests
     // central one on every head that reaches it (LiveDataIsNotPinnedForEveryone). The head names its version itself.
     private static readonly HashSet<string> OneHeadsOwn = ["Xamarin.AndroidX.Lifecycle.LiveData"];
 
-    private static readonly HashSet<string> AllowedOverrides = ["Microsoft.Maui.Controls", "Xamarin.AndroidX.AppCompat", "Xamarin.AndroidX.Lifecycle.LiveData"];
+    // Media3: Score stays on the version TIDAL's player is compiled against while Wave takes the central one
+    // (TidalRuntimeCheckTests.EveryMedia3PieceInScoreIsTheOneTidalWasBuiltFor holds Score's to one version).
+    private static readonly HashSet<string> AllowedOverrides =
+    [
+        "Microsoft.Maui.Controls", "Xamarin.AndroidX.AppCompat", "Xamarin.AndroidX.Lifecycle.LiveData",
+        "Xamarin.AndroidX.Media3.ExoPlayer", "Xamarin.AndroidX.Media3.Session",
+    ];
 
     [GeneratedRegex(@"<PackageReference\s+Include=""(?<name>[^""]+)""[^>]*>")]
     private static partial Regex PackageReference();
