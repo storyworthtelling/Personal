@@ -124,6 +124,9 @@ public class CalendarColumnMapper
     /// </summary>
     public bool IsNotPrinted(string calendarId) => options.NotPrintedCalendars.Contains(calendarId);
 
+    /// <summary>Calendars with no one person's column: the household's between them.</summary>
+    public bool IsShared(string calendarId) => IsEveryone(calendarId) || IsSplit(calendarId);
+
     private bool IsSplit(string calendarId) =>
         (!string.IsNullOrEmpty(options.FamilyCalendarId) && calendarId == options.FamilyCalendarId)
         || options.SplitCalendars.Contains(calendarId);

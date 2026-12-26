@@ -49,6 +49,9 @@ public sealed record DayDocument
     /// <summary>What the pen did on yesterday's page: what was added, what was ticked off and what did not land.</summary>
     public Foreword.Domain.Document.ReadBackReport YesterdaysPage { get; init; } = Foreword.Domain.Document.ReadBackReport.Nothing;
 
+    /// <summary>What is coming up, at the left of the page's foot. The last line may count the rest.</summary>
+    public IReadOnlyList<Foreword.Domain.ComingUp.ComingUpLine> ComingUp { get; init; } = [];
+
     /// <summary>Yesterday's handwriting that could not be read, listed for re-entry.</summary>
     public IReadOnlyList<ParsedNote> UnreadableCarryovers { get; init; } = [];
 

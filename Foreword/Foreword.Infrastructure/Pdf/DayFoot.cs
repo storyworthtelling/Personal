@@ -1,4 +1,5 @@
 using SkiaSharp;
+using Foreword.Domain.ComingUp;
 using Foreword.Domain.Models;
 using Storyworthtelling.Paper;
 
@@ -35,7 +36,8 @@ internal static class DayFoot
         IReadOnlyList<(CalendarEvent Event, PersonColumn Column)> alsoToday,
         IReadOnlyList<string> heldCalendars,
         IReadOnlyList<ParsedNote> unreadableCarryovers,
-        IReadOnlyList<string> yesterdaysPage)
+        IReadOnlyList<string> yesterdaysPage,
+        IReadOnlyList<ComingUpLine> comingUp)
     {
         var headingFont = SkiaPageLayout.Sans(PaperTypeScale.Label, bold: true);
         var lineFont = SkiaPageLayout.Sans(PaperTypeScale.Label);
@@ -49,13 +51,47 @@ internal static class DayFoot
 
         layout.DrawLine(left, top, right, top, SkiaPageLayout.Hairline, 0.5f);
 
-        var y = DrawYesterdaysPage(layout, left, top + 8, leftWidth, headingFont, lineFont, yesterdaysPage);
+        var y = DrawComingUp(layout, left, top + 8, leftWidth, headingFont, lineFont, comingUp);
+        y = DrawYesterdaysPage(layout, left, y, leftWidth, headingFont, lineFont, yesterdaysPage);
         DrawAlsoToday(layout, left, y, leftWidth, headingFont, lineFont,
             alsoToday, heldCalendars, unreadableCarryovers);
 
         DrawWriteOn(layout, rightLeft, top + 8, rightWidth, headingFont);
 
         layout.MoveTo(layout.BottomY);
+    }
+
+    /// <summary>
+    /// What is coming up (Lapses, the owner's approved boards 4 and 5): the day in bold, then the thing. First in the column, and
+    /// already cut to what fits by the morning. Nothing is said on a day with nothing coming.
+    /// </summary>
+    private static double DrawComingUp(
+        SkiaPageLayout layout, double x, double y, double width, SKFont headingFont, SKFont lineFont, IReadOnlyList<ComingUpLine> lines)
+    {
+        if (lines.Count == 0)
+        {
+            return y;
+        }
+
+        var lineHeight = SkiaPageLayout.LineHeight(lineFont) + 1;
+        layout.DrawText("Coming up", headingFont, x, y, width, HeadingHeight, TextAlign.TopLeft, SkiaPageLayout.InkSoft);
+        y += HeadingHeight + 2;
+
+        foreach (var line in lines)
+        {
+            if (y + lineHeight > layout.BottomY) return y;
+
+            var dayWidth = line.Day.Length == 0 ? 0 : layout.MeasureText(line.Day, headingFont) + 4;
+            if (dayWidth > 0)
+            {
+                layout.DrawText(line.Day, headingFont, x, y, dayWidth, lineHeight, TextAlign.TopLeft);
+            }
+
+            layout.DrawText(layout.Truncate(line.Text, lineFont, width - dayWidth), lineFont, x + dayWidth, y, width - dayWidth, lineHeight, TextAlign.TopLeft);
+            y += lineHeight;
+        }
+
+        return y + 6;
     }
 
     /// <summary>
@@ -146,7 +182,7 @@ internal static class DayFoot
     private static void DrawWriteOn(
         SkiaPageLayout layout, double x, double y, double width, SKFont headingFont)
     {
-        layout.DrawText("Future events — write below", headingFont, x, y, width, HeadingHeight,
+        layout.DrawText("Future events: write below", headingFont, x, y, width, HeadingHeight,
             TextAlign.TopLeft, SkiaPageLayout.InkSoft);
 
         // As many lines as the space holds, rather than a fixed three: the reserve is a constant and

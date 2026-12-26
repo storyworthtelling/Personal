@@ -58,7 +58,7 @@ public static class TaskBoard
                 if (!rows[next].Done) left++;
             }
 
-            var line = row.For + " · " + row.Minutes + (left > 0 ? " · " + Quantities.Count(left, "part", "parts") + " left" : string.Empty);
+            var line = row.For + " · " + (row.About ?? row.Minutes) + (left > 0 ? " · " + Quantities.Count(left, "part", "parts") + " left" : string.Empty);
             notes.Add(new TaskNote(row.Id, row.Title, line, PostItPaper.Shared, row.Done, left));
         }
 
@@ -87,6 +87,11 @@ public static class TaskBoard
         if (today is { } day && PutOffs.Line(task, day) is { } putOff)
         {
             return putOff;
+        }
+
+        if (task.About is { } about)
+        {
+            return about;
         }
 
         var said = TaskSummary.Rows(task).Select(row => row.Value).Append(Quantities.Minutes(TaskMinutes.For(task)));

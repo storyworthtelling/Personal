@@ -4,7 +4,7 @@ using Storyworthtelling.Time;
 namespace Foreword.Domain.Chores;
 
 /// <summary>One line of the Tasks screen's shared section.</summary>
-public sealed record ChoreRow(string Id, string Title, string Minutes, string For, bool IsPiece, bool Done);
+public sealed record ChoreRow(string Id, string Title, string Minutes, string For, bool IsPiece, bool Done, string? About = null);
 
 /// <summary>The shared section as the Tasks screen draws it: jobs with their pieces beneath, done ones last.</summary>
 public static class ChoreListing
@@ -37,7 +37,7 @@ public static class ChoreListing
         var who = done ? "Done"
             : Whose(chore, names, date, me);
         var minutes = isPiece ? TaskMinutes.For(chore.Task) : SharedChores.MinutesLeft(chore, all, date);
-        return new ChoreRow(chore.Id, chore.Task.Title, Quantities.Minutes(minutes), who, isPiece, done);
+        return new ChoreRow(chore.Id, chore.Task.Title, Quantities.Minutes(minutes), who, isPiece, done, chore.Task.About);
     }
 
     /// <summary>Who has it: the person it is for, or the one at home standing in for them.</summary>

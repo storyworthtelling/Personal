@@ -70,7 +70,7 @@ public class DayPdfComposer : IDayPdfComposer
         // Page 1 — the day itself.
         DayPageFurniture.Draw(layout, DaySection.Day, DayTitles.PageHeading(document.Date));
         DrawVoice(layout, document.Voice);
-        DrawTimelinePage(layout, document.Agenda, document.UnreadableCarryovers, document.Columns, document.YesterdaysPage.Lines());
+        DrawTimelinePage(layout, document.Agenda, document.UnreadableCarryovers, document.Columns, document.YesterdaysPage.Lines(), document.ComingUp);
 
         // Page 2 — the weather, on the timeline's own 6am-10pm axis so an event and the weather at
         // that hour line up vertically across the two sheets.
@@ -128,7 +128,8 @@ public class DayPdfComposer : IDayPdfComposer
         DayAgenda agenda,
         IReadOnlyList<ParsedNote> unreadableCarryovers,
         IReadOnlyList<PersonColumn> columns,
-        IReadOnlyList<string> yesterdaysPage)
+        IReadOnlyList<string> yesterdaysPage,
+        IReadOnlyList<Foreword.Domain.ComingUp.ComingUpLine> comingUp)
     {
         var titleFont = SkiaPageLayout.Sans(PaperTypeScale.Title, bold: true);
         var headerFont = SkiaPageLayout.Sans(PaperTypeScale.Secondary, bold: true);
@@ -315,7 +316,7 @@ public class DayPdfComposer : IDayPdfComposer
         }
 
         // The foot: what did not fit, what could not be read, and ruled space for future events.
-        DayFoot.Draw(layout, gridBottom + 6, alsoToday, agenda.HeldCalendars, unreadableCarryovers, yesterdaysPage);
+        DayFoot.Draw(layout, gridBottom + 6, alsoToday, agenda.HeldCalendars, unreadableCarryovers, yesterdaysPage, comingUp);
     }
 
     /// <summary>

@@ -27,18 +27,26 @@ public class MainActivity : MauiAppCompatActivity
     {
         base.OnCreate(savedInstanceState);
         MauiTapWatch.Attach(this);
-        AskToPostNotices();
+        AskForPermissions();
         RestoreVaultSecrets();
         DeliveryWorker.Schedule(this);
     }
 
     // Android 13 and later drop a notification an app hasn't been allowed to post, which would lose the NYT sign-in nudge.
-    private void AskToPostNotices()
+    // The contacts are read for their birthdays. Asked together, since a second request made while one is up is dropped.
+    private void AskForPermissions()
     {
-        if (OperatingSystem.IsAndroidVersionAtLeast(33)
-            && CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) != global::Android.Content.PM.Permission.Granted)
+        List<string> wanted = [];
+        if (OperatingSystem.IsAndroidVersionAtLeast(33))
         {
-            RequestPermissions([global::Android.Manifest.Permission.PostNotifications], 5101);
+            wanted.Add(global::Android.Manifest.Permission.PostNotifications);
+        }
+
+        wanted.Add(global::Android.Manifest.Permission.ReadContacts);
+        var missing = wanted.Where(permission => CheckSelfPermission(permission) != global::Android.Content.PM.Permission.Granted).ToArray();
+        if (missing.Length > 0)
+        {
+            RequestPermissions(missing, 5101);
         }
     }
 

@@ -41,10 +41,14 @@ public class DailyDeliveryService(
     IPostUndoRequests? undoRequests = null,
     IChecklistShownBook? checklistShown = null,
     IChecklistTickReader? tickReader = null,
-    PutOffBlocks? putOffs = null)
+    PutOffBlocks? putOffs = null,
+    IComingUpLines? comingUp = null)
 {
     /// <summary>The most the week-ahead page lists; the rest wait for the next morning rather than being cut.</summary>
     public const int MostPostLines = 10;
+
+    private const int FootLines = 8;
+    private const int MostComingUp = 6;
 
     private const int OutlookDays = 6; // today + 6 = a seven-day window
 
@@ -68,6 +72,7 @@ public class DailyDeliveryService(
         var tasks = await PlaceTasks(date, weather);
         var shared = await SharedChoreLines(date);
         var added = WaitingFromPost();
+        var coming = ComingUp(date, report.Lines().Count + carryovers.Count + agenda.HeldCalendars.Count);
 
         var document = new DayDocument
         {
@@ -77,6 +82,7 @@ public class DailyDeliveryService(
             Tasks = tasks,
             SharedTasks = shared,
             AddedByPost = PrintedLines(added),
+            ComingUp = coming,
             Weather = weather,
             UnreadableCarryovers = carryovers,
             YesterdaysPage = report,
@@ -89,6 +95,7 @@ public class DailyDeliveryService(
         if (failure is null)
         {
             MarkPostLinesPrinted(added, date);
+            MarkComingUpSaid(coming, date);
             RememberChecklist(ChecklistShown.From(date, tasks, shared));
             await TrashDocs(yesterdayDocIds);
         }
@@ -140,6 +147,37 @@ public class DailyDeliveryService(
         {
             logger.LogWarning("The list of what Post added was left off The Day ({Kind})", ex.GetType().Name);
             return [];
+        }
+    }
+
+    // The foot's left column holds about nine lines: Coming up takes what the lists under it leave, never fewer than three.
+    private IReadOnlyList<Foreword.Domain.ComingUp.ComingUpLine> ComingUp(DateOnly date, int linesBelow)
+    {
+        if (comingUp is null)
+            return [];
+        try
+        {
+            return comingUp.For(date, Math.Clamp(FootLines - (linesBelow == 0 ? 0 : linesBelow + 2), 3, MostComingUp));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("What is coming up was left off The Day ({Kind})", ex.GetType().Name);
+            return [];
+        }
+    }
+
+    // Only once the page is on the tablet, so a morning that never landed says it the next one.
+    private void MarkComingUpSaid(IReadOnlyList<Foreword.Domain.ComingUp.ComingUpLine> lines, DateOnly date)
+    {
+        if (comingUp is null || lines.Count == 0)
+            return;
+        try
+        {
+            comingUp.Said(lines, date);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("What is coming up couldn’t be marked said ({Kind})", ex.GetType().Name);
         }
     }
 

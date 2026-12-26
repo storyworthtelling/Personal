@@ -33,6 +33,6 @@ public static class ChoreLines
         var minutes = $"{TaskMinutes.For(chore.Task)} min";
         return chore.ParentId is { } parent && jobs.TryGetValue(parent, out var job)
             ? $"{minutes} · part of {job.Task.Title}"
-            : minutes;
+            : chore.Task.About is { } about ? $"{minutes} · {about}" : minutes;
     }
 }

@@ -65,7 +65,7 @@ public static class TaskPlacement
         // date that waited for one would wait forever.
         if (task.Due is not { } due)
         {
-            return task.Unparsed ? Unread : string.Empty;
+            return task.Unparsed ? Unread : task.About ?? string.Empty;
         }
 
         if (due > today)
