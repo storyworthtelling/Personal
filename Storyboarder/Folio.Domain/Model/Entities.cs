@@ -202,6 +202,7 @@ public class Novel
     public List<Finding> Findings { get; set; } = [];
     public List<PassRead> PassReads { get; set; } = [];
     public List<ReaderExchange> ReaderExchanges { get; set; } = [];
+    public List<SettledMark> SettledMarks { get; set; } = [];
 
     // The per-chunk literary-analysis units (map step) and the consolidated revision-report record.
     public List<ChunkAnalysis> ChunkAnalyses { get; set; } = [];
@@ -490,6 +491,19 @@ public class ReaderExchange
     public string AnswerJson { get; set; } = string.Empty;
 
     public DateTimeOffset AskedAtUtc { get; set; }
+}
+
+/// <summary>
+/// A mark the owner settled on the phone by writing its fix into the Doc (the Folio card, board 4). Only a note
+/// on this phone: the report is not changed, and the next draft's read says whether the fix held. Keyed by the
+/// finding's own key (<c>FindingKey</c>), which the phone's list and the report share.
+/// </summary>
+public class SettledMark
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid NovelId { get; set; }
+    public string FindingKey { get; set; } = string.Empty;
+    public DateTimeOffset SettledAtUtc { get; set; }
 }
 
 // One story-integrity finding, promoted to a first-class row in Phase 2 (it lived only inside the report

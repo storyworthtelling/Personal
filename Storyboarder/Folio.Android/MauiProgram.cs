@@ -142,6 +142,8 @@ public static class MauiProgram
             Path.Combine(FileSystem.AppDataDirectory, "voice-seats.json")));
         builder.Services.AddScoped<ProjectService>();
         builder.Services.AddScoped<ReaderQuestions>();
+        builder.Services.AddSingleton<Folio.Domain.Revising.IManuscriptDoc, GoogleManuscriptDoc>();
+        builder.Services.AddScoped<ManuscriptMarks>();
         builder.Services.AddSingleton<ProjectBackupService>();
 
         // Android-side Google helpers consumed by the New Project page.

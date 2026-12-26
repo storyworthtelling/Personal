@@ -631,6 +631,30 @@ namespace Folio.Infrastructure.Migrations
                     b.ToTable("SeriesBibles");
                 });
 
+            modelBuilder.Entity("Folio.Domain.Model.SettledMark", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FindingKey")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("NovelId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("SettledAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NovelId", "FindingKey")
+                        .IsUnique();
+
+                    b.ToTable("SettledMarks");
+                });
+
             modelBuilder.Entity("Folio.Domain.Model.SourceText", b =>
                 {
                     b.Property<Guid>("Id")
@@ -745,6 +769,15 @@ namespace Folio.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Folio.Domain.Model.SettledMark", b =>
+                {
+                    b.HasOne("Folio.Domain.Model.Novel", null)
+                        .WithMany("SettledMarks")
+                        .HasForeignKey("NovelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Folio.Domain.Model.SourceText", b =>
                 {
                     b.HasOne("Folio.Domain.Model.Novel", null)
@@ -775,6 +808,8 @@ namespace Folio.Infrastructure.Migrations
                     b.Navigation("ReaderExchanges");
 
                     b.Navigation("Scenes");
+
+                    b.Navigation("SettledMarks");
 
                     b.Navigation("Source");
                 });

@@ -21,6 +21,7 @@ public sealed class FolioDbContext(DbContextOptions<FolioDbContext> options)
     public DbSet<Finding> Findings => Set<Finding>();
     public DbSet<PassRead> PassReads => Set<PassRead>();
     public DbSet<ReaderExchange> ReaderExchanges => Set<ReaderExchange>();
+    public DbSet<SettledMark> SettledMarks => Set<SettledMark>();
     public DbSet<SeriesBibleRecord> SeriesBibles => Set<SeriesBibleRecord>();
 
     // Every save moves FolioSaves, so the desk can tell whether anything changed without asking (efficiency §6).
@@ -98,6 +99,10 @@ public sealed class FolioDbContext(DbContextOptions<FolioDbContext> options)
                 .WithOne()
                 .HasForeignKey(exchange => exchange.NovelId)
                 .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(novel => novel.SettledMarks)
+                .WithOne()
+                .HasForeignKey(settled => settled.NovelId)
+                .OnDelete(DeleteBehavior.Cascade);
             entity.HasMany(novel => novel.ChunkAnalyses)
                 .WithOne()
                 .HasForeignKey(analysis => analysis.NovelId)
@@ -130,6 +135,14 @@ public sealed class FolioDbContext(DbContextOptions<FolioDbContext> options)
             // One reader's conversation about one draft is read in order, and the book's open window
             // from every reader's latest question on the draft.
             entity.HasIndex(exchange => new { exchange.NovelId, exchange.PersonaId, exchange.AskedAtUtc });
+        });
+
+        model.Entity<SettledMark>(entity =>
+        {
+            entity.HasKey(settled => settled.Id);
+            entity.Property(settled => settled.SettledAtUtc).HasConversion(TicksConverter);
+            // A mark is settled once per draft.
+            entity.HasIndex(settled => new { settled.NovelId, settled.FindingKey }).IsUnique();
         });
 
         model.Entity<SourceText>(entity => entity.HasKey(source => source.Id));

@@ -25,5 +25,11 @@ public static class FolioKeyActions
     /// <summary>Asking the series bible a question.</summary>
     public const string AskBible = "folio.ask-bible";
 
-    public static IReadOnlyList<string> All { get; } = [AddManuscript, Retry, OpenReport, SendLogsNow, AskReader, AskBible];
+    /// <summary>Writing a marked passage's fix into the Google Doc.</summary>
+    public const string WriteToDoc = "folio.write-doc";
+
+    /// <summary>Making a Google Doc of a manuscript added from a file, so it can be edited from the phone.</summary>
+    public const string ConvertToDoc = "folio.convert-doc";
+
+    public static IReadOnlyList<string> All { get; } = [AddManuscript, Retry, OpenReport, SendLogsNow, AskReader, AskBible, WriteToDoc, ConvertToDoc];
 }
