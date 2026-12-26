@@ -22,9 +22,10 @@ namespace Folio.Android.Pages;
 /// </summary>
 public sealed class ReaderPage : FolioBinderPage
 {
-    private readonly Guid draftId;
+    private readonly Guid subjectId;
     private readonly Persona reader;
-    private readonly int draftNumber;
+    private readonly string postmark;
+    private readonly bool outline;
     private readonly VerticalStackLayout letters = new() { Spacing = DesignTokens.Space.X3 };
     private readonly Label openLine = new() { Style = PaperResources.Token<Style>("StatusLine") };
     private readonly Label problem = new() { Style = PaperResources.Token<Style>("ErrorLabel"), IsVisible = false };
@@ -34,9 +35,22 @@ public sealed class ReaderPage : FolioBinderPage
     private DateTimeOffset? openUntil;
 
     public ReaderPage(Guid draftId, string personaId, int draftNumber, string line)
+        : this(draftId, personaId, $"Draft {draftNumber}", line, outline: false)
     {
-        this.draftId = draftId;
-        this.draftNumber = draftNumber;
+    }
+
+    /// <summary>
+    /// Asking a reader about an outline (board 9) rather than a draft: the same conversation, with no hour to
+    /// keep, since an outline is short enough to read again for each question.
+    /// </summary>
+    public static ReaderPage ForOutline(OutlineView view, Persona reader) =>
+        new(view.Id, reader.Id, $"Outline {view.Number}", $"{reader.Name} · about the outline of {view.Title}", outline: true);
+
+    private ReaderPage(Guid subjectId, string personaId, string postmark, string line, bool outline)
+    {
+        this.subjectId = subjectId;
+        this.postmark = postmark;
+        this.outline = outline;
         reader = PersonaCatalogue.ById(personaId);
         field.Placeholder = $"Ask {ReaderAsk.FirstName(reader)} something";
         field.MaxLength = ReaderAsk.MaxQuestionLength;
@@ -77,8 +91,11 @@ public sealed class ReaderPage : FolioBinderPage
             ReaderConversation conversation;
             using (var scope = IPlatformApplication.Current!.Services.CreateScope())
             {
-                conversation = await scope.ServiceProvider.GetRequiredService<ReaderQuestions>()
-                    .LoadAsync(draftId, reader.Id, CancellationToken.None);
+                conversation = outline
+                    ? await scope.ServiceProvider.GetRequiredService<OutlineQuestions>()
+                        .LoadAsync(subjectId, reader.Id, CancellationToken.None)
+                    : await scope.ServiceProvider.GetRequiredService<ReaderQuestions>()
+                        .LoadAsync(subjectId, reader.Id, CancellationToken.None);
             }
 
             letters.Children.Clear();
@@ -108,14 +125,19 @@ public sealed class ReaderPage : FolioBinderPage
         problem.IsVisible = false;
         ask.IsEnabled = false;
         field.IsEnabled = false;
-        openLine.Text = ReaderAsk.Asking(reader, rereading);
+        openLine.Text = outline
+            ? $"{ReaderAsk.FirstName(reader)} is reading the outline and writing back."
+            : ReaderAsk.Asking(reader, rereading);
         try
         {
             ReaderAnswer answer;
             using (var scope = IPlatformApplication.Current!.Services.CreateScope())
             {
-                answer = await scope.ServiceProvider.GetRequiredService<ReaderQuestions>()
-                    .AskAsync(draftId, reader.Id, question, CancellationToken.None);
+                answer = outline
+                    ? await scope.ServiceProvider.GetRequiredService<OutlineQuestions>()
+                        .AskAsync(subjectId, reader.Id, question, CancellationToken.None)
+                    : await scope.ServiceProvider.GetRequiredService<ReaderQuestions>()
+                        .AskAsync(subjectId, reader.Id, question, CancellationToken.None);
             }
 
             watch.Succeeded();
@@ -139,7 +161,7 @@ public sealed class ReaderPage : FolioBinderPage
     }
 
     private void SayOpen() =>
-        openLine.Text = ReaderAsk.OpenLine(reader, openUntil, DateTimeOffset.UtcNow, TimeZoneInfo.Local);
+        openLine.Text = outline ? string.Empty : ReaderAsk.OpenLine(reader, openUntil, DateTimeOffset.UtcNow, TimeZoneInfo.Local);
 
     private void Problem(string sentence)
     {
@@ -172,7 +194,7 @@ public sealed class ReaderPage : FolioBinderPage
         var letter = new VerticalStackLayout { Spacing = DesignTokens.Space.X2 };
         letter.Add(new Label
         {
-            Text = $"Draft {draftNumber} · {turn.AskedAt.ToLocalTime():d MMM}",
+            Text = $"{postmark} · {turn.AskedAt.ToLocalTime():d MMM}",
             FontFamily = "SansSemibold",
             FontSize = PaperResources.Token<double>("LabelSize"),
             TextColor = FolioAreas.Identity,

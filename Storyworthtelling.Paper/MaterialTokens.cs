@@ -48,6 +48,10 @@ public static class MaterialTokens
     public const string CardBodyRuleHex = "#D6E3EF";
     public const decimal CardRulePitchDp = 22m;
 
+    // The manila folder an outline lies on Folio's desk in, and its cut edge.
+    public const string ManilaHex = "#D9B77E";
+    public const string ManilaEdgeHex = "#9C7E48";
+
     // ----- The scrapbook (Constitution, D41-D48; book p.11-p.16). Values are the mockups' CSS. -----
     // DESIGN.md section 2 says paper is one cream everywhere; these are a recorded departure
     // (C-3.1.3 writes it up). Every alpha is an ALPHA over a ground, never a second hex.

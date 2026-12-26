@@ -37,6 +37,14 @@ public static class ReportFile
                 .GetAnalysisPdfPathAsync(draftId, CancellationToken.None);
         }
 
+        return await OpenAsync(path, $"{title} — revision report");
+    }
+
+    /// <summary>Opens an outline's printed reading. False when it isn't on this phone.</summary>
+    public static Task<bool> OpenOutlineAsync(string? path, string title) => OpenAsync(path, $"{title} — outline reading");
+
+    private static async Task<bool> OpenAsync(string? path, string title)
+    {
         if (string.IsNullOrEmpty(path) || !File.Exists(path))
         {
             return false;
@@ -44,7 +52,7 @@ public static class ReportFile
 
         await Launcher.OpenAsync(new OpenFileRequest
         {
-            Title = $"{title} — revision report",
+            Title = title,
             File = new ReadOnlyFile(path),
         });
         return true;

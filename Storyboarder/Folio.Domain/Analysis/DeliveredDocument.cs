@@ -30,6 +30,9 @@ public static class DeliveredDocument
     public static string BibleName(string? series, string? title, int draftNumber) =>
         $"{Safe(series)} — Series bible — after {Safe(title)} draft {draftNumber}";
 
+    /// <summary>An outline's reading, named by which outline of the book it read.</summary>
+    public static string OutlineName(string? title, int number) => $"{Safe(title)} — Outline {number} — Reading";
+
     /// <summary>
     /// A title that can be a file name. A slash in a book's title is not exotic — "Book One / Book
     /// Two" is a real way to title a volume — and on most filesystems it quietly becomes a folder;

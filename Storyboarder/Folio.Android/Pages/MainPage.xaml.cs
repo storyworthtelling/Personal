@@ -36,6 +36,9 @@ public partial class MainPage : FolioBinderPage
     // must never wait on a model call to say anything at all.
     private string emptyDeskLine = string.Empty;
     private readonly Dictionary<Guid, NovelStatus> statuses = [];
+
+    // The outlines lying on the desk, each in its folder (the Folio card, board 8).
+    private IReadOnlyList<OutlineView> outlines = [];
     private IDispatcherTimer? refreshTimer;
 
     public MainPage()
@@ -48,7 +51,7 @@ public partial class MainPage : FolioBinderPage
         Wrap(FolioArea.Work, "Work desk");
         SetBackdrop(new GraphicsView { Drawable = new DeskDrawable() });
 
-        var add = new Button { Text = "Add manuscript" };
+        var add = new Button { Text = "Add something" };
         add.Clicked += OnNewProjectClicked;
         SetBar(add);
     }
@@ -97,6 +100,7 @@ public partial class MainPage : FolioBinderPage
             {
                 var projects = scope.ServiceProvider.GetRequiredService<ProjectService>();
                 list = await projects.ListAsync(CancellationToken.None);
+                outlines = await scope.ServiceProvider.GetRequiredService<OutlineService>().ListDeskAsync(CancellationToken.None);
             }
 
             statuses.Clear();
@@ -148,7 +152,7 @@ public partial class MainPage : FolioBinderPage
             // Written by the suite's one rule (SeatPlan, audit W10.3): once a day, kept across a restart, and an
             // empty attempt (no voice yet) asked again after ten minutes. The desk refreshes every few seconds, and
             // composing on each refresh rewrote the line under the owner's eyes.
-            if (list.Count == 0)
+            if (list.Count == 0 && outlines.Count == 0)
             {
                 var seat = VoicedOccasions.Empty;
                 var memory = scope.ServiceProvider.GetRequiredService<Storyworthtelling.CallSheet.SeatMemoryFile>();
@@ -452,13 +456,19 @@ public partial class MainPage : FolioBinderPage
             .Where(pair => pair.Status is not null)
             .ToList();
 
-        if (onDesk.Count == 0)
+        // An outline being read heads the desk, as the approved board has it.
+        var reading = outlines.FirstOrDefault(outline => outline is { Active: true, NeedsYou: false });
+        HeaderText = reading is null ? "Work desk" : "Reading now";
+        if (reading is not null)
+            Desk.Add(DeskPaper.Strip($"{reading.Title} · {char.ToLowerInvariant(reading.Status[0])}{reading.Status[1..]}"));
+
+        if (onDesk.Count == 0 && outlines.Count == 0)
         {
             // On a card, never on the bare wood: muted ink on the plank is unreadable (DeskDrawable).
             Desk.Add(DeskPaper.Card(new Label
             {
                 Text = string.IsNullOrWhiteSpace(emptyDeskLine)
-                    ? "Nothing on the desk. Add a manuscript and Folio starts reading."
+                    ? "Nothing on the desk. Add a manuscript or an outline and Folio starts reading."
                     : emptyDeskLine,
                 Style = PaperResources.Token<Style>("EmptyStateLabel"),
             }));
@@ -473,9 +483,15 @@ public partial class MainPage : FolioBinderPage
             .OrderBy(pair => Active(pair.Status) && !pair.Status.NeedsAttention ? 0 : Active(pair.Status) ? 1 : 2)
             .ToList();
 
+        // Folders first, for the same reason the worker takes them first: they are the quick work.
+        for (var i = 0; i < outlines.Count; i++)
+        {
+            Desk.Add(FolderRow(outlines[i], i));
+        }
+
         for (var i = 0; i < ordered.Count; i++)
         {
-            Desk.Add(BookRow(ordered[i].Row, ordered[i].Status, i));
+            Desk.Add(BookRow(ordered[i].Row, ordered[i].Status, outlines.Count + i));
         }
 
         Desk.Add(new GraphicsView

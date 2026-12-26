@@ -124,6 +124,7 @@ public class BookPage : FolioBinderPage
     private readonly Button openButton;
     private readonly Dictionary<Guid, Label> marks = [];
     private readonly ContentView marksSlot = new();
+    private readonly VerticalStackLayout outlinesSlot = new();
 
     private readonly Label placementLine = new()
     {
@@ -247,6 +248,48 @@ public class BookPage : FolioBinderPage
     {
         base.OnAppearing();
         _ = LoadMarks();
+        _ = LoadOutlines();
+    }
+
+    // The outlines of this book, and of the books its series has planned (the Folio card, board 9).
+    private async Task LoadOutlines()
+    {
+        try
+        {
+            IReadOnlyList<OutlineView> outlines;
+            using (var scope = IPlatformApplication.Current!.Services.CreateScope())
+            {
+                outlines = await scope.ServiceProvider.GetRequiredService<OutlineService>()
+                    .ForDraftAsync(record.LatestDraftId, CancellationToken.None);
+            }
+
+            outlinesSlot.Clear();
+            if (outlines.Count == 0)
+                return;
+            outlinesSlot.Add(SectionLabel("Outlines"));
+            foreach (var outline in outlines)
+            {
+                var row = new VerticalStackLayout
+                {
+                    Padding = new Thickness(0, DesignTokens.Space.X3),
+                    Children =
+                    {
+                        new Label { Text = outline.Title, FontFamily = "SerifSemibold", FontSize = PaperResources.Token<double>("HeadingSize") },
+                        Quiet(outline.Stage == Folio.Domain.Model.OutlineStage.Read ? outline.Quiet(TimeZoneInfo.Local) : $"{outline.Home.ForLine} · {outline.Status}"),
+                    },
+                };
+                SemanticProperties.SetHint(row, "Opens the outline");
+                var tap = new TapGestureRecognizer();
+                tap.Tapped += (_, _) => _ = Navigation.PushAsync(new OutlinePage(outline));
+                row.GestureRecognizers.Add(tap);
+                outlinesSlot.Add(row);
+            }
+        }
+        catch (Exception ex)
+        {
+            outlinesSlot.Clear();
+            outlinesSlot.Add(Quiet("The outlines couldn’t be listed: " + Storyworthtelling.Diagnostics.PlainError.Describe(ex)));
+        }
     }
 
     // The newest read draft's marks, counted, and whether its manuscript is a Google Doc Folio can write into.
@@ -437,6 +480,8 @@ public class BookPage : FolioBinderPage
             marksSlot.Content = Quiet("Gathering the marks.");
             body.Add(marksSlot);
         }
+
+        body.Add(outlinesSlot);
 
         body.Add(SectionLabel("Drafts"));
         foreach (var row in book.Rows)

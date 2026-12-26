@@ -56,10 +56,11 @@ internal sealed class PageWriter : IDisposable
 
     /// <param name="runningFoot">The book's title and draft: the header every page after the cover is signed under.</param>
     /// <param name="sections">The report's parts that have a tab, in order (a measuring pass passes none).</param>
-    public PageWriter(string runningFoot, IReadOnlyList<ReportSection>? sections = null)
+    /// <param name="document">What the document is, in the name it gives itself.</param>
+    public PageWriter(string runningFoot, IReadOnlyList<ReportSection>? sections = null, string document = "revision report")
     {
         // The document names itself to a desktop or screen reader once it leaves the tablet (audit W9.3).
-        sink = new VectorPdfSink(PictureQuality, $"{runningFoot}: revision report");
+        sink = new VectorPdfSink(PictureQuality, $"{runningFoot}: {document}");
         header = runningFoot;
         tabSections = sections ?? [];
         tabs = FolioSheet.Tabs(tabSections);
@@ -343,7 +344,13 @@ internal sealed class PageWriter : IDisposable
     /// therefore also carries its <see cref="SeverityCue"/> weight and dash, which is §16's
     /// non-colour cue and what makes the chart survive the grayscale panel it is read on.</para>
     /// </summary>
-    public void PacingChart(IReadOnlyList<ChapterTension> curve, IReadOnlyList<PacingFinding> findings)
+    /// <param name="sags">
+    /// The runs to mark as sags, as first and last index, shaded behind the line (an outline's planned tension,
+    /// whose read names its own). Null works them out from the curve, as a manuscript's chart does.
+    /// </param>
+    public void PacingChart(
+        IReadOnlyList<ChapterTension> curve, IReadOnlyList<PacingFinding> findings,
+        IReadOnlyList<(int From, int To)>? sags = null)
     {
         // A single point has no line to draw between it and anything else — a "trend across
         // chapters" claim needs at least two chapters to trend between. Guarded here too, not just
@@ -361,7 +368,7 @@ internal sealed class PageWriter : IDisposable
         // Each point's few words on what drives it (R17), in lanes above the chart so none prints over
         // another; a crowded chart takes more lanes rather than losing a label.
         using var labelFont = ReportType.Small();
-        var words = curve.Select(point => Fit(point.Driver, labelFont, MaxLabelWidth)).ToArray();
+        var words = curve.Select(point => Fit(point.Driver, labelFont, sags is null ? MaxLabelWidth : MaxSagLabelWidth)).ToArray();
         var labels = ChartLabels.Place(
             [.. xs.Select((x, i) => new LabelRequest(x, words[i].Length == 0 ? 0 : labelFont.MeasureText(words[i])))],
             labelFont.Spacing, left, left + width);
@@ -375,6 +382,13 @@ internal sealed class PageWriter : IDisposable
         var bandTop = y;
         var bottom = y + labelBand + height;
         var overlay = Domain.Report.PacingChart.Overlay(curve, findings ?? []);
+        if (sags is not null)
+        {
+            overlay = overlay with { Sags = [.. sags.Select(sag => new SagBand(sag.From, sag.To, ReadinessTier.Should))] };
+            using var shade = new SKPaint { Color = Hue(ReadinessTier.Should).WithAlpha(SagShade), Style = SKPaintStyle.Fill };
+            foreach (var (from, to) in sags)
+                canvas.DrawRect(SKRect.Create(xs[from], bottom - height, Math.Max(2f, xs[to] - xs[from]), height), shade);
+        }
 
         using (var frame = new SKPaint
         {
@@ -518,6 +532,9 @@ internal sealed class PageWriter : IDisposable
     /// <summary>The widest a pacing label prints; longer words are cut at a word with an ellipsis.</summary>
     private const float MaxLabelWidth = 96f;
 
+    /// <summary>The same where a label also says a sag's chapters and why.</summary>
+    private const float MaxSagLabelWidth = 150f;
+
     /// <summary>A label cut to the width it may take, at a word, with an ellipsis when cut.</summary>
     private static string Fit(string? words, SKFont font, float width)
     {
@@ -533,6 +550,9 @@ internal sealed class PageWriter : IDisposable
 
     /// <summary>How far below the chart's rule a sag bracket hangs.</summary>
     private const float SagBandDepth = 5f;
+
+    // Strong enough to read as grey on the rM2; the bracket under it is the mark that must survive.
+    private const byte SagShade = 46;
 
     /// <summary>The severity's printed hue; the plain line where nothing is wrong.</summary>
     private static SKColor Hue(ReadinessTier? severity) => severity switch

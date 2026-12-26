@@ -494,6 +494,75 @@ public class ReaderExchange
 }
 
 /// <summary>
+/// An outline of a book planned and not yet written, and its reading (the Folio card, boards 7 to 10). Its own
+/// row rather than a <see cref="Novel"/>: it has no scenes, jacket, drafts or findings, and it can be for a
+/// book Folio doesn't hold. A later outline of the same book points back at the one before it.
+/// </summary>
+public class Outline
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Title { get; set; } = string.Empty;
+    public string GoogleDocId { get; set; } = string.Empty;
+    public string GoogleDocName { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+    public int WordCount { get; set; }
+
+    // What it is for (OutlineHome): the series whose bible it is checked against, the book it outlines when
+    // Folio holds one, that book's number, and the words the owner chose it by.
+    public Guid? SeriesId { get; set; }
+    public Guid? BookProjectId { get; set; }
+    public int BookNumber { get; set; } = 1;
+    public string HomeLabel { get; set; } = string.Empty;
+
+    /// <summary>1 for a first outline; the one it follows, for a later one.</summary>
+    public int Number { get; set; } = 1;
+    public Guid? PreviousOutlineId { get; set; }
+
+    public OutlineStage Stage { get; set; } = OutlineStage.Reading;
+
+    /// <summary>The parts read so far, as <c>OutlineReadingCodec</c> writes them.</summary>
+    public string? ReadingJson { get; set; }
+    public string? PdfPath { get; set; }
+
+    // The current step's failures: how many, why, and when it may be tried again.
+    public int Attempts { get; set; }
+    public string? LastError { get; set; }
+    public DateTimeOffset? RetryNotBeforeUtc { get; set; }
+
+    // Where the printed reading went. Settled means the target is done with, whether or not it arrived;
+    // DeliveryNote says why when it didn't.
+    public bool OnRemarkable { get; set; }
+    public bool RemarkableSettled { get; set; }
+    public string? DriveFileId { get; set; }
+    public bool DriveSettled { get; set; }
+    public string? DeliveryNote { get; set; }
+
+    public string? SpendJson { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset? ReadAtUtc { get; set; }
+
+    /// <summary>When the owner put its folder away, off the desk; it stays on its book's page.</summary>
+    public DateTimeOffset? PutAwayAtUtc { get; set; }
+    public DateTimeOffset? DeletedAtUtc { get; set; }
+
+    public List<OutlineExchange> Exchanges { get; set; } = [];
+}
+
+/// <summary>
+/// One question put to a reader about an outline, and the answer. Kept with the outline, as
+/// <see cref="ReaderExchange"/> is kept with a draft; the words never reach a log.
+/// </summary>
+public class OutlineExchange
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid OutlineId { get; set; }
+    public string PersonaId { get; set; } = string.Empty;
+    public string Question { get; set; } = string.Empty;
+    public string AnswerJson { get; set; } = string.Empty;
+    public DateTimeOffset AskedAtUtc { get; set; }
+}
+
+/// <summary>
 /// A mark the owner settled on the phone by writing its fix into the Doc (the Folio card, board 4). Only a note
 /// on this phone: the report is not changed, and the next draft's read says whether the fix held. Keyed by the
 /// finding's own key (<c>FindingKey</c>), which the phone's list and the report share.

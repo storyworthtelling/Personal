@@ -215,7 +215,10 @@ public sealed class ProjectService
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
         return await db.Novels.AnyAsync(
             n => n.Stage != ProjectStage.Completed && n.Stage != ProjectStage.Failed &&
-                 n.Stage != ProjectStage.Cancelled, cancellationToken);
+                 n.Stage != ProjectStage.Cancelled, cancellationToken)
+            || await db.Outlines.AnyAsync(
+                o => (o.Stage == OutlineStage.Reading || o.Stage == OutlineStage.Delivering) && o.DeletedAtUtc == null,
+                cancellationToken);
     }
 
     // Stops a running conversion without removing it: the worker skips Cancelled novels, but the card
@@ -1348,7 +1351,29 @@ public sealed class ProjectService
                 .FirstOrDefaultAsync(a => a.NovelId == novel.Id, cancellationToken));
         }
 
+        await AppendOutlines(report, db, cancellationToken);
         return report.ToString();
+    }
+
+    // Each outline: its stage, how many of the five parts are read, its error, and where its reading went.
+    private static async Task AppendOutlines(StringBuilder report, FolioDbContext db, CancellationToken cancellationToken)
+    {
+        var outlines = await db.Outlines.OrderByDescending(o => o.CreatedAtUtc).ToListAsync(cancellationToken);
+        if (outlines.Count == 0)
+            return;
+
+        report.AppendLine();
+        report.AppendLine($"Outlines: {outlines.Count}");
+        foreach (var outline in outlines)
+        {
+            report.AppendLine($"— {outline.Title} [{outline.Id}]");
+            report.AppendLine($"  Stage: {outline.Stage}    Parts read: "
+                + $"{Domain.Outlines.OutlineReadingCodec.Read(outline.ReadingJson).Count}/{Domain.Outlines.OutlineParts.All.Count}");
+            if (!string.IsNullOrEmpty(outline.LastError))
+                report.AppendLine($"  Error: {Truncate(outline.LastError)}");
+            report.AppendLine($"  reMarkable: {(outline.OnRemarkable ? "delivered" : outline.RemarkableSettled ? "not delivered" : "waiting")}"
+                + $"    Drive: {outline.DriveFileId ?? (outline.DriveSettled ? "not in Drive" : "waiting")}");
+        }
     }
 
     /// <summary>
