@@ -15,6 +15,7 @@ public sealed class ScrapView : ViewGroup
     private readonly IScrapPainter painter;
     private readonly View content;
     private readonly string? folio;
+    private readonly bool ruled;
     private readonly BoxInsets insets;
 
     public ScrapView(Context context, ScrapEntry entry, IScrapPainter painter) : base(context)
@@ -22,6 +23,7 @@ public sealed class ScrapView : ViewGroup
         this.painter = painter;
         content = entry.Content;
         folio = entry.Folio;
+        ruled = entry.Ruled;
         insets = ScrapBox.Content(entry.Kind);
         SetWillNotDraw(false);
         SetClipChildren(false);
@@ -59,7 +61,7 @@ public sealed class ScrapView : ViewGroup
         var density = Density;
         canvas.Save();
         canvas.Scale(density, density);
-        painter.DrawPaper(canvas, new ScrapSurface(Context!, Width / density, Height / density, folio));
+        painter.DrawPaper(canvas, new ScrapSurface(Context!, Width / density, Height / density, folio, ruled));
         canvas.Restore();
     }
 

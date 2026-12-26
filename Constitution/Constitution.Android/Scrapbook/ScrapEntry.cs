@@ -9,4 +9,4 @@ namespace Constitution.Scrapbook;
 /// and sits the content on the paper. <paramref name="Folio"/> is the page number a magazine
 /// clipping prints in its corner; the other kinds ignore it.
 /// </summary>
-public sealed record ScrapEntry(ScrapKind Kind, string Id, View Content, string? Folio = null);
+public sealed record ScrapEntry(ScrapKind Kind, string Id, View Content, string? Folio = null, bool Ruled = true);

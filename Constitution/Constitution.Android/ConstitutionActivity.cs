@@ -100,6 +100,7 @@ public abstract class ConstitutionActivity : Activity
         household = ConstitutionHousehold.For(this);
         mealsArea.Source = new HouseholdRecipeBox(household.Service);
         mealsArea.Keeper = new HouseholdRecipeKeeper(household.Service);
+        mealsArea.Staples = new HouseholdStaples(household.Service);
         mealsArea.Role = HouseholdInstallRoles.For(household.Role);
 
         // The weekly meal run's saved week: Meals reads it for This week, Today for tonight's dinner card.
