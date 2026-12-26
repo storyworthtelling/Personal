@@ -98,7 +98,7 @@ public sealed class PlayingArea : ScoreArea
 
     public override string Title => chart.IsOpen ? chart.Title : base.Title;
 
-    public override string? HeaderBack => chart.IsOpen ? chart.BackTo : null;
+    public override string? HeaderBack => chart.IsOpen ? chart.HeaderBack : null;
 
     public override bool GoBack() => chart.GoBack();
 

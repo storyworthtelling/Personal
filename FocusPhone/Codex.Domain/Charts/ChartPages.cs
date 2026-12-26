@@ -189,7 +189,8 @@ public static class ChartWords
     public const string TooLong = "Too long to chart. Score can hold up to 20 minutes";
     public const string Working = "Working out the chart";
 
-    /// <summary>The row on a song's long press, or null when it can't be charted: a streamed song needs listening to.</summary>
+    /// <summary>The row on a song's long press, or null when it can't be played. A streamed song says what it asks
+    /// of the owner: it has no file to read, so Score hears it through the microphone.</summary>
     /// <param name="busyWith">The song being charted now, if there is one.</param>
     public static (string Words, string? Detail)? Row(Track track, bool charted, string? busyWith)
     {
@@ -197,11 +198,15 @@ public static class ChartWords
         {
             return (Open, null);
         }
-        if (track.Availability != TrackAvailability.Local)
+        if (!track.IsPlayable)
         {
             return null;
         }
-        return (Make, track.Duration > Longest ? TooLong : busyWith is null ? FromYourFile : $"Score is still charting {busyWith}");
+        return (Make, track.Duration > Longest ? TooLong
+            : busyWith is not null ? $"Score is still charting {busyWith}"
+            : track.Availability == TrackAvailability.Local ? FromYourFile
+            : track.Duration > TimeSpan.Zero ? $"Score has to listen all the way through, {Quantities.Clip(track.Duration)}, somewhere quiet"
+            : "Score has to listen all the way through, somewhere quiet");
     }
 
     public static IReadOnlyList<string> Steps { get; } =

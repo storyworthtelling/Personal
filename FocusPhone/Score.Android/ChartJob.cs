@@ -11,7 +11,8 @@ using Storyworthtelling.Diagnostics;
 namespace Score;
 
 /// <summary>
-/// The chart being made, one song at a time, from the owner's own file. It runs on whichever page is showing and is kept
+/// The chart being made, one song at a time, from the owner's own file or from what the microphone heard
+/// (<see cref="ChartListening"/>). It runs on whichever page is showing and is kept
 /// here, outside every screen, so leaving loses nothing; the sound is only ever in memory and goes when the chart is done.
 /// </summary>
 internal static class ChartJob
@@ -20,7 +21,8 @@ internal static class ChartJob
     private static readonly Handler Main = new(Looper.MainLooper!);
 
     /// <summary>What the page shows: the step it is on, the song's loudness once it is read, and why it stopped if it did.</summary>
-    internal sealed record State(Track Track, int Step, IReadOnlyList<float>? Strokes, string? Problem);
+    /// <param name="Heard">What the microphone heard, for a song with no file to read; it goes when this does.</param>
+    internal sealed record State(Track Track, int Step, IReadOnlyList<float>? Strokes, string? Problem, HeardSong? Heard = null);
 
     private static CancellationTokenSource? stop;
 
@@ -33,7 +35,7 @@ internal static class ChartJob
     /// <summary>Raised on the main thread.</summary>
     public static event Action? Changed;
 
-    public static void Start(Context context, ChartShelf shelf, Track track)
+    public static void Start(Context context, ChartShelf shelf, Track track, HeardSong? heard = null)
     {
         if (Current is { Problem: null })
         {
@@ -42,9 +44,9 @@ internal static class ChartJob
 
         var app = context.ApplicationContext!;
         var stopping = stop = new CancellationTokenSource();
-        Current = new State(track, 0, null, null);
+        Current = new State(track, heard is null ? 0 : 1, null, null, heard);
         Changed?.Invoke();
-        _ = Task.Factory.StartNew(() => Run(app, shelf, track, stopping), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        _ = Task.Factory.StartNew(() => Run(app, shelf, track, heard, stopping), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     /// <summary>Stops it, or puts away one that failed.</summary>
@@ -56,21 +58,21 @@ internal static class ChartJob
         Changed?.Invoke();
     }
 
-    private static void Run(Context context, ChartShelf shelf, Track track, CancellationTokenSource stopping)
+    private static void Run(Context context, ChartShelf shelf, Track track, HeardSong? heard, CancellationTokenSource stopping)
     {
         var token = stopping.Token;
         try
         {
             var took = Stopwatch.StartNew();
             var words = new LrcLibClient(HeadHttp.Shared).FetchAsync(track.ArtistName, track.Title, track.AlbumName, track.Duration, token);
-            var sound = Listen(context, track, token);
+            var sound = heard?.Sound ?? Read(context, track, token);
             var strokes = Loudness.Of(sound.Span);
             Report(state => state with { Strokes = strokes });
 
             var sung = words.GetAwaiter().GetResult();
             var last = -1;
             using var model = new TfLiteNoteModel(context);
-            var chart = ChartMaker.Make(sound, model, sung, [], (step, _) =>
+            var chart = ChartMaker.Make(sound, model, sung, heard?.Loud ?? [], (step, _) =>
             {
                 if ((int)step != last)
                 {
@@ -120,7 +122,7 @@ internal static class ChartJob
     }
 
     // The whole song, one channel, at the rate the notes are listened for.
-    private static ReadOnlyMemory<float> Listen(Context context, Track track, CancellationToken token)
+    private static ReadOnlyMemory<float> Read(Context context, Track track, CancellationToken token)
     {
         IReadOnlyDictionary<string, MusicFileVersion> files;
         using (var database = MusicDatabase.Open(context))

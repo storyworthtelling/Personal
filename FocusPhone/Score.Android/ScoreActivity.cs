@@ -477,6 +477,15 @@ public class ScoreActivity : Activity
         }
     }
 
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Android.Content.PM.Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == ChartListening.PermissionCode)
+        {
+            chart.OnMicrophone(grantResults is [Android.Content.PM.Permission.Granted]);
+        }
+    }
+
     private void StartTicking()
     {
         uiHandler ??= new Handler(Looper.MainLooper!);
