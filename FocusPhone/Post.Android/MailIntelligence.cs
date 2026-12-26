@@ -116,6 +116,7 @@ internal static class MailIntelligence
         await AskUnsubscribesAsync(context, now);
         await FlyerIntake.RunAsync(context, flyers, events, now);
         PostAddedCourier.Send(context, now);
+        PostAsksCourier.Send(context);
 
         AgeOutTrivia(database, now);
         if (FieldNotesStore.FirstTimeToday(context, DateOnly.FromDateTime(now.LocalDateTime)))

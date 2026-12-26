@@ -228,7 +228,9 @@ public static class MauiProgram
             sp.GetRequiredService<Foreword.Infrastructure.ComingUp.ComingUpFile>(),
             () => ForewordHousehold.FileFrom(sp).People,
             () => ChoreMorning.MyPersonId(ForewordHousehold.FileFrom(sp).People),
-            ContactBirthdays.Read));
+            ContactBirthdays.Read,
+            new Foreword.Infrastructure.ComingUp.PostAsksFile(
+                Path.Combine(FileSystem.AppDataDirectory, Foreword.Infrastructure.ComingUp.PostAsksFile.FileName)).Asks));
         // Storyworthtelling.Handwriting (Index-P11 Release F): Foreword supplies its own exact
         // instruction wording and the shared Claude
         // credential id as constructor arguments, which is why this is a factory registration

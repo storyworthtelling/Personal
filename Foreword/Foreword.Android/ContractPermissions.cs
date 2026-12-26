@@ -12,6 +12,10 @@ using Foreword.Domain.Identity;
 [assembly: Permission(Name = ForewordIdentity.PostAddedPermission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = ForewordIdentity.PostAddedPermission)]
 
+// What school mail and flyers ask for: Post sends, PostAsksReceiver keeps the list for the morning's look at what is coming up.
+[assembly: Permission(Name = ForewordIdentity.PostAsksPermission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = ForewordIdentity.PostAsksPermission)]
+
 // Taking back what Post added: Foreword sends, Post's PostUndoReceiver receives.
 [assembly: Permission(Name = PostUndoContract.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = PostUndoContract.Permission)]

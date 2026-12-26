@@ -22,6 +22,10 @@ using Codex.Domain.Post;
 [assembly: Permission(Name = PostAddedContract.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = PostAddedContract.Permission)]
 
+// What school mail and flyers ask for: Post sends, Foreword's PostAsksReceiver receives to make tasks of.
+[assembly: Permission(Name = PostAsksContract.Permission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = PostAsksContract.Permission)]
+
 // Taking back what Post added: Foreword sends, Post's PostUndoReceiver receives.
 [assembly: Permission(Name = PostUndoContract.Permission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = PostUndoContract.Permission)]
