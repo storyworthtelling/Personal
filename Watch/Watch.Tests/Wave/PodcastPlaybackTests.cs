@@ -13,9 +13,11 @@ public class PodcastPlaybackTests
     private static readonly WaveSettings Settings = new(1200, SkipSilence: true, [new ShowSettings(LongField, 1500, false)], false, []);
 
     [Fact]
-    public void MusicPlaysAsItCame()
+    public void MusicAlwaysPlaysAsRecorded()
     {
-        Assert.Equal(new WristSpeed(PlaybackRate.Recorded, false), PodcastPlayback.For(WaveMedium.Music, null, Settings, PlaybackRate.Recorded));
+        // Owner's ruling, Dec 2026: speed is a podcast's alone, whatever rate a start carried.
+        Assert.Equal(new WristSpeed(PlaybackRate.Recorded, false), PodcastPlayback.For(WaveMedium.Music, null, Settings, 1500));
+        Assert.Equal(new WristSpeed(PlaybackRate.Recorded, false), PodcastPlayback.For(WaveMedium.Music, null, null, 1500));
     }
 
     [Fact]
@@ -39,8 +41,8 @@ public class PodcastPlaybackTests
     [Fact]
     public void TheRateStaysInBounds()
     {
-        Assert.Equal(WaveLimits.FastestRate, PodcastPlayback.For(WaveMedium.Music, null, null, 9000).Rate);
-        Assert.Equal(WaveLimits.SlowestRate, PodcastPlayback.For(WaveMedium.Music, null, null, 0).Rate);
+        Assert.Equal(WaveLimits.FastestRate, PodcastPlayback.For(WaveMedium.Podcast, null, null, 9000).Rate);
+        Assert.Equal(WaveLimits.SlowestRate, PodcastPlayback.For(WaveMedium.Podcast, null, null, 0).Rate);
     }
 
     [Fact]

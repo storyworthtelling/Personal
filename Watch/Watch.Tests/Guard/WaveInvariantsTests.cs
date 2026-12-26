@@ -660,27 +660,18 @@ public class WaveInvariantsTests
         Assert.Contains("new CadenceMeter(", player, StringComparison.Ordinal);
         Assert.Contains("new CadenceTempo(", player, StringComparison.Ordinal);
         Assert.Contains(".Heard(", player, StringComparison.Ordinal);
-        Assert.Contains(".Arrived(", player, StringComparison.Ordinal);
         Assert.Contains("TempoFade.Volume(", player, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AFadeThatDidntHappenIsSaid()
+    public void OnlyAnItemsOwnSpeedReachesThePlayer()
     {
-        // Fix round, finding 11: a refused play next, or no next item, tells the tempo, and its stretch is applied.
-        var player = Code(Wave("WavePlayerService.cs"));
-        var over = Regex.Match(player, @"private void OverTo\(string next\)(?<body>.*?)\n    private ", RegexOptions.Singleline).Groups["body"].Value;
-
-        Assert.Equal(2, Regex.Matches(over, @"Unfaded\(").Count);
-    }
-
-    [Fact]
-    public void AStretchKeepsThePitch()
-    {
-        // A84: the track is stretched to the new tempo with its pitch kept, through Media3's own playback parameters.
+        // Owner's ruling, Dec 2026: music plays as recorded and speed is a podcast's alone, so the player's speed is set in one
+        // place, from PodcastPlayback, and the tempo never touches it. The pitch is kept.
         var player = Code(Wave("WavePlayerService.cs"));
 
-        Assert.Matches(@"new PlaybackParameters\([^,()]+(?:\([^()]*\))?[^,()]*,\s*1f\)", player);
+        Assert.Single(Regex.Matches(player, @"new PlaybackParameters\("));
+        Assert.Matches(@"new PlaybackParameters\(speed\.Rate / \(float\)PlaybackRate\.Recorded, 1f\)", player);
         Assert.DoesNotContain("SetPlaybackSpeed(", player, StringComparison.Ordinal);
     }
 

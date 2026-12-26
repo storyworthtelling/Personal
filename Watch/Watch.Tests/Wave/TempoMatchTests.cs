@@ -36,16 +36,6 @@ public class TempoMatchTests
         Assert.Null(TempoMatch.Distance(-4, 120));
     }
 
-    [Theory]
-    [InlineData(80, 160, 160)]
-    [InlineData(118, 120, 118)]
-    [InlineData(170, 90, 85)]
-    [InlineData(0, 120, 0)]
-    public void ATracksTempoIsTakenAtTheTimeNearestTheStep(int bpm, int target, int effective)
-    {
-        Assert.Equal(effective, TempoMatch.Effective(bpm, target));
-    }
-
     [Fact]
     public void TheClosestIsPickedThenByItsId()
     {

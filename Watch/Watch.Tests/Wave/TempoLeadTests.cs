@@ -71,20 +71,20 @@ public class TempoLeadTests
         // Beat's beat feeds the same CadenceTempo the step counter does: a run at 168 settles the tempo at 168.
         var tempo = new CadenceTempo();
         var t0 = new DateTimeOffset(2026, 12, 4, 7, 0, 0, TimeSpan.Zero);
-        var playing = new TempoTrack("t0123456789abcdef", 166);
+        var playing = new TempoTrack("t0123456789abcdef", 120);
 
         TempoStep? moved = null;
         for (var second = 0; second <= 12; second++)
         {
             var input = TempoLead.Choose(false, new HeldCue(168, S(second)), S(second), null);
-            if (tempo.Heard(input.Cadence, playing, [], t0.AddSeconds(second)) is { Move: not TempoMove.Hold } step)
+            if (tempo.Heard(input.Cadence, playing, [new TempoTrack("t1111111111111111", 166)], t0.AddSeconds(second)) is { Move: not TempoMove.Hold } step)
             {
                 moved = step;
             }
         }
 
         Assert.Equal(168, tempo.Target);
-        Assert.Equal(TempoMove.Stretch, moved?.Move);
+        Assert.Equal(TempoMove.Crossfade, moved?.Move);
     }
 
     [Fact]
