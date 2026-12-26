@@ -58,8 +58,8 @@ public sealed class TidalPlaybackBridge : Java.Lang.Object, IFlowCollector
         StartCollectingEvents();
     }
 
-    /// <summary>Fires when the active track finishes playing on its own — the signal to advance the queue.</summary>
-    public event Action? TrackEnded;
+    /// <summary>Fires when a track finishes playing on its own, with its product id — the signal to advance the queue.</summary>
+    public event Action<string?>? TrackEnded;
 
     /// <summary>
     /// Fires on a stream failure, or when another device takes the account's one stream: what failed, and TIDAL's
@@ -153,8 +153,8 @@ public sealed class TidalPlaybackBridge : Java.Lang.Object, IFlowCollector
 
         switch (evt)
         {
-            case IEvent.MediaProductEnded:
-                TrackEnded?.Invoke();
+            case IEvent.MediaProductEnded over:
+                TrackEnded?.Invoke(over.MediaProduct?.ProductId);
                 break;
             case IEvent.Error error:
                 // Java's simple name is the Kotlin subclass (NotAllowed, Network, …) whatever .NET wrapped it as.
