@@ -14,6 +14,9 @@ public static class CardChevron
     public const string Down = "chevron-down";
     public const string Up = "chevron-up";
 
+    /// <summary>A row that opens a page of its own rather than unfolding in place.</summary>
+    public const string Right = "chevron-right";
+
     /// <summary>The viewbox side, in dp (the mockup's <c>width:14px;height:14px</c>).</summary>
     public const int SizeDp = 14;
 
@@ -30,6 +33,7 @@ public static class CardChevron
     {
         Down => "M4 5.5 7 8.5 10 5.5",
         Up => "M4 8.5 7 5.5 10 8.5",
+        Right => "M5.5 4 8.5 7 5.5 10",
         _ => throw new ArgumentOutOfRangeException(nameof(token), token, "Not a chevron token."),
     };
 
@@ -38,6 +42,7 @@ public static class CardChevron
     {
         Down or LegacyCollapsed => Down,
         Up or LegacyExpanded => Up,
+        Right => Right,
         _ => null,
     };
 }

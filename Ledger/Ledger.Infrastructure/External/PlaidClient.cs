@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Index.Domain.External;
+using Index.Domain.Spending;
 using Index.Domain.Health;
 using Index.Domain.Identity;
 using Index.Infrastructure.Configuration;
@@ -49,6 +50,9 @@ public sealed class PlaidClient : IPlaidClient
             // so deposit-only institutions still link. Institutions that don't support Transactions (some
             // standalone loan/mortgage servicers) may not link — those fall back to manual awareness.
             products = new[] { "transactions" },
+            // The most history Plaid shares. It can only be asked for here, when the bank is first linked; unasked,
+            // it is ninety days.
+            transactions = new { days_requested = SpendingArchive.MostDays },
             required_if_supported_products = new[] { "liabilities" },
             // Hosted Link returns a URL the app opens in a WebView (no native Link SDK needed). Because this
             // is a hosted flow, android_package_name is deliberately omitted — sending it makes Plaid demand
@@ -264,7 +268,37 @@ public sealed class PlaidClient : IPlaidClient
 
     public async Task<IReadOnlyList<PlaidTransaction>> GetTransactionsAsync(
         string accessToken, IReadOnlyList<string> accountIds,
-        DateOnly startDate, DateOnly endDate, int count, CancellationToken cancellationToken)
+        DateOnly startDate, DateOnly endDate, int count, CancellationToken cancellationToken) =>
+        (await GetTransactionPageAsync(accessToken, accountIds, startDate, endDate, count, offset: 0, cancellationToken)).Transactions;
+
+    // The most /transactions/get returns in one call.
+    private const int FullPage = 500;
+
+    public async Task<IReadOnlyList<PlaidTransaction>> GetEveryTransactionAsync(
+        string accessToken, IReadOnlyList<string> accountIds,
+        DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken)
+    {
+        var all = new List<PlaidTransaction>();
+        while (true)
+        {
+            var (page, total) = await GetTransactionPageAsync(
+                accessToken, accountIds, startDate, endDate, FullPage, all.Count, cancellationToken);
+            all.AddRange(page);
+            if (all.Count >= total)
+            {
+                // A charge arriving between two pages moves the rest along by one, so the same one can come twice.
+                return all.DistinctBy(t => t.TransactionId).ToList();
+            }
+            if (page.Count == 0)
+            {
+                throw new InvalidOperationException($"Plaid stopped at {all.Count} of {total} transactions.");
+            }
+        }
+    }
+
+    private async Task<(IReadOnlyList<PlaidTransaction> Transactions, int Total)> GetTransactionPageAsync(
+        string accessToken, IReadOnlyList<string> accountIds,
+        DateOnly startDate, DateOnly endDate, int count, int offset, CancellationToken cancellationToken)
     {
         var opts = options.Value;
         var payload = new
@@ -276,14 +310,14 @@ public sealed class PlaidClient : IPlaidClient
             end_date = endDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             // include_personal_finance_category: Plaid returns personal_finance_category (primary +
             // detailed) only when asked — it is what PlaidCategoryMap reads (R8).
-            options = new { count, offset = 0, account_ids = accountIds, include_personal_finance_category = true }
+            options = new { count, offset, account_ids = accountIds, include_personal_finance_category = true }
         };
 
         using var document = await PostAsync("/transactions/get", payload, cancellationToken);
         var result = new List<PlaidTransaction>();
         if (!document.RootElement.TryGetProperty("transactions", out var transactions) ||
             transactions.ValueKind != JsonValueKind.Array)
-            return result;
+            return (result, 0);
 
         foreach (var transaction in transactions.EnumerateArray())
         {
@@ -301,7 +335,10 @@ public sealed class PlaidClient : IPlaidClient
                 OptionalString(category, "primary"),
                 OptionalString(category, "detailed")));
         }
-        return result;
+        var total = document.RootElement.TryGetProperty("total_transactions", out var counted) && counted.TryGetInt32(out var number)
+            ? number
+            : result.Count;
+        return (result, total);
     }
 
     public async Task RemoveItemAsync(string accessToken, CancellationToken cancellationToken)

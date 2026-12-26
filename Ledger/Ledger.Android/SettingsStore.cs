@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Index.Domain.Household;
+using Index.Domain.Spending;
 
 namespace Index.Android;
 
@@ -28,6 +29,7 @@ public static class SettingsStore
         internal const string BudgetTrackingOnly = "BudgetTrackingOnly";
         internal const string BudgetCategories = "BudgetCategories";
         internal const string SnowballLastView = "SnowballLastView";
+        internal const string BudgetLastView = "BudgetLastView";
         internal const string SavingsLastView = "SavingsLastView";
         internal const string LastWorksheetOutcome = "LastWorksheetOutcome";
         internal const string LastWorksheetAtUtc = "LastWorksheetAtUtc";
@@ -195,6 +197,13 @@ public static class SettingsStore
     {
         get => Preferences.Get(Keys.SnowballLastView, "Loans");
         set => Preferences.Set(Keys.SnowballLastView, value);
+    }
+
+    // The same, for Budget's This month | Month on month.
+    public static string BudgetLastView
+    {
+        get => Preferences.Get(Keys.BudgetLastView, SpendingWords.ThisMonthSide);
+        set => Preferences.Set(Keys.BudgetLastView, value);
     }
 
     // D139's own pattern, applied to Savings' identical Accounts|Growth switch (mockup 9).

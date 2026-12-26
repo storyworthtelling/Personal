@@ -286,7 +286,7 @@ public class BudgetSpendingGuardTests
     }
 
     [Fact]
-    public async Task RG20_AnExistingUncategorizedRowIsMappedOnTheNextPull_ButAnOverrideAndARuledMerchantAreNot()
+    public async Task RG20_AnExistingUncategorizedRowIsMappedOnTheNextPull_AnOverrideIsNot_AndARuleWrittenLaterReachesBack()
     {
         using var db = new TestDatabase();
         var accountId = await SeedConnectedAccountAsync(db);
@@ -306,7 +306,7 @@ public class BudgetSpendingGuardTests
                 CategoryId = household.Id, IsManualOverride = true,
             });
             context.Transactions.Add(new Transaction { AccountId = accountId, PlaidTransactionId = "old-ruled", MerchantName = "Costco", Amount = 20m, Date = Sep(5) });
-            // A rule written AFTER that row came in: D62, earlier transactions stay put.
+            // A rule written AFTER that row came in reaches back over it (owner's ruling, Dec 2026, over D62).
             context.MerchantCategoryRules.Add(new MerchantCategoryRule { MerchantName = "Costco", CategoryId = household.Id });
             await context.SaveChangesAsync();
         }
@@ -318,6 +318,6 @@ public class BudgetSpendingGuardTests
         Assert.Equal(groceries.Id, rows["old-plain"].CategoryId);
         Assert.Equal(household.Id, rows["old-moved"].CategoryId);
         Assert.True(rows["old-moved"].IsManualOverride);
-        Assert.Null(rows["old-ruled"].CategoryId);    // neither the rule (D62) nor the map (the rule outranks it)
+        Assert.Equal(household.Id, rows["old-ruled"].CategoryId); // the rule, which outranks the map
     }
 }

@@ -24,6 +24,33 @@ public sealed class BudgetCategory
     // The owner's own order on Settings/Budget (D123's pattern, reused via Index.Domain.Model.
     // InstitutionOrder's generic list arithmetic) — not alphabetical, not recomputed.
     public int SortOrder { get; set; }
+
+    // The name this category was first mapped under, kept when it is renamed, so Plaid's own category still finds it
+    // (SpendingPlacement). Null until a rename.
+    public string? MapsFrom { get; set; }
+}
+
+// One category's spending on one day: what the phone keeps of a past month once its charges live only in the sealed
+// Drive file (Dec 2026). By day, so a running month can be set against last month up to the same date.
+public sealed class SpendingDay
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateOnly Date { get; set; }
+
+    // Null = Uncategorized.
+    public Guid? CategoryId { get; set; }
+    public decimal Amount { get; set; }
+}
+
+// The one row that says what the SpendingDay rows were worked out from.
+public sealed class SpendingReadState
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public DateTimeOffset? LastReadUtc { get; set; }
+    public string PlacementFingerprint { get; set; } = string.Empty;
+
+    // The first month each bank has whole: a JSON object of bank name to "yyyy-MM".
+    public string FirstMonthByBankJson { get; set; } = "{}";
 }
 
 // One calendar month's budget (finding §3). YearMonth is "yyyy-MM" — a plain sortable string rather

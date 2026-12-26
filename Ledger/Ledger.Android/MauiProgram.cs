@@ -21,6 +21,7 @@ using Index.Infrastructure.Persistence;
 using Index.Infrastructure.Pipeline;
 using Index.Infrastructure.Services;
 using Index.Infrastructure.Snowball;
+using Index.Infrastructure.Spending;
 using Index.Infrastructure.Time;
 using Index.Infrastructure.Usage;
 using Index.Infrastructure.Voice;
@@ -172,6 +173,18 @@ public static class MauiProgram
                 () => sp.GetRequiredService<InstallRoleService>().Current,
                 sp.GetRequiredService<ISnowballHistoryImportMemory>()));
 
+        // Month on month's past charges: Index's own sealed file, its IDriveTextFile built here for its own name as above.
+        // One for the process, so the charges it has opened are held once and two syncs never overlap.
+        builder.Services.AddSingleton(sp =>
+            new SpendingHistoryService(
+                sp.GetRequiredService<IDbContextFactory<LedgerDbContext>>(),
+                sp.GetRequiredService<IPlaidClient>(),
+                sp.GetRequiredService<IClock>(),
+                new DriveTextFile(
+                    DriveFactory(sp), SpendingHistoryService.FileName, sp.GetRequiredService<InMemoryDriveFileIdStore>(), readCache: DriveReadCache.Shared),
+                () => SettingsStore.VaultPassphrase,
+                sp.GetService<ILogger<SpendingHistoryService>>()));
+
         // Pulp's usage file (Pulp D320): the household's own passphrase-protected file, read by BOTH installs so the
         // line under a charge does not depend on Pulp living on the same phone. Its IDriveTextFile is built here for
         // its OWN file name and handed straight to the source, like the snowball history's, never resolved bare.
@@ -280,6 +293,7 @@ public static class MauiProgram
         builder.Services.AddTransient<Pages.PlaidLinkPage>();
         builder.Services.AddTransient<Pages.AddManualAccountPage>();
         builder.Services.AddTransient<Pages.SnowballPage>();
+        builder.Services.AddTransient<Pages.MerchantFiling>();
         builder.Services.AddTransient<Pages.BudgetPage>();
         builder.Services.AddTransient<Pages.SavingsPage>();
 

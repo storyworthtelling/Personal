@@ -8,6 +8,8 @@ using Index.Domain.Usage;
 using Index.Android.Platforms.Android;
 using Index.Infrastructure.Household;
 using Index.Infrastructure.Services;
+using Index.Infrastructure.Spending;
+using Index.Domain.Spending;
 using Storyworthtelling.Maui;
 using Storyworthtelling.Maui.State;
 using Storyworthtelling.Maui.Views;
@@ -38,7 +40,6 @@ public partial class BudgetPage : LedgerBinderPage
     private readonly DogEar dogEar;
 
     private readonly ContentView bodyHost = new();
-    private readonly ContentView overlayHost = new() { IsVisible = false };
     private readonly Grid rootLayout = new();
 
     private HashSet<string> lastNoticeKeys = [];
@@ -55,19 +56,26 @@ public partial class BudgetPage : LedgerBinderPage
     // lengthens in place by NotePaging's step per tap; opening a different card starts it over.
     private int noteTaps;
 
-    public BudgetPage(BudgetService budget, HouseholdSnapshotReader householdReader, InstallRoleService roles, PulpUsageSync pulpUsage)
+    public BudgetPage(BudgetService budget, HouseholdSnapshotReader householdReader, InstallRoleService roles, PulpUsageSync pulpUsage,
+        SpendingHistoryService history, MerchantFiling filing)
     {
         InitializeComponent();
         this.budget = budget;
         this.householdReader = householdReader;
         this.roles = roles;
         this.pulpUsage = pulpUsage;
+        this.history = history;
+        this.filing = filing;
 
         dogEar = new DogEar(dogEarState);
         dogEar.NoticesOpened += OnNoticesOpened;
 
-        rootLayout.Children.Add(new ScrollView { Content = bodyHost });
-        rootLayout.Children.Add(overlayHost);
+        sideSwitch = new PaperSegmented([SpendingWords.ThisMonthSide, SpendingWords.MonthOnMonthSide], SettingsStore.BudgetLastView, fillWidth: true)
+        {
+            Margin = new Thickness(PlanSpacing.WellLeftDp, 12, PlanSpacing.WellRightDp, 0),
+        };
+        sideSwitch.Picked += OnSideChanged;
+        rootLayout.Children.Add(new ScrollView { Content = new VerticalStackLayout { Children = { sideSwitch, bodyHost } } });
         Content = rootLayout;
 
         Wrap(LedgerArea.Budget, "Budget");
@@ -86,6 +94,8 @@ public partial class BudgetPage : LedgerBinderPage
         // Release I (D09/D29): her install reads this month's categories from the household snapshot,
         // never Plaid/EF. Every other install keeps the exact ReloadAsync() path below, untouched.
         var household = await HouseholdPages.LoadAsync(roles, householdReader);
+        lastHousehold = household;
+        sideSwitch.IsVisible = !household.FileIsNewer;
         if (household.FileIsNewer)
         {
             bodyHost.Content = HouseholdPages.NewerFileNotice();
@@ -93,7 +103,12 @@ public partial class BudgetPage : LedgerBinderPage
             return;
         }
 
-        var householdBudget = household.Snapshot?.Budget;
+        await ShowSideAsync();
+    }
+
+    private async Task ShowThisMonthAsync()
+    {
+        var householdBudget = lastHousehold.Snapshot?.Budget;
         if (householdBudget is not null)
         {
             RenderMonthFromHousehold(householdBudget);
@@ -164,7 +179,10 @@ public partial class BudgetPage : LedgerBinderPage
         // whether a month row or pulled transactions already exist in the background.
         if (!trackingOnly && !hasAnyLimit)
         {
-            bodyHost.Content = BuildEmptyState();
+            if (!OnMonths)
+            {
+                bodyHost.Content = BuildEmptyState();
+            }
             RefreshNotices([], WorksheetNotice(existingMonth?.Status));
             return;
         }
@@ -243,6 +261,10 @@ public partial class BudgetPage : LedgerBinderPage
             }
         }
 
+        if (OnMonths)
+        {
+            return; // the other side was picked while this was being read
+        }
         bodyHost.Content = column;
 
         RefreshNotices(figures.UnreadableLimits.Select(c => new UnreadableLimit(c.Name)).ToList(), WorksheetNotice(month.Status));
@@ -451,7 +473,7 @@ public partial class BudgetPage : LedgerBinderPage
         var shown = NotePaging.Shown(transactions.Count, NotePaging.TransactionsInitial, NotePaging.TransactionsStep, noteTaps);
         foreach (var view in transactions.Take(shown))
         {
-            content.Children.Add(BuildTransactionRow(view, categoryId, usage, yearMonth));
+            content.Children.Add(BuildTransactionRow(view, transactions, usage, yearMonth));
         }
 
         var remaining = NotePaging.Remaining(transactions.Count, NotePaging.TransactionsInitial, NotePaging.TransactionsStep, noteTaps);
@@ -466,7 +488,8 @@ public partial class BudgetPage : LedgerBinderPage
         return PlanPostIt.Place(PostItView.BuildManual(bankPrimaryColorHex: null, content), PlanSpacing.CardGapDp);
     }
 
-    private View BuildTransactionRow(BudgetTransactionView view, Guid? categoryId, PulpUsageLedger usage, string yearMonth)
+    private View BuildTransactionRow(
+        BudgetTransactionView view, IReadOnlyList<BudgetTransactionView> note, PulpUsageLedger usage, string yearMonth)
     {
         var softInk = PaperResources.Colour("InkSoft");
         var transaction = view.Transaction;
@@ -523,7 +546,12 @@ public partial class BudgetPage : LedgerBinderPage
         };
 
         var tap = new TapGestureRecognizer();
-        tap.Tapped += (_, _) => ShowRecategorizeCard(transaction, view.AccountName);
+        tap.Tapped += (_, _) =>
+        {
+            var same = note.Where(v => string.Equals(v.Transaction.MerchantName, transaction.MerchantName, StringComparison.OrdinalIgnoreCase)).ToList();
+            _ = FileMerchantAsync(new MerchantToFile(
+                transaction.MerchantName, yearMonth, same.Count, same.Sum(v => v.Transaction.Amount), transaction.CategoryId));
+        };
         row.GestureRecognizers.Add(tap);
 
         return row;
@@ -656,50 +684,12 @@ public partial class BudgetPage : LedgerBinderPage
 
     // ---- D58: recategorizing (mockup 7 frame 2) ----
 
-    private async void ShowRecategorizeCard(Transaction transaction, string accountName)
-    {
-        var categories = await budget.GetActiveCategoriesAsync(CancellationToken.None);
-        var options = categories
-            .Select(c => new RecategorizeCategoryOption(c.Id, c.Name, c.Id == transaction.CategoryId))
-            .ToList();
-
-        var summary = $"{transaction.MerchantName} · {PlanMoney.Balance(transaction.Amount)}";
-        var currentName = categories.FirstOrDefault(c => c.Id == transaction.CategoryId)?.Name;
-        var subtitle = currentName is null
-            ? $"{accountName} · {CalendarDate.Short(transaction.Date)}"
-            : $"{accountName} · {CalendarDate.Short(transaction.Date)} · now in {currentName}";
-
-        overlayHost.Content = RecategorizeActionCard.Build(
-            summary, subtitle, transaction.MerchantName, options,
-            onPick: categoryId => _ = RecategorizeAsync(transaction.Id, categoryId),
-            onDismiss: DismissOverlay);
-        overlayHost.IsVisible = true;
-    }
-
-    private void DismissOverlay()
-    {
-        overlayHost.IsVisible = false;
-        overlayHost.Content = null;
-    }
-
-    private async Task RecategorizeAsync(Guid transactionId, Guid newCategoryId)
-    {
-        var undo = await budget.RecategorizeTransactionAsync(transactionId, newCategoryId, CancellationToken.None);
-        await ReloadRenderOnlyAsync();
-
-        dogEarState.BeginUndo(
-            "Moved to a new category",
-            reverse: () => _ = UndoRecategorizeAsync(undo),
-            DateTimeOffset.Now,
-            Storyworthtelling.Maui.Views.DogEar.UndoWindow());
-        dogEar.Refresh();
-    }
-
-    private async Task UndoRecategorizeAsync(RecategorizeUndoState undo)
-    {
-        await budget.RevertRecategorizeAsync(undo, CancellationToken.None);
-        await ReloadRenderOnlyAsync();
-    }
+    private Task FileMerchantAsync(MerchantToFile charge) =>
+        filing.AskAsync(this, charge, RedrawAsync, (hint, reverse) =>
+        {
+            dogEarState.BeginUndo(hint, reverse, DateTimeOffset.Now, Storyworthtelling.Maui.Views.DogEar.UndoWindow());
+            dogEar.Refresh();
+        });
 
     // ---- D49's dog-ear notice, on the shared Waiting page (Release B/S2's mechanism) ----
 

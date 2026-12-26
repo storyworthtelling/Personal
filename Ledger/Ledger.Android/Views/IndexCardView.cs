@@ -39,7 +39,7 @@ public static class IndexCardView
     /// <summary>The card's own corner radius (mockup-02's <c>.ix{border-radius:3px}</c>) — a much
     /// tighter radius than the kit's ordinary card shape, because an index card is a flat sheet of
     /// stock, not a rounded UI panel.</summary>
-    private const double CornerRadiusDp = 3;
+    public const double CornerRadiusDp = 3;
 
     /// <summary><paramref name="leading"/> is a view placed in the header to the left of the title (Snowball's
     /// payoff-order number, mockup 6: "1", "2", "3" INSIDE the card), and <paramref name="titleChip"/> one

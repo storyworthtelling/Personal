@@ -7,6 +7,7 @@ using Microsoft.Maui;
 using Index.Domain.Household;
 using Index.Domain.Identity;
 using Index.Infrastructure.Household;
+using Index.Infrastructure.Spending;
 using Index.Infrastructure.Pipeline;
 using Index.Infrastructure.Services;
 // AndroidX.Work also defines an IClock, so alias the domain one we mean.
@@ -142,6 +143,7 @@ public class RefreshWorker : Worker
             // successful publish, never a reason to fail the refresh cycle itself.
             if (outcome == RunResult.Completed)
             {
+                ReadPastSpending(scope, logger); // first, so the snapshot carries it
                 PublishHouseholdSnapshot(scope, logger);
             }
 
@@ -157,6 +159,21 @@ public class RefreshWorker : Worker
         finally
         {
             CycleGate.Release();
+        }
+    }
+
+    // Month on month's past charges (Dec 2026). Best effort like the snapshot below: the service says in the log what
+    // it couldn't read, and the next cycle tries again.
+    private static void ReadPastSpending(IServiceScope scope, ILogger logger)
+    {
+        try
+        {
+            scope.ServiceProvider.GetRequiredService<SpendingHistoryService>().SyncAsync(CancellationToken.None)
+                .GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Past spending threw and was skipped.");
         }
     }
 

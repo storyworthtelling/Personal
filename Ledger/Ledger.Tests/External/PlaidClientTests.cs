@@ -234,6 +234,28 @@ public class PlaidClientTests
     }
 
     [Fact]
+    public async Task EveryTransactionIsReadPageByPage_AndAShortAnswerIsAFailureNotTheWhole()
+    {
+        static string Page(int total, params string[] ids) => "{\"transactions\":[" + string.Join(",", ids.Select(id =>
+            $"{{\"transaction_id\":\"{id}\",\"account_id\":\"acc1\",\"date\":\"2026-07-14\",\"name\":\"SOMETHING\",\"amount\":3.00,\"pending\":false}}"))
+            + $"],\"total_transactions\":{total}}}";
+        var (client, handler) = Create();
+        handler.Enqueue(HttpStatusCode.OK, Page(4, "a", "b"));
+        handler.Enqueue(HttpStatusCode.OK, Page(4, "b", "c")); // one arrived between the pages
+
+        var all = await client.GetEveryTransactionAsync(
+            "access-token", ["acc1"], new DateOnly(2024, 7, 19), new DateOnly(2026, 7, 19), CancellationToken.None);
+
+        Assert.Equal(["a", "b", "c"], all.Select(t => t.TransactionId));
+        Assert.Contains("\"offset\":2", handler.RequestBodies[1]);
+
+        handler.Enqueue(HttpStatusCode.OK, Page(4, "a", "b"));
+        handler.Enqueue(HttpStatusCode.OK, Page(4));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.GetEveryTransactionAsync(
+            "access-token", ["acc1"], new DateOnly(2024, 7, 19), new DateOnly(2026, 7, 19), CancellationToken.None));
+    }
+
+    [Fact]
     public async Task RateLimited429_ThrowsRateLimitException()
     {
         var (client, handler) = Create();
@@ -398,6 +420,7 @@ public class PlaidClientTests
         // Plaid rejects an empty products array (INVALID_PRODUCT); transactions is the required product,
         // liabilities is requested only where the institution supports it (can't be in both lists).
         Assert.Contains("\"products\":[\"transactions\"]", body);
+        Assert.Contains("\"transactions\":{\"days_requested\":730}", body); // can't be asked for later
         Assert.Contains("\"required_if_supported_products\":[\"liabilities\"]", body);
         Assert.Contains("hosted_link", body);
     }

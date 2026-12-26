@@ -3,6 +3,7 @@ using Index.Domain.Household;
 using Index.Domain.Model;
 using Index.Domain.Time;
 using Index.Infrastructure.Services;
+using Index.Infrastructure.Spending;
 using Storyworthtelling.Voice;
 using Storyworthtelling.Voice.Secrets;
 
@@ -42,10 +43,11 @@ public sealed class HouseholdSnapshotPublisher
     private readonly SavingsService savings;
     private readonly SealedDriveFile sealedFile;
     private readonly IClock clock;
+    private readonly SpendingHistoryService? spending;
 
     public HouseholdSnapshotPublisher(
         AccountService accounts, SnowballService snowball, BudgetService budget, SavingsService savings,
-        IDriveTextFile file, IClock clock)
+        IDriveTextFile file, IClock clock, SpendingHistoryService? spending = null)
     {
         this.accounts = accounts;
         this.snowball = snowball;
@@ -53,6 +55,7 @@ public sealed class HouseholdSnapshotPublisher
         this.savings = savings;
         sealedFile = new SealedDriveFile(file);
         this.clock = clock;
+        this.spending = spending;
     }
 
     public async Task<HouseholdSnapshotPublishResult> PublishAsync(
@@ -189,10 +192,12 @@ public sealed class HouseholdSnapshotPublisher
     private async Task<HouseholdBudgetSummary> BuildBudgetSummaryAsync(CancellationToken cancellationToken)
     {
         var yearMonth = BudgetPeriod.YearMonthOf(DateOnly.FromDateTime(clock.UtcNow.LocalDateTime.Date));
+        // Month on month needs no worksheet, so it goes whether or not this month has one.
+        var past = spending is null ? null : HouseholdSpending.From(await spending.GetBookAsync(cancellationToken));
         var month = await budget.FindMonthAsync(yearMonth, cancellationToken);
         if (month is null)
         {
-            return new HouseholdBudgetSummary(yearMonth, TrackingOnly: false, Categories: []);
+            return new HouseholdBudgetSummary(yearMonth, TrackingOnly: false, Categories: [], Spending: past);
         }
 
         // The same call the owner's Budget page draws from, so the two phones read one set of figures:
@@ -221,6 +226,6 @@ public sealed class HouseholdSnapshotPublisher
                 lastMonth);
         }).ToList();
 
-        return new HouseholdBudgetSummary(yearMonth, trackingOnly, rows, figures.UncategorizedTotal, figures.UncategorizedCount);
+        return new HouseholdBudgetSummary(yearMonth, trackingOnly, rows, figures.UncategorizedTotal, figures.UncategorizedCount, past);
     }
 }

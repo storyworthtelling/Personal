@@ -1,4 +1,5 @@
 using Index.Domain.Model;
+using Index.Domain.Spending;
 
 namespace Index.Domain.Household;
 
@@ -131,7 +132,49 @@ public sealed record HouseholdBudgetSummary(
     bool TrackingOnly,
     IReadOnlyList<HouseholdBudgetCategory> Categories,
     decimal UncategorizedTotal = 0m,
-    int UncategorizedCount = 0);
+    int UncategorizedCount = 0,
+
+    // Month on month (Dec 2026). ADDITIVE and optional, no version bump: null on an older file, and an older build
+    // reading a newer file ignores it.
+    HouseholdSpending? Spending = null);
+
+/// <summary>Spending by category for the months her month-on-month side draws: names and totals, no merchant, charge or id.</summary>
+public sealed record HouseholdSpending(
+    DateOnly AsOf, IReadOnlyList<HouseholdSpendingMonth> Months, HouseholdSpendingMonth? LastMonthByNow,
+    IReadOnlyList<LateBank>? LateBanks = null)
+{
+    /// <summary>The months shown, and one more for the oldest to be set against.</summary>
+    private const int MonthsKept = SpendingView.BarsShown + 1;
+
+    public static HouseholdSpending From(SpendingBook book)
+    {
+        var kept = SpendingView.Window(book.CurrentYearMonth, MonthsKept);
+        return new HouseholdSpending(
+            book.AsOf, book.Months.Where(m => kept.Contains(m.YearMonth)).Select(Of).ToList(),
+            book.LastMonthByNow is { } byNow ? Of(byNow) : null, book.LateBanks);
+
+        static HouseholdSpendingMonth Of(SpendingMonth month) => new(month.YearMonth, month.Lines
+            .Select(l => new HouseholdSpendingLine(l.CategoryId is null ? null : l.Name, l.Amount)).ToList());
+    }
+
+    /// <summary>The same book the owner's page draws from; a category is told apart by its name alone.</summary>
+    public SpendingBook ToBook()
+    {
+        var ids = Months.Append(LastMonthByNow).SelectMany(m => m?.Lines ?? []).Select(l => l.Category).OfType<string>()
+            .Distinct(StringComparer.Ordinal).ToDictionary(name => name, _ => Guid.NewGuid(), StringComparer.Ordinal);
+        return new SpendingBook(
+            AsOf, Months.Select(Of).ToList(), LastMonthByNow is { } byNow ? Of(byNow) : null, LateBanks);
+
+        SpendingMonth Of(HouseholdSpendingMonth month) => new(month.YearMonth, month.Lines
+            .Select(l => new SpendingLine(
+                l.Category is { } name ? ids[name] : null, l.Category ?? SpendingBook.UncategorizedName, l.Amount)).ToList());
+    }
+}
+
+public sealed record HouseholdSpendingMonth(string YearMonth, IReadOnlyList<HouseholdSpendingLine> Lines);
+
+/// <param name="Category">Null for Uncategorized.</param>
+public sealed record HouseholdSpendingLine(string? Category, decimal Amount);
 
 public sealed record HouseholdBudgetCategory(
     string Name,
