@@ -8,7 +8,22 @@ public enum DocKind
 }
 
 /// <summary>The Doc's text as it is now, laid out as Folio reads a manuscript, and the revision it was read at.</summary>
-public sealed record DocText(string Text, string RevisionId);
+public sealed record DocText(string Text, string RevisionId)
+{
+    /// <summary>The Doc's formatting over the text, shown in the chapter editor and never written from the phone.</summary>
+    public IReadOnlyList<StyleRun> Styles { get; init; } = [];
+}
+
+/// <summary>The formatting the chapter editor shows (board 6).</summary>
+public enum DocStyle
+{
+    Italic,
+    Bold,
+    Heading,
+}
+
+/// <summary>A run of the text, <c>[Start, End)</c>, in one of the Doc's styles.</summary>
+public sealed record StyleRun(int Start, int End, DocStyle Style);
 
 /// <summary>How a write went.</summary>
 public enum DocWriteOutcome

@@ -18,14 +18,18 @@ public sealed class DocMap
 {
     private readonly int[] places;
 
-    private DocMap(string text, int[] places, int end)
+    private DocMap(string text, int[] places, int end, IReadOnlyList<StyleRun> styles)
     {
         Text = text;
         this.places = places;
         End = end;
+        Styles = styles;
     }
 
     public string Text { get; }
+
+    /// <summary>Where the text is italic, bold or a heading in the Doc, which the chapter editor shows.</summary>
+    public IReadOnlyList<StyleRun> Styles { get; }
 
     /// <summary>The Doc's last index: the body's closing line break, which the Docs API won't let anything delete.</summary>
     public int End { get; }
@@ -34,6 +38,7 @@ public sealed class DocMap
     {
         var builder = new StringBuilder();
         var places = new List<int>();
+        var styles = new List<StyleRun>();
         var end = 0;
         foreach (var element in document.Body?.Content ?? [])
         {
@@ -41,6 +46,7 @@ public sealed class DocMap
             if (element.Paragraph?.Elements is null)
                 continue;
 
+            var paragraphStart = builder.Length;
             foreach (var part in element.Paragraph.Elements)
             {
                 if (part.HorizontalRule is not null || part.PageBreak is not null)
@@ -52,12 +58,24 @@ public sealed class DocMap
                 }
 
                 var run = part.TextRun?.Content;
-                if (!string.IsNullOrEmpty(run))
-                    Add(builder, places, run, part.StartIndex ?? -1);
+                if (string.IsNullOrEmpty(run))
+                    continue;
+
+                var runStart = builder.Length;
+                Add(builder, places, run, part.StartIndex ?? -1);
+                if (part.TextRun!.TextStyle?.Italic == true)
+                    styles.Add(new StyleRun(runStart, builder.Length, DocStyle.Italic));
+                if (part.TextRun.TextStyle?.Bold == true)
+                    styles.Add(new StyleRun(runStart, builder.Length, DocStyle.Bold));
             }
+
+            var named = element.Paragraph.ParagraphStyle?.NamedStyleType ?? string.Empty;
+            if (builder.Length > paragraphStart
+                && (named.StartsWith("HEADING_", StringComparison.Ordinal) || named is "TITLE" or "SUBTITLE"))
+                styles.Add(new StyleRun(paragraphStart, builder.Length, DocStyle.Heading));
         }
 
-        return new DocMap(builder.ToString(), [.. places], end);
+        return new DocMap(builder.ToString(), [.. places], end, styles);
     }
 
     /// <summary>

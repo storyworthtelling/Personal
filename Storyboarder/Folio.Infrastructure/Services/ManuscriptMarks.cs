@@ -27,6 +27,9 @@ public sealed record DraftMarks(
     public IReadOnlySet<string> SettledKeys => Settled.Keys.ToHashSet(StringComparer.Ordinal);
 }
 
+/// <summary>The Doc as it is today and its chapters, with their open marks (board 6).</summary>
+public sealed record OpenedChapters(DocText Doc, IReadOnlyList<ChapterRow> Rows);
+
 /// <summary>A marked passage as it is in the Doc now, ready to fix (board 5).</summary>
 public sealed record OpenedPassage(DocText Doc, PassageWindow Window);
 
@@ -111,6 +114,28 @@ public sealed class ManuscriptMarks(
         }
 
         return new OpenedPassage(text, PassageWindow.Around(text.Text, at, at + (mark.End - mark.Start)));
+    }
+
+    /// <summary>The Doc's chapters as it is today, each with how many of its marks are open (board 6).</summary>
+    public async Task<OpenedChapters> ChaptersAsync(DraftMarks draft, string accessToken, CancellationToken cancellationToken)
+    {
+        var text = await doc.ReadAsync(draft.DocId, accessToken, cancellationToken);
+        var rows = ChapterEditing.Chapters(text.Text, draft.Manuscript, draft.Marks, draft.SettledKeys);
+        logger?.LogInformation("CHAPTERS opened: {Count} chapters", rows.Count);
+        return new OpenedChapters(text, rows);
+    }
+
+    /// <summary>
+    /// Saves a chapter edited on the phone (<paramref name="before"/> to <paramref name="after"/>, both the whole
+    /// Doc): only the changed words are written. Editing a chapter settles no mark; a mark is settled from its own
+    /// fix screen.
+    /// </summary>
+    public async Task<DocWrite> SaveChapterAsync(
+        DraftMarks draft, string before, string after, string accessToken, CancellationToken cancellationToken)
+    {
+        var write = await doc.WriteAsync(draft.DocId, accessToken, before, after, cancellationToken);
+        Log("chapter save", write);
+        return write;
     }
 
     /// <summary>Writes the fix (<paramref name="before"/> to <paramref name="after"/>, both the whole Doc) and settles the mark once it lands.</summary>
