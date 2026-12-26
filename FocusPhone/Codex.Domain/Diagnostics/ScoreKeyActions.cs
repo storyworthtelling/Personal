@@ -25,6 +25,9 @@ public static class ScoreKeyActions
     /// <summary>Diagnostics: Send logs now.</summary>
     public const string SendLogsNow = "score.send-logs-now";
 
+    /// <summary>Diagnostics: testing whether TIDAL's own app plays behind Score.</summary>
+    public const string TidalAppTest = "score.tidal-app-test";
+
     public static IReadOnlyList<string> All { get; } =
-        [TidalSignIn, Rescan, Play, MarkPlayed, DiscoveryPlaylist, SendLogsNow];
+        [TidalSignIn, Rescan, Play, MarkPlayed, DiscoveryPlaylist, SendLogsNow, TidalAppTest];
 }
