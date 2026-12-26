@@ -2338,7 +2338,7 @@ public sealed class ReviewProcessor : IPipelineStep
     /// reductions, each scene's own judgement, the fourteen reads and, when given, the two synthesis passes.
     /// The render draws it; the plan's synthesis is shown the findings it holds (R15), so both read one fold.
     /// </summary>
-    private async Task<BookAnalysisResult> FoldReport(
+    internal static async Task<BookAnalysisResult> FoldReport(
         FolioDbContext db, Novel novel, BookAnalysis analysis, int wordCount, IReadOnlyList<SceneJudgement> judgements,
         SynthesisRead synthesis, CancellationToken cancellationToken)
     {
@@ -2382,7 +2382,7 @@ public sealed class ReviewProcessor : IPipelineStep
     }
 
     /// <summary>Each judged scene's judgement, in reading order, without loading its picture.</summary>
-    private static async Task<IReadOnlyList<SceneJudgement>> SceneJudgements(
+    internal static async Task<IReadOnlyList<SceneJudgement>> SceneJudgements(
         FolioDbContext db, Guid novelId, CancellationToken cancellationToken)
     {
         var stored = await db.Scenes
@@ -2988,7 +2988,7 @@ public sealed class ReviewProcessor : IPipelineStep
 
     // The two synthesis passes, merged: one carries the revision plan and the other the verdict, and
     // either may not have run yet.
-    private static async Task<SynthesisRead> ReadSynthesis(
+    internal static async Task<SynthesisRead> ReadSynthesis(
         FolioDbContext db, Guid novelId, CancellationToken cancellationToken)
     {
         var ids = ReadingPlan.Synthesis.Select(pass => pass.Id).ToList();

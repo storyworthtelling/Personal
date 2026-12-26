@@ -123,6 +123,7 @@ public class BookPage : FolioBinderPage
     private readonly BookRecord record;
     private readonly Button openButton;
     private readonly Dictionary<Guid, Label> marks = [];
+    private readonly ContentView marksSlot = new();
 
     private readonly Label placementLine = new()
     {
@@ -242,6 +243,137 @@ public class BookPage : FolioBinderPage
         placementLine.Text = placement.Line;
     }
 
+    protected override void OnAppearing()
+    {
+        base.OnAppearing();
+        _ = LoadMarks();
+    }
+
+    // The newest read draft's marks, counted, and whether its manuscript is a Google Doc Folio can write into.
+    private async Task LoadMarks()
+    {
+        var read = record.Drafts.Where(draft => draft.ReportReady).OrderByDescending(draft => draft.Number).FirstOrDefault();
+        if (read is null)
+            return;
+
+        try
+        {
+            DraftMarks gathered;
+            using (var scope = IPlatformApplication.Current!.Services.CreateScope())
+            {
+                gathered = await Task.Run(() => scope.ServiceProvider.GetRequiredService<ManuscriptMarks>()
+                    .LoadAsync(read.Id, CancellationToken.None));
+            }
+
+            Folio.Domain.Revising.DocKind? kind = null;
+            if (gathered.Marks.Count > 0)
+            {
+                try
+                {
+                    var token = await IPlatformApplication.Current!.Services.GetRequiredService<Folio.Android.Google.DeviceAccountTokenProvider>().GetAccessToken();
+                    using var scope = IPlatformApplication.Current!.Services.CreateScope();
+                    kind = await scope.ServiceProvider.GetRequiredService<ManuscriptMarks>().KindAsync(gathered.DocId, token, CancellationToken.None);
+                }
+                // Offline or signed out: the list still opens, and the fix screen says what's wrong.
+                catch (Exception ex)
+                {
+                    MauiLog.Current?.Write("Folio", Microsoft.Extensions.Logging.LogLevel.Warning,
+                        "MARKS couldn’t tell whether the manuscript is a Google Doc.", ex);
+                }
+            }
+
+            marksSlot.Content = MarksRow(gathered, kind);
+        }
+        catch (Exception ex)
+        {
+            marksSlot.Content = Quiet("The marks couldn’t be gathered: " + Storyworthtelling.Diagnostics.PlainError.Describe(ex));
+        }
+    }
+
+    // "41 marks, 6 settled · Open", the tiers under it; a manuscript from a file offers to become a Google Doc.
+    private View MarksRow(DraftMarks gathered, Folio.Domain.Revising.DocKind? kind)
+    {
+        if (gathered.Marks.Count == 0)
+            return Quiet("This draft’s report has no marks to fix.");
+
+        var counts = Folio.Domain.Revising.MarkCounts.Of(gathered.Marks, gathered.SettledKeys);
+        var row = new Grid
+        {
+            ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)],
+            RowDefinitions = [new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto)],
+            ColumnSpacing = DesignTokens.Space.X3,
+        };
+        row.Add(new Label
+        {
+            Text = Folio.Domain.Revising.MarkWords.Summary(counts),
+            FontFamily = "SerifSemibold",
+            FontSize = PaperResources.Token<double>("HeadingSize"),
+        }, 0, 0);
+        row.Add(new Label { Text = Folio.Domain.Revising.MarkWords.Tiers(counts), Style = PaperResources.Token<Style>("SecondaryLabel") }, 0, 1);
+
+        if (kind == Folio.Domain.Revising.DocKind.File)
+        {
+            var convert = new Button
+            {
+                Text = "Convert to a Google Doc",
+                Style = PaperResources.Token<Style>("SecondaryButton"),
+                HorizontalOptions = LayoutOptions.Start,
+                Margin = new Thickness(0, DesignTokens.Space.X2, 0, 0),
+            };
+            var line = new Label { Text = "Edits need the manuscript as a Google Doc", Style = PaperResources.Token<Style>("SecondaryLabel") };
+            convert.Clicked += (_, _) => _ = ConvertToDoc(gathered, convert, line);
+            var block = new VerticalStackLayout { Children = { line, convert } };
+            row.Add(block, 0, 2);
+            Grid.SetColumnSpan(block, 2);
+            return row;
+        }
+
+        var open = new Label
+        {
+            Text = "Open",
+            FontFamily = "SansSemibold",
+            FontSize = PaperResources.Token<double>("SecondarySize"),
+            TextColor = PaperResources.Colour("ActionText"),
+            VerticalOptions = LayoutOptions.Center,
+            Padding = new Thickness(DesignTokens.Space.X3, DesignTokens.Space.X3, 0, DesignTokens.Space.X3),
+        };
+        SemanticProperties.SetDescription(open, "Open the marks");
+        var tap = new TapGestureRecognizer();
+        tap.Tapped += (_, _) => _ = Navigation.PushAsync(new MarksPage(gathered.DraftId));
+        open.GestureRecognizers.Add(tap);
+        row.Add(open, 1, 0);
+        Grid.SetRowSpan(open, 2);
+        return row;
+    }
+
+    // Makes a Google Doc of the manuscript beside the file, then the row offers the marks.
+    private async Task ConvertToDoc(DraftMarks gathered, Button convert, Label line)
+    {
+        var watch = MauiTapWatch.Action(FolioKeyActions.ConvertToDoc, TimeSpan.FromMinutes(1));
+        convert.IsEnabled = false;
+        line.Text = "Making a Google Doc of the manuscript beside it.";
+        try
+        {
+            var token = await IPlatformApplication.Current!.Services.GetRequiredService<Folio.Android.Google.DeviceAccountTokenProvider>().GetAccessToken();
+            using (var scope = IPlatformApplication.Current!.Services.CreateScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<ManuscriptMarks>()
+                    .ConvertAsync(gathered.DraftId, gathered.DocId, token, CancellationToken.None);
+            }
+
+            watch.Succeeded();
+            await LoadMarks();
+        }
+        catch (Exception ex)
+        {
+            watch.Failed("the manuscript wasn’t converted");
+            line.Text = "The Google Doc wasn’t made: " + Storyworthtelling.Diagnostics.PlainError.Describe(ex, "Google");
+            convert.IsEnabled = true;
+        }
+    }
+
+    private static Label Quiet(string text) => new() { Text = text, Style = PaperResources.Token<Style>("SecondaryLabel") };
+
     // A status sentence under the bar, per §8 — not a toast, and never an alert.
     private void Note(string sentence)
     {
@@ -295,6 +427,15 @@ public class BookPage : FolioBinderPage
             {
                 body.Add(Score(score, last: ReferenceEquals(score, book.Scores[^1]), Ask(score)));
             }
+        }
+
+        // The report's marks, to fix in the Doc from the phone (the Folio card, board 1): shown once a draft's
+        // report is ready, filled in as they are gathered.
+        if (record.Drafts.Any(draft => draft.ReportReady))
+        {
+            body.Add(SectionLabel("Marks"));
+            marksSlot.Content = Quiet("Gathering the marks.");
+            body.Add(marksSlot);
         }
 
         body.Add(SectionLabel("Drafts"));
