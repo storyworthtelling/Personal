@@ -79,6 +79,8 @@ This plan records the owner's answers to the 44 scoping questions (§1) and turn
 
 **Stays in Flyleaf:** `HomeActivity`, `BookshelfView` and the shelf painters, `LauncherSettingsActivity` (minus Admin's body), `TileNotificationListener`, `CallAnswerActivity`, `CallScreen`, the caller-brief contract, `PlaybackSessionWatcher` (which feeds Pulp), category, feature and folder stores, `UsageStatsReader`, and a new `UnshelvedStore` (the hide list).
 
+**Added since (Lapses, Dec 2026):** `HiddenForNowWatch` stays in Flyleaf, since it watches the shelf, but the suspend it asks for (`PolicyContext.HiddenForNowPackages`) is the lockdown's. Release 3 needs Flyleaf to tell Hardcover which packages are hidden for now and until when.
+
 **To `Hardcover.Domain`** (from `FocusPhone/Hardcover.Domain`): all of `Policy/`, all of `Unlock/`, and from `Web/` `LinkPolicy`, `DownloadHeuristics`, `WebHosts`, `PublicSuffixList`, `WebPermissionPlan` and `RedirectHop`. `Apps/PlayRating` and `Apps/RatingBook` go too. `SuiteRedirect` and `WebPosture` stay in `Hardcover.Domain`, since Post and the kit read them. `Hardcover.Domain` takes no reference to `Hardcover.Domain`. Anything both need moves to a BCL-only home: the suite prefix is already in `Storyworthtelling.Updates.SuiteApps`.
 
 **Tests:** the matching folders of `Codex.Tests` (`Policy/`, `Unlock/`, `Web/`, and the policy parts of `Guard/`) move to `Hardcover.Tests` and run there unchanged, then grow. The `FrozenInvariantsTests` entries for the admin receiver and the browser move to `HardcoverInvariantsTests`.

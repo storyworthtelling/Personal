@@ -147,6 +147,7 @@ public class LauncherSettingsActivity : Activity
             Section(SettingsAnatomy.Vault, RenderVault),
             Section("Connectivity", RenderConnectivity),
             Section("Apps", RenderApps),
+            Section("Hidden for now", RenderHiddenForNow, HiddenForNow.Meta(HiddenForNowWatch.Listed(this).Count)),
             Section("Shelves", RenderShelves),
             Section("Updates", RenderUpdates),
             Section("Power", RenderPower),
@@ -420,6 +421,62 @@ public class LauncherSettingsActivity : Activity
         }
     }
 
+    // ---- Hidden for now: apps opened and closed within ten seconds --------------
+
+    private void RenderHiddenForNow()
+    {
+        AddCardCaption("An app you open and close within ten seconds hides for an hour. A second time that day hides it until morning.");
+        var card = StartGroup();
+        if (!HiddenForNowWatch.HasAccess(this))
+        {
+            AddNavRow(card, "Allow usage access…", "Until you do, no app is hidden.", () => HiddenForNowWatch.OpenAccessSettings(this));
+        }
+
+        var hidden = HiddenForNowWatch.Listed(this);
+        if (hidden.Count == 0)
+        {
+            AddCardRow(card, "Nothing is hidden.", null);
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        foreach (var app in hidden)
+        {
+            var coming = app.BroughtBackAt is not null;
+            var row = BeginRow(card);
+            var words = new LinearLayout(this) { Orientation = Orientation.Vertical };
+            words.AddView(PaperUi.Body(this, LabelFor(app.Package)), MatchWrap());
+            var line = PaperUi.Secondary(this, HiddenForNow.Line(app, now, TimeZoneInfo.Local));
+            line.TextSize = DesignTokens.TypeSp.Label;
+            if (coming)
+            {
+                line.SetTextColor(PaperTheme.ProgressText);
+            }
+
+            words.AddView(line, MatchWrap());
+            row.AddView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+            row.AddView(PaperUi.SecondaryButton(this, coming ? "Keep hidden" : "Bring back", () =>
+            {
+                if (coming)
+                {
+                    HiddenForNowWatch.KeepHidden(this, app.Package);
+                }
+                else
+                {
+                    HiddenForNowWatch.BringBack(this, app.Package);
+                }
+
+                Render();
+            }));
+        }
+
+        // The wait counts down while the page is open; it runs all the same once the page is left.
+        if (accordion!.IsOpen("Hidden for now") && hidden.Any(app => app.BroughtBackAt is not null))
+        {
+            ScheduleRefresh();
+        }
+    }
+
     // ---- Updates: install owner-app updates now (out of the admin gate) --------
 
     private void RenderUpdates()
@@ -608,7 +665,7 @@ public class LauncherSettingsActivity : Activity
 
     private LinearLayout GroupBody => groupBody ?? content!;
 
-    private SettingsSection Section(string title, Action render) => new(title, null, body =>
+    private SettingsSection Section(string title, Action render, string? meta = null) => new(title, meta, body =>
     {
         groupBody = body;
         try

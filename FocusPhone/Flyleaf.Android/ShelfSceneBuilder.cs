@@ -23,6 +23,9 @@ public class ShelfSceneBuilder(Context context)
         // Off the shelf: what the owner unshelved and, until Hardcover holds the suspend, what is blocked.
         var blocked = Unshelving.OffTheShelf(new UnshelvedStore(context).Load(), new BlocklistStore(context).Load().BlockedPackages)
             .ToHashSet();
+        // And, for now, an app opened and closed within ten seconds.
+        var hiddenForNow = HiddenForNowWatch.Hidden(context);
+        blocked.UnionWith(hiddenForNow);
         var browsers = BrowserPackages(packageManager);
 
         var trayApps = new List<TrayApp>();
@@ -41,7 +44,7 @@ public class ShelfSceneBuilder(Context context)
 
         var tray = AppTrayLayout.Build(trayApps, new AppFolderStore(context).Load(), catalog, new HiddenAppsStore(context).Load());
         var usage = UsageStatsReader.ForegroundTime(context);
-        return ShelfComposer.Compose(home, tray, usage);
+        return ShelfComposer.Compose(home, tray, usage, hiddenForNow);
     }
 
     private bool IsAllowedInTray(ResolveInfo resolveInfo, HashSet<string> blocked, HashSet<string> browsers)
@@ -58,7 +61,7 @@ public class ShelfSceneBuilder(Context context)
         return resolveInfo.ActivityInfo.ApplicationInfo?.Category != ApplicationCategories.Game;
     }
 
-    private static HashSet<string> BrowserPackages(PackageManager packageManager)
+    internal static HashSet<string> BrowserPackages(PackageManager packageManager)
     {
         var view = new Intent(Intent.ActionView, Android.Net.Uri.Parse("https://example.com"));
         view.AddCategory(Intent.CategoryBrowsable);

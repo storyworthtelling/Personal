@@ -72,7 +72,8 @@ public static class PolicyManager
             // Every pass is a look at the hotspot gate (HotspotWatch keeps its memory between looks).
             HotspotOpen: HotspotWatch.Observe(context).Open,
             UnapprovedPackages: QueryUnapprovedPackages(context),
-            SignInSites: store.SignInSites);
+            SignInSites: store.SignInSites,
+            HiddenForNowPackages: HiddenForNowWatch.Blocked(context));
     }
 
     // The approved-apps rule: what is installed with a launcher entry, where it came from, and what the owner
@@ -271,7 +272,7 @@ public static class PolicyManager
             }
             try
             {
-                if (dpm.IsPackageSuspended(admin, allowlisted))
+                if (!plan.SuspendedPackages.Contains(allowlisted) && dpm.IsPackageSuspended(admin, allowlisted))
                 {
                     events.Add(Event(PolicyEventKind.ReleaseFailed, $"Allowlisted but still suspended: {allowlisted}"));
                 }
@@ -647,7 +648,7 @@ public static class PolicyManager
     // The platform's recents component (config_recentsComponentName, e.g. Pixel Launcher's Quickstep),
     // which runs the swipe-up gesture. An internal resource, so it is looked up by name; a build that
     // does not have it names no package and the plan suspends every other home as before.
-    private static string? QuerySystemRecentsPackage(Context context)
+    internal static string? QuerySystemRecentsPackage(Context context)
     {
         try
         {

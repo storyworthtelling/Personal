@@ -15,7 +15,8 @@ public static class ShelfComposer
     public static IReadOnlyList<ShelfSpec> Compose(
         HomeFeatureSet home,
         TrayModel trayAll,
-        IReadOnlyDictionary<string, long> usageByPackage)
+        IReadOnlyDictionary<string, long> usageByPackage,
+        IReadOnlySet<string>? hiddenForNow = null)
     {
         var tray = WithoutFeatured(trayAll, home);
         var spinePackages = tray.Folders.SelectMany(f => f.Apps).Concat(tray.LooseApps)
@@ -26,10 +27,14 @@ public static class ShelfComposer
         // TWO PER SHELF across three shelves (owner's layout), so it maps onto the four-compartment
         // painted home backdrop. All four are marked Home so the layout fills the first screen evenly.
         var shelves = new List<ShelfSpec> { new(ShelfFace.Clock, [], Home: true) };
-        foreach (var pair in Chunk(home.Packages, 2))
+        // A featured book hidden for now leaves no gap: the others close up. The home keeps its shelves all the same,
+        // so the last may stand empty until the book is back.
+        var homeShelves = Chunk(home.Packages, 2).Count();
+        var shown = Chunk(home.Packages.Where(p => hiddenForNow?.Contains(p) != true).ToList(), 2).ToList();
+        for (var i = 0; i < homeShelves; i++)
         {
             shelves.Add(new ShelfSpec(ShelfFace.CoverOut,
-                pair.Select(p => new ShelfEntry(p)).ToList(), Home: true));
+                i < shown.Count ? shown[i].Select(p => new ShelfEntry(p)).ToList() : [], Home: true));
         }
 
         if (tray.RepoApps.Count > 0)
