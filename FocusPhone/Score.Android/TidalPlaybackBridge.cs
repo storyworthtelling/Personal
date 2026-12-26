@@ -91,6 +91,11 @@ public sealed class TidalPlaybackBridge : Java.Lang.Object, IFlowCollector
     /// <summary>Seconds long the active track is, or null if nothing is loaded yet.</summary>
     public float? DurationSeconds => player.PlaybackEngine.PlaybackContext?.Duration;
 
+    /// <summary>Why TIDAL is playing a clip rather than the whole song, or null when it is the whole song.</summary>
+    public TidalPreview? Preview => player.PlaybackEngine.PlaybackContext is IPlaybackContext.Track track
+        ? TidalPreviews.Read(track.AssetPresentation?.Name(), track.PreviewReason?.Name())
+        : null;
+
     public PlaybackState State => player.PlaybackEngine.PlaybackState!;
 
     /// <summary>The engine's state by its enum name (IDLE, PLAYING, NOT_PLAYING, STALLED), or null.</summary>

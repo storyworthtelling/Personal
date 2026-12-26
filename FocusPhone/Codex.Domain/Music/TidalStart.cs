@@ -137,7 +137,10 @@ public static class TidalFailures
 /// <summary>One log line per TIDAL start: how it ended, TIDAL's error code when it gave one, never the product id.</summary>
 public static class TidalStartLine
 {
-    public static string Played(TimeSpan took) => $"TIDAL START played after {(int)took.TotalSeconds} s";
+    public static string Played(TimeSpan took, double at, double? length, TidalPreview? preview) =>
+        $"TIDAL START played after {(int)took.TotalSeconds} s, at {(int)at} s of "
+        + (length is { } whole ? $"{(int)whole} s" : "an unknown length")
+        + (preview is { } why ? $", a preview only ({TidalPreviews.Slug(why)})" : string.Empty);
 
     public static string NeverStarted(string? engineState) => $"TIDAL START never started (engine {engineState ?? "none"})";
 

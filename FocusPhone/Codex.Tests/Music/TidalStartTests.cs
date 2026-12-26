@@ -95,7 +95,7 @@ public class TidalStartTests
     [Fact]
     public void TheLogLinesSayWhatHappenedAndCarryNoProductId()
     {
-        Assert.Equal("TIDAL START played after 3 s", TidalStartLine.Played(TimeSpan.FromSeconds(3.4)));
+        Assert.Equal("TIDAL START played after 3 s, at 1 s of 200 s", TidalStartLine.Played(TimeSpan.FromSeconds(3.4), 1, 200, null));
         Assert.Equal("TIDAL START never started (engine STALLED)", TidalStartLine.NeverStarted("STALLED"));
         Assert.Equal("TIDAL START failed: not-allowed (code 2:4031)", TidalStartLine.Failed(TidalFailure.NotAllowed, "2:4031"));
         Assert.Equal("TIDAL START failed: another-device", TidalStartLine.Failed(TidalFailure.AnotherDevice, null));

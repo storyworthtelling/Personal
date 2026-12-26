@@ -340,7 +340,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         switch (current.Observe(state, bridge.PositionSeconds, DateTimeOffset.UtcNow))
         {
             case TidalStartVerdict.Playing:
-                HeadLog.Info(LogTag, TidalStartLine.Played(DateTimeOffset.UtcNow - current.StartedAt));
+                SayPlayed(DateTimeOffset.UtcNow - current.StartedAt);
                 watch = null;
                 break;
             case TidalStartVerdict.NeverStarted:
@@ -352,6 +352,31 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
                 InvalidateState(); // buffering ends without an event when the position starts to move
                 watchHandler.PostDelayed(Look, WatchEveryMs);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// Raised on the main thread, once a process for each reason, when TIDAL plays a clip in place of the song. A
+    /// preview is no failure (it plays), so it can't travel as the session's player error; Score's screen, in the same
+    /// process, hears it here.
+    /// </summary>
+    public static event Action<TidalPreview>? PreviewPlayed;
+
+    private static readonly HashSet<TidalPreview> PreviewsSaid = [];
+
+    private void SayPlayed(TimeSpan took)
+    {
+        var line = TidalStartLine.Played(took, bridge.PositionSeconds, bridge.DurationSeconds, bridge.Preview);
+        if (bridge.Preview is not { } preview)
+        {
+            HeadLog.Info(LogTag, line);
+            return;
+        }
+
+        HeadLog.Warn(LogTag, line);
+        if (PreviewPlayed is { } heard && PreviewsSaid.Add(preview))
+        {
+            heard(preview);
         }
     }
 

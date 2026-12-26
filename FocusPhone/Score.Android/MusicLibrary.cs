@@ -772,6 +772,8 @@ public sealed class MusicLibrary(
             return;
         }
 
+        // Discover finds songs on TIDAL, some of which the owner already has: theirs is what plays.
+        tracks = OwnedCopies.Instead(tracks, Catalog.Songs());
         var at = Math.Clamp(start, 0, tracks.Count - 1);
         playback.Start(MediaKind.Music, [.. tracks.Select(BuildItem)], at, 0L, 1.0f, skipSilence: false);
 
