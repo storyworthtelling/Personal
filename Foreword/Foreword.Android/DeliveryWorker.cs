@@ -80,7 +80,11 @@ public class DeliveryWorker : Worker
         try
         {
             using var scope = IPlatformApplication.Current!.Services.CreateScope();
-            var outcome = Morning.Deliver(scope.ServiceProvider, DateOnly.FromDateTime(DateTime.Today)).GetAwaiter().GetResult();
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            if (Morning.HeldWhileAway(scope.ServiceProvider, today).GetAwaiter().GetResult())
+                return Result.InvokeSuccess();
+
+            var outcome = Morning.Deliver(scope.ServiceProvider, today).GetAwaiter().GetResult();
 
             // A document still missing goes round again — only it, since what landed is marked for the day — until the
             // retries run out. Bounded: tomorrow is queued behind this run.

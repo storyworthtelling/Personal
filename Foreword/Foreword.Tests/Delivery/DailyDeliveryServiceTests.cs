@@ -58,12 +58,14 @@ public class DailyDeliveryServiceTests
     private static readonly List<ColumnChoice> HouseholdColumns =
         [.. Household.Layout.People.Select(p => new ColumnChoice { Name = p.Name, HasAccount = Household.Layout.HasAccount(p) })];
 
+    private List<WorkShift> shifts = [];
+
     private DailyDeliveryService CreateService() =>
         new(calendar.Object, tasks.Object,
             new CalendarColumnMapper(
                 Options.Create(new CalendarMappingOptions { Columns = HouseholdColumns }),
                 Options.Create(new Foreword.Infrastructure.Install.InstallOptions())),
-            new WorkScheduleAugmenter(Options.Create(new WorkScheduleOptions())),
+            new WorkScheduleAugmenter(Options.Create(new WorkScheduleOptions { Shifts = shifts })),
             new OutlookSelector(),
             taskStore,
             taskReader.Object, dayComposer.Object, weather.Object, routes.Object,
@@ -249,7 +251,7 @@ public class DailyDeliveryServiceTests
 
         public bool RefuseCompletion { get; init; }
 
-        public Task<IReadOnlyList<PrintedTask>> ForAsync(DateOnly date, AwayPause away) => Task.FromResult(answer());
+        public Task<IReadOnlyList<PrintedTask>> ForAsync(DateOnly date) => Task.FromResult(answer());
 
         public Task CompleteAsync(string choreId, DateOnly date)
         {
@@ -735,5 +737,18 @@ public class DailyDeliveryServiceTests
         await CreateService().DeliverDailyDocuments(Date);
 
         Assert.Null(book.Page);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task OnADayAwayOnlyTheOwnersWorkBlockIsLeftOff(bool paused, int blocks)
+    {
+        shifts = [new WorkShift { Person = Household.Alex }, new WorkShift { Person = Household.Sam }];
+        taskStore.Away = new AwayPause { From = Date, Until = Date, PauseWorkBlocks = paused };
+
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Equal(blocks, Composed().Agenda.Events.Count(e => e.Kind == EventKind.WorkBlock));
     }
 }

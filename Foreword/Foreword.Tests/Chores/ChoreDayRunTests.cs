@@ -95,7 +95,7 @@ public sealed class ChoreDayRunTests : IDisposable
         await file.SaveAsync(Chore("a", 20), default);
         await file.SaveAsync(Chore("b", 20), default);
 
-        var result = await Run(file, new Inputs([Sam(), Lee()])).RunAsync(Monday, PlanRole.Owner, "sam", Morning, AwayPause.None, default);
+        var result = await Run(file, new Inputs([Sam(), Lee()])).RunAsync(Monday, PlanRole.Owner, "sam", Morning, default);
 
         Assert.Equal(ChoreRunOutcome.Planned, result.Outcome);
         Assert.Empty(result.Failures);
@@ -111,7 +111,7 @@ public sealed class ChoreDayRunTests : IDisposable
     {
         var file = NewFile("owner");
 
-        await Run(file, new Inputs([Sam()])).RunAsync(Monday, PlanRole.Owner, "sam", Morning, AwayPause.None, default);
+        await Run(file, new Inputs([Sam()])).RunAsync(Monday, PlanRole.Owner, "sam", Morning, default);
 
         Assert.Equal(Morning, (await file.ReadAsync(default)).OwnerLastHeard);
     }
@@ -123,7 +123,7 @@ public sealed class ChoreDayRunTests : IDisposable
         await file.SaveAsync(Chore("a", 20), default);
         var work = new CalendarEvent { Title = "Work", Start = At(9), End = At(17, 15), Kind = EventKind.WorkBlock };
 
-        await Run(file, new Inputs([Sam(work)])).RunAsync(Monday, PlanRole.Owner, "sam", Morning, AwayPause.None, default);
+        await Run(file, new Inputs([Sam(work)])).RunAsync(Monday, PlanRole.Owner, "sam", Morning, default);
 
         // 7:00–9:00 is the longest gap (two hours), longer than the 15 minutes before dinner and the hour after it.
         Assert.Equal(At(7), Assert.Single(calendar.Held["sam-cal"]).Start);
@@ -136,7 +136,7 @@ public sealed class ChoreDayRunTests : IDisposable
         await file.SaveAsync(Chore("a", 20), default);
         var allDay = new CalendarEvent { Title = "Trip", Start = At(7), End = At(20) };
 
-        var result = await Run(file, new Inputs([Sam(allDay)])).RunAsync(Monday, PlanRole.Owner, "sam", Morning, AwayPause.None, default);
+        var result = await Run(file, new Inputs([Sam(allDay)])).RunAsync(Monday, PlanRole.Owner, "sam", Morning, default);
 
         Assert.Empty(calendar.Held.GetValueOrDefault("sam-cal") ?? []);
         Assert.Single(result.Plan!.Unplanned);
@@ -149,12 +149,12 @@ public sealed class ChoreDayRunTests : IDisposable
         var file = NewFile("owner");
         await file.SaveAsync(Chore("a", 20), default);
         var inputs = new Inputs([Sam()]);
-        await Run(file, inputs).RunAsync(Monday, PlanRole.Owner, "sam", Morning, AwayPause.None, default);
+        await Run(file, inputs).RunAsync(Monday, PlanRole.Owner, "sam", Morning, default);
         Assert.Single(calendar.Held["sam-cal"]);
 
         var book = await file.ReadAsync(default);
         await file.SaveAsync(SharedChores.Complete(book.Chores[0], Monday), default);
-        await Run(file, inputs).RunAsync(Monday, PlanRole.Owner, "sam", Morning, AwayPause.None, default);
+        await Run(file, inputs).RunAsync(Monday, PlanRole.Owner, "sam", Morning, default);
 
         Assert.Empty(calendar.Held["sam-cal"]);
     }
@@ -166,8 +166,8 @@ public sealed class ChoreDayRunTests : IDisposable
         await file.SaveAsync(Chore("a", 20), default);
         var inputs = new Inputs([Sam()]);
 
-        await Run(file, inputs).RunAsync(Monday, PlanRole.Owner, "sam", Morning, AwayPause.None, default);
-        await Run(file, inputs).RunAsync(Monday, PlanRole.Owner, "sam", Morning, AwayPause.None, default);
+        await Run(file, inputs).RunAsync(Monday, PlanRole.Owner, "sam", Morning, default);
+        await Run(file, inputs).RunAsync(Monday, PlanRole.Owner, "sam", Morning, default);
 
         Assert.Single(calendar.Held["sam-cal"]);
     }
@@ -182,7 +182,7 @@ public sealed class ChoreDayRunTests : IDisposable
         var heardRecently = Morning.AddHours(-3);
         await file.RecordOwnerBeatAsync(heardRecently, default);
 
-        var result = await Run(file, new Inputs([Sam(), Lee()])).RunAsync(Monday, PlanRole.Partner, "lee", Morning, AwayPause.None, default);
+        var result = await Run(file, new Inputs([Sam(), Lee()])).RunAsync(Monday, PlanRole.Partner, "lee", Morning, default);
 
         Assert.Equal(ChoreRunOutcome.Followed, result.Outcome);
         Assert.False(calendar.Held.ContainsKey("sam-cal"));
@@ -200,7 +200,7 @@ public sealed class ChoreDayRunTests : IDisposable
         await file.SaveAsync(Chore("a", 20), default);
         await file.RecordOwnerBeatAsync(Morning.AddHours(-60), default);
 
-        var result = await Run(file, new Inputs([Sam(), Lee()])).RunAsync(Monday, PlanRole.Partner, "lee", Morning, AwayPause.None, default);
+        var result = await Run(file, new Inputs([Sam(), Lee()])).RunAsync(Monday, PlanRole.Partner, "lee", Morning, default);
 
         Assert.Equal(ChoreRunOutcome.Planned, result.Outcome);
         Assert.NotNull((await file.ReadAsync(default)).Chores[0].AssigneeId);
@@ -212,7 +212,7 @@ public sealed class ChoreDayRunTests : IDisposable
         var file = NewFile("nobody");
         await file.SaveAsync(Chore("a", 20), default);
 
-        var result = await Run(file, new Inputs([Sam()])).RunAsync(Monday, PlanRole.Unknown, "sam", Morning, AwayPause.None, default);
+        var result = await Run(file, new Inputs([Sam()])).RunAsync(Monday, PlanRole.Unknown, "sam", Morning, default);
 
         Assert.Equal(ChoreRunOutcome.NotThisPhone, result.Outcome);
         Assert.Empty(calendar.Held);
@@ -226,7 +226,7 @@ public sealed class ChoreDayRunTests : IDisposable
         await file.SaveAsync(Chore("b", 20), default);
         calendar.Refuses.Add("lee-cal");
 
-        var result = await Run(file, new Inputs([Sam(), Lee()])).RunAsync(Monday, PlanRole.Owner, "sam", Morning, AwayPause.None, default);
+        var result = await Run(file, new Inputs([Sam(), Lee()])).RunAsync(Monday, PlanRole.Owner, "sam", Morning, default);
 
         Assert.Single(result.Failures);
         Assert.Contains("lee", result.Failures[0]);
@@ -241,8 +241,65 @@ public sealed class ChoreDayRunTests : IDisposable
         var noon = new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero);
         var morningMeeting = new CalendarEvent { Title = "Meeting", Start = At(13), End = At(17) };
 
-        await Run(file, new Inputs([Sam(morningMeeting)])).RunAsync(Monday, PlanRole.Owner, "sam", noon, AwayPause.None, default);
+        await Run(file, new Inputs([Sam(morningMeeting)])).RunAsync(Monday, PlanRole.Owner, "sam", noon, default);
 
         Assert.True(Assert.Single(calendar.Held["sam-cal"]).Start >= noon.DateTime);
+    }
+
+    [Fact]
+    public async Task WhileItsPersonIsAwayAChoreIsLentAndComesBackByItself()
+    {
+        var file = NewFile("owner");
+        await file.SaveAsync(Chore("bins", 10, assignee: "sam"), default);
+        Assert.True(await file.SetAwayAsync("sam", [new AwayDays(Monday, Monday.AddDays(2))], default));
+
+        await Run(file, new Inputs([Sam(), Lee()])).RunAsync(Monday, PlanRole.Owner, "sam", Morning, default);
+
+        var book = await file.ReadAsync(default);
+        var lent = Assert.Single(book.Chores);
+        Assert.Equal(("sam", "lee", (DateOnly?)Monday.AddDays(2)), (lent.AssigneeId, lent.StandInId, lent.StandInUntil));
+        Assert.Single(calendar.Held["lee-cal"]);
+        Assert.Single(ChoreLines.For(book.Chores, Monday, "lee", book.Away));
+        Assert.Empty(ChoreLines.For(book.Chores, Monday, "sam", book.Away));
+        Assert.Single(ChoreLines.For(book.Chores, Monday.AddDays(3), "sam", book.Away));
+    }
+
+    [Fact]
+    public async Task ATripCalledOffGivesTheChoreBackTheNextMorning()
+    {
+        var file = NewFile("owner");
+        await file.SaveAsync(SharedChores.StandIn(Chore("bins", 10, assignee: "sam"), "lee", Monday.AddDays(2)), default);
+
+        await Run(file, new Inputs([Sam(), Lee()])).RunAsync(Monday, PlanRole.Owner, "sam", Morning, default);
+
+        Assert.Null(Assert.Single((await file.ReadAsync(default)).Chores).StandInId);
+        Assert.Single(calendar.Held["sam-cal"]);
+    }
+
+    [Fact]
+    public async Task AFollowerWritesTheTimeForAChoreLentToHer()
+    {
+        var file = NewFile("partner");
+        await file.SaveAsync(SharedChores.StandIn(Chore("bins", 10, assignee: "sam"), "lee", Monday), default);
+        await file.SetAwayAsync("sam", [new AwayDays(Monday, Monday)], default);
+        await file.RecordOwnerBeatAsync(Morning.AddHours(-3), default);
+
+        await Run(file, new Inputs([Sam(), Lee()])).RunAsync(Monday, PlanRole.Partner, "lee", Morning, default);
+
+        Assert.Single(calendar.Held["lee-cal"]);
+        Assert.False(calendar.Held.ContainsKey("sam-cal"));
+    }
+
+    [Fact]
+    public async Task SayingTheSameDaysAgainIsNotAnEdit()
+    {
+        var file = NewFile("owner");
+        AwayDays[] days = [new(Monday, Monday.AddDays(2)), new(Monday.AddDays(20), Monday.AddDays(21))];
+
+        Assert.True(await file.SetAwayAsync("sam", days, default));
+        Assert.False(await file.SetAwayAsync("SAM", days, default));
+        Assert.Equal(days, (await file.ReadAsync(default)).Away.DaysOf("sam"));
+        Assert.True(await file.SetAwayAsync("sam", [], default));
+        Assert.False((await file.ReadAsync(default)).Away.IsAway("sam", Monday));
     }
 }

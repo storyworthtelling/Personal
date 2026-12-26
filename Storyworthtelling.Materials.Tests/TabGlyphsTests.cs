@@ -8,7 +8,7 @@ public class TabGlyphsTests
         "Settings", "Calendar", "Figure", "Bowl", "Page", "Dumbbell", "Camera", "HangingPrint", "ScanFrame", "Folder",
         "Mailbox", "Rolodex", "Note", "Microphone", "PlayCircle", "Compass", "Metronome", "CardStack", "List",
         "Baseball", "Television", "Bank", "Staircase", "Ledger", "MoneyBag", "OpenBook", "BookShelf", "Sunrise", "Checklist",
-        "Postcard", "Letter", "Envelope", "Parcel",
+        "Postcard", "Letter", "Envelope", "Parcel", "House",
     ];
 
     [Fact]

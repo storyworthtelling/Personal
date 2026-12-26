@@ -1,4 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Foreword.Domain.Interfaces;
+using Storyworthtelling.Maui.Diagnostics;
 using Foreword.Domain.Calendar;
 using Foreword.Domain.Delivery;
 using Foreword.Infrastructure.Delivery;
@@ -13,6 +16,36 @@ namespace Foreword.Android;
 /// </summary>
 internal static class Morning
 {
+    /// <summary>
+    /// Whether the scheduled morning stays unsent because the owner is away and said so on the Away page. The chores are
+    /// still planned, since the household's other adult may be home. Deliver now isn't asked: pressing it is asking.
+    /// </summary>
+    public static async Task<bool> HeldWhileAway(IServiceProvider services, DateOnly today)
+    {
+        var store = services.GetRequiredService<ITaskStore>();
+        if (store.Away.StillDeliver)
+        {
+            return false;
+        }
+
+        await AwayWatch.RunIfDueAsync(services, today, AwayWatch.Every);
+        if (!store.Away.Covers(today))
+        {
+            return false;
+        }
+
+        if (CredentialStore.IsGoogleConfigured)
+        {
+            await ForewordHousehold.RefreshAsync(services, CancellationToken.None);
+            await ChoreMorning.RunAsync(services, today, CancellationToken.None);
+        }
+
+        CredentialStore.LastDeliveryOutcome = "Not sent while you’re away";
+        CredentialStore.LastDeliveryAtUtc = DateTime.UtcNow;
+        MauiLog.Current?.Write("Away", LogLevel.Information, "The morning was held: away, and set not to go out", null);
+        return true;
+    }
+
     public static async Task<MorningOutcome> Deliver(IServiceProvider services, DateOnly today)
     {
         var crossword = services.GetRequiredService<CrosswordDeliveryService>();
@@ -31,6 +64,8 @@ internal static class Morning
                 // The household's people are the columns: meet it first, so a person added or renamed yesterday prints today.
                 await ForewordHousehold.RefreshAsync(services, CancellationToken.None);
                 await daily.EnsureColumnCalendars();
+                await AwayWatch.RunIfDueAsync(services, today, AwayWatch.Every);
+                await HomeNeedWatch.RunAsync(services, CancellationToken.None);
                 await ChoreMorning.RunAsync(services, today, CancellationToken.None);
                 var day = await daily.DeliverDailyDocuments(today);
                 CredentialStore.UnreadableCalendars = UnreadableCalendarNotice.Store(day.UnreadableCalendars);

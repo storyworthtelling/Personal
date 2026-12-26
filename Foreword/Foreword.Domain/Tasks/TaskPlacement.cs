@@ -46,17 +46,9 @@ public static class TaskPlacement
         task.Kind switch
         {
             TaskKind.Once => Once(task, today),
-            TaskKind.Rule => Recurring(away, today) ? null : Rule(task, today),
-            _ => Recurring(away, today) ? null : Smart(task, today, dryHours),
+            TaskKind.Rule => TaskAway.Waits(task, away, today) ? null : Rule(task, today),
+            _ => TaskAway.Waits(task, away, today) ? null : Smart(task, today, dryHours),
         };
-
-    /// <summary>
-    /// Whether a recurring task is paused this morning. A task that fires while the owner is away
-    /// prints on a page nobody is reading and comes back as a backlog they did not fail to do — so
-    /// the mornings simply pass, and nothing here records that they did.
-    /// </summary>
-    private static bool Recurring(AwayPause away, DateOnly today) =>
-        away.PauseRecurring && away.Covers(today);
 
     // ---- a once task ----
 
@@ -115,7 +107,7 @@ public static class TaskPlacement
     /// </summary>
     private static string? Smart(ForewordTask task, DateOnly today, Func<DateOnly, int> dryHours)
     {
-        if (!task.Season.Includes(today) || !InWindow(task.Window, today.DayOfWeek))
+        if (!InItsWindow(task, today))
         {
             return null;
         }
@@ -151,6 +143,10 @@ public static class TaskPlacement
             ? $"moved from {preferred} — not enough dry hours"
             : string.Empty;
     }
+
+    /// <summary>Whether a smart task could choose <paramref name="day"/> at all: in season and in its window, whatever the weather.</summary>
+    public static bool InItsWindow(ForewordTask task, DateOnly day) =>
+        task.Season.Includes(day) && InWindow(task.Window, day.DayOfWeek);
 
     private static string NoDayNote(ForewordTask task) =>
         task.DryHoursNeeded is { } hours

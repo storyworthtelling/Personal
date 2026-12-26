@@ -265,4 +265,28 @@ public class ChorePlannerTests
         Assert.Equal(first.Assignments, second.Assignments);
         Assert.Equal(first.Blocks.Select(b => (b.PersonId, b.Start)), second.Blocks.Select(b => (b.PersonId, b.Start)));
     }
+
+    [Fact]
+    public void AChoreThatNeedsHomeGoesToWhoeverIsHomeWithinTheirMinutes()
+    {
+        var gap = Gap(Monday, 17, 19);
+        var sam = Person("sam", Monday, gap) with { Away = true };
+        var bins = Chore("bins", 10, assignee: "sam");
+        var call = bins with { Task = bins.Task with { Id = "call", NeedsHome = false } };
+
+        var plan = ChorePlanner.Plan(Monday, [bins, call], [sam, Person("lee", Monday, gap)]);
+
+        Assert.Equal("lee", plan.Assignments["bins"]);
+        Assert.Equal("sam", plan.Assignments["call"]);
+        Assert.Equal(NotPlanned.TooBigForTheDay, Assert.Single(ChorePlanner.Plan(Monday, [Chore("big", 45, "sam")], [sam, Person("lee", Monday, gap)]).Unplanned).Why);
+    }
+
+    [Fact]
+    public void WithEverybodyAwayItWaits()
+    {
+        var plan = ChorePlanner.Plan(Monday, [Chore("bins", 10, "sam")], [Person("sam", Monday, Gap(Monday, 17, 19)) with { Away = true }]);
+
+        Assert.Empty(plan.Blocks);
+        Assert.Equal(NotPlanned.NobodyHome, Assert.Single(plan.Unplanned).Why);
+    }
 }

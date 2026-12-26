@@ -266,17 +266,20 @@ public static class Recurrence
     }
 
     /// <summary>The line under the editor's form: the next three times it prints, so a rule that isn't what was meant shows itself.</summary>
-    public static string NextLine(ForewordTask task, DateOnly today)
+    public static string NextLine(ForewordTask task, DateOnly today, AwayPause? away = null)
     {
+        // A day the owner is away and the task waits for them says so, since it comes round and does not print.
+        string Said(DateOnly day) => away is not null && TaskAway.Waits(task, away, day) ? Short(day) + " waits" : Short(day);
+
         var next = Next(task, today, 3);
         if (task.FromDone)
         {
-            return $"Next: {Short(next[0])}, then {Interval(task)} after you check it off";
+            return $"Next: {Said(next[0])}, then {Interval(task)} after you check it off";
         }
 
         return next.Count == 0
             ? "It doesn’t come up in the next four years."
-            : "Next: " + string.Join(" · ", next.Select(Short));
+            : "Next: " + string.Join(" · ", next.Select(Said));
     }
 
     /// <summary>The editor's Last done row for a rule counted from its last tick.</summary>

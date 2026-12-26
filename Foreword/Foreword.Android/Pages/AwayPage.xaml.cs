@@ -6,14 +6,9 @@ using Storyworthtelling.Maui.Views;
 namespace Foreword.Android.Pages;
 
 /// <summary>
-/// A1. Two dates and three toggles.
-///
-/// <para>A recurring task that fires while the owner is away prints on a page nobody is reading and
-/// comes back as a backlog they did not fail to do. So a paused task is <b>not late and does not
-/// pile up</b> — the mornings pass and the one after is ordinary.</para>
-///
-/// <para>What is not paused matters as much, and the defaults say so: the morning still goes out,
-/// because a holiday is exactly when a day sheet earns its place.</para>
+/// A1, for away days (Lapses, the owner's approved board 1): the trips found on the calendar, two dates of the owner's own,
+/// and what happens meanwhile. "Not away" lets a trip go at once and is taken back from the dog-ear. No Save: each answer
+/// is kept as it is given, and the household is told the dates.
 /// </summary>
 public partial class AwayPage : BinderPage
 {
@@ -24,121 +19,178 @@ public partial class AwayPage : BinderPage
         InitializeComponent();
         Wrap(ForewordArea.Tasks, "Away");
 
-        var away = store.Away;
-        var today = DateTime.Today;
+        // Dates behind today are a trip that is over, so the page starts from "Not set" again.
+        store.Away = store.Away.Current(Today);
 
-        FromPicker.Date = away.From?.ToDateTime(TimeOnly.MinValue) ?? today;
-        UntilPicker.Date = away.Until?.ToDateTime(TimeOnly.MinValue) ?? today.AddDays(7);
-
+        RenderTrips();
+        RenderDays();
         RenderToggles();
-        RenderMornings();
     }
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+
+        // Never throws: a look that fails leaves the trips the last one found.
+        if (await AwayWatch.RunIfDueAsync(IPlatformApplication.Current!.Services, Today, AwayWatch.OnTheAwayPage))
+        {
+            RenderTrips();
+        }
+    }
+
+    // ---- on the calendar ----
+
+    private void RenderTrips()
+    {
+        TripRows.Clear();
+        var trips = store.Away.Standing().Where(trip => trip.Until >= Today).ToList();
+
+        foreach (var trip in trips)
+        {
+            var notAway = new Button { Text = "Not away", Style = PaperResources.Token<Style>("SecondaryButton") };
+            SemanticProperties.SetDescription(notAway, "Not away for " + trip.Title);
+            notAway.Clicked += (_, _) => LetGo(trip);
+            AddRow(TripRows, trip.Title, AwayWords.Trip(trip), notAway);
+        }
+
+        TripsCard.IsVisible = trips.Count > 0;
+        TripsLabel.IsVisible = trips.Count == 0;
+        TripsLabel.Text = "No trips in the next six weeks. Foreword looks for all-day trips and hotel bookings.";
+    }
+
+    private void LetGo(AwayTrip trip)
+    {
+        Commit(store.Away.NotAway(trip.Key));
+        RenderTrips();
+        OfferUndo("Not away for " + trip.Title, () =>
+        {
+            Commit(store.Away.AwayAfterAll(trip.Key));
+            RenderTrips();
+        });
+    }
+
+    // ---- days you add ----
+
+    private void RenderDays()
+    {
+        DayRows.Clear();
+        var away = store.Away;
+        AddRow(DayRows, "From", null, DayPicker(away.From, "From", day => store.Away.Starting(day)));
+        AddRow(DayRows, "Until", null, DayPicker(away.Until, "Until", day => store.Away.Ending(day)));
+        ClearButton.IsVisible = away.From is not null || away.Until is not null;
+    }
+
+    /// <summary>
+    /// A date, or "Not set". The picker is under the words and takes the tap, so an empty one opens like a full one; built
+    /// again after each pick, since picking one end can move the other.
+    /// </summary>
+    private View DayPicker(DateOnly? day, string name, Func<DateOnly, AwayPause> picked)
+    {
+        var picker = new DatePicker
+        {
+            Date = day?.ToDateTime(TimeOnly.MinValue),
+            // A trip already under way keeps the day it began.
+            MinimumDate = day is { } begun && begun < Today ? begun.ToDateTime(TimeOnly.MinValue) : DateTime.Today,
+            MinimumWidthRequest = DesignTokens.Shape.TouchTargetDp * 2,
+            HorizontalOptions = LayoutOptions.End,
+        };
+        SemanticProperties.SetDescription(picker, name + (day is { } set ? ", " + AwayWords.Day(set) : ", not set"));
+        picker.DateSelected += (_, e) =>
+        {
+            if (e.NewDate is { } date && DateOnly.FromDateTime(date) != day)
+            {
+                Commit(picked(DateOnly.FromDateTime(date)));
+                Dispatcher.Dispatch(RenderDays);
+            }
+        };
+
+        var cell = new Grid { Children = { picker } };
+        if (day is null)
+        {
+            cell.Add(new Label
+            {
+                Text = "Not set",
+                Style = PaperResources.Token<Style>("CardRowTitle"),
+                InputTransparent = true,
+                HorizontalOptions = LayoutOptions.End,
+                VerticalOptions = LayoutOptions.Center,
+            });
+        }
+
+        return cell;
+    }
+
+    private void OnClearClicked(object sender, EventArgs e)
+    {
+        var (from, until) = (store.Away.From, store.Away.Until);
+        Commit(store.Away with { From = null, Until = null });
+        RenderDays();
+        OfferUndo("Cleared the days", () =>
+        {
+            Commit(store.Away with { From = from, Until = until });
+            RenderDays();
+        });
+    }
+
+    // ---- while you're away ----
 
     private void RenderToggles()
     {
         Toggles.Clear();
-
         var away = store.Away;
 
-        AddToggle("Recurring tasks", "Bins, vitamins, the lawn",
-            away.PauseRecurring,
-            paused => Commit(store.Away with { PauseRecurring = paused }));
-
-        AddToggle("Work blocks", "Both of you",
-            away.PauseWorkBlocks,
+        AddToggle("Tasks that need you at home", AwayWords.Examples(store.All()), ["Print", "Wait"], away.PauseRecurring,
+            waits => Commit(store.Away with { PauseRecurring = waits }));
+        AddToggle("Work blocks", null, ["Print", "Pause"], away.PauseWorkBlocks,
             paused => Commit(store.Away with { PauseWorkBlocks = paused }));
 
-        // Framed the other way round, because the answer here is Yes rather than Pause: the morning
-        // going out is the default and the useful thing, not the exception.
-        AddToggle("The morning still goes out", "Calendar, weather, the brief and prayer",
-            !away.StillDeliver,
-            paused => Commit(store.Away with { StillDeliver = !paused }),
-            options: ["Yes", "No"]);
+        // The other way round, because going out is the default and the useful thing.
+        AddToggle("The morning still goes out", null, ["Yes", "No"], !away.StillDeliver,
+            held => Commit(store.Away with { StillDeliver = !held }));
     }
 
-    private void AddToggle(
-        string title, string detail, bool second, Action<bool> commit, string[]? options = null)
+    private void AddToggle(string title, string? detail, string[] options, bool second, Action<bool> commit)
     {
-        var labels = options ?? ["Print", "Pause"];
+        var segmented = new PaperSegmented(options, options[second ? 1 : 0]);
+        segmented.Picked += picked => commit(picked == options[1]);
+        AddRow(Toggles, title, detail, segmented);
+    }
 
-        if (Toggles.Count > 0)
+    private static void AddRow(Layout rows, string title, string? detail, View control)
+    {
+        if (rows.Count > 0)
         {
-            Toggles.Add(new BoxView
-            {
-                HeightRequest = DesignTokens.Shape.HairlineDp,
-                Color = PaperResources.Colour("Hairline"),
-            });
+            rows.Add(new BoxView { HeightRequest = DesignTokens.Shape.HairlineDp, Color = PaperResources.Colour("Hairline") });
         }
 
-        var segmented = new PaperSegmented(labels, labels[second ? 1 : 0]);
-        segmented.Picked += picked => commit(picked == labels[1]);
+        var words = new VerticalStackLayout
+        {
+            VerticalOptions = LayoutOptions.Center,
+            Children = { new Label { Text = title, Style = PaperResources.Token<Style>("CardRowTitle") } },
+        };
+        if (!string.IsNullOrEmpty(detail))
+        {
+            words.Add(new Label { Text = detail, Style = PaperResources.Token<Style>("CardRowDescription") });
+        }
 
-        Toggles.Add(new Grid
+        Grid.SetColumn(control, 1);
+        control.VerticalOptions = LayoutOptions.Center;
+        rows.Add(new Grid
         {
             Padding = new Thickness(16, 12),
             ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)],
             ColumnSpacing = DesignTokens.Space.X3,
-            Children =
-            {
-                new VerticalStackLayout
-                {
-                    VerticalOptions = LayoutOptions.Center,
-                    Children =
-                    {
-                        new Label { Text = title, Style = PaperResources.Token<Style>("CardRowTitle") },
-                        new Label { Text = detail, Style = PaperResources.Token<Style>("CardRowDescription") },
-                    },
-                },
-                Second(segmented),
-            },
+            Children = { words, control },
         });
     }
-
-    private static View Second(View control)
-    {
-        Grid.SetColumn(control, 1);
-        control.VerticalOptions = LayoutOptions.Center;
-        return control;
-    }
-
-    /// <summary>
-    /// <c>DatePicker.Date</c> is nullable in this MAUI version, so a picker with no date set is a
-    /// trip with no date rather than one silently starting today — which would pause the mornings
-    /// nobody asked to pause.
-    /// </summary>
-    private void OnDatesChanged(object sender, DateChangedEventArgs e) =>
-        Commit(store.Away with
-        {
-            From = Picked(FromPicker),
-            Until = Picked(UntilPicker),
-        });
-
-    private static DateOnly? Picked(DatePicker picker) =>
-        picker.Date is { } date ? DateOnly.FromDateTime(date) : null;
-
-    /// <summary>
-    /// Clearing the dates rather than a separate "away" flag, because away IS the date range — a
-    /// mode and a range could disagree, and then nothing on the screen would say which one the
-    /// morning was reading.
-    /// </summary>
-    private void OnClearClicked(object sender, EventArgs e) =>
-        Commit(store.Away with { From = null, Until = null });
 
     private void Commit(AwayPause away)
     {
         store.Away = away;
-        RenderMornings();
-    }
 
-    private void RenderMornings()
-    {
-        var mornings = store.Away.Mornings;
-
-        MorningsLabel.Text = mornings switch
-        {
-            0 => "No trip set — nothing is paused.",
-            1 => "One morning.",
-            _ => $"{mornings} mornings.",
-        };
+        // Logged and never thrown.
+        _ = ChoreAccess.TellAwayAsync(IPlatformApplication.Current!.Services, Today);
     }
 }

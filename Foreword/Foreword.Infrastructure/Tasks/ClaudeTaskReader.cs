@@ -52,6 +52,8 @@ public class ClaudeTaskReader(
         "qualifies; prefer printAnyway unless the sentence says the task genuinely cannot be done, " +
         "\"due\": an ISO date or null (once only), " +
         "\"minutes\": a whole number, how long it usually takes, or null when you cannot tell, " +
+        "\"needsHome\": true when it can only be done at home (\"water the ferns\", \"bins out\"), false when it " +
+        "can be done anywhere (\"vitamins\", \"read for 20 minutes\", \"call Mom\"), " +
         "\"when\": \"morning\" (before the owner's work starts) | \"day\" | \"evening\" (after the " +
         "children's bedtime), or null when the sentence gives no hint. Use the times in the context " +
         "line when there is one. Never guess from the kind of chore alone. " +
@@ -73,7 +75,7 @@ public class ClaudeTaskReader(
         try
         {
             var reply = await claude.SendAsync(
-                ClaudeRequest.Plain(options.Model, 512, Instruction, WithContext(sentence, shape, today())), CancellationToken.None);
+                ClaudeRequest.Plain(options.Model, 600, Instruction, WithContext(sentence, shape, today())), CancellationToken.None);
             return Parse(reply.Text, sentence, today());
         }
         catch (ClaudeRequestException ex)
@@ -129,6 +131,10 @@ public class ClaudeTaskReader(
             _ => TaskKind.Once,
         };
 
+        bool? needsHome = rule.TryGetProperty("needsHome", out var home) && home.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? home.GetBoolean()
+            : null;
+
         return new ForewordTask
         {
             Id = Guid.NewGuid().ToString("n"),
@@ -167,6 +173,8 @@ public class ClaudeTaskReader(
             Due = Date(String(rule, "due")),
             When = When(String(rule, "when")),
             Minutes = Minutes(Int(rule, "minutes")),
+            NeedsHome = needsHome,
+            NeedsHomeGuessed = needsHome is not null,
 
             // Kept whatever happens, so the rule can be read again later and so the edit screen can
             // offer "retype it in your own words" against what they actually wrote.

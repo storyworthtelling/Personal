@@ -20,6 +20,19 @@ public sealed record SharedChore
     /// <summary>The household person it is for, as the household file names them. Nobody until it is planned.</summary>
     public string? AssigneeId { get; init; }
 
+    /// <summary>Who has it while the person it is for is away, through <see cref="StandInUntil"/>. It goes back by itself.</summary>
+    public string? StandInId { get; init; }
+
+    /// <summary>The stand-in's last day with it.</summary>
+    public DateOnly? StandInUntil { get; init; }
+
+    /// <summary>Whose it is on a day: the stand-in's until their last day with it, else the person it is for.</summary>
+    public string? PersonOn(DateOnly date) => StoodInOn(date) ? StandInId : AssigneeId;
+
+    public bool StoodInOn(DateOnly date) => StandInId is not null && StandInUntil is { } until && date <= until;
+
+    public bool IsFor(string personId, DateOnly date) => string.Equals(PersonOn(date), personId, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The day it was last ticked off.</summary>
     public DateOnly? DoneOn { get; init; }
 
@@ -36,7 +49,14 @@ public static class SharedChores
     public static SharedChore Complete(SharedChore chore, DateOnly date) => chore with { DoneOn = date };
 
     /// <summary>Assigning and declining are one move: the chore goes to whoever is named.</summary>
-    public static SharedChore Assign(SharedChore chore, string personId) => chore with { AssigneeId = personId };
+    public static SharedChore Assign(SharedChore chore, string personId) =>
+        chore with { AssigneeId = personId, StandInId = null, StandInUntil = null };
+
+    /// <summary>Lends it to somebody at home until the person it is for is back.</summary>
+    public static SharedChore StandIn(SharedChore chore, string personId, DateOnly until) =>
+        chore with { StandInId = personId, StandInUntil = until };
+
+    public static SharedChore GiveBack(SharedChore chore) => chore with { StandInId = null, StandInUntil = null };
 
     public static IReadOnlyList<SharedChore> SubTasksOf(SharedChore parent, IReadOnlyList<SharedChore> all) =>
         [.. all.Where(chore => string.Equals(chore.ParentId, parent.Id, StringComparison.OrdinalIgnoreCase))];

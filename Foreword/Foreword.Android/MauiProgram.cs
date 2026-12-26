@@ -208,6 +208,11 @@ public static class MauiProgram
         builder.Services.AddTransient<GoogleTaskAbsorber>();
         builder.Services.AddHttpClient<ITaskReadingClient, ClaudeTaskReader>()
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
+        // Away days: the trips on the calendar, and which tasks need the owner at home.
+        builder.Services.AddTransient<Foreword.Infrastructure.Calendar.TripLook>();
+        builder.Services.AddHttpClient<IHomeNeedReader, ClaudeHomeNeedReader>()
+            .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
+        builder.Services.AddTransient<HomeNeedGuesses>();
         // Storyworthtelling.Handwriting (Index-P11 Release F): Foreword supplies its own exact
         // instruction wording and the shared Claude
         // credential id as constructor arguments, which is why this is a factory registration

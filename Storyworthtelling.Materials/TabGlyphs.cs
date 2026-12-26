@@ -148,6 +148,10 @@ public static class TabGlyphs
     public const string Checklist =
         "M3 6.5L5 8.5L8.5 4.5M11.5 6.5H21M11.5 12H21M11.5 17.5H21M3.5 12H7M3.5 17.5H7";
 
+    /// <summary>Foreword's Tasks on a day away: what waits at home.</summary>
+    public const string House =
+        "M4 11L12 4L20 11V20H4Z";
+
     /// <summary>Every glyph by name.</summary>
     public static IReadOnlyDictionary<string, string> All { get; } = new Dictionary<string, string>
     {
@@ -184,5 +188,6 @@ public static class TabGlyphs
         [nameof(Letter)] = Letter,
         [nameof(Envelope)] = Envelope,
         [nameof(Parcel)] = Parcel,
+        [nameof(House)] = House,
     };
 }

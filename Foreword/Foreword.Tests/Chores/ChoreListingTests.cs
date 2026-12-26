@@ -18,6 +18,19 @@ public class ChoreListingTests
     };
 
     [Fact]
+    public void ALentChoreSaysWhoHasItAndSendingItEndsTheLoan()
+    {
+        var lent = SharedChores.StandIn(Chore("bins", assignee: "sam"), "lee", Monday);
+
+        string For(SharedChore chore, string? me, DateOnly day) => ChoreListing.Rows([chore], Names, day, me)[0].For;
+
+        Assert.Equal("Lee has it while you’re away", For(lent, "sam", Monday));
+        Assert.Equal("For Lee while Sam is away", For(lent, "lee", Monday));
+        Assert.Equal("For Sam", For(lent, "sam", Monday.AddDays(1)));
+        Assert.Equal("For Lee", For(SharedChores.Assign(lent, "lee"), "sam", Monday));
+    }
+
+    [Fact]
     public void PiecesSitUnderTheirJobAndTheJobSaysWhatIsLeft()
     {
         var rows = ChoreListing.Rows([Chore("job", 60), Chore("a", 15, parent: "job"), Chore("b", 20, parent: "job", doneOn: Monday)], Names, Monday);

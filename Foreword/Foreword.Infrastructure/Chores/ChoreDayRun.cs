@@ -1,6 +1,5 @@
 using Foreword.Domain.Chores;
 using Foreword.Domain.Models;
-using Foreword.Domain.Tasks;
 
 namespace Foreword.Infrastructure.Chores;
 
@@ -47,7 +46,7 @@ public sealed class ChoreDayRun(ChoreFile file, IChoreDayInputs inputs, TaskTime
 {
     /// <param name="now">The household's local time, so a day's own hour compares with its calendar's.</param>
     public async Task<ChoreRunResult> RunAsync(
-        DateOnly date, PlanRole role, string myPersonId, DateTimeOffset now, AwayPause away, CancellationToken cancellationToken)
+        DateOnly date, PlanRole role, string myPersonId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (role == PlanRole.Unknown)
         {
@@ -66,17 +65,18 @@ public sealed class ChoreDayRun(ChoreFile file, IChoreDayInputs inputs, TaskTime
             ? participants
             : [.. participants.Where(person => string.Equals(person.PersonId, myPersonId, StringComparison.OrdinalIgnoreCase))];
 
-        var due = ChoreDue.On(book.Chores, date, _ => 0, away);
+        var held = plans ? await GiveBackAsync(book, date, cancellationToken) : book.Chores;
+        var due = ChoreDue.On(held, date, _ => 0);
         var chores = plans
             ? due
-            : [.. due.Where(chore => string.Equals(chore.AssigneeId, myPersonId, StringComparison.OrdinalIgnoreCase))];
+            : [.. due.Where(chore => chore.IsFor(myPersonId, date))];
 
-        var days = mine.Select(person => new PersonDay(person.PersonId, book.Caps, GapsFor(person, date, now.DateTime))).ToList();
+        var days = mine.Select(person => new PersonDay(person.PersonId, book.Caps, GapsFor(person, date, now.DateTime), book.Away.IsAway(person.PersonId, date))).ToList();
         var plan = ChorePlanner.Plan(date, chores, days);
 
         if (plans)
         {
-            await SaveAssignmentsAsync(chores, plan, cancellationToken);
+            await SaveAssignmentsAsync(chores, plan, book.Away, cancellationToken);
         }
 
         var failures = await WriteAsync(date, mine, TaskTimeBlocks.From(plan));
@@ -96,14 +96,46 @@ public sealed class ChoreDayRun(ChoreFile file, IChoreDayInputs inputs, TaskTime
         return date == DateOnly.FromDateTime(now) ? GapFinder.After(gaps, now, GapFinder.MinimumGap) : gaps;
     }
 
-    private async Task SaveAssignmentsAsync(IReadOnlyList<SharedChore> chores, ChoreDayPlan plan, CancellationToken cancellationToken)
+    /// <summary>A chore lent to somebody goes back as soon as the person it is for is home, though the trip was to be longer.</summary>
+    private async Task<IReadOnlyList<SharedChore>> GiveBackAsync(ChoreBook book, DateOnly date, CancellationToken cancellationToken)
+    {
+        var held = new List<SharedChore>();
+        foreach (var chore in book.Chores)
+        {
+            if (!chore.StoodInOn(date) || (chore.AssigneeId is { } id && book.Away.IsAway(id, date)))
+            {
+                held.Add(chore);
+                continue;
+            }
+
+            var back = SharedChores.GiveBack(chore);
+            await file.SaveAsync(back, cancellationToken);
+            held.Add(back);
+        }
+
+        return held;
+    }
+
+    /// <summary>
+    /// Saves who has each chore. One whose own person is away is only lent, until the day they are back; it stays theirs.
+    /// </summary>
+    private async Task SaveAssignmentsAsync(
+        IReadOnlyList<SharedChore> chores, ChoreDayPlan plan, HouseholdAway away, CancellationToken cancellationToken)
     {
         foreach (var chore in chores)
         {
-            if (plan.Assignments.TryGetValue(chore.Id, out var person)
-                && !string.Equals(chore.AssigneeId, person, StringComparison.OrdinalIgnoreCase))
+            if (!plan.Assignments.TryGetValue(chore.Id, out var person)
+                || string.Equals(chore.AssigneeId, person, StringComparison.OrdinalIgnoreCase))
             {
-                await file.SaveAsync(SharedChores.Assign(chore, person), cancellationToken);
+                continue;
+            }
+
+            var changed = chore.AssigneeId is { } theirs && away.UntilOn(theirs, date: plan.Date) is { } until
+                ? SharedChores.StandIn(chore, person, until)
+                : SharedChores.Assign(chore, person);
+            if (changed != chore)
+            {
+                await file.SaveAsync(changed, cancellationToken);
             }
         }
     }

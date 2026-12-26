@@ -293,4 +293,17 @@ public class TaskReadingTests
 
         Assert.DoesNotContain("goes to bed", sent, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    [InlineData("null", null)]
+    public async Task WhetherItNeedsHomeIsKeptAsAGuess(string said, bool? expected)
+    {
+        var reader = Reader(_ => Reply("{\"title\":\"Bins out\",\"kind\":\"rule\",\"needsHome\":" + said + "}"));
+
+        var task = await reader.Read("bins out every day");
+
+        Assert.Equal((expected, expected is not null), (task!.NeedsHome, task.NeedsHomeGuessed));
+    }
 }

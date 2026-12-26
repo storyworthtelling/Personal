@@ -4,6 +4,7 @@ using Foreword.Domain.Interfaces;
 using Foreword.Domain.Tasks;
 using Foreword.Infrastructure.Tasks;
 using Storyworthtelling.Maui;
+using Storyworthtelling.Maui.Views;
 
 namespace Foreword.Android.Pages;
 
@@ -62,6 +63,16 @@ public partial class TasksPage : BinderPage
         {
             Storyworthtelling.Maui.Diagnostics.MauiLog.Current?.Write("Tasks", Microsoft.Extensions.Logging.LogLevel.Warning, "Google tasks couldn’t be absorbed yet", ex);
         }
+
+        // Trips on the calendar, and which tasks need the owner at home. Neither throws; the list is drawn again if either moved it.
+        var services = IPlatformApplication.Current!.Services;
+        var looked = await AwayWatch.RunIfDueAsync(services, Today, AwayWatch.Every);
+        var guessed = await HomeNeedWatch.RunAsync(services, CancellationToken.None);
+        if (looked || guessed)
+        {
+            Render();
+            await RenderSharedAsync();
+        }
     }
 
     /// <summary>
@@ -77,8 +88,12 @@ public partial class TasksPage : BinderPage
         {
             var household = ChoreAccess.Household();
             var book = await ChoreAccess.File.ReadAsync(CancellationToken.None);
-            var notes = TaskBoard.Shared(ChoreListing.Rows(book.Chores, household.Names, DateOnly.FromDateTime(DateTime.Today)));
-            SharedEmptyLabel.IsVisible = notes.Count == 0;
+            var waiting = TaskAway.Chores(book.Chores, book.Away, household.Me, Today);
+            var rows = ChoreListing.Rows(book.Chores, household.Names, Today, household.Me);
+            var notes = TaskBoard.Shared(rows).Where(note => waiting.All(item => item.Id != note.Id)).ToList();
+            SharedEmptyLabel.IsVisible = rows.Count == 0;
+            choresAtHome = waiting;
+            RenderHome();
             SharedBoard.Add(PostItBoard.Lay(notes, note => Navigation.PushAsync(new SharedChoreEditPage(note.Id))));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -110,17 +125,18 @@ public partial class TasksPage : BinderPage
         Board.Clear();
 
         var away = store.Away;
-        AwayLabel.IsVisible = away.Mornings > 0;
-        AwayLabel.Text = away.Mornings > 0
-            ? $"Recurring tasks {(away.PauseRecurring ? "paused" : "still printing")} "
-              + $"{away.From:d MMMM}–{away.Until:d MMMM}, while away."
-            : string.Empty;
+        AwayLabel.Text = AwayWords.Status(away, Today) ?? string.Empty;
+        AwayLabel.IsVisible = AwayLabel.Text.Length > 0;
 
-        var tasks = store.All();
-        EmptyLabel.IsVisible = tasks.Count == 0;
+        var all = store.All();
+        EmptyLabel.IsVisible = all.Count == 0;
+        tasksAtHome = TaskAway.Tasks(all, away, Today);
+        RenderHome();
+
+        var tasks = all.Where(task => tasksAtHome.All(item => item.Id != task.Id)).ToList();
 
         var byId = tasks.ToDictionary(task => task.Id, StringComparer.Ordinal);
-        foreach (var band in TaskBoard.Lay(tasks, DateOnly.FromDateTime(DateTime.Now)))
+        foreach (var band in TaskBoard.Lay(tasks, Today))
         {
             Board.Add(new Label
             {
@@ -130,6 +146,67 @@ public partial class TasksPage : BinderPage
                 Margin = new Thickness(0, 16, 0, 0),
             });
             Board.Add(PostItBoard.Lay(band.Notes, note => Navigation.PushAsync(new TaskEditPage(byId[note.Id]))));
+        }
+    }
+
+    private static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
+
+    private IReadOnlyList<WaitingAtHome> tasksAtHome = [];
+    private IReadOnlyList<WaitingAtHome> choresAtHome = [];
+
+    /// <summary>What waits at home, a line each with the day it is back; a tap opens it.</summary>
+    private void RenderHome()
+    {
+        HomeList.Clear();
+        var waiting = tasksAtHome.Concat(choresAtHome).OrderBy(item => item.Back).ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase).ToList();
+        HomeList.IsVisible = waiting.Count > 0;
+        if (waiting.Count == 0)
+        {
+            return;
+        }
+
+        HomeList.Add(new BoxView { HeightRequest = DesignTokens.Shape.HairlineDp, Color = PaperResources.Colour("Hairline") });
+        HomeList.Add(new HorizontalStackLayout
+        {
+            Spacing = DesignTokens.Space.X1,
+            Margin = new Thickness(0, 8, 0, 0),
+            Children =
+            {
+                new GraphicsView
+                {
+                    Drawable = new BinderGlyphDrawable { PathData = Storyworthtelling.Materials.TabGlyphs.House, Ink = PaperResources.Colour("Ink") },
+                    WidthRequest = DesignTokens.Space.X4,
+                    HeightRequest = DesignTokens.Space.X4,
+                    VerticalOptions = LayoutOptions.Center,
+                },
+                new Label { Text = "Waiting at home", Style = PaperResources.Token<Style>("FieldLabel"), TextColor = PaperResources.Colour("Ink"), VerticalOptions = LayoutOptions.Center },
+            },
+        });
+
+        foreach (var item in waiting)
+        {
+            var line = new Label
+            {
+                Text = item.Line,
+                Style = PaperResources.Token<Style>("CardRowDescription"),
+                MinimumHeightRequest = DesignTokens.Shape.TouchTargetDp,
+                VerticalTextAlignment = TextAlignment.Center,
+            };
+            SemanticProperties.SetHint(line, "Opens it");
+            var tap = new TapGestureRecognizer();
+            tap.Tapped += async (_, _) =>
+            {
+                if (item.Shared)
+                {
+                    await Navigation.PushAsync(new SharedChoreEditPage(item.Id));
+                }
+                else if (store.All().FirstOrDefault(task => task.Id == item.Id) is { } task)
+                {
+                    await Navigation.PushAsync(new TaskEditPage(task));
+                }
+            };
+            line.GestureRecognizers.Add(tap);
+            HomeList.Add(line);
         }
     }
 

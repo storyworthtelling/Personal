@@ -28,6 +28,31 @@ internal static class ChoreAccess
     }
 
     /// <summary>
+    /// Tells the household which days this phone's person is away: dates only. Does nothing when they haven't changed or
+    /// the phone has met no household. Logged and never thrown, since the owner's own page is right without it.
+    /// </summary>
+    public static async Task TellAwayAsync(IServiceProvider services, DateOnly today)
+    {
+        try
+        {
+            if (ChoreMorning.MyPersonId(ForewordHousehold.FileFrom(services).People) is not { } me)
+            {
+                return;
+            }
+
+            var away = services.GetRequiredService<Foreword.Domain.Interfaces.ITaskStore>().Away;
+            if (await services.GetRequiredService<ChoreFile>().SetAwayAsync(me, away.Shared(today), CancellationToken.None))
+            {
+                await SyncAfterEditAsync();
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            MauiLog.Current?.Write("Chores", LogLevel.Warning, "The household wasn’t told the days away", exception);
+        }
+    }
+
+    /// <summary>
     /// Meets Drive after an edit so the other phone sees it. Best effort and logged: the edit is already on this phone, and the
     /// morning meets the file again.
     /// </summary>

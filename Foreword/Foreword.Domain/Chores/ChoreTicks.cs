@@ -10,7 +10,7 @@ public static class ChoreTicks
 {
     /// <returns>The ids of the chores ticked, one chore to a tick, in the order they were ticked.</returns>
     public static IReadOnlyList<string> Match(
-        IReadOnlyList<SharedChore> chores, DateOnly date, string personId, AwayPause away, IEnumerable<string> tickedTitles)
+        IReadOnlyList<SharedChore> chores, DateOnly date, string personId, HouseholdAway away, IEnumerable<string> tickedTitles)
     {
         var printed = ChoreLines.For(chores, date, personId, away).Select(line => line.Task).ToList();
         var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
