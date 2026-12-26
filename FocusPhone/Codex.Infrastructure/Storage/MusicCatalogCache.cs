@@ -17,6 +17,9 @@ public class MusicCatalogCache
     /// <summary>The tempos learned from anywhere but a file's own tag, which <see cref="LoadAll"/> lays over the rows.</summary>
     public TempoStore Tempos { get; }
 
+    /// <summary>The charts Score has made, over the same connection.</summary>
+    public ChartStore Charts { get; }
+
     public MusicCatalogCache(SqliteConnection connection)
     {
         this.connection = connection;
@@ -105,6 +108,7 @@ public class MusicCatalogCache
         // The old lookup wrote its tempos over the catalog's rows and took the file's signature off them, which is how to
         // tell one from a tag's. They are taken across before the next scan reads those files again.
         Tempos = new TempoStore(connection);
+        Charts = new ChartStore(connection);
         using var across = connection.CreateCommand();
         across.CommandText = """
             INSERT OR IGNORE INTO tempos (id, bpm, origin)
