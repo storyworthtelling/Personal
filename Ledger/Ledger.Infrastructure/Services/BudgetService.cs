@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Index.Domain.External;
 using Index.Domain.Handoff;
 using Index.Domain.Model;
+using Index.Domain.Spending;
 using Index.Domain.Time;
 using Index.Domain.Worksheet;
 using Index.Infrastructure.Persistence;
@@ -22,7 +23,10 @@ public sealed record CategoryMonthPoint(string YearMonth, decimal Amount, bool I
 /// capture-then-reverse shape <c>AccountService.FindAccountAsync</c>/<c>RestoreAccountAsync</c> already
 /// uses for the undo-first Remove.</summary>
 public sealed record RecategorizeUndoState(
-    Guid TransactionId, Guid? PreviousCategoryId, bool PreviousIsManualOverride, MerchantCategoryRuleSnapshot? PreviousRule);
+    string Merchant, IReadOnlyList<RefiledTransaction> Transactions, MerchantCategoryRuleSnapshot? PreviousRule);
+
+/// <summary>Where one stored transaction was before its merchant was refiled.</summary>
+public sealed record RefiledTransaction(Guid TransactionId, Guid? PreviousCategoryId, bool PreviousIsManualOverride);
 
 public sealed record MerchantCategoryRuleSnapshot(string MerchantName, Guid CategoryId);
 
@@ -98,6 +102,8 @@ public sealed class BudgetService
         {
             return;
         }
+        // The name it was first mapped under stays with it, so Plaid's own category still finds it (SpendingPlacement).
+        category.MapsFrom ??= category.Name;
         category.Name = newName.Trim();
         await db.SaveChangesAsync(cancellationToken);
     }
@@ -261,11 +267,10 @@ public sealed class BudgetService
     ///
     /// <para><b>First category (R8).</b> A new transaction is placed by, in order: the owner's merchant rule
     /// (D58 — always first), then <see cref="PlaidCategoryMap"/> on Plaid's own category, then nothing
-    /// (Uncategorized). An EXISTING transaction with no category and no manual override is placed by the
-    /// map when Plaid's category is now known (rows stored before the column existed) — unless a merchant
-    /// rule matches its merchant, in which case it is left alone: the rule outranks the map, and D62 says a
-    /// rule written later does not reach back over earlier transactions. A category the owner chose is
-    /// never touched by a re-sync.</para>
+    /// (Uncategorized). An EXISTING transaction with no category and no manual override is placed the
+    /// same way when Plaid's category is now known, and one whose merchant has a rule follows the rule even
+    /// when the rule was written later (owner's ruling, Dec 2026, over D62: every month is counted the same
+    /// way). A category the owner chose is never touched by a re-sync.</para>
     ///
     /// <para><b>Pending (R-G18).</b> Plaid gives a transaction a NEW id when it posts and points back with
     /// <c>pending_transaction_id</c>. The pending row is re-keyed in place to the posted id, so the owner's
@@ -284,12 +289,7 @@ public sealed class BudgetService
         var institutions = await db.Institutions.Include(i => i.Accounts).ToListAsync(cancellationToken);
         var rules = await db.MerchantCategoryRules.ToListAsync(cancellationToken);
         var activeCategories = await db.BudgetCategories.Where(c => c.IsActive).ToListAsync(cancellationToken);
-        var activeByName = activeCategories
-            .GroupBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
-
-        MerchantCategoryRule? RuleFor(string merchantName) => rules.FirstOrDefault(
-            r => string.Equals(r.MerchantName, merchantName, StringComparison.OrdinalIgnoreCase));
+        var placement = new SpendingPlacement(rules, activeCategories);
 
         foreach (var institution in institutions)
         {
@@ -329,7 +329,7 @@ public sealed class BudgetService
                         t => t.PlaidTransactionId == transaction.PendingTransactionId, cancellationToken);
 
                 var merchantName = string.IsNullOrEmpty(transaction.MerchantName) ? transaction.Name : transaction.MerchantName!;
-                var rule = RuleFor(merchantName);
+                var place = placement.Place(merchantName, transaction.CategoryPrimary, transaction.CategoryDetailed);
 
                 if (existing is null && predecessor is not null)
                 {
@@ -365,13 +365,14 @@ public sealed class BudgetService
                         Pending = transaction.Pending,
                         PlaidCategoryPrimary = transaction.CategoryPrimary,
                         PlaidCategoryDetailed = transaction.CategoryDetailed,
-                        CategoryId = ChooseCategory(rule, transaction.CategoryPrimary, transaction.CategoryDetailed, activeByName),
+                        CategoryId = place.CategoryId,
                     });
                 }
                 else
                 {
                     // Refresh what Plaid can still change (amount/date settle as a pending transaction
-                    // posts) but never take a category the owner (D58) or a merchant rule already chose.
+                    // posts). A merchant rule places every charge of its merchant, whenever it was written
+                    // (owner's ruling, Dec 2026, over D62); one the owner moved by hand is never touched.
                     existing.MerchantName = merchantName;
                     existing.Amount = (decimal)transaction.Amount;
                     existing.Date = transaction.Date;
@@ -379,9 +380,9 @@ public sealed class BudgetService
                     existing.PlaidCategoryPrimary = transaction.CategoryPrimary;
                     existing.PlaidCategoryDetailed = transaction.CategoryDetailed;
 
-                    if (existing.CategoryId is null && !existing.IsManualOverride && rule is null)
+                    if (!existing.IsManualOverride && (existing.CategoryId is null || placement.HasRuleFor(merchantName)))
                     {
-                        existing.CategoryId = ChooseCategory(null, transaction.CategoryPrimary, transaction.CategoryDetailed, activeByName);
+                        existing.CategoryId = place.CategoryId;
                     }
                 }
             }
@@ -407,22 +408,6 @@ public sealed class BudgetService
         {
             await RecomputeAggregatesAsync(month.Id, cancellationToken);
         }
-    }
-
-    // R-G20's whole rule in one place: the owner's merchant rule, else the Plaid map (onto an ACTIVE
-    // category of that name), else Uncategorized (null). NotSpending and Unmapped both fall through to null.
-    private static Guid? ChooseCategory(
-        MerchantCategoryRule? rule, string? primary, string? detailed, IReadOnlyDictionary<string, Guid> activeByName)
-    {
-        if (rule is not null)
-        {
-            return rule.CategoryId;
-        }
-
-        var decision = PlaidCategoryMap.Decide(primary, detailed);
-        return decision.Kind == PlaidCategoryKind.Category && activeByName.TryGetValue(decision.CategoryName!, out var categoryId)
-            ? categoryId
-            : null;
     }
 
     /// <summary>Recomputes every category's <see cref="BudgetCategoryAmount.ActualAmount"/> for one
@@ -619,65 +604,62 @@ public sealed class BudgetService
         return result;
     }
 
-    // D58/D62: moves one transaction now (a one-off manual override) and writes/updates the standing
-    // merchant rule that decides every transaction from this merchant from now on. Returns what to
-    // reverse for the undo dog-ear.
+    // D58: files a transaction's merchant under a category. Kept for the callers that start from a transaction.
     public async Task<RecategorizeUndoState> RecategorizeTransactionAsync(
         Guid transactionId, Guid newCategoryId, CancellationToken cancellationToken)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var transaction = await db.Transactions.FirstOrDefaultAsync(t => t.Id == transactionId, cancellationToken)
+        var transaction = await db.Transactions.AsNoTracking().FirstOrDefaultAsync(t => t.Id == transactionId, cancellationToken)
             ?? throw new InvalidOperationException("The transaction no longer exists.");
+        return await RefileMerchantAsync(transaction.MerchantName, newCategoryId, cancellationToken);
+    }
 
-        var previousCategoryId = transaction.CategoryId;
-        var previousIsManualOverride = transaction.IsManualOverride;
+    /// <summary>Files a merchant under a category: the standing rule (D67) and every charge of it still on this phone,
+    /// earlier ones too (owner's ruling, Dec 2026, over D62). Months whose charges live only in the sealed file follow
+    /// the rule when their totals are next worked out (<c>SpendingHistoryService</c>). Returns what to put back for the
+    /// undo dog-ear.</summary>
+    public async Task<RecategorizeUndoState> RefileMerchantAsync(
+        string merchantName, Guid newCategoryId, CancellationToken cancellationToken)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
+        var stored = await OfMerchantAsync(db, merchantName, cancellationToken);
+        var rule = await RuleForAsync(db, merchantName, cancellationToken);
+        var undo = new RecategorizeUndoState(
+            merchantName,
+            stored.Select(t => new RefiledTransaction(t.Id, t.CategoryId, t.IsManualOverride)).ToList(),
+            rule is null ? null : new MerchantCategoryRuleSnapshot(rule.MerchantName, rule.CategoryId));
 
-        var rules = await db.MerchantCategoryRules.ToListAsync(cancellationToken);
-        var existingRule = rules.FirstOrDefault(
-            r => string.Equals(r.MerchantName, transaction.MerchantName, StringComparison.OrdinalIgnoreCase));
-        var previousRule = existingRule is null
-            ? null
-            : new MerchantCategoryRuleSnapshot(existingRule.MerchantName, existingRule.CategoryId);
-
-        if (existingRule is null)
+        if (rule is null)
         {
-            db.MerchantCategoryRules.Add(new MerchantCategoryRule { MerchantName = transaction.MerchantName, CategoryId = newCategoryId });
+            db.MerchantCategoryRules.Add(new MerchantCategoryRule { MerchantName = merchantName, CategoryId = newCategoryId });
         }
         else
         {
-            existingRule.CategoryId = newCategoryId;
+            rule.CategoryId = newCategoryId;
         }
 
-        transaction.CategoryId = newCategoryId;
-        transaction.IsManualOverride = true;
-        await db.SaveChangesAsync(cancellationToken);
-
-        var month = await db.BudgetMonths.FirstOrDefaultAsync(
-            m => m.YearMonth == BudgetPeriod.YearMonthOf(transaction.Date), cancellationToken);
-        if (month is not null)
+        foreach (var transaction in stored)
         {
-            await RecomputeAggregatesAsync(month.Id, cancellationToken);
+            transaction.CategoryId = newCategoryId;
+            transaction.IsManualOverride = true; // the owner chose it, so no re-sync moves it
         }
-
-        return new RecategorizeUndoState(transactionId, previousCategoryId, previousIsManualOverride, previousRule);
+        await db.SaveChangesAsync(cancellationToken);
+        await RecomputeMonthsOfAsync(db, stored, cancellationToken);
+        return undo;
     }
 
     public async Task RevertRecategorizeAsync(RecategorizeUndoState state, CancellationToken cancellationToken)
     {
         await using var db = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-        var transaction = await db.Transactions.FirstOrDefaultAsync(t => t.Id == state.TransactionId, cancellationToken);
-        if (transaction is null)
+        var before = state.Transactions.ToDictionary(t => t.TransactionId);
+        var stored = (await OfMerchantAsync(db, state.Merchant, cancellationToken)).Where(t => before.ContainsKey(t.Id)).ToList();
+        foreach (var transaction in stored)
         {
-            return;
+            transaction.CategoryId = before[transaction.Id].PreviousCategoryId;
+            transaction.IsManualOverride = before[transaction.Id].PreviousIsManualOverride;
         }
 
-        transaction.CategoryId = state.PreviousCategoryId;
-        transaction.IsManualOverride = state.PreviousIsManualOverride;
-
-        var rules = await db.MerchantCategoryRules.ToListAsync(cancellationToken);
-        var current = rules.FirstOrDefault(
-            r => string.Equals(r.MerchantName, transaction.MerchantName, StringComparison.OrdinalIgnoreCase));
-
+        var current = await RuleForAsync(db, state.Merchant, cancellationToken);
         if (state.PreviousRule is null)
         {
             if (current is not null)
@@ -699,12 +681,25 @@ public sealed class BudgetService
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        await RecomputeMonthsOfAsync(db, stored, cancellationToken);
+    }
 
-        var month = await db.BudgetMonths.FirstOrDefaultAsync(
-            m => m.YearMonth == BudgetPeriod.YearMonthOf(transaction.Date), cancellationToken);
-        if (month is not null)
+    // Matched in memory, case-insensitively: SQLite's own text comparison is case-sensitive (see MerchantCategoryRule's index).
+    private static async Task<List<Transaction>> OfMerchantAsync(LedgerDbContext db, string merchantName, CancellationToken cancellationToken) =>
+        (await db.Transactions.ToListAsync(cancellationToken))
+        .Where(t => string.Equals(t.MerchantName, merchantName, StringComparison.OrdinalIgnoreCase)).ToList();
+
+    private static async Task<MerchantCategoryRule?> RuleForAsync(LedgerDbContext db, string merchantName, CancellationToken cancellationToken) =>
+        (await db.MerchantCategoryRules.ToListAsync(cancellationToken))
+        .FirstOrDefault(r => string.Equals(r.MerchantName, merchantName, StringComparison.OrdinalIgnoreCase));
+
+    private async Task RecomputeMonthsOfAsync(LedgerDbContext db, IEnumerable<Transaction> transactions, CancellationToken cancellationToken)
+    {
+        var yearMonths = transactions.Select(t => BudgetPeriod.YearMonthOf(t.Date)).Distinct().ToList();
+        var months = await db.BudgetMonths.Where(m => yearMonths.Contains(m.YearMonth)).Select(m => m.Id).ToListAsync(cancellationToken);
+        foreach (var month in months)
         {
-            await RecomputeAggregatesAsync(month.Id, cancellationToken);
+            await RecomputeAggregatesAsync(month, cancellationToken);
         }
     }
 

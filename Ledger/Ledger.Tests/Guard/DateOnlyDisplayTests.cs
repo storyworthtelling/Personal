@@ -66,7 +66,7 @@ public class DateOnlyDisplayTests
 
     [Theory]
     [InlineData("Ledger.Android/Pages/MainPage.xaml.cs", 1)]       // stored due into DayChooser (the picked day goes out through ManualAccountPatch.OfNextDue -> CalendarDate.ToStored, in Domain). The household due, card due and transaction row moved into Domain formatters in remediation 3.3 — see TheDateFormattersTheAccountsPageDelegatesToReadCalendarDate
-    [InlineData("Ledger.Android/Pages/BudgetPage.xaml.cs", 3)]     // list row + recategorize subtitle (two)
+    [InlineData("Ledger.Android/Pages/BudgetPage.xaml.cs", 2)]     // list row; the filing card shows no date
     [InlineData("Ledger.Android/Pages/AddManualAccountPage.xaml.cs", 1)]
     public void TheNamedSitesReadTheirDatesThroughCalendarDate(string ledgerRelativePath, int minimumUses)
     {

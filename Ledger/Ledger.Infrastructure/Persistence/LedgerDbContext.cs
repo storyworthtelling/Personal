@@ -23,6 +23,8 @@ public sealed class LedgerDbContext(DbContextOptions<LedgerDbContext> options)
     public DbSet<SavingsGoal> SavingsGoals => Set<SavingsGoal>();
     public DbSet<SavingsSnapshot> SavingsSnapshots => Set<SavingsSnapshot>();
     public DbSet<WorksheetSetAsideAmount> WorksheetSetAsideAmounts => Set<WorksheetSetAsideAmount>();
+    public DbSet<SpendingDay> SpendingDays => Set<SpendingDay>();
+    public DbSet<SpendingReadState> SpendingReadStates => Set<SpendingReadState>();
     public DbSet<PendingPlaidRelease> PendingPlaidReleases => Set<PendingPlaidRelease>();
 
     // SQLite has no native DateTimeOffset, and the provider cannot translate comparisons on the
@@ -152,6 +154,19 @@ public sealed class LedgerDbContext(DbContextOptions<LedgerDbContext> options)
             // D81's dedupe-at-write, the same shape SnowballSnapshot's own index uses above, but keyed
             // to a calendar MONTH rather than a week.
             entity.HasIndex(snapshot => new { snapshot.AccountId, snapshot.MonthOf }).IsUnique();
+        });
+
+        model.Entity<SpendingDay>(entity =>
+        {
+            entity.HasKey(day => day.Id);
+            entity.Property(day => day.Date).HasConversion(DateOnlyConverter);
+            entity.HasIndex(day => day.Date);
+        });
+
+        model.Entity<SpendingReadState>(entity =>
+        {
+            entity.HasKey(state => state.Id);
+            entity.Property(state => state.LastReadUtc).HasConversion(NullableTicksConverter);
         });
 
         // ---- Release H: zero-based (D98/D99/D100) ----

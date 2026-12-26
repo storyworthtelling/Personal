@@ -104,6 +104,9 @@ namespace Index.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("MapsFrom")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -383,6 +386,51 @@ namespace Index.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("SnowballSnapshots");
+                });
+
+            modelBuilder.Entity("Index.Domain.Model.SpendingDay", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Date")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Date");
+
+                    b.ToTable("SpendingDays");
+                });
+
+            modelBuilder.Entity("Index.Domain.Model.SpendingReadState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FirstMonthByBankJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("LastReadUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PlacementFingerprint")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SpendingReadStates");
                 });
 
             modelBuilder.Entity("Index.Domain.Model.Transaction", b =>

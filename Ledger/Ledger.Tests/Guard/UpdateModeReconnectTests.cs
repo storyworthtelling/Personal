@@ -103,6 +103,11 @@ public class UpdateModeReconnectTests
         public Task<IReadOnlyList<PlaidLiability>> GetLiabilitiesAsync(string accessToken, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
+        public Task<IReadOnlyList<PlaidTransaction>> GetEveryTransactionAsync(
+            string accessToken, IReadOnlyList<string> accountIds,
+            DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
+
         public Task<IReadOnlyList<PlaidTransaction>> GetTransactionsAsync(
             string accessToken, IReadOnlyList<string> accountIds,
             DateOnly startDate, DateOnly endDate, int count, CancellationToken cancellationToken) =>

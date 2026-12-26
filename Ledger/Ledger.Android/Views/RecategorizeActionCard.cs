@@ -1,5 +1,6 @@
 using Microsoft.Maui.Controls.Shapes;
 using Index.Domain.Design;
+using Index.Domain.Spending;
 using Storyworthtelling.Maui;
 
 namespace Index.Android.Views;
@@ -8,40 +9,46 @@ namespace Index.Android.Views;
 public sealed record RecategorizeCategoryOption(Guid CategoryId, string Name, bool IsCurrent);
 
 /// <summary>
-/// D58's recategorize action card (mockup 7, frame 2): a centred card naming the transaction, then
-/// every active category with a check mark on the current one, then — always visible, before any tap,
-/// not a follow-up screen — the one sentence saying what picking a different one means. Modeled
-/// directly on <see cref="InstitutionActionCard"/>'s own shape (centred card, scrim, dismiss-on-tap-
-/// outside) rather than a new pattern, since it is the same "long-press card" component drawn a second
-/// time for a different list.
+/// The card that files a merchant under a category (mockup 7, frame 2; board 5): the merchant and its charges, every
+/// active category with the current one said in words, a new one, and what picking means, before any tap.
 /// </summary>
 public static class RecategorizeActionCard
 {
+    // Past this the list scrolls inside the card rather than running off the page.
+    private const double ListMaxDp = 400;
+
     public static View Build(
-        string transactionSummary,
-        string transactionSubtitle,
-        string merchantName,
+        string title,
+        string subtitle,
         IReadOnlyList<RecategorizeCategoryOption> categories,
         Action<Guid> onPick,
+        Action onNewCategory,
         Action onDismiss)
     {
-        var rows = new VerticalStackLayout();
-
-        rows.Children.Add(BuildHeader(transactionSummary, transactionSubtitle));
-
+        var list = new VerticalStackLayout();
         foreach (var category in categories)
         {
-            rows.Children.Add(BuildRow(category, () => { onDismiss(); onPick(category.CategoryId); }));
+            list.Children.Add(BuildRow(
+                category.IsCurrent ? $"{category.Name} · current" : category.Name, category.IsCurrent, null,
+                () => { onDismiss(); onPick(category.CategoryId); }));
         }
+        list.Children.Add(BuildRow(
+            SpendingWords.NewCategory, strong: false, PaperResources.Colour("ActionText"), () => { onDismiss(); onNewCategory(); }));
 
-        // D58/D62: the explanation lives on the card itself, before any pick, not as a confirmation
-        // shown afterward — the exact copy the mockup prints.
-        rows.Children.Add(new Label
+        var rows = new VerticalStackLayout
         {
-            Text = $"{merchantName} goes to the category you pick from now on. Earlier transactions stay where they are.",
-            Style = PaperResources.Token<Style>("SecondaryLabel"),
-            Padding = new Thickness(16, 12, 16, 16),
-        });
+            Children =
+            {
+                BuildHeader(title, subtitle),
+                new ScrollView { Content = list, MaximumHeightRequest = ListMaxDp },
+                new Label
+                {
+                    Text = SpendingWords.EarlierMoveToo,
+                    Style = PaperResources.Token<Style>("SecondaryLabel"),
+                    Padding = new Thickness(16, 12, 16, 16),
+                },
+            },
+        };
 
         var card = new Border
         {
@@ -78,21 +85,20 @@ public static class RecategorizeActionCard
         },
     };
 
-    private static View BuildRow(RecategorizeCategoryOption category, Action onTap)
+    private static View BuildRow(string text, bool strong, Color? ink, Action onTap)
     {
         // The current category says so in words, not with a glyph (audit W11).
-        var row = new Grid
-        {
-            Padding = new Thickness(16, 12),
-        };
-
         var name = new Label
         {
-            Text = category.IsCurrent ? $"{category.Name} · current" : category.Name,
+            Text = text,
             Style = PaperResources.Token<Style>("CardRowTitle"),
-            FontAttributes = category.IsCurrent ? FontAttributes.Bold : FontAttributes.None,
+            FontFamily = strong ? "SansSemibold" : "Sans",
         };
-        row.Children.Add(name);
+        if (ink is not null)
+        {
+            name.TextColor = ink;
+        }
+        var row = new Grid { Padding = new Thickness(16, 12), Children = { name } };
 
         var tap = new TapGestureRecognizer();
         tap.Tapped += (_, _) => onTap();

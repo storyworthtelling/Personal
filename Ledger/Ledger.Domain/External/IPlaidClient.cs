@@ -59,6 +59,12 @@ public interface IPlaidClient
         string accessToken, IReadOnlyList<string> accountIds,
         DateOnly startDate, DateOnly endDate, int count, CancellationToken cancellationToken);
 
+    // Every transaction the bank shares for the given accounts between the two dates, however many pages that takes.
+    // Throws rather than returning part of it, since the caller treats the answer as the whole truth for those days.
+    Task<IReadOnlyList<PlaidTransaction>> GetEveryTransactionAsync(
+        string accessToken, IReadOnlyList<string> accountIds,
+        DateOnly startDate, DateOnly endDate, CancellationToken cancellationToken);
+
     // Releases the Item at Plaid when the user disconnects an institution, invalidating the access
     // token and stopping any server-side subscription (e.g. Liabilities) billing/consent.
     Task RemoveItemAsync(string accessToken, CancellationToken cancellationToken);

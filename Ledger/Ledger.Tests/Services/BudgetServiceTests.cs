@@ -180,7 +180,7 @@ public class BudgetServiceTests
     }
 
     [Fact]
-    public async Task Recategorize_MovesOnlyThisTransaction_AndWritesAMerchantRuleForTheFuture()
+    public async Task Recategorize_MovesEveryChargeOfTheMerchant_AndWritesItsRule()
     {
         using var db = new TestDatabase();
         var (_, accountId) = await SeedConnectedAccountAsync(db, "acc-1");
@@ -209,16 +209,10 @@ public class BudgetServiceTests
 
         await service.RecategorizeTransactionAsync(movedTransactionId, groceries.Id, default);
 
+        // Owner's ruling (Dec 2026), over D62: the merchant's earlier charges move with it.
         await using var context2 = db.CreateDbContext();
-        var moved2 = context2.Transactions.Single(t => t.Id == movedTransactionId);
-        Assert.Equal(groceries.Id, moved2.CategoryId);
-        Assert.True(moved2.IsManualOverride);
-
-        // D62: "earlier transactions stay where they are" — the one already-placed transaction for
-        // the same merchant is untouched.
-        var earlier2 = context2.Transactions.Single(t => t.Id == earlierTransactionId);
-        Assert.Equal(dining.Id, earlier2.CategoryId);
-        Assert.False(earlier2.IsManualOverride);
+        Assert.Equal(groceries.Id, context2.Transactions.Single(t => t.Id == movedTransactionId).CategoryId);
+        Assert.Equal(groceries.Id, context2.Transactions.Single(t => t.Id == earlierTransactionId).CategoryId);
 
         // D58: the rule now exists, for FUTURE transactions.
         var rule = Assert.Single(context2.MerchantCategoryRules);

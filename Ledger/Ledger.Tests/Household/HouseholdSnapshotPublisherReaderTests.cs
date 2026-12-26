@@ -181,4 +181,39 @@ public class HouseholdSnapshotPublisherReaderTests
 
         Assert.Empty(readResult.Snapshot!.Institutions);
     }
+
+    [Fact]
+    public async Task HerMonthOnMonthIsTheOwners_AndNoMerchantOrChargeTravels()
+    {
+        using var db = new TestDatabase();
+        await using (var context = db.CreateDbContext())
+        {
+            var groceries = new BudgetCategory { Name = "Groceries" };
+            context.BudgetCategories.Add(groceries);
+            context.SpendingDays.AddRange(
+                new SpendingDay { Date = new DateOnly(2026, 8, 5), CategoryId = groceries.Id, Amount = 40m },
+                new SpendingDay { Date = new DateOnly(2026, 8, 30), CategoryId = null, Amount = 9m },
+                new SpendingDay { Date = new DateOnly(2026, 9, 2), CategoryId = groceries.Id, Amount = 55m });
+            context.SpendingReadStates.Add(new SpendingReadState { FirstMonthByBankJson = "{\"Redwood Bank\":\"2026-08\"}" });
+            await context.SaveChangesAsync();
+        }
+        var clock = new FakeClock(Now);
+        var plaid = new Mock<IPlaidClient>().Object;
+        var spending = new Index.Infrastructure.Spending.SpendingHistoryService(db, plaid, clock, new InMemoryDriveTextFile(), () => Passphrase);
+        var file = new InMemoryDriveTextFile();
+        var publisher = new HouseholdSnapshotPublisher(
+            new AccountService(db, clock), new SnowballService(db, clock), new BudgetService(db, clock, plaid),
+            new SavingsService(db, clock), file, clock, spending);
+        Assert.True((await publisher.PublishAsync(Passphrase, OwnerEmail, default)).Ok);
+
+        var hers = (await new HouseholdSnapshotReader(file).ReadAsync(Passphrase, default)).Snapshot!.Budget.Spending!.ToBook();
+        var owners = Index.Domain.Spending.SpendingView.Build(await spending.GetBookAsync(default));
+        var view = Index.Domain.Spending.SpendingView.Build(hers);
+
+        Assert.Equal(55m, view.Total);
+        Assert.Equal(40m, view.PreviousByNow); // the 30th hasn't come round
+        Assert.Equal(owners.Bars, view.Bars);
+        Assert.Equal(owners.Rows.Select(r => (r.Name, r.Amount, r.Previous)), view.Rows.Select(r => (r.Name, r.Amount, r.Previous)));
+        Assert.Equal(49m, hers.Find("2026-08")!.Total);
+    }
 }
