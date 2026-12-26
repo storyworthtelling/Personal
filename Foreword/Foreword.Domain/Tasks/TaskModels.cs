@@ -101,6 +101,15 @@ public sealed record ForewordTask
     /// </summary>
     public int? Minutes { get; init; }
 
+    /// <summary>
+    /// Whether it can only be done at home, so it waits while its person is away. Null until someone has said, the
+    /// owner or Foreword's guess; read through <see cref="TaskAway.NeedsHome"/>, which waits until told otherwise.
+    /// </summary>
+    public bool? NeedsHome { get; init; }
+
+    /// <summary>The answer above is Foreword's guess, not the owner's, and the editor says so.</summary>
+    public bool NeedsHomeGuessed { get; init; }
+
     // ---- a rule ----
     public Repeat Repeat { get; init; } = Repeat.Daily;
 
@@ -177,40 +186,4 @@ public sealed record ForewordTask
 
     /// <summary>What they actually typed, kept so an unparsed task can be read again later.</summary>
     public string Written { get; init; } = string.Empty;
-}
-
-/// <summary>
-/// The away pause (A1): two dates and three toggles.
-///
-/// <para>The one thing the owner asked for that Google Tasks cannot express. A recurring task that
-/// fires while you are away is worse than useless — it prints on a page you are not reading and
-/// comes back as a backlog you did not fail to do. So a paused task is <b>not late and does not pile
-/// up</b>: the mornings simply pass, and the one after is ordinary.</para>
-///
-/// <para>What is <i>not</i> paused matters as much. The morning still goes out by default, because a
-/// holiday is exactly when a day sheet earns its place; and anything with a date of its own — a
-/// flight, a ranger talk — keeps printing, because it did not come from a rule.</para>
-/// </summary>
-public sealed record AwayPause
-{
-    public DateOnly? From { get; init; }
-    public DateOnly? Until { get; init; }
-
-    public bool PauseRecurring { get; init; } = true;
-    public bool PauseWorkBlocks { get; init; } = true;
-
-    /// <summary>Whether a document goes out at all. Yes by default — see above.</summary>
-    public bool StillDeliver { get; init; } = true;
-
-    public static AwayPause None { get; } = new();
-
-    /// <summary>Inclusive at both ends: the last morning away is still a morning away.</summary>
-    public bool Covers(DateOnly date) =>
-        From is { } from && Until is { } until && date >= from && date <= until;
-
-    /// <summary>How many mornings the trip covers, for the line the screen prints.</summary>
-    public int Mornings =>
-        From is { } from && Until is { } until && until >= from
-            ? until.DayNumber - from.DayNumber + 1
-            : 0;
 }

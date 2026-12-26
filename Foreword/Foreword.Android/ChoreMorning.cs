@@ -23,6 +23,8 @@ internal static class ChoreMorning
             var file = services.GetRequiredService<ChoreFile>();
             await file.SyncAsync(cancellationToken);
 
+            await ChoreAccess.TellAwayAsync(services, today);
+
             var household = ForewordHousehold.FileFrom(services).People;
             var me = MyPersonId(household) ?? string.Empty;
             var role = ForewordHousehold.Role switch
@@ -39,7 +41,7 @@ internal static class ChoreMorning
                 () => household);
             var run = new ChoreDayRun(file, inputs, services.GetRequiredService<TaskTimeWriter>());
 
-            var result = await run.RunAsync(today, role, me, HouseholdNow(household), services.GetRequiredService<Foreword.Domain.Interfaces.ITaskStore>().Away, cancellationToken);
+            var result = await run.RunAsync(today, role, me, HouseholdNow(household), cancellationToken);
             foreach (var failure in result.Failures)
             {
                 MauiLog.Current?.Write("Chores", LogLevel.Warning, "Task time wasn’t written: " + failure, null);

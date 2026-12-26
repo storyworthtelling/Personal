@@ -1,7 +1,7 @@
 namespace Foreword.Domain.Chores;
 
-/// <summary>One person's day as the planner sees it: their cap, and the free gaps they have.</summary>
-public sealed record PersonDay(string PersonId, ChoreCaps Caps, IReadOnlyList<TimeBlock> Gaps);
+/// <summary>One person's day as the planner sees it: their cap, the free gaps they have, and whether they are away from home.</summary>
+public sealed record PersonDay(string PersonId, ChoreCaps Caps, IReadOnlyList<TimeBlock> Gaps, bool Away = false);
 
 /// <summary>Chores one person does together, in one stretch of the calendar.</summary>
 public sealed record PlannedBlock(string PersonId, DateTime Start, DateTime End, IReadOnlyList<SharedChore> Chores)
@@ -19,6 +19,9 @@ public enum NotPlanned
 
     /// <summary>No free gap holds it.</summary>
     NoRoom,
+
+    /// <summary>It needs somebody at home, and everybody is away.</summary>
+    NobodyHome,
 }
 
 public sealed record Unplanned(SharedChore Chore, NotPlanned Why);
@@ -50,7 +53,7 @@ public static class ChorePlanner
         foreach (var chore in Ordered(chores, date))
         {
             var minutes = Foreword.Domain.Tasks.TaskMinutes.For(chore.Task);
-            var candidates = CandidatesFor(chore, everyone);
+            var candidates = CandidatesFor(chore, everyone, date);
             var reasons = new List<NotPlanned>();
             Working? chosen = null;
 
@@ -72,7 +75,7 @@ public static class ChorePlanner
 
             if (chosen is null)
             {
-                left.Add(new Unplanned(chore, Closest(reasons)));
+                left.Add(new Unplanned(chore, candidates.Count == 0 && everyone.Count > 0 ? NotPlanned.NobodyHome : Closest(reasons)));
                 continue;
             }
 
@@ -98,10 +101,19 @@ public static class ChorePlanner
             .ThenBy(chore => chore.Id, StringComparer.Ordinal);
     }
 
-    private static IReadOnlyList<Working> CandidatesFor(SharedChore chore, List<Working> everyone)
+    /// <summary>
+    /// Who may take it: the person it is for, else the one already standing in for them, else everybody. One that needs
+    /// somebody at home never goes to a person who is away, so while its own person is away it is offered to the others.
+    /// </summary>
+    private static IReadOnlyList<Working> CandidatesFor(SharedChore chore, List<Working> everyone, DateOnly date)
     {
-        var named = everyone.Where(w => string.Equals(w.Person.PersonId, chore.AssigneeId, StringComparison.OrdinalIgnoreCase)).ToList();
-        return named.Count > 0 ? named : everyone;
+        var able = Foreword.Domain.Tasks.TaskAway.NeedsHome(chore.Task) ? everyone.Where(w => !w.Person.Away).ToList() : everyone;
+
+        List<Working> Named(string? id) => [.. able.Where(w => string.Equals(w.Person.PersonId, id, StringComparison.OrdinalIgnoreCase))];
+
+        return Named(chore.AssigneeId) is { Count: > 0 } theirs ? theirs
+            : Named(chore.PersonOn(date)) is { Count: > 0 } standIn ? standIn
+            : able;
     }
 
     /// <summary>What to say when nobody could take it: the reason nearest to fitting.</summary>

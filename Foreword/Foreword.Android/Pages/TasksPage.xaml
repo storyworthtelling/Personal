@@ -49,6 +49,9 @@
                 <Label x:Name="SharedEmptyLabel" Style="{StaticResource CardCaption}" IsVisible="False"
                        Text="No shared chores yet. Add one and Foreword puts it in a gap on somebody’s day." />
 
+                <!-- On a day away, what waits at home and when it is back (the approved board 3). -->
+                <VerticalStackLayout x:Name="HomeList" Spacing="0" IsVisible="False" Margin="0,24,0,0" />
+
             </VerticalStackLayout>
         </ScrollView>
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using Foreword.Domain.Chores;
+using Foreword.Domain.Tasks;
 using Storyworthtelling.Household;
 using Storyworthtelling.People;
 
@@ -34,7 +35,11 @@ public sealed record ChoreStanding(ChoreFileState State, DateTimeOffset? LastSyn
 public sealed record ChoreFileSeams(Func<bool> HasPassphrase, Func<bool> HasAccount, Func<DateTimeOffset> Now);
 
 /// <summary>Everything the shared section holds, as this phone's copy last read it.</summary>
-public sealed record ChoreBook(IReadOnlyList<SharedChore> Chores, ChoreCaps Caps, DateTimeOffset? OwnerLastHeard = null);
+public sealed record ChoreBook(IReadOnlyList<SharedChore> Chores, ChoreCaps Caps, DateTimeOffset? OwnerLastHeard = null)
+{
+    /// <summary>Who is away and when, as each phone last said of its own person.</summary>
+    public HouseholdAway Away { get; init; } = HouseholdAway.None;
+}
 
 /// <summary>
 /// The household's chores, kept in one encrypted merge-safe Drive file that <b>both</b> phones read
@@ -87,7 +92,10 @@ public sealed class ChoreFile
                     .ThenBy(chore => chore.Id, StringComparer.Ordinal),
             ],
             ChoreRecords.ReadCaps(document),
-            ChoreRecords.ReadBeat(document));
+            ChoreRecords.ReadBeat(document))
+        {
+            Away = ChoreRecords.ReadAway(document),
+        };
     }
 
     /// <summary>Saves a whole chore. Only the fields it holds change; any a newer build added are kept.</summary>
@@ -138,6 +146,28 @@ public sealed class ChoreFile
                     ? existing.Edit(fields, ChoreRecords.SchemaVersion, stamp(), writer)
                     : HouseholdRecord.Write(key, ChoreRecords.SchemaVersion, fields, stamp(), writer)),
             cancellationToken);
+    }
+
+    /// <summary>
+    /// This phone's person's days away. Written only by their own phone, and only when it changes, so opening a screen
+    /// is not an edit. Says whether it wrote.
+    /// </summary>
+    public async Task<bool> SetAwayAsync(string personId, IReadOnlyList<AwayDays> days, CancellationToken cancellationToken)
+    {
+        if ((await ReadAsync(cancellationToken)).Away.DaysOf(personId).SequenceEqual(days))
+        {
+            return false;
+        }
+
+        var key = ChoreRecords.AwayKeyOf(personId);
+        var fields = ChoreRecords.AwayFields(days);
+        await EditAsync(
+            (document, stamp, writer) => document.With(
+                document.Live(key) is { } existing
+                    ? existing.Edit(fields, ChoreRecords.SchemaVersion, stamp(), writer)
+                    : HouseholdRecord.Write(key, ChoreRecords.SchemaVersion, fields, stamp(), writer)),
+            cancellationToken);
+        return true;
     }
 
     public Task SetCapAsync(string personId, DayOfWeek day, int minutes, CancellationToken cancellationToken)

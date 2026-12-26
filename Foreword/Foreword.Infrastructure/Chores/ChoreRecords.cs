@@ -35,6 +35,41 @@ internal static class ChoreRecords
 
     private const string DateFormat = "yyyy-MM-dd";
 
+    public const string AwayKind = "chore-away";
+
+    /// <summary>A person's days away, written by their own phone. Dates and nothing else.</summary>
+    public static RecordKey AwayKeyOf(string personId) => new(AwayKind, personId);
+
+    public static Dictionary<string, string> AwayFields(IReadOnlyList<AwayDays> days) => new(StringComparer.Ordinal)
+    {
+        ["days"] = string.Join(' ', days.Select(range => Date(range.From) + "/" + Date(range.Until))),
+    };
+
+    public static HouseholdAway ReadAway(HouseholdDocument document) => HouseholdAway.Of(
+        document.LiveRecords
+            .Where(record => record.Key.Kind == AwayKind)
+            .Select(record => KeyValuePair.Create(record.Key.Id, Days(record.Fields))));
+
+    /// <summary>The ranges that read. One that does not is left out, which is that person taken to be home.</summary>
+    private static IReadOnlyList<AwayDays> Days(IReadOnlyDictionary<string, string> fields)
+    {
+        var days = new List<AwayDays>();
+        foreach (var range in (Text(fields, "days") ?? string.Empty).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (range.Split('/') is [var first, var last] && Day(first) is { } from && Day(last) is { } until && until >= from)
+            {
+                days.Add(new AwayDays(from, until));
+            }
+        }
+
+        return days;
+    }
+
+    private static string Date(DateOnly day) => day.ToString(DateFormat, CultureInfo.InvariantCulture);
+
+    private static DateOnly? Day(string? text) =>
+        DateOnly.TryParseExact(text, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var day) ? day : null;
+
     public static RecordKey KeyOf(string choreId) => new(ChoreKind, choreId);
 
     public static RecordKey CapsKeyOf(string personId) => new(CapsKind, personId);
@@ -44,7 +79,9 @@ internal static class ChoreRecords
         ["task"] = CalendarMappingCodec.Write(chore.Task),
         ["parent"] = chore.ParentId ?? string.Empty,
         ["assignee"] = chore.AssigneeId ?? string.Empty,
-        ["done-on"] = chore.DoneOn?.ToString(DateFormat, CultureInfo.InvariantCulture) ?? string.Empty,
+        ["done-on"] = chore.DoneOn is { } done ? Date(done) : string.Empty,
+        ["stand-in"] = chore.StandInId ?? string.Empty,
+        ["stand-in-until"] = chore.StandInUntil is { } until ? Date(until) : string.Empty,
     };
 
     /// <summary>The chore a live record holds, or null when its task will not read (left alone, never replaced).</summary>
@@ -61,10 +98,9 @@ internal static class ChoreRecords
             Task = task,
             ParentId = Text(fields, "parent"),
             AssigneeId = Text(fields, "assignee"),
-            DoneOn = Text(fields, "done-on") is { } day
-                && DateOnly.TryParseExact(day, DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var done)
-                    ? done
-                    : null,
+            DoneOn = Day(Text(fields, "done-on")),
+            StandInId = Text(fields, "stand-in"),
+            StandInUntil = Day(Text(fields, "stand-in-until")),
         };
     }
 

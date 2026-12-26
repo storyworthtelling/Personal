@@ -1,4 +1,5 @@
 using Foreword.Domain.Chores;
+using Foreword.Domain.Tasks;
 using Storyworthtelling.Diagnostics;
 using Storyworthtelling.Maui;
 using Storyworthtelling.Maui.Diagnostics;
@@ -20,6 +21,8 @@ public sealed class SharedChoreEditPage : BinderPage
     private readonly Label status = new() { Style = PaperResources.Token<Style>("ErrorLabel"), IsVisible = false };
     private readonly Entry pieceTitle = new() { Placeholder = "A piece of it, like “sort the shelves”" };
     private readonly Entry pieceMinutes = new() { Placeholder = "Minutes", Keyboard = Keyboard.Numeric };
+    private readonly ContentView homeNeed = new();
+    private readonly Label homeNeedCaption = new() { Style = PaperResources.Token<Style>("CardCaption") };
     private readonly Button sendButton = new() { Style = PaperResources.Token<Style>("SecondaryButton") };
 
     public SharedChoreEditPage(string choreId)
@@ -55,6 +58,9 @@ public sealed class SharedChoreEditPage : BinderPage
                     },
                     new Label { Text = "Minutes", Style = PaperResources.Token<Style>("GroupLabel"), Margin = new Thickness(0, 24, 0, 0) },
                     MinutesStepper(),
+                    new Label { Text = "Needs somebody at home", Style = PaperResources.Token<Style>("GroupLabel"), Margin = new Thickness(0, 24, 0, 0) },
+                    homeNeed,
+                    homeNeedCaption,
                     new HorizontalStackLayout { Spacing = 8, Margin = new Thickness(0, 24, 0, 0), Children = { sendButton, remove } },
                 },
             },
@@ -102,7 +108,7 @@ public sealed class SharedChoreEditPage : BinderPage
         var household = ChoreAccess.Household();
         var chore = await Find();
         var book = await ChoreAccess.File.ReadAsync(CancellationToken.None);
-        var row = ChoreListing.Rows(book.Chores, household.Names, DateOnly.FromDateTime(DateTime.Today)).First(r => string.Equals(r.Id, choreId, StringComparison.OrdinalIgnoreCase));
+        var row = ChoreListing.Rows(book.Chores, household.Names, DateOnly.FromDateTime(DateTime.Today), household.Me).First(r => string.Equals(r.Id, choreId, StringComparison.OrdinalIgnoreCase));
 
         rows.Clear();
         rows.Add(new VerticalStackLayout
@@ -116,7 +122,7 @@ public sealed class SharedChoreEditPage : BinderPage
         });
 
         pieces.Clear();
-        var listing = ChoreListing.Rows(book.Chores, household.Names, DateOnly.FromDateTime(DateTime.Today));
+        var listing = ChoreListing.Rows(book.Chores, household.Names, DateOnly.FromDateTime(DateTime.Today), household.Me);
         var at = listing.ToList().FindIndex(r => string.Equals(r.Id, choreId, StringComparison.OrdinalIgnoreCase));
         for (var next = at + 1; at >= 0 && !row.IsPiece && next < listing.Count && listing[next].IsPiece; next++)
         {
@@ -124,6 +130,10 @@ public sealed class SharedChoreEditPage : BinderPage
         }
 
         minutesLabel.Text = Quantities.Minutes(Foreword.Domain.Tasks.TaskMinutes.For(chore.Task));
+        var needs = new Storyworthtelling.Maui.Views.PaperSegmented(["Yes", "No"], TaskAway.NeedsHome(chore.Task) ? "Yes" : "No");
+        needs.Picked += async picked => await Guarded(() => SayNeedsHomeAsync(picked == "Yes"));
+        homeNeed.Content = needs;
+        homeNeedCaption.Text = AwayWords.ChoreNeedsHome(chore.Task);
         sendButton.IsVisible = household.Other is not null;
         sendButton.Text = household.Other is { } other ? "Send to " + other.Name : string.Empty;
     }
@@ -164,6 +174,14 @@ public sealed class SharedChoreEditPage : BinderPage
         await ChoreAccess.SyncAfterEditAsync();
         pieceTitle.Text = string.Empty;
         pieceMinutes.Text = string.Empty;
+        await ShowAsync();
+    }
+
+    private async Task SayNeedsHomeAsync(bool needsHome)
+    {
+        var chore = await Find();
+        await ChoreAccess.File.SaveAsync(chore with { Task = HomeNeeds.Said(chore.Task, needsHome) }, CancellationToken.None);
+        await ChoreAccess.SyncAfterEditAsync();
         await ShowAsync();
     }
 

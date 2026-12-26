@@ -18,7 +18,7 @@ public class ChoreTicksTests
     [Fact]
     public void ATickedTitleFindsThatPersonsChore()
     {
-        var found = ChoreTicks.Match([Chore("a", "Wipe counters"), Chore("b", "Take out bins")], Monday, "sam", AwayPause.None, ["  wipe COUNTERS "]);
+        var found = ChoreTicks.Match([Chore("a", "Wipe counters"), Chore("b", "Take out bins")], Monday, "sam", HouseholdAway.None, ["  wipe COUNTERS "]);
 
         Assert.Equal(["a"], found);
     }
@@ -28,7 +28,7 @@ public class ChoreTicksTests
     {
         var chores = new[] { Chore("a", "Wipe counters", assignee: "lee"), Chore("b", "Take out bins", doneOn: Monday.AddDays(-1)) };
 
-        Assert.Empty(ChoreTicks.Match(chores, Monday, "sam", AwayPause.None, ["Wipe counters", "Take out bins"]));
+        Assert.Empty(ChoreTicks.Match(chores, Monday, "sam", HouseholdAway.None, ["Wipe counters", "Take out bins"]));
     }
 
     [Fact]
@@ -36,13 +36,13 @@ public class ChoreTicksTests
     {
         var chores = new[] { Chore("a", "Tidy"), Chore("b", "Tidy") };
 
-        Assert.Equal(["a"], ChoreTicks.Match(chores, Monday, "sam", AwayPause.None, ["Tidy"]));
-        Assert.Equal(["a", "b"], ChoreTicks.Match(chores, Monday, "sam", AwayPause.None, ["Tidy", "Tidy"]));
+        Assert.Equal(["a"], ChoreTicks.Match(chores, Monday, "sam", HouseholdAway.None, ["Tidy"]));
+        Assert.Equal(["a", "b"], ChoreTicks.Match(chores, Monday, "sam", HouseholdAway.None, ["Tidy", "Tidy"]));
     }
 
     [Fact]
     public void ATitleNothingMatchesIsLeftOut()
     {
-        Assert.Empty(ChoreTicks.Match([Chore("a", "Wipe counters")], Monday, "sam", AwayPause.None, ["Something else"]));
+        Assert.Empty(ChoreTicks.Match([Chore("a", "Wipe counters")], Monday, "sam", HouseholdAway.None, ["Something else"]));
     }
 }

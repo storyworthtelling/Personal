@@ -39,14 +39,14 @@ public class AwayPauseTests
     [Fact]
     public void TheCountIsMorningsRatherThanNights()
     {
-        Assert.Equal(8, October.Mornings);
+        Assert.Equal(8, October.Mornings());
     }
 
     [Fact]
     public void NoTripCoversNothing()
     {
         Assert.False(AwayPause.None.Covers(new DateOnly(2026, 10, 15)));
-        Assert.Equal(0, AwayPause.None.Mornings);
+        Assert.Equal(0, AwayPause.None.Mornings());
     }
 
     /// <summary>
@@ -59,7 +59,7 @@ public class AwayPauseTests
         var half = new AwayPause { From = new DateOnly(2026, 10, 12) };
 
         Assert.False(half.Covers(new DateOnly(2026, 10, 15)));
-        Assert.Equal(0, half.Mornings);
+        Assert.Equal(0, half.Mornings());
     }
 
     /// <summary>

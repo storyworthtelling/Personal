@@ -27,7 +27,7 @@ public class ChoreDueTests
             Chore("bins", TaskKind.Rule, doneOn: Monday),
         };
 
-        var due = ChoreDue.On(chores, Monday, _ => 0, AwayPause.None);
+        var due = ChoreDue.On(chores, Monday, _ => 0);
 
         Assert.Equal(["once", "mondays"], due.Select(c => c.Id));
     }
@@ -37,7 +37,7 @@ public class ChoreDueTests
     {
         var overdue = Chore("mondays", TaskKind.Rule, on: DayOfWeek.Monday, doneOn: Monday.AddDays(-21));
 
-        var due = ChoreDue.On([overdue], Monday, _ => 0, AwayPause.None);
+        var due = ChoreDue.On([overdue], Monday, _ => 0);
 
         Assert.Single(due);
     }

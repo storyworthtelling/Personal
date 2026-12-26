@@ -9,7 +9,7 @@ public sealed record ChoreRow(string Id, string Title, string Minutes, string Fo
 /// <summary>The shared section as the Tasks screen draws it: jobs with their pieces beneath, done ones last.</summary>
 public static class ChoreListing
 {
-    public static IReadOnlyList<ChoreRow> Rows(IReadOnlyList<SharedChore> chores, IReadOnlyDictionary<string, string> names, DateOnly date)
+    public static IReadOnlyList<ChoreRow> Rows(IReadOnlyList<SharedChore> chores, IReadOnlyDictionary<string, string> names, DateOnly date, string? me = null)
     {
         var ids = chores.Select(chore => chore.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var tops = chores
@@ -21,26 +21,46 @@ public static class ChoreListing
         var rows = new List<ChoreRow>();
         foreach (var top in tops)
         {
-            rows.Add(Row(top, chores, names, date, isPiece: false));
+            rows.Add(Row(top, chores, names, date, isPiece: false, me));
             foreach (var piece in SharedChores.SubTasksOf(top, chores).OrderBy(piece => piece.Task.Title, StringComparer.OrdinalIgnoreCase))
             {
-                rows.Add(Row(piece, chores, names, date, isPiece: true));
+                rows.Add(Row(piece, chores, names, date, isPiece: true, me));
             }
         }
 
         return rows;
     }
 
-    private static ChoreRow Row(SharedChore chore, IReadOnlyList<SharedChore> all, IReadOnlyDictionary<string, string> names, DateOnly date, bool isPiece)
+    private static ChoreRow Row(SharedChore chore, IReadOnlyList<SharedChore> all, IReadOnlyDictionary<string, string> names, DateOnly date, bool isPiece, string? me)
     {
         var done = chore.IsDoneOn(date);
         var who = done ? "Done"
-            : chore.AssigneeId is { } id && names.TryGetValue(id, out var name) ? "For " + name
-            : "Not planned yet";
+            : Whose(chore, names, date, me);
         var minutes = isPiece ? TaskMinutes.For(chore.Task) : SharedChores.MinutesLeft(chore, all, date);
         return new ChoreRow(chore.Id, chore.Task.Title, Quantities.Minutes(minutes), who, isPiece, done);
     }
+
+    /// <summary>Who has it: the person it is for, or the one at home standing in for them.</summary>
+    private static string Whose(SharedChore chore, IReadOnlyDictionary<string, string> names, DateOnly date, string? me)
+    {
+        if (chore.PersonOn(date) is not { } id || !names.TryGetValue(id, out var name))
+        {
+            return "Not planned yet";
+        }
+
+        if (!chore.StoodInOn(date))
+        {
+            return "For " + name;
+        }
+
+        return string.Equals(chore.AssigneeId, me, StringComparison.OrdinalIgnoreCase)
+            ? name + " has it while you’re away"
+            : chore.AssigneeId is { } away && names.TryGetValue(away, out var other)
+                ? $"For {name} while {other} is away"
+                : "For " + name;
+    }
 }
+
 
 /// <summary>Making chores: from a read task, and breaking one down.</summary>
 public static class ChoreMaking
@@ -51,7 +71,7 @@ public static class ChoreMaking
     public static SharedChore Piece(SharedChore under, string title, int minutes, string id) => new()
     {
         ParentId = under.ParentId ?? under.Id,
-        Task = new ForewordTask { Id = id, Title = title.Trim(), Kind = TaskKind.Once, Minutes = Math.Clamp(minutes, 1, 240) },
+        Task = new ForewordTask { Id = id, Title = title.Trim(), Kind = TaskKind.Once, Minutes = Math.Clamp(minutes, 1, 240), NeedsHome = under.Task.NeedsHome, NeedsHomeGuessed = under.Task.NeedsHomeGuessed },
     };
 }
 

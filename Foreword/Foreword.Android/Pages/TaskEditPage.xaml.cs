@@ -68,6 +68,13 @@ public partial class TaskEditPage : BinderPage
                 break;
         }
 
+        // Last, and only on what comes round: a task with a date of its own prints wherever they are (the approved board 2).
+        if (task.Kind != TaskKind.Once)
+        {
+            AddRow("Needs you at home", Segmented(["Yes", "No"], TaskAway.NeedsHome(task) ? "Yes" : "No",
+                picked => Commit(HomeNeeds.Said(task, picked == "Yes"))));
+        }
+
         FootLabel.Text = Foot();
         RetypeButton.IsVisible = task.Kind != TaskKind.Once;
     }
@@ -196,7 +203,12 @@ public partial class TaskEditPage : BinderPage
     /// <summary>
     /// What the screen says under the form.
     /// </summary>
-    private string Foot() => task.Kind == TaskKind.Rule ? Recurrence.NextLine(task, Today) : string.Empty;
+    private string Foot() => task.Kind switch
+    {
+        TaskKind.Rule => AwayWords.NeedsHome(task) + "\n\n" + Recurrence.NextLine(task, Today, new TaskStore().Away),
+        TaskKind.Smart => AwayWords.NeedsHome(task),
+        _ => string.Empty,
+    };
 
     private void Commit(ForewordTask updated)
     {

@@ -169,7 +169,7 @@ public class DailyDeliveryService(
             return [];
         try
         {
-            return await sharedChores.ForAsync(date, taskStore.Away);
+            return await sharedChores.ForAsync(date);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -240,7 +240,7 @@ public class DailyDeliveryService(
                 split.Held.Count, string.Join(", ", split.Held));
         }
 
-        var augmented = workAugmenter.Augment(columnMapper.Assign(split.Printed), date);
+        var augmented = WithoutWorkWhileAway(workAugmenter.Augment(columnMapper.Assign(split.Printed), date), date);
         return new DayAgenda
         {
             Date = date,
@@ -248,6 +248,15 @@ public class DailyDeliveryService(
             HeldCalendars = split.Held,
             UnreadableCalendars = read.Unreadable,
         };
+    }
+
+    /// <summary>This phone's person's work block is left off a day they are away, unless they said to print it. Nobody else's moves.</summary>
+    private IReadOnlyList<CalendarEvent> WithoutWorkWhileAway(IReadOnlyList<CalendarEvent> events, DateOnly date)
+    {
+        var away = taskStore.Away;
+        return away.PauseWorkBlocks && away.Covers(date)
+            ? [.. events.Where(e => e.Kind != EventKind.WorkBlock || !e.Columns.Contains(columnMapper.Owner))]
+            : events;
     }
 
     private async Task<IReadOnlyList<CalendarEvent>> BuildOutlook(DateOnly date)
