@@ -78,7 +78,25 @@ public class DailyDeliveryServiceTests
             undoMarks: undoMarks,
             undoRequests: undoRequests,
             checklistShown: checklistShown,
-            tickReader: tickReader);
+            tickReader: tickReader,
+            comingUp: comingUp);
+
+    private Foreword.Domain.Interfaces.IComingUpLines? comingUp;
+
+    private sealed class FakeComingUp : Foreword.Domain.Interfaces.IComingUpLines
+    {
+        public int Most { get; private set; }
+
+        public int SaidCount { get; private set; }
+
+        public IReadOnlyList<Foreword.Domain.ComingUp.ComingUpLine> For(DateOnly today, int most)
+        {
+            Most = most;
+            return [new("a", "Sat 3", "Riley turns 9")];
+        }
+
+        public void Said(IReadOnlyList<Foreword.Domain.ComingUp.ComingUpLine> lines, DateOnly today) => SaidCount += lines.Count;
+    }
 
     private Foreword.Domain.Interfaces.IChecklistShownBook? checklistShown;
     private Foreword.Domain.Interfaces.IChecklistTickReader? tickReader;
@@ -220,6 +238,23 @@ public class DailyDeliveryServiceTests
 
         Assert.False(result.Uploaded);
         Assert.Empty(fake.PrintedIds);
+    }
+
+    [Fact]
+    public async Task WhatIsComingUpPrintsAndIsSaidOnlyOnceThePageLands()
+    {
+        var fake = new FakeComingUp();
+        comingUp = fake;
+        DayDocument? composed = null;
+        dayComposer.Setup(c => c.Compose(It.IsAny<DayDocument>())).Callback<DayDocument>(d => composed = d).Returns([1]);
+
+        await CreateService().DeliverDailyDocuments(Date);
+        Assert.Equal("Riley turns 9", Assert.Single(composed!.ComingUp).Text);
+        Assert.Equal((6, 1), (fake.Most, fake.SaidCount));
+
+        remarkable.Setup(r => r.Upload(It.IsAny<string>(), It.IsAny<byte[]>(), null, It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("down"));
+        await CreateService().DeliverDailyDocuments(Date);
+        Assert.Equal(1, fake.SaidCount);
     }
 
     [Fact]

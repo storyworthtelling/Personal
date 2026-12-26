@@ -9,4 +9,6 @@
   <uses-permission android:name="android.permission.WAKE_LOCK" />
   <!-- Required for WorkManager on API 33+ -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- Birthdays in the phone's contacts, for The Day's Coming up list. Read on the phone and never sent anywhere. -->
+  <uses-permission android:name="android.permission.READ_CONTACTS" />
 </manifest>

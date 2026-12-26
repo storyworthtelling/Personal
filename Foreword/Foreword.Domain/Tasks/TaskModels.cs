@@ -171,6 +171,9 @@ public sealed record ForewordTask
     /// </summary>
     public DateOnly? DoneOn { get; init; }
 
+    /// <summary>What a task Foreword made is for ("Birthday Sat 3 Jan"), said under its title. Null on the owner's own.</summary>
+    public string? About { get; init; }
+
     /// <summary>Mornings a once task printed and was not checked off (<see cref="PutOffs"/>).</summary>
     public int PutOff { get; init; }
 

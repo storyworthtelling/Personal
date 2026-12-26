@@ -37,6 +37,7 @@ internal static class Morning
         if (CredentialStore.IsGoogleConfigured)
         {
             await ForewordHousehold.RefreshAsync(services, CancellationToken.None);
+            await ComingUpWatch.RunAsync(services, today, CancellationToken.None);
             await ChoreMorning.RunAsync(services, today, CancellationToken.None);
         }
 
@@ -66,6 +67,7 @@ internal static class Morning
                 await daily.EnsureColumnCalendars();
                 await AwayWatch.RunIfDueAsync(services, today, AwayWatch.Every);
                 await HomeNeedWatch.RunAsync(services, CancellationToken.None);
+                await ComingUpWatch.RunAsync(services, today, CancellationToken.None);
                 await ChoreMorning.RunAsync(services, today, CancellationToken.None);
                 var day = await daily.DeliverDailyDocuments(today);
                 CredentialStore.UnreadableCalendars = UnreadableCalendarNotice.Store(day.UnreadableCalendars);

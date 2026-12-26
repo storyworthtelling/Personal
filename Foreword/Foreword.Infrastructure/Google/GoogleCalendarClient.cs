@@ -134,6 +134,8 @@ public class GoogleCalendarClient : IGoogleCalendarClient
         {
             Title = e.Summary ?? "(no title)",
             Location = e.Location,
+            EventId = e.RecurringEventId ?? e.Id ?? string.Empty,
+            IsDeclined = e.Attendees?.Any(a => a.Self == true && a.ResponseStatus == "declined") == true, // not copy: Google's word
             SourceCalendarId = calendarId,
             Start = start,
             End = end,

@@ -213,6 +213,22 @@ public static class MauiProgram
         builder.Services.AddHttpClient<IHomeNeedReader, ClaudeHomeNeedReader>()
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
         builder.Services.AddTransient<HomeNeedGuesses>();
+        // Coming up: birthdays, parties and school events, and the gifts to get.
+        builder.Services.AddSingleton(_ => new Foreword.Infrastructure.ComingUp.ComingUpFile(
+            Path.Combine(FileSystem.AppDataDirectory, Foreword.Infrastructure.ComingUp.ComingUpFile.FileName)));
+        builder.Services.AddSingleton<IComingUpLines>(sp => sp.GetRequiredService<Foreword.Infrastructure.ComingUp.ComingUpFile>());
+        builder.Services.AddHttpClient<ISchoolReader, Foreword.Infrastructure.ComingUp.ClaudeSchoolReader>()
+            .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
+        builder.Services.AddTransient(sp => new Foreword.Infrastructure.ComingUp.ComingUpRun(
+            sp.GetRequiredService<IGoogleCalendarClient>(),
+            sp.GetRequiredService<CalendarColumnMapper>(),
+            sp.GetRequiredService<ISchoolReader>(),
+            sp.GetRequiredService<ITaskStore>(),
+            sp.GetRequiredService<Foreword.Infrastructure.Chores.ChoreFile>(),
+            sp.GetRequiredService<Foreword.Infrastructure.ComingUp.ComingUpFile>(),
+            () => ForewordHousehold.FileFrom(sp).People,
+            () => ChoreMorning.MyPersonId(ForewordHousehold.FileFrom(sp).People),
+            ContactBirthdays.Read));
         // Storyworthtelling.Handwriting (Index-P11 Release F): Foreword supplies its own exact
         // instruction wording and the shared Claude
         // credential id as constructor arguments, which is why this is a factory registration

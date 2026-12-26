@@ -28,6 +28,15 @@ public class CalendarEvent
     public bool IsAllDay { get; init; }
     public string? Location { get; init; }
 
+    /// <summary>Google's id for it, a series' own for one day of a series. Empty on an event nothing has read from a calendar.</summary>
+    public string EventId { get; init; } = string.Empty;
+
+    /// <summary>
+    /// This account answered No to the invitation. Only a party's gift asks: every other page prints the event as before,
+    /// since a family that never answers an invitation still means to go.
+    /// </summary>
+    public bool IsDeclined { get; init; }
+
     // The originating Google calendar id; used by the column mapper and for routing.
     public string SourceCalendarId { get; init; } = string.Empty;
 
