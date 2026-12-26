@@ -12,7 +12,7 @@ namespace Codex.Infrastructure.Music;
 /// a corrupt SharedPreferences value should look like an empty save list, not crash
 /// the catalog load it feeds.
 /// </summary>
-public static class SavedTidalTracksCodec
+public static class SavedStreamTracksCodec
 {
     public static string Encode(IReadOnlyList<Track> tracks) => JsonSerializer.Serialize(tracks);
 

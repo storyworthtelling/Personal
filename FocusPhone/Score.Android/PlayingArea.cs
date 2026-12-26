@@ -525,7 +525,7 @@ public sealed class PlayingArea : ScoreArea
             actions.Add(new CardAction("The whole queue", ShowQueue));
         }
 
-        if (!playback.IsTidal) // TIDAL's player has neither
+        if (!playback.IsStream) // a streaming player has neither
         {
             actions.Add(new CardAction(controller.ShuffleModeEnabled ? "Shuffle: on" : "Shuffle: off", ToggleShuffle));
             actions.Add(new CardAction(RepeatLabel(FromPlayerRepeat(controller.RepeatMode)), CycleRepeat));

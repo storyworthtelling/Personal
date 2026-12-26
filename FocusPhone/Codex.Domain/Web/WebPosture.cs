@@ -34,8 +34,8 @@ public sealed record WebPosture(
     bool SafeBrowsing)
 {
     /// <summary>
-    /// Whether media may start without a tap. False in every posture: nothing in the suite
-    /// autoplays (D77), and WebView's own default is the same.
+    /// Whether media may start without a tap. False for every page anyone looks at: nothing in the suite autoplays
+    /// (D77). True only for <see cref="MusicPlayer"/>, whose tap was on Score's own Play button.
     /// </summary>
     public bool PlaysMediaWithoutGesture { get; init; }
 
@@ -47,6 +47,12 @@ public sealed record WebPosture(
 
     /// <summary>Whether the page may take the screen through the engine's custom-view fullscreen.</summary>
     public bool AllowsFullscreen { get; init; }
+
+    /// <summary>
+    /// Whether the page may open a window of its own. Only Apple Music's sign-in needs one, and the screen that shows it
+    /// decides where that window may go (<see cref="Music.AppleMusicSignIn"/>).
+    /// </summary>
+    public bool OpensWindows { get; init; }
 
     /// <summary>What happens to a navigation the page (or a tap in it) asks for after the initial load.</summary>
     public NavigationVerdict OnNavigation() =>
@@ -90,6 +96,24 @@ public sealed record WebPosture(
         RefusedLinksLeave = false,
         AllowsFullscreen = true,
     };
+
+    /// <summary>
+    /// Score's own page that Apple's music player runs in, since Apple gives other apps whole songs only through its
+    /// script. Nobody sees it: it goes nowhere, and plays when Score says so.
+    /// </summary>
+    public static WebPosture MusicPlayer { get; } = new(
+        AllowsScript: true,
+        AllowsInPlaceNavigation: false,
+        LoadsRemoteImages: false,
+        AllowsFileAccess: false,
+        SafeBrowsing: true)
+    {
+        PlaysMediaWithoutGesture = true,
+        RefusedLinksLeave = false,
+    };
+
+    /// <summary>The same page on the sign-in screen, where Apple's sign-in opens as a window over it.</summary>
+    public static WebPosture MusicSignIn { get; } = MusicPlayer with { OpensWindows = true, LoadsRemoteImages = true };
 }
 
 /// <summary>What a posture does with a navigation request after the initial load.</summary>

@@ -56,8 +56,8 @@ internal sealed class ChartListening
         this.library = library;
         this.playback = playback;
         audio = (AudioManager)host.GetSystemService(Context.AudioService)!;
-        playback.TidalFailed += _ => DidNotPlay();
-        playback.TidalReachable += reachable =>
+        playback.StreamFailed += _ => DidNotPlay();
+        playback.StreamReachable += reachable =>
         {
             if (!reachable)
             {

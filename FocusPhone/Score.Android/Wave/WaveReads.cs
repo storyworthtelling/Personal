@@ -8,7 +8,7 @@ namespace Score;
 
 /// <summary>
 /// What Score holds when the wrist asks (P14 C2), read from the stores Score's own screens read: the catalogue cache, the
-/// saved TIDAL tracks, the playlists, the subscriptions and their cached episodes, the two queue stores and the edit kept
+/// saved streamed tracks, the playlists, the subscriptions and their cached episodes, the two queue stores and the edit kept
 /// beside each, the progress book, the podcast settings and the equalizer. The library is read once and reused for
 /// <see cref="WaveReplies.LibraryLife"/>, so the pages the wrist gathers come from one edition. Off the main thread: every
 /// read is a database or a store.
@@ -49,7 +49,7 @@ internal static class WaveReads
         using (var database = MusicDatabase.Open(context))
         {
             owned = database.Catalog.LoadAll();
-            streamed = Codex.Domain.Music.Tempos.Fill(new SavedTidalTracksStore(context).Load(), database.Catalog.Tempos.LoadAll());
+            streamed = Codex.Domain.Music.Tempos.Fill(new SavedStreams(context).Load(), database.Catalog.Tempos.LoadAll());
         }
         var episodes = new EpisodeCacheStore(context).Load().Episodes;
         var played = PodcastShelf.DoneEpisodes(episodes, new PodcastStore(context).ListenedIds, new PlaybackProgressBook(progress));

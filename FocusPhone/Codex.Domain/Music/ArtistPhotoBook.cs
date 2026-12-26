@@ -12,6 +12,7 @@ public enum ArtistPhotoSource
     ArtistSite,
     Tidal,
     Deezer,
+    AppleMusic,
 }
 
 /// <summary>

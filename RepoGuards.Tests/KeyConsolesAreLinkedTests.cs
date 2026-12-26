@@ -21,7 +21,8 @@ public class KeyConsolesAreLinkedTests
         { "Pulp/Pulp.Android/Vault/VaultActivity.cs", "KeyConsoleLink.For(this, key.CredentialId)" },
         { "FocusPhone/Post.Android/SettingsArea.cs", "CredentialIds.GmailAppPassword" },
         { "FocusPhone/Flyleaf.Android/UnlockActivity.cs", "CredentialIds.GitHubUpdateToken" },
-        { "FocusPhone/Score.Android/TidalPairingActivity.cs", "CredentialIds.Tidal" },
+        { "FocusPhone/Score.Android/AppleMusicActivity.cs", "CredentialIds.AppleMusic" },
+        { "FocusPhone/Score.Android/Tidal/TidalPairingActivity.cs", "CredentialIds.Tidal" },
         { "FocusPhone/Codex.Tablet.Android/TabletPairingRows.cs", "SharedCredentialIds.Remarkable" },
         { "Constitution/Constitution.Android/SettingsArea.cs", "SharedCredentialIds.Remarkable" },
     };
@@ -47,7 +48,7 @@ public class KeyConsolesAreLinkedTests
         [
             "console.anthropic.com", "platform.claude.com", "aistudio.google.com", "console.cloud.google.com",
             "developer.nytimes.com", "dashboard.plaid.com", "omdbapi.com/apikey", "github.com/settings",
-            "myaccount.google.com/apppasswords", "developer.tidal.com", "developers.movieofthenight.com",
+            "myaccount.google.com/apppasswords", "developer.tidal.com", "developer.apple.com", "developers.movieofthenight.com",
         ];
         var root = GuardScan.RepoRoot();
         var screens = Screens.Select(row => (string)row[0]).Distinct()

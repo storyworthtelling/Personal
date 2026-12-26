@@ -93,10 +93,9 @@ internal sealed class ArtistPhotoFiles(Context context) : IArtistPhotoShelf
         {
             return await Task.Run(async () =>
             {
-                var token = await new TidalAccessTokenProvider(context).RefreshAsync(CancellationToken.None);
-                var tidal = token.Status == TidalTokenPollStatus.Success ? token.AccessToken : null;
+                var catalog = await StreamingService.Current.CatalogAsync(context, CancellationToken.None);
                 var search = await new ArtistPhotoFinder(HeadHttp.Shared)
-                    .FindAsync(artist, tidal, MusicLibrary.TidalCountryCode, Usable, CancellationToken.None);
+                    .FindAsync(artist, catalog?.ArtistPictures, Usable, CancellationToken.None);
 
                 var kept = search is { Source: { } source, Bytes: { } bytes } && KeepFound(artist, bytes, source);
                 if (!kept && search.Answered && SourceOf(artist) is null)

@@ -43,6 +43,24 @@ public class SecretsVaultTests
         Assert.DoesNotContain("UserId", written, StringComparison.OrdinalIgnoreCase);
     }
 
+    // Apple Music splits the same way: the developer key is the household's, the sign-in is a person's. Both names are what
+    // is written to Drive, so they are spelled out here.
+    [Fact]
+    public void AppleMusicsKeyIsSharedAndItsSignInIsPersonal()
+    {
+        var shared = JsonSerializer.Serialize(
+            SecretsVault.Empty with { AppleMusic = new AppleMusicSecrets("team", "key", "private") });
+        var personal = JsonSerializer.Serialize(
+            PersonalVault.Empty with { AppleMusicAccount = new AppleMusicAccount("person", "us") });
+
+        Assert.Contains("\"AppleMusic\":{\"TeamId\":\"team\",\"KeyId\":\"key\",\"PrivateKey\":\"private\"}", shared);
+        Assert.DoesNotContain("UserToken", shared, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("\"AppleMusicAccount\":{\"UserToken\":\"person\",\"Storefront\":\"us\"}", personal);
+        Assert.Equal("private", JsonSerializer.Deserialize<SecretsVault>(shared)!.AppleMusic.PrivateKey);
+        Assert.Equal("person", JsonSerializer.Deserialize<PersonalVault>(personal)!.AppleMusicAccount.UserToken);
+        Assert.Equal(string.Empty, JsonSerializer.Deserialize<SecretsVault>("{}")!.AppleMusic.KeyId);
+    }
+
     [Fact]
     public void PublishingTidalLeavesEveryOtherSectionAlone()
     {

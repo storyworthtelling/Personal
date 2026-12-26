@@ -21,7 +21,7 @@ namespace Score;
 /// assembled music queue where it was — and <b>Friday replaces Friday</b>, except what Later kept.
 ///
 /// "Find a podcast" finds a show the owner has never heard of, the half of search that does not wait on a streaming
-/// provider; "Find a track" auditions a TIDAL track, hidden behind a quiet note until the owner has signed in.
+/// provider; "Find a track" auditions a streamed track, hidden behind a quiet note until the owner has signed in.
 /// </summary>
 public sealed class DiscoverArea : ScoreArea
 {
@@ -247,15 +247,13 @@ public sealed class DiscoverArea : ScoreArea
         });
     }
 
-    // Signed-out is the default state on every fresh install (Settings' Sign in to
-    // TIDAL row), so this checks the same local store that gates
-    // PlaybackService.BuildTidalSessionAsync rather than assuming a search is safe to
-    // attempt.
+    // Signed-out is the default state on every fresh install, so this checks before assuming a search leads to
+    // anything that can play.
     private View BuildTrackSearch()
     {
-        if (new TidalAccountStore(Host).Load() is null)
+        if (!StreamingService.Current.IsSignedIn(Host))
         {
-            return PaperUi.Secondary(Host, "Sign in to TIDAL in Settings to search the music catalog.");
+            return PaperUi.Secondary(Host, $"Sign in to {StreamingService.Current.Name} in Settings to search the music catalog.");
         }
 
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
@@ -296,16 +294,14 @@ public sealed class DiscoverArea : ScoreArea
         trackResults = [];
         Invalidate();
 
-        var token = await new TidalAccessTokenProvider(Host).RefreshAsync(CancellationToken.None);
-        if (token.Status != TidalTokenPollStatus.Success || token.AccessToken is not { Length: > 0 } accessToken)
+        if (await StreamingService.Current.CatalogAsync(Host, CancellationToken.None) is not { } catalog)
         {
-            trackSearchStatus = "Couldn’t reach TIDAL. Try again in a moment.";
+            trackSearchStatus = CouldntReach;
             Invalidate();
             return;
         }
 
-        var found = await new TidalCatalogClient(HeadHttp.Shared)
-            .SearchAsync(accessToken, asked, MusicLibrary.TidalCountryCode, CancellationToken.None);
+        var found = await catalog.SearchAsync(asked, CancellationToken.None);
         trackResults = found;
         trackSearchStatus = found.Count == 0 ? $"No tracks found for “{asked}”." : null;
         Invalidate();
@@ -645,41 +641,40 @@ public sealed class DiscoverArea : ScoreArea
         }
     }
 
-    // A TIDAL access token, or null with the reason already on screen. Every add path asks for
+    private static string CouldntReach => $"Couldn’t reach {StreamingService.Current.Name}. Try again in a moment.";
+
+    // The service's catalogue, or null with the reason already on screen. Every add path asks for
     // one, so the signed-out and unreachable messages live in one place.
-    private async Task<string?> TidalTokenAsync()
+    private async Task<IStreamingCatalog?> CatalogAsync()
     {
-        if (new TidalAccountStore(Host).Load() is null)
+        if (!StreamingService.Current.IsSignedIn(Host))
         {
-            actionStatus = "Sign in to TIDAL in Settings to add this.";
+            actionStatus = $"Sign in to {StreamingService.Current.Name} in Settings to add this.";
             Invalidate();
             return null;
         }
 
-        var token = await new TidalAccessTokenProvider(Host).RefreshAsync(CancellationToken.None);
-        if (token.Status != TidalTokenPollStatus.Success || token.AccessToken is not { Length: > 0 } accessToken)
+        if (await StreamingService.Current.CatalogAsync(Host, CancellationToken.None) is { } catalog)
         {
-            actionStatus = "Couldn’t reach TIDAL. Try again in a moment.";
-            Invalidate();
-            return null;
+            return catalog;
         }
 
-        return accessToken;
+        actionStatus = CouldntReach;
+        Invalidate();
+        return null;
     }
 
     private async Task AddSongPickAsync(CratePick pick)
     {
-        var accessToken = await TidalTokenAsync();
-        if (accessToken is null)
+        if (await CatalogAsync() is not { } catalog)
         {
             return;
         }
 
-        var found = await new TidalCatalogClient(HeadHttp.Shared)
-            .SearchAsync(accessToken, $"{pick.Subtitle} {pick.Title}", MusicLibrary.TidalCountryCode, CancellationToken.None);
+        var found = await catalog.SearchAsync($"{pick.Subtitle} {pick.Title}", CancellationToken.None);
         if (found.Count == 0)
         {
-            actionStatus = $"Couldn’t find “{pick.Title}” on TIDAL.";
+            actionStatus = $"Couldn’t find “{pick.Title}” on {StreamingService.Current.Name}.";
             Invalidate();
             return;
         }
@@ -701,18 +696,16 @@ public sealed class DiscoverArea : ScoreArea
 
     private async Task AddAlbumPickAsync(CratePick pick)
     {
-        var accessToken = await TidalTokenAsync();
-        if (accessToken is null)
+        if (await CatalogAsync() is not { } catalog)
         {
             return;
         }
 
-        var found = await new TidalCatalogClient(HeadHttp.Shared)
-            .SearchAsync(accessToken, $"{pick.Subtitle} {pick.Title}", MusicLibrary.TidalCountryCode, CancellationToken.None);
+        var found = await catalog.SearchAsync($"{pick.Subtitle} {pick.Title}", CancellationToken.None);
         var match = Discoveries.FindAlbumTrack(found, pick.Title, pick.Subtitle);
         if (match is null)
         {
-            actionStatus = $"Couldn’t find “{pick.Title}” on TIDAL.";
+            actionStatus = $"Couldn’t find “{pick.Title}” on {StreamingService.Current.Name}.";
             Invalidate();
             return;
         }
@@ -720,21 +713,18 @@ public sealed class DiscoverArea : ScoreArea
         await AddWholeAlbumAsync(match.Id, pick.Title);
     }
 
-    // Every track on the album the given TIDAL track belongs to, saved as one change.
+    // Every track on the album the given track belongs to, saved as one change.
     private async Task AddWholeAlbumAsync(string trackId, string albumTitle)
     {
-        var accessToken = await TidalTokenAsync();
-        if (accessToken is null)
+        if (await CatalogAsync() is not { } catalog)
         {
             return;
         }
 
-        var rawId = trackId.StartsWith("tidal:", StringComparison.Ordinal) ? trackId["tidal:".Length..] : trackId;
-        var tracks = await new TidalCatalogClient(HeadHttp.Shared)
-            .GetAlbumTracksAsync(accessToken, rawId, MusicLibrary.TidalCountryCode, CancellationToken.None);
+        var tracks = await catalog.AlbumTracksAsync(trackId, CancellationToken.None);
         if (tracks.Count == 0)
         {
-            actionStatus = $"Couldn’t load “{albumTitle}” from TIDAL.";
+            actionStatus = $"Couldn’t load “{albumTitle}” from {StreamingService.Current.Name}.";
             Invalidate();
             return;
         }
@@ -760,7 +750,7 @@ public sealed class DiscoverArea : ScoreArea
     }
 
     /// <summary>
-    /// Listen: a pick is by definition not in the library, so it is found on TIDAL and played as an audition, which
+    /// Listen: a pick is by definition not in the library, so it is found on the streaming service and played as an audition, which
     /// leaves the saved queues where they were (Discover never touches your queues). An album plays whole; a song plays
     /// its album from the song (the owner's "plays the whole album"), or alone when it has none. A show is followed.
     /// </summary>
@@ -772,27 +762,23 @@ public sealed class DiscoverArea : ScoreArea
             return;
         }
 
-        var accessToken = await TidalTokenAsync();
-        if (accessToken is null)
+        if (await CatalogAsync() is not { } catalog)
         {
             return;
         }
 
-        var catalog = new TidalCatalogClient(HeadHttp.Shared);
-        var found = await catalog.SearchAsync(
-            accessToken, $"{pick.Subtitle} {pick.Title}", MusicLibrary.TidalCountryCode, CancellationToken.None);
+        var found = await catalog.SearchAsync($"{pick.Subtitle} {pick.Title}", CancellationToken.None);
         var track = pick.Kind == DiscoveryKind.Album
             ? Discoveries.FindAlbumTrack(found, pick.Title, pick.Subtitle)
             : found.FirstOrDefault();
         if (track is null)
         {
-            actionStatus = $"Couldn’t find “{pick.Title}” on TIDAL.";
+            actionStatus = $"Couldn’t find “{pick.Title}” on {StreamingService.Current.Name}.";
             Invalidate();
             return;
         }
 
-        var rawId = track.Id.StartsWith("tidal:", StringComparison.Ordinal) ? track.Id["tidal:".Length..] : track.Id;
-        var album = await catalog.GetAlbumTracksAsync(accessToken, rawId, MusicLibrary.TidalCountryCode, CancellationToken.None);
+        var album = await catalog.AlbumTracksAsync(track.Id, CancellationToken.None);
         actionStatus = null;
         Invalidate();
         if (album.Count == 0)

@@ -59,7 +59,7 @@ public sealed class SettingsArea : ScoreArea
             new(SettingsAnatomy.Connections, null, body =>
             {
                 body.AddView(AccountRow());
-                body.AddView(TidalRow());
+                body.AddView(StreamingRow());
                 TabletPairingRows.AddTo(body, ChartSend.Pairing, Invalidate, PaperTheme.Dp(Host, DesignTokens.Space.X3));
             }),
             new(SettingsAnatomy.Vault, null, body =>
@@ -157,31 +157,28 @@ public sealed class SettingsArea : ScoreArea
         });
     }
 
-    // Signing in/out both happen on TidalPairingActivity — sign-out is offered there
-    // too (SignOut needs no confirmation dialog per §7, but the browser round trip
-    // genuinely needs its own screen). This row only ever needs to say which state
-    // that screen last left things in — including, per the credential-health seam
-    // every other app's Settings already uses, whether the vault actually has a
-    // TIDAL client id/secret to sign in with at all.
-    private View TidalRow()
+    // Signing in and out both happen on the service's own screen; this row only says which state that left things in,
+    // and reopens the way to it when the service has turned Score's key away.
+    private View StreamingRow()
     {
-        var health = HeadCredentialHealth.Store().Load().Get(Codex.Domain.Credentials.CredentialIds.Tidal);
+        var service = StreamingService.Current;
+        void Open() => Host.StartActivity(new Android.Content.Intent(Host, service.SignInScreen));
 
-        if (new TidalAccountStore(Host).Load() is null)
+        var health = HeadCredentialHealth.Store().Load().Get(service.CredentialId);
+        var refused = health.Status == Storyworthtelling.Voice.Health.CredentialStatus.Failing;
+        if (service.IsSignedIn(Host) && !refused)
         {
-            var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
-            column.AddView(PaperUi.PrimaryButton(Host, "Sign in to TIDAL",
-                () => Host.StartActivity(new Android.Content.Intent(Host, typeof(TidalPairingActivity)))));
-            if (health.Status == Storyworthtelling.Voice.Health.CredentialStatus.Failing)
-            {
-                column.AddView(PaperUi.Secondary(Host, health.Message));
-            }
-
-            return column;
+            return Settled($"Signed in to {service.Name}", "Manage", Open);
         }
 
-        return Settled("Signed in to TIDAL", "Manage",
-            () => Host.StartActivity(new Android.Content.Intent(Host, typeof(TidalPairingActivity))));
+        var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
+        column.AddView(PaperUi.PrimaryButton(Host, service.SignInWords(Host), Open));
+        if (refused)
+        {
+            column.AddView(PaperUi.Secondary(Host, health.Message));
+        }
+
+        return column;
     }
 
     // Idle shows the button; a running scan shows its own status instead — pressing

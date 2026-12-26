@@ -49,7 +49,7 @@ public class TidalAppTestActivity : Activity
         Window!.AddFlags(WindowManagerFlags.KeepScreenOn);
 
         tidal = new TidalApp(this);
-        song = TidalAppTest.Choose(new SavedTidalTracksStore(this).Load());
+        song = TidalAppTest.Choose(new SavedStreams(this).Load());
 
         var root = new LinearLayout(this) { Orientation = Orientation.Vertical };
         var scroll = new ScrollView(this);

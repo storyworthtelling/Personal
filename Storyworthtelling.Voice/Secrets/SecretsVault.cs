@@ -50,6 +50,10 @@ public sealed record SecretsVault
     // PersonalVault.
     public TidalSecrets Tidal { get; init; } = new();
 
+    // Score's MusicKit key: one Apple developer membership for the household, so one key, whoever listens. The person's own
+    // half (their Apple Music sign-in) is in PersonalVault, as TIDAL's is. The WIRE KEY is this property's name, frozen.
+    public AppleMusicSecrets AppleMusic { get; init; } = new();
+
     // Pulp's three household API keys: the streaming-availability lookups (what is on which of the
     // household's services), the rating chip, and the trailers and league highlights. Household
     // facts, not per-person ones — one key per service however many people watch — so they live
@@ -128,6 +132,10 @@ public sealed record PersonalVault
     // not.
     public TidalAccount TidalAccount { get; init; } = new();
 
+    // This person's Apple Music sign-in, for the same reason and with the same life. The WIRE KEY is this property's name,
+    // frozen.
+    public AppleMusicAccount AppleMusicAccount { get; init; } = new();
+
     // Which of the household's columns this install belongs to, as the word rather than the number
     // — the same lesson the calendar mapping learned, and for the same reason: a stored enum that
     // serialises as an index is one reordering away from meaning somebody else.
@@ -185,6 +193,13 @@ public sealed record PersonalVault
 // cannot tell you who it belongs to, and an install that cannot name its own account
 // cannot say anything useful when the sign-in stops working.
 public sealed record TidalAccount(string UserId = "", string RefreshToken = "")
+{
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; init; }
+}
+
+// One person's Apple Music sign-in: the token Apple gave them for Score, and the country their subscription is in.
+public sealed record AppleMusicAccount(string UserToken = "", string Storefront = "")
 {
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; init; }
@@ -283,6 +298,14 @@ public sealed record MusicSecrets(string FolderId = "")
 public sealed record TidalSecrets(
     string ClientId = "",
     string ClientSecret = "")
+{
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; init; }
+}
+
+// Score's MusicKit key from the owner's Apple Developer membership: the team, the key's id, and the text of the .p8 file.
+// Score signs its own developer token with it and never keeps it on the phone.
+public sealed record AppleMusicSecrets(string TeamId = "", string KeyId = "", string PrivateKey = "")
 {
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; init; }

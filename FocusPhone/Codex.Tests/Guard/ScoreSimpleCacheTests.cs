@@ -44,12 +44,13 @@ public class ScoreSimpleCacheTests
     [Fact]
     public void AFailedTidalPlayerIsNotBuiltAgainInTheSameProcess()
     {
-        var factory = File.ReadAllText(Path.Combine(HeadPath, "TidalPlayerFactory.cs"));
+        var factory = File.ReadAllText(Path.Combine(HeadPath, "Tidal", "TidalPlayerFactory.cs"));
         var service = File.ReadAllText(Path.Combine(HeadPath, "PlaybackService.cs"));
 
         Assert.Matches(new Regex(@"internal\s+static\s+bool\s+GaveUp\s*\{\s*get;\s*private\s+set;\s*\}"), factory);
         Assert.Matches(new Regex(@"GaveUp\s*=\s*true"), factory);
-        Assert.Contains("TidalPlayerFactory.GaveUp", service);
+        Assert.Contains("CanPlay => !TidalPlayerFactory.GaveUp", File.ReadAllText(Path.Combine(HeadPath, "Tidal", "TidalStreaming.cs")));
+        Assert.Contains("!StreamingService.Current.CanPlay", service);
     }
 
     private static string RepoRoot()

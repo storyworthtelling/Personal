@@ -5,15 +5,15 @@ using Codex.Ui.Http;
 namespace Score;
 
 /// <summary>
-/// Downloads and caches one TIDAL track's cover art locally, in the same "art"
+/// Downloads and caches one streamed track's cover art locally, in the same "art"
 /// cache directory <see cref="MusicTagReader"/> already writes Drive-embedded
 /// covers into — one directory, one eviction story, and
 /// <c>Codex.Ui.CoverCache.Get</c> only ever decodes a local file path, never a URL
 /// (it is deliberately a synchronous, disk-only decoder — see its own remarks), so
-/// a saved TIDAL track's artwork has to land on disk the same way a Drive track's
+/// a saved streamed track's artwork has to land on disk the same way a Drive track's
 /// does before anything in the UI can show it.
 /// </summary>
-public sealed class TidalArtworkCache(Context context)
+public sealed class StreamArtworkCache(Context context)
 {
     private readonly string directory = System.IO.Path.Combine(context.CacheDir!.AbsolutePath, "art");
 
@@ -33,7 +33,7 @@ public sealed class TidalArtworkCache(Context context)
         }
         catch (Exception e)
         {
-            HeadLog.Warn("TidalArtworkCache", $"DownloadAsync threw: {Storyworthtelling.Diagnostics.ExceptionShape.TypeChain(e)}");
+            HeadLog.Warn("StreamArtworkCache", $"DownloadAsync threw: {Storyworthtelling.Diagnostics.ExceptionShape.TypeChain(e)}");
             return null;
         }
     }

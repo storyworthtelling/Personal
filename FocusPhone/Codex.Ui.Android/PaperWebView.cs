@@ -12,8 +12,8 @@ namespace Codex.Ui;
 /// forgotten is the one that gets exploited.
 ///
 /// The hardening is identical in both postures and is not negotiable: no file access, no
-/// content-provider access, no automatic windows, no geolocation, Safe Browsing on. What
-/// the posture decides is whether script runs and whether a link may navigate in place.
+/// content-provider access, no geolocation, Safe Browsing on. What the posture decides is whether script runs, whether a
+/// link may navigate in place, and whether a page may open a window (only Apple Music's sign-in).
 ///
 /// <para><b>Reading mail is the strict one.</b> Script is off — an email never needs it,
 /// and it is the entire attack surface of a document written by whoever chose to write to
@@ -38,15 +38,15 @@ public static class PaperWebView
         // Non-negotiable, in every posture.
         settings.AllowFileAccess = false;
         settings.AllowContentAccess = false;
-        settings.SetSupportMultipleWindows(false);
-        settings.JavaScriptCanOpenWindowsAutomatically = false;
         settings.SetGeolocationEnabled(false);
         settings.SafeBrowsingEnabled = posture.SafeBrowsing;
 
+        settings.SetSupportMultipleWindows(posture.OpensWindows);
+        settings.JavaScriptCanOpenWindowsAutomatically = posture.OpensWindows;
         settings.JavaScriptEnabled = posture.AllowsScript;
         settings.BlockNetworkImage = !posture.LoadsRemoteImages;
 
-        // Never autoplay, in any posture (D77). True is also WebView's own default, so the two
+        // No page anyone looks at autoplays (D77). True is also WebView's own default, so the two
         // postures that predate this line behave exactly as before.
         settings.MediaPlaybackRequiresUserGesture = !posture.PlaysMediaWithoutGesture;
 

@@ -75,10 +75,10 @@ public static class ListeningWords
         WhyStopped.MicrophoneTaken => "Something else is using the microphone, so Score couldn’t hear. Close it and listen again.",
         WhyStopped.MicrophoneFailed => "The microphone wouldn’t open. Close anything else that’s using it and listen again.",
         WhyStopped.NeverStarted => "The song didn’t start. Check that it plays, then listen again.",
-        _ => "Only a short clip of this song played, so there’s no whole song to chart. TIDAL sends clips when it won’t give Score the whole song.",
+        _ => "Only a short clip of this song played, so there’s no whole song to chart. A streaming service sends clips when it won’t give Score the whole song.",
     };
 
-    /// <summary>What played is far shorter than the song, as TIDAL's previews are.</summary>
+    /// <summary>What played is far shorter than the song, as a streaming service's previews are.</summary>
     /// <param name="playing">The length the player gives, or zero before it says.</param>
     public static bool IsOnlyAClip(TimeSpan playing, TimeSpan song) => playing > TimeSpan.Zero && playing < song * 0.7;
 

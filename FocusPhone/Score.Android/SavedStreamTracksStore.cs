@@ -5,7 +5,7 @@ using Codex.Infrastructure.Music;
 namespace Score;
 
 /// <summary>
-/// Persists the TIDAL tracks the owner has explicitly saved — the "streamed" half
+/// Persists the streamed tracks the owner has explicitly saved — the "streamed" half
 /// <see cref="MusicLibrary.Streamed"/> feeds into <c>LibraryMerge.Merge</c>, so a
 /// saved track shows up in Songs, playlists, shuffle, and smart mix exactly like a
 /// Drive-scanned one, per the merged-library rule. Only a track someone tapped Save
@@ -16,19 +16,21 @@ namespace Score;
 /// database needed for a list this small, and Add/Remove read-modify-write the whole
 /// list rather than something more granular, exactly like that store's
 /// <c>SubscriptionList</c>.
+///
+/// Each streaming service has a file of its own (<see cref="StreamingService.SavedSongs"/>), so changing service writes over
+/// nothing; <see cref="SavedStreams"/> is what the rest of Score asks.
 /// </summary>
-public sealed class SavedTidalTracksStore(Context context)
+public sealed class SavedStreamTracksStore(Context context, string preferencesName)
 {
-    private const string PreferencesName = "savedTidalTracks";
     private const string TracksKey = "tracks";
     private const string LastValidatedKey = "lastValidatedUtcTicks";
 
-    private ISharedPreferences Prefs => context.GetSharedPreferences(PreferencesName, FileCreationMode.Private)!;
+    private ISharedPreferences Prefs => context.GetSharedPreferences(preferencesName, FileCreationMode.Private)!;
 
-    public IReadOnlyList<Track> Load() => SavedTidalTracksCodec.Decode(Prefs.GetString(TracksKey, null));
+    public IReadOnlyList<Track> Load() => SavedStreamTracksCodec.Decode(Prefs.GetString(TracksKey, null));
 
     private void Save(IReadOnlyList<Track> tracks) =>
-        Prefs.Edit()!.PutString(TracksKey, SavedTidalTracksCodec.Encode(tracks))!.Apply();
+        Prefs.Edit()!.PutString(TracksKey, SavedStreamTracksCodec.Encode(tracks))!.Apply();
 
     public bool Contains(string trackId) => Load().Any(track => track.Id == trackId);
 
@@ -66,13 +68,13 @@ public sealed class SavedTidalTracksStore(Context context)
     public void Remove(string trackId) => Save([.. Load().Where(track => track.Id != trackId)]);
 
     /// <summary>Replaces a saved track's record in place (by id) — how
-    /// <see cref="MusicLibrary.RevalidateSavedTidalTracksAsync"/> updates a track's
+    /// <see cref="MusicLibrary.CatchUpOnSavedTracksAsync"/> updates a track's
     /// <c>Availability</c> after re-checking it, without disturbing its position or
     /// any other saved track.</summary>
     public void Replace(Track track) =>
         Save([.. Load().Select(existing => existing.Id == track.Id ? track : existing)]);
 
-    /// <summary>When the saved list was last checked against TIDAL's catalogue, or
+    /// <summary>When the saved list was last checked against the service's catalogue, or
     /// null if never. Read/written as raw UTC ticks — SharedPreferences has no native
     /// DateTimeOffset type, and ticks round-trip exactly without a format to agree on.</summary>
     public DateTimeOffset? LastValidatedUtc

@@ -69,6 +69,7 @@ public class ArtistPhotoBookTests
     [InlineData(ArtistPhotoSource.Own, "Your own photo")]
     [InlineData(ArtistPhotoSource.ArtistSite, "Photo from the artist’s own site")]
     [InlineData(ArtistPhotoSource.Tidal, "Photo from TIDAL")]
+    [InlineData(ArtistPhotoSource.AppleMusic, "Photo from Apple Music")]
     [InlineData(ArtistPhotoSource.Deezer, "Photo from Deezer")]
     public void ThePageSaysWhereThePhotoCameFrom(ArtistPhotoSource source, string words) =>
         Assert.Equal(words, ArtistWords.PhotoSource(source, looking: false));

@@ -6,9 +6,9 @@ namespace Score;
 
 /// <summary>
 /// A <see cref="IListenableFuture"/> that is already done — for
-/// <see cref="TidalMediaSessionPlayer"/>'s <c>Handle*</c> overrides, which
+/// <see cref="StreamSessionPlayer"/>'s <c>Handle*</c> overrides, which
 /// <see cref="AndroidX.Media3.Common.SimpleBasePlayer"/> requires return one even
-/// though the actual work (a call through <see cref="TidalPlaybackBridge"/>) always
+/// though the actual work (a call through <see cref="IStreamEngine"/>) always
 /// completes synchronously before returning.
 ///
 /// Media3's own Java samples reach for Guava's <c>Futures.immediateVoidFuture()</c>

@@ -57,9 +57,9 @@ public class ScoreCrashGuardTests
     // compiled, threw NoSuchMethodError on the phone, and unwound through Java's frames as a SIGSEGV that took Score down
     // seconds after it opened. The player builds through the real signature, and no builder's own Build() is left.
     [Fact]
-    public void TheTidalSessionBuildsItsStateByTheSignatureJavaHas()
+    public void TheStreamSessionBuildsItsStateByTheSignatureJavaHas()
     {
-        var source = Source("TidalMediaSessionPlayer.cs");
+        var source = Source("StreamSessionPlayer.cs");
 
         Assert.Contains("\"()Landroidx/media3/common/SimpleBasePlayer$State;\"", source);
         Assert.Contains("\"()Landroidx/media3/common/SimpleBasePlayer$MediaItemData;\"", source);
@@ -70,26 +70,26 @@ public class ScoreCrashGuardTests
     }
 
     // What Java asks of the player can't throw across the JNI boundary, so it is asked once in C# first, where a failure
-    // is caught and logged and Score goes on without TIDAL.
+    // is caught and logged and Score goes on without streaming.
     [Fact]
-    public void TheTidalSessionsStateIsTriedBeforeJavaAsksForIt()
+    public void TheStreamSessionsStateIsTriedBeforeJavaAsksForIt()
     {
-        var source = Source("TidalMediaSessionPlayer.cs");
+        var source = Source("StreamSessionPlayer.cs");
 
-        Assert.Contains("Rehearse();", Body(source, "public TidalMediaSessionPlayer("));
+        Assert.Contains("Rehearse();", Body(source, "public StreamSessionPlayer("));
         Assert.Contains("GetState()", Body(source, "private void Rehearse()"));
     }
 
     // TIDAL tells of a track ending or failing on a thread of its own, and Media3 refuses a player touched off its looper
     // ("Player is accessed on the wrong thread"), so each was dropped: the queue never moved on and no failure showed.
     [Fact]
-    public void WhatTidalTellsThePlayerIsHeardOnThePlayersOwnThread()
+    public void WhatTheEngineTellsThePlayerIsHeardOnThePlayersOwnThread()
     {
-        var constructor = Body(Source("TidalMediaSessionPlayer.cs"), "public TidalMediaSessionPlayer(");
+        var constructor = Body(Source("StreamSessionPlayer.cs"), "public StreamSessionPlayer(");
 
-        foreach (var told in new[] { "TrackEnded", "StateChanged", "PlaybackError" })
+        foreach (var told in new[] { "TrackEnded", "StateChanged", "PlaybackError", "PlayingChanged" })
         {
-            Assert.Matches($@"bridge\.{told} \+= .*=> events\.Post\(", constructor);
+            Assert.Matches($@"engine\.{told} \+= .*=> events\.Post\(", constructor);
         }
     }
 
@@ -97,9 +97,9 @@ public class ScoreCrashGuardTests
     // takes and doesn't handle. This one said it took them all, and Score sets the speed on every start, so every TIDAL song
     // closed the app. It names the ones it takes, and each of those has its handler.
     [Fact]
-    public void TheTidalPlayerTakesOnlyTheCommandsItHandles()
+    public void TheStreamPlayerTakesOnlyTheCommandsItHandles()
     {
-        var source = Source("TidalMediaSessionPlayer.cs");
+        var source = Source("StreamSessionPlayer.cs");
         Assert.DoesNotContain("AddAllCommands", source);
 
         var handlers = new Dictionary<string, string[]>
@@ -128,7 +128,7 @@ public class ScoreCrashGuardTests
     [Fact]
     public void ASongQueuedTwiceIsTwoItemsToMedia3()
     {
-        var source = Source("TidalMediaSessionPlayer.cs");
+        var source = Source("StreamSessionPlayer.cs");
 
         Assert.Contains("new MediaItemData.Builder($\"{at}:", source);
     }

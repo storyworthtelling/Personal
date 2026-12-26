@@ -6,7 +6,7 @@ namespace Codex.Infrastructure.Wave;
 
 /// <summary>
 /// What Score holds when the wrist asks for its library (P14 C2): the owned tracks as the catalogue cache read them, the
-/// TIDAL tracks the owner saved, the playlists, the subscribed shows, their cached episodes, and which episodes are done.
+/// streamed tracks the owner saved, the playlists, the subscribed shows, their cached episodes, and which episodes are done.
 /// The head reads the stores; this is the snapshot the pure half works from.
 /// </summary>
 public sealed record ScoreShelf(

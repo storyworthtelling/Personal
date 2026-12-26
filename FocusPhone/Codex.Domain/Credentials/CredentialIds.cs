@@ -25,4 +25,8 @@ public static class CredentialIds
     /// time rather than typed into this app — health is the only way Settings can answer
     /// whether the vault actually has them.</summary>
     public const string Tidal = "tidal";
+
+    /// <summary>Score: the MusicKit key in the shared vault, which Apple turns away when the ids don't fit it, it was
+    /// revoked, or the developer membership lapsed.</summary>
+    public const string AppleMusic = "apple-music";
 }

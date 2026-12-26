@@ -17,6 +17,7 @@ public class KeyConsolesTests
     [InlineData("github-update-token", "https://github.com/settings/personal-access-tokens/new")]
     [InlineData("gmail-app-password", "https://myaccount.google.com/apppasswords")]
     [InlineData("tidal", "https://developer.tidal.com/dashboard")]
+    [InlineData("apple-music", "https://developer.apple.com/account/resources/authkeys/list")]
     [InlineData("remarkable", "https://my.remarkable.com/device/mobile/connect")]
     public void EachCredentialOpensItsOwnConsole(string credentialId, string address)
     {

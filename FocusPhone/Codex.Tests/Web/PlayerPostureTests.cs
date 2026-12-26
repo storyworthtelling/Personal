@@ -11,6 +11,18 @@ namespace Codex.Tests.Web;
 /// </summary>
 public class PlayerPostureTests
 {
+    // Only the page nobody sees may play untapped, and only the sign-in may open a window.
+    [Fact]
+    public void TheMusicPagePlaysWhenToldAndGoesNowhere()
+    {
+        Assert.True(WebPosture.MusicPlayer.PlaysMediaWithoutGesture);
+        Assert.False(WebPosture.MusicPlayer.OpensWindows);
+        Assert.Equal(NavigationVerdict.Refuse, WebPosture.MusicPlayer.OnNavigation());
+        Assert.True(WebPosture.MusicSignIn.OpensWindows);
+        Assert.Equal(NavigationVerdict.Refuse, WebPosture.MusicSignIn.OnNavigation());
+        Assert.All(new[] { WebPosture.Browsing, WebPosture.Reading, WebPosture.Player }, posture => Assert.False(posture.OpensWindows));
+    }
+
     [Fact]
     public void PlayerRunsScript()
     {

@@ -121,6 +121,7 @@ public static class ArtistWords
         ArtistPhotoSource.Own => "Your own photo",
         ArtistPhotoSource.ArtistSite => "Photo from the artist’s own site",
         ArtistPhotoSource.Tidal => "Photo from TIDAL",
+        ArtistPhotoSource.AppleMusic => "Photo from Apple Music",
         ArtistPhotoSource.Deezer => "Photo from Deezer",
         _ => looking ? "Looking for a photo of them" : "No photo of them yet",
     };

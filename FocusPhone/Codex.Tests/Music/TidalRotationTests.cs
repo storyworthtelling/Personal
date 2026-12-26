@@ -78,7 +78,7 @@ public class TidalRotationTests
             root = root.Parent;
         }
         Assert.NotNull(root);
-        var code = Regex.Replace(File.ReadAllText(Path.Combine(root.FullName, "FocusPhone", "Score.Android", "TidalAccessTokenProvider.cs")), @"///.*|//.*", string.Empty);
+        var code = Regex.Replace(File.ReadAllText(Path.Combine(root.FullName, "FocusPhone", "Score.Android", "Tidal", "TidalAccessTokenProvider.cs")), @"///.*|//.*", string.Empty);
 
         Assert.Contains("_ = BackUpRotationAsync();", code, StringComparison.Ordinal);
         var backUp = Regex.Match(code, @"private async Task BackUpRotationAsync\(\)[\s\S]*?\n    }").Value;

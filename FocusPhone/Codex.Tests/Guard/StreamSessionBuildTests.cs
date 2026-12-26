@@ -4,12 +4,12 @@ using Xunit;
 namespace Codex.Tests.Guard;
 
 /// <summary>
-/// The playback service builds its TIDAL session in a fire-and-forget <c>Task.Run</c>. The token refresh
+/// The playback service builds its streaming session in a fire-and-forget <c>Task.Run</c>. The token refresh
 /// inside it throws when the phone is offline (the auth host does not resolve), and nothing awaited the task,
 /// so the failure surfaced as an unobserved task exception and was recorded as a crash. The task's target
 /// catches everything, logs one line and leaves the build free to run again later.
 /// </summary>
-public class TidalSessionBuildTests
+public class StreamSessionBuildTests
 {
     private static readonly string SourcePath = Path.Combine(
         RepoRoot(), "FocusPhone", "Score.Android", "PlaybackService.cs");
@@ -19,8 +19,8 @@ public class TidalSessionBuildTests
     {
         var source = File.ReadAllText(SourcePath);
 
-        var run = Regex.Match(source, @"tidalBuild\s*=\s*Task\.Run\(\s*\(\)\s*=>\s*(?<target>\w+)\(");
-        Assert.True(run.Success, "the TIDAL build is no longer started with Task.Run");
+        var run = Regex.Match(source, @"streamBuild\s*=\s*Task\.Run\(\s*\(\)\s*=>\s*(?<target>\w+)\(");
+        Assert.True(run.Success, "the streaming build is no longer started with Task.Run");
 
         var target = run.Groups["target"].Value;
         var body = Regex.Match(

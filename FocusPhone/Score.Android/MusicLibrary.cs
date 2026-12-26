@@ -30,21 +30,13 @@ public sealed class MusicLibrary(
     ListeningLog listening,
     PlaybackProgressStore progress)
 {
-    // TIDAL's own catalogue coverage is the deciding factor for this, not the
-    // owner's locale — see the B7 streaming-decision note in CLAUDE.md — so this is
-    // fixed rather than read from the device, matching every other hardcoded default
-    // in this app until a real region setting exists anywhere. Shared with
-    // DiscoverArea's search so a track validates against the same regional
-    // availability it was found under.
-    public const string TidalCountryCode = "US";
-
     // Re-checking every saved track costs one HTTP call each, so this is deliberately
     // infrequent — losing streaming access to a track a day late is a much smaller
     // problem than a background pass that runs on every app open.
     private static readonly TimeSpan RevalidateInterval = TimeSpan.FromDays(1);
 
     private readonly DriveMusicClient driveClient = new(tokens);
-    private readonly SavedTidalTracksStore savedTidal = new(host);
+    private readonly SavedStreams savedStreams = new(host);
 
     // Music had no queue at all: it played by pushing items straight into the
     // player's timeline, which died with the process and could not be looked at.
@@ -120,7 +112,7 @@ public sealed class MusicLibrary(
         }
     }
 
-    // The owned half as last read from the database. A saved or removed TIDAL track only changes the streamed half,
+    // The owned half as last read from the database. A saved or removed streamed track only changes the streamed half,
     // so those re-merge from this rather than reading every owned track again (efficiency audit §15).
     private IReadOnlyList<Track>? owned;
 
@@ -168,23 +160,23 @@ public sealed class MusicLibrary(
     }
 
     // What the streaming provider carries: the tracks the owner has explicitly saved
-    // from a Discover search (see SavedTidalTracksStore) — never a bare search result,
-    // which is why this is not the same thing as "everything TIDAL search has ever
+    // from a Discover search (see SavedStreams) — never a bare search result,
+    // which is why this is not the same thing as "everything a search has ever
     // returned". This is the fill spoken of above: nothing downstream had to change
     // to pick these up once there was something here.
-    private IReadOnlyList<Track> Streamed() => Tempos.Fill(savedTidal.Load(), tempos);
+    private IReadOnlyList<Track> Streamed() => Tempos.Fill(savedStreams.Load(), tempos);
 
-    public bool IsTrackSaved(string trackId) => savedTidal.Contains(trackId);
+    public bool IsTrackSaved(string trackId) => savedStreams.Contains(trackId);
 
     /// <summary>
-    /// Saves a TIDAL search result into the library. Inline state change, not a
+    /// Saves a search result into the library. Inline state change, not a
     /// dialog (§7) — the caller re-renders the row to say Saved once this returns.
     /// Reloads the merged catalog immediately, so the track shows up in Songs and
     /// playlists without waiting for the next scan, which may never come.
     /// </summary>
     public void SaveTrack(Track track)
     {
-        savedTidal.Add(track);
+        savedStreams.Add(track);
         Remerge();
         Changed?.Invoke();
         TempoWorker.Enqueue(host);
@@ -192,13 +184,13 @@ public sealed class MusicLibrary(
     }
 
     /// <summary>
-    /// Saves a batch of TIDAL tracks — an album's worth, from Discover — as one inline state
+    /// Saves a batch of streamed tracks — an album's worth, from Discover — as one inline state
     /// change: one catalogue reload and one Changed, however many tracks. Returns the ids
     /// actually added, which is exactly what <see cref="RemoveSavedTracks"/> should undo.
     /// </summary>
     public IReadOnlyList<string> SaveTracks(IReadOnlyList<Track> tracks)
     {
-        var added = savedTidal.AddAll(tracks);
+        var added = savedStreams.AddAll(tracks);
         if (added.Count == 0)
         {
             return added;
@@ -217,14 +209,14 @@ public sealed class MusicLibrary(
     {
         foreach (var trackId in trackIds)
         {
-            savedTidal.Remove(trackId);
+            savedStreams.Remove(trackId);
         }
 
         Remerge();
         Changed?.Invoke();
     }
 
-    // One track at a time, not in parallel: each is a couple of keyless or TIDAL calls, and a
+    // One track at a time, not in parallel: each is a couple of calls to the service, and a
     // whole album's worth at once would be a burst the rate limits do not need.
     private async Task EnrichSavedTracksAsync(IReadOnlyList<Track> tracks)
     {
@@ -235,10 +227,7 @@ public sealed class MusicLibrary(
     }
 
     /// <summary>
-    /// Fills in the cover art TIDAL search results never carry (its own
-    /// relationship, not a search result attribute; see
-    /// <c>TidalCatalogClient.GetTrackArtworkUrlAsync</c>'s remarks). The tempo, which
-    /// TIDAL doesn't report either, is <see cref="TempoWorker"/>'s. Run after
+    /// Fills in the cover art a search result doesn't carry. The tempo is <see cref="TempoWorker"/>'s. Run after
     /// the save completes, not before, so the inline Saved state change (§7) never
     /// waits on extra network calls; best-effort throughout, since a track with
     /// no artwork is still a perfectly usable saved track.
@@ -247,28 +236,14 @@ public sealed class MusicLibrary(
     {
         try
         {
-            var probe = await new TidalAccessTokenProvider(host).RefreshAsync(CancellationToken.None);
-            if (probe.Status != TidalTokenPollStatus.Success || probe.AccessToken is not { Length: > 0 } accessToken)
-            {
-                return;
-            }
-
-            var rawId = track.Id.StartsWith("tidal:", StringComparison.Ordinal)
-                ? track.Id["tidal:".Length..]
-                : track.Id;
-            var catalog = new TidalCatalogClient(HeadHttp.Shared);
-            var artworkUrl = await catalog.GetTrackArtworkUrlAsync(
-                accessToken, rawId, TidalCountryCode, CancellationToken.None);
-            var artPath = artworkUrl is null
-                ? null
-                : await new TidalArtworkCache(host).DownloadAsync(rawId, artworkUrl, CancellationToken.None);
-
-            if (artPath is null)
+            if (await StreamingService.Current.CatalogAsync(host, CancellationToken.None) is not { } catalog
+                || await catalog.ArtworkUrlAsync(track.Id, CancellationToken.None) is not { } artworkUrl
+                || await new StreamArtworkCache(host).DownloadAsync(track.Id, artworkUrl, CancellationToken.None) is not { } artPath)
             {
                 return; // Nothing learned — no point rewriting the record.
             }
 
-            savedTidal.Replace(track with { ArtRef = artPath });
+            savedStreams.Replace(track with { ArtRef = artPath });
             Remerge();
             Changed?.Invoke();
         }
@@ -282,81 +257,84 @@ public sealed class MusicLibrary(
     /// library the same way a subscription does, immediately and reversibly.</summary>
     public void RemoveSavedTrack(string trackId)
     {
-        savedTidal.Remove(trackId);
+        savedStreams.Remove(trackId);
         Remerge();
         Changed?.Invoke();
     }
 
     /// <summary>
-    /// Re-checks every saved TIDAL track against the catalogue and marks the ones
-    /// that no longer resolve as <see cref="TrackAvailability.Unavailable"/> — the
-    /// one thing a save alone can never do, since nothing else in this app ever asks
-    /// TIDAL about a track again after it is saved. A track that comes back
-    /// <i>available</i> after having been marked Unavailable is restored to
-    /// Streaming too — a lapsed subscription renewing, or a region change reversing,
-    /// should not leave a track permanently struck off.
+    /// Once a day at most, from app launch: looks for the songs saved from the last service on this one, then asks after
+    /// the ones saved here. A song the service has stopped carrying is marked
+    /// <see cref="TrackAvailability.Unavailable"/>, and one it carries again is put back to Streaming. Only the service
+    /// saying so strikes a song off: a phone that is offline, or a service that didn't answer, changes nothing.
     ///
-    /// Best-effort and silently skipped, not just on failure but by design, when
-    /// there is nothing signed in or nothing saved — this runs unconditionally from
-    /// app launch (see ScoreActivity), so it has to be exactly as quiet as
-    /// RestoreFolderFromVault about a TIDAL account that does not exist yet.
-    /// Throttled to <see cref="RevalidateInterval"/> so a saved list of any real size
-    /// does not mean a burst of network calls on every cold start.
+    /// Silently skipped with nobody signed in, since nothing could play anyway.
     /// </summary>
-    public async Task RevalidateSavedTidalTracksAsync()
+    public async Task CatchUpOnSavedTracksAsync()
     {
         try
         {
-            var last = savedTidal.LastValidatedUtc;
-            if (last is { } checkedAt && DateTimeOffset.UtcNow - checkedAt < RevalidateInterval)
+            var last = savedStreams.LastValidatedUtc;
+            if ((last is { } checkedAt && DateTimeOffset.UtcNow - checkedAt < RevalidateInterval)
+                || !StreamingService.Current.IsSignedIn(host)
+                || savedStreams.Load().Count == 0
+                || await StreamingService.Current.CatalogAsync(host, CancellationToken.None) is not { } catalog)
             {
                 return;
             }
 
-            var saved = savedTidal.Load();
-            if (saved.Count == 0)
-            {
-                return;
-            }
-
-            var probe = await new TidalAccessTokenProvider(host).RefreshAsync(CancellationToken.None);
-            if (probe.Status != TidalTokenPollStatus.Success || probe.AccessToken is not { Length: > 0 } accessToken)
-            {
-                return; // Not signed in, or a transient failure — try again next launch.
-            }
-
-            var catalog = new TidalCatalogClient(HeadHttp.Shared);
             var changed = false;
-            foreach (var track in saved)
+            foreach (var track in savedStreams.LoadCurrent())
             {
-                var rawId = track.Id.StartsWith("tidal:", StringComparison.Ordinal)
-                    ? track.Id["tidal:".Length..]
-                    : track.Id;
-                var found = await catalog.GetTrackAsync(accessToken, rawId, TidalCountryCode, CancellationToken.None);
-                var isAvailable = found is not null;
-                var wasAvailable = track.Availability != TrackAvailability.Unavailable;
-                if (isAvailable == wasAvailable)
+                var found = await catalog.LookUpAsync(track.Id, CancellationToken.None);
+                var isAvailable = found.Track is not null;
+                if (!found.Answered || isAvailable == track.IsPlayable)
                 {
                     continue;
                 }
 
-                savedTidal.Replace(track with
+                savedStreams.Replace(track with
                 {
                     Availability = isAvailable ? TrackAvailability.Streaming : TrackAvailability.Unavailable,
                 });
                 changed = true;
             }
 
-            savedTidal.LastValidatedUtc = DateTimeOffset.UtcNow;
+            var before = savedStreams.LoadCurrent().Select(track => track.Id).ToHashSet();
+            if (await savedStreams.FindAgainAsync(catalog, CancellationToken.None) is { } moved)
+            {
+                changed = true;
+                Rename(moved);
+            }
+
+            savedStreams.LastValidatedUtc = DateTimeOffset.UtcNow;
             if (changed)
             {
                 Remerge();
                 Changed?.Invoke();
+                TempoWorker.Enqueue(host);
             }
+
+            await EnrichSavedTracksAsync([.. savedStreams.LoadCurrent().Where(track => track.ArtRef is null && !before.Contains(track.Id))]);
         }
         catch (Exception e)
         {
-            AudioDiagnostics.LogWarning("MusicLibrary", $"RevalidateSavedTidalTracksAsync threw: {e}");
+            AudioDiagnostics.LogWarning("MusicLibrary", $"CatchUpOnSavedTracksAsync threw: {e}");
+        }
+    }
+
+    // Puts each found song under its new id wherever the owner had put the old one: their playlists and the music queue.
+    private void Rename(StreamMove moved)
+    {
+        var playlists = playlistStore.Load();
+        playlistStore.Save([.. playlists.Select(playlist => playlist with { TrackIds = moved.Rename(playlist.TrackIds) })]);
+
+        Restore();
+        var ids = moved.Rename(queue.Items);
+        if (!ids.SequenceEqual(queue.Items))
+        {
+            queue.ReplaceWith(ids);
+            queueStore.Save(queue.Items);
         }
     }
 
@@ -782,7 +760,7 @@ public sealed class MusicLibrary(
             return;
         }
 
-        // Discover finds songs on TIDAL, some of which the owner already has: theirs is what plays.
+        // Discover finds songs on the streaming service, some of which the owner already has: theirs is what plays.
         tracks = OwnedCopies.Instead(tracks, Catalog.Songs());
         var at = Math.Clamp(start, 0, tracks.Count - 1);
         playback.Start(MediaKind.Music, [.. tracks.Select(BuildItem)], at, 0L, 1.0f, skipSilence: false);

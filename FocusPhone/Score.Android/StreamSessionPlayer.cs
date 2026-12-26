@@ -8,13 +8,12 @@ using Google.Common.Util.Concurrent;
 namespace Score;
 
 /// <summary>
-/// Wraps a <see cref="TidalPlaybackBridge"/> as an <c>androidx.media3.common.Player</c>
+/// Wraps a streaming service's own player (<see cref="IStreamEngine"/>) as an <c>androidx.media3.common.Player</c>
 /// so it can back its own <c>MediaSession</c> — Score's Playing screen, the
 /// lockscreen, and Bluetooth all talk to a <c>MediaController</c>, which only ever
-/// talks to a real Player, never to <see cref="TidalPlaybackBridge"/> directly.
+/// talks to a real Player.
 ///
-/// TIDAL's <c>Player</c> owns its own internal ExoPlayer and never exposes it, so
-/// there is no existing <c>IPlayer</c> to hand the session — this has to build one.
+/// A service plays through its own engine and exposes no <c>IPlayer</c> to hand the session, so this builds one.
 /// Built on Media3's <c>SimpleBasePlayer</c> rather than implementing the ~100-member
 /// <c>Player</c> interface directly: it is the sanctioned base class for exactly this
 /// ("host a non-ExoPlayer engine behind a real Player/MediaSession"), needing only
@@ -22,17 +21,16 @@ namespace Score;
 /// commands this actually supports.
 ///
 /// Every <c>Handle*</c> override does its work synchronously (calling straight
-/// through to <see cref="TidalPlaybackBridge"/>, which is itself synchronous — see
-/// its own remarks) and returns <see cref="ImmediateFuture"/>, since there is no
+/// through to the engine, which answers at once) and returns <see cref="ImmediateFuture"/>, since there is no
 /// asynchronous step to hand back a real pending future for.
 /// </summary>
-public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
+public sealed class StreamSessionPlayer : SimpleBasePlayer
 {
-    private const string LogTag = "TidalMediaSessionPlayer";
+    private const string LogTag = "StreamSessionPlayer";
 
     // Every command here has its Handle* below: Media3 throws inside Java, closing the app, for one a player says it takes
-    // and doesn't handle. TIDAL's player has no speed, volume, shuffle or repeat, so those aren't here and a controller that
-    // asks for one is passed over.
+    // and doesn't handle. A streaming player has no speed (music plays at 1x), volume, shuffle or repeat here, so a controller
+    // that asks for one is passed over.
     private static readonly int[] Commands =
     [
         BasePlayer.InterfaceConsts.CommandPlayPause,
@@ -58,7 +56,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         BasePlayer.InterfaceConsts.CommandGetTracks,
     ];
 
-    private readonly TidalPlaybackBridge bridge;
+    private readonly IStreamEngine engine;
     private IList<MediaItem> items = [];
     private int current;
     private bool playWhenReady;
@@ -70,28 +68,29 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     // (a fresh item, or the same one again after it ended).
     private string? loadedProductId;
 
-    // The start being watched (Phase 2, release 1: TIDAL played nothing and said nothing), polled once a second on
+    // The start being watched (Phase 2, release 1: a stream played nothing and said nothing), polled once a second on
     // the player's looper until it plays, fails or runs out of patience. A failure becomes the session's player error,
     // which Score's screen turns into a dog-ear.
     private readonly Handler watchHandler;
-    private TidalStartWatch? watch;
+    private StreamStartWatch? watch;
     private PlaybackException? playerError;
 
-    public TidalMediaSessionPlayer(Looper applicationLooper, TidalPlaybackBridge bridge) : base(applicationLooper)
+    public StreamSessionPlayer(Looper applicationLooper, IStreamEngine engine) : base(applicationLooper)
     {
-        this.bridge = bridge;
+        this.engine = engine;
         watchHandler = new Handler(applicationLooper);
-        // TIDAL tells these on a thread of its own and Media3 refuses a player touched off its looper. A handler apart from
+        // An engine may tell these on a thread of its own and Media3 refuses a player touched off its looper. A handler apart from
         // the watch's, which StopWatching empties.
         var events = new Handler(applicationLooper);
-        bridge.TrackEnded += productId => events.Post(() => OnTrackEnded(productId));
-        bridge.StateChanged += _ => events.Post(InvalidateState);
-        bridge.PlaybackError += (failure, code) => events.Post(() => OnPlaybackError(failure, code));
+        engine.TrackEnded += productId => events.Post(() => OnTrackEnded(productId));
+        engine.StateChanged += () => events.Post(InvalidateState);
+        engine.PlaybackError += (failure, code) => events.Post(() => OnPlaybackError(failure, code));
+        engine.PlayingChanged += playing => events.Post(() => OnPlayingChanged(playing));
         Rehearse();
     }
 
     // Both shapes of state, empty and with a song queued twice, built once in C# before Java asks: a throw here reaches the caller's
-    // catch and Score goes on without TIDAL, where one inside Java's own call takes the whole app down with no log line.
+    // catch and Score goes on without streaming, where one inside Java's own call takes the whole app down with no log line.
     private void Rehearse()
     {
         _ = GetState();
@@ -119,7 +118,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         var builder = new State.Builder()
             .SetAvailableCommands(new PlayerCommands.Builder().AddAll(Commands)!.Build()!)!
             .SetPlayWhenReady(playWhenReady, BasePlayer.InterfaceConsts.PlayWhenReadyChangeReasonUserRequest)!
-            .SetContentPositionMs((long)(bridge.PositionSeconds * 1000))!;
+            .SetContentPositionMs((long)(engine.PositionSeconds * 1000))!;
 
         if (Item is null)
         {
@@ -133,14 +132,14 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         }
         else
         {
-            // Buffering while TIDAL is still fetching, so the screen does not draw a ready bar that never moves.
+            // Buffering while the service is still fetching, so the screen does not draw a ready bar that never moves.
             builder.SetPlaybackState(
                 ended ? BasePlayer.InterfaceConsts.StateEnded
-                : TidalEngine.IsLoading(bridge.StateName) ? BasePlayer.InterfaceConsts.StateBuffering
+                : engine.State == StreamEngineState.Loading ? BasePlayer.InterfaceConsts.StateBuffering
                 : BasePlayer.InterfaceConsts.StateReady);
         }
 
-        var durationUs = bridge.DurationSeconds is { } seconds
+        var durationUs = engine.DurationSeconds is { } seconds
             ? (long)(seconds * 1_000_000)
             : global::AndroidX.Media3.Common.C.TimeUnset;
         // The place in the queue is part of each uid: Media3 refuses a playlist holding one twice, and a queue may.
@@ -194,7 +193,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         this.playWhenReady = playWhenReady;
         if (playWhenReady)
         {
-            bridge.Play();
+            engine.Play();
             if (Item is not null && !ended && watch is null)
             {
                 Watch();
@@ -202,7 +201,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         }
         else
         {
-            bridge.Pause();
+            engine.Pause();
         }
 
         InvalidateState();
@@ -212,14 +211,14 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     protected override IListenableFuture HandleSeek(int mediaItemIndex, long positionMs, int seekCommand)
     {
         Android.Util.Log.Debug(LogTag, $"HandleSeek({positionMs}ms)");
-        var seek = TidalSeek.To(mediaItemIndex, positionMs, current, items.Count);
-        if (seek.ChangesTrack || (ended && seek != TidalSeek.Nowhere))
+        var seek = StreamSeek.To(mediaItemIndex, positionMs, current, items.Count);
+        if (seek.ChangesTrack || (ended && seek != StreamSeek.Nowhere))
         {
             GoTo(seek.Track);
         }
         if (seek.PositionMs > 0 || seek is { Track: >= 0, ChangesTrack: false })
         {
-            bridge.Seek(seek.PositionMs / 1000f);
+            engine.Seek(seek.PositionMs / 1000.0);
         }
 
         InvalidateState();
@@ -239,6 +238,10 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         if (Item is { } activeItem)
         {
             Load(activeItem);
+            if (startPositionMs > 0) // TIME_UNSET, from the start, is below zero
+            {
+                engine.Seek(startPositionMs / 1000.0);
+            }
         }
 
         InvalidateState();
@@ -260,7 +263,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     {
         Android.Util.Log.Debug(LogTag, "HandleStop");
         playWhenReady = false;
-        bridge.Pause();
+        engine.Pause();
         InvalidateState();
         return ImmediateFuture.Instance;
     }
@@ -269,7 +272,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     {
         Android.Util.Log.Debug(LogTag, "HandleRelease");
         StopWatching();
-        bridge.Release();
+        engine.Release();
         return ImmediateFuture.Instance;
     }
 
@@ -277,7 +280,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     {
         playerError = null;
         loadedProductId = ProductId(activeItem);
-        bridge.Load(loadedProductId);
+        engine.Load(loadedProductId);
     }
 
     // Loads another song of the queue, and plays it when the one before was playing.
@@ -289,7 +292,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         Load(items[track]);
         if (playWhenReady)
         {
-            bridge.Play();
+            engine.Play();
             Watch();
         }
     }
@@ -302,7 +305,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
             return; // a song already skipped past
         }
 
-        if (TidalSeek.AfterEnd(current, items.Count) is { } next)
+        if (StreamSeek.AfterEnd(current, items.Count) is { } next)
         {
             GoTo(next);
             InvalidateState();
@@ -316,16 +319,23 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         InvalidateState();
     }
 
-    private void OnPlaybackError(TidalFailure failure, string? errorCode)
+    // The service's player stopped for a call, or went on after it: Score's button and the lock screen follow.
+    private void OnPlayingChanged(bool playing)
     {
-        HeadLog.Warn(LogTag, TidalStartLine.Failed(failure, errorCode));
+        playWhenReady = playing;
+        InvalidateState();
+    }
+
+    private void OnPlaybackError(StreamFailure failure, string? errorCode)
+    {
+        HeadLog.Warn(LogTag, StreamStartLine.Failed(engine.Service, failure, errorCode));
         StopWatching();
         Fail(failure);
     }
 
     private void Watch()
     {
-        watch = new TidalStartWatch(DateTimeOffset.UtcNow);
+        watch = new StreamStartWatch(DateTimeOffset.UtcNow, engine.Patience);
         watchHandler.PostDelayed(Look, WatchEveryMs);
     }
 
@@ -336,17 +346,16 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
             return;
         }
 
-        var state = bridge.StateName;
-        switch (current.Observe(state, bridge.PositionSeconds, DateTimeOffset.UtcNow))
+        switch (current.Observe(engine.State, engine.PositionSeconds, DateTimeOffset.UtcNow))
         {
-            case TidalStartVerdict.Playing:
+            case StreamStartVerdict.Playing:
                 SayPlayed(DateTimeOffset.UtcNow - current.StartedAt);
                 watch = null;
                 break;
-            case TidalStartVerdict.NeverStarted:
-                HeadLog.Warn(LogTag, TidalStartLine.NeverStarted(state));
+            case StreamStartVerdict.NeverStarted:
+                HeadLog.Warn(LogTag, StreamStartLine.NeverStarted(engine.Service, engine.StateName));
                 watch = null;
-                Fail(TidalFailure.NeverStarted);
+                Fail(StreamFailure.NeverStarted);
                 break;
             default:
                 InvalidateState(); // buffering ends without an event when the position starts to move
@@ -356,18 +365,18 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     }
 
     /// <summary>
-    /// Raised on the main thread, once a process for each reason, when TIDAL plays a clip in place of the song. A
+    /// Raised on the main thread, once a process for each reason, when the service plays a clip in place of the song. A
     /// preview is no failure (it plays), so it can't travel as the session's player error; Score's screen, in the same
     /// process, hears it here.
     /// </summary>
-    public static event Action<TidalPreview>? PreviewPlayed;
+    public static event Action<StreamPreview>? PreviewPlayed;
 
-    private static readonly HashSet<TidalPreview> PreviewsSaid = [];
+    private static readonly HashSet<StreamPreview> PreviewsSaid = [];
 
     private void SayPlayed(TimeSpan took)
     {
-        var line = TidalStartLine.Played(took, bridge.PositionSeconds, bridge.DurationSeconds, bridge.Preview);
-        if (bridge.Preview is not { } preview)
+        var line = StreamStartLine.Played(engine.Service, took, engine.PositionSeconds, engine.DurationSeconds, engine.Preview);
+        if (engine.Preview is not { } preview)
         {
             HeadLog.Info(LogTag, line);
             return;
@@ -388,19 +397,15 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         watchHandler.RemoveCallbacksAndMessages(null);
     }
 
-    private void Fail(TidalFailure failure)
+    private void Fail(StreamFailure failure)
     {
         loadedProductId = null;
         playWhenReady = false;
-        playerError = new PlaybackException(TidalFailures.Word(failure), null, PlaybackException.ErrorCodeRemoteError);
+        playerError = new PlaybackException(StreamFailures.Word(failure), null, PlaybackException.ErrorCodeRemoteError);
         InvalidateState();
     }
 
-    // Score's TIDAL Track.Id carries a "tidal:{id}" prefix (see TidalCatalogClient) so
-    // it can sit in the same catalog as Drive file ids without colliding; the SDK's
-    // MediaProduct wants just the raw id.
-    private static string ProductId(MediaItem mediaItem) =>
-        mediaItem.MediaId is { } id && id.StartsWith("tidal:", StringComparison.Ordinal)
-            ? id["tidal:".Length..]
-            : mediaItem.MediaId ?? string.Empty;
+    // Score's ids for streamed songs carry the service's prefix, so they sit beside Drive's file ids without colliding; the
+    // service wants its own.
+    private static string ProductId(MediaItem mediaItem) => StreamingService.Current.RawId(mediaItem.MediaId ?? string.Empty);
 }

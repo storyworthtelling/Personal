@@ -10,6 +10,12 @@ public static class ScoreKeyActions
     /// <summary>TIDAL: Sign in, answered by the token exchange.</summary>
     public const string TidalSignIn = "score.tidal-sign-in";
 
+    /// <summary>Apple Music: Connect, answered by Apple taking the key and the vault keeping it.</summary>
+    public const string AppleMusicConnect = "score.apple-music-connect";
+
+    /// <summary>Apple Music: Sign in, answered by the person's token.</summary>
+    public const string AppleMusicSignIn = "score.apple-music-sign-in";
+
     /// <summary>Music: Rescan the library.</summary>
     public const string Rescan = "score.rescan";
 
@@ -32,5 +38,5 @@ public static class ScoreKeyActions
     public const string SendChart = "score.send-chart";
 
     public static IReadOnlyList<string> All { get; } =
-        [TidalSignIn, Rescan, Play, MarkPlayed, DiscoveryPlaylist, SendLogsNow, TidalAppTest, SendChart];
+        [TidalSignIn, AppleMusicConnect, AppleMusicSignIn, Rescan, Play, MarkPlayed, DiscoveryPlaylist, SendLogsNow, TidalAppTest, SendChart];
 }
