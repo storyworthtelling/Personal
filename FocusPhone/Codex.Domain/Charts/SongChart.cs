@@ -47,7 +47,16 @@ public enum ChartStep
 /// </summary>
 public static class ChartMaker
 {
-    public const int Version = 1;
+    public const int Version = 2;
+
+    /// <summary>A chart an older Score made, with its lines written from its notes as they are now. What the owner put right
+    /// isn't touched.</summary>
+    public static SongChart Renewed(SongChart chart) => chart.Version >= Version ? chart : chart with
+    {
+        Version = Version,
+        Melody = LineFinder.Melody(chart.Notes, chart.Grid),
+        Bass = LineFinder.Bass(chart.Notes, chart.Grid),
+    };
 
     /// <param name="sound">The whole song, one channel at <see cref="NoteFinder.SampleRate"/>.</param>
     /// <param name="words">The song's words, when there are any: timed ones name its sections.</param>

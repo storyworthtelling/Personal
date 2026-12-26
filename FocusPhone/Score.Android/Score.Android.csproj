@@ -29,6 +29,7 @@
     <!-- What hears the notes for a chord chart: Spotify's Basic Pitch (Apache 2.0, which asks its license to travel with it). -->
     <AndroidAsset Include="Assets\note-model.tflite" />
     <AndroidAsset Include="Assets\note-model-LICENSE.txt" />
+    <AndroidAsset Include="Assets\music-signs-LICENSE.txt" />
   </ItemGroup>
 
   <ItemGroup>

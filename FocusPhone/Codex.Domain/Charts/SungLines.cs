@@ -102,6 +102,20 @@ public static class SungLines
         ];
     }
 
+    /// <summary>Every syllable of the song with the moment it is sung, a line at a time.</summary>
+    internal static IReadOnlyList<IReadOnlyList<(string Text, bool GoesOn, double At)>> Sung(SongChart chart, Lyrics words) =>
+    [
+        .. Lines(chart, words).Select(line => (IReadOnlyList<(string, bool, double)>)
+        [
+            .. line.Words.SelectMany((word, at) =>
+            {
+                var parts = Syllable.Cut(word);
+                var until = at + 1 < line.Words.Length ? line.Starts[at + 1] : line.Until;
+                return parts.Select((part, which) => (part, which + 1 < parts.Count, line.Starts[at] + ((until - line.Starts[at]) * which / parts.Count)));
+            }),
+        ]),
+    ];
+
     // The same allowance the sections are found with: first words often come just before their bar.
     private static int SectionAt(SongChart chart, double time)
     {
@@ -167,21 +181,23 @@ public static class SungLines
     }
 
     /// <summary>How many syllables a word is sung on: its runs of vowels, a silent last e left out.</summary>
-    public static int Syllables(string word)
+    public static int Syllables(string word) => Math.Max(1, Sounded([.. word.ToLowerInvariant().Where(char.IsLetter)]).Count);
+
+    /// <summary>Where each sounded run of vowels starts in a word of lower-case letters.</summary>
+    internal static IReadOnlyList<int> Sounded(char[] letters)
     {
-        var letters = word.ToLowerInvariant().Where(char.IsLetter).ToArray();
-        var count = 0;
+        var starts = new List<int>();
         for (var i = 0; i < letters.Length; i++)
         {
-            var starts = IsVowel(letters[i]) && (i == 0 || !IsVowel(letters[i - 1]));
-            var silent = i == letters.Length - 1 && letters[i] == 'e' && count > 0 && !(i > 1 && letters[i - 1] == 'l' && !IsVowel(letters[i - 2]));
-            if (starts && !silent)
+            var begins = IsVowel(letters[i]) && (i == 0 || !IsVowel(letters[i - 1]));
+            var silent = i == letters.Length - 1 && letters[i] == 'e' && starts.Count > 0 && !(i > 1 && letters[i - 1] == 'l' && !IsVowel(letters[i - 2]));
+            if (begins && !silent)
             {
-                count++;
+                starts.Add(i);
             }
         }
-        return Math.Max(1, count);
+        return starts;
     }
 
-    private static bool IsVowel(char letter) => letter is 'a' or 'e' or 'i' or 'o' or 'u' or 'y' or 'à' or 'á' or 'è' or 'é' or 'ì' or 'í' or 'ò' or 'ó' or 'ù' or 'ú';
+    internal static bool IsVowel(char letter) => letter is 'a' or 'e' or 'i' or 'o' or 'u' or 'y' or 'à' or 'á' or 'è' or 'é' or 'ì' or 'í' or 'ò' or 'ó' or 'ù' or 'ú';
 }

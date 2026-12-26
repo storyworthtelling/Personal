@@ -20,6 +20,7 @@ public static class LineFinder
     private const double MostForHeight = 0.35;
     private const double PerSemitoneUp = 0.045;
     private const double PerSemitoneLeapt = 0.02;
+    private const double StruckAgain = 0.85; // of how hard the note before it was struck
 
     /// <summary>
     /// The tune: the run of notes that stands out most, louder and higher than what surrounds it, and moves the least. A
@@ -36,7 +37,7 @@ public static class LineFinder
         var usual = heard.Select(note => note.Loudness).Order().ElementAt(heard.Count / 2);
         var middle = heard.Sum(note => note.Pitch * note.Loudness) / heard.Sum(note => note.Loudness);
         var placed = heard.Select(note => (Line: Placed(note, grid), Worth:
-                (1.2 * (note.Loudness - usual)) + Math.Clamp(PerSemitoneUp * (note.Pitch - middle), -MostForHeight, MostForHeight) - WorthPlaying))
+                (1.2 * (note.Loudness - usual)) + Math.Clamp(PerSemitoneUp * (note.Pitch - middle), -MostForHeight, MostForHeight) - WorthPlaying, note.Loudness))
             .Where(note => note.Line.Step >= 0)
             .OrderBy(note => note.Line.Step).ThenBy(note => note.Line.Pitch)
             .ToList();
@@ -45,7 +46,7 @@ public static class LineFinder
         var before = new int[placed.Count];
         for (var i = 0; i < placed.Count; i++)
         {
-            var (line, worth) = placed[i];
+            var (line, worth, _) = placed[i];
             var own = worth * Math.Sqrt(Math.Min(line.Steps, 16));
             var (best, from) = (0.0, -1);
             for (var j = i - 1; j >= 0 && line.Step - placed[j].Line.Step <= 64; j--)
@@ -74,13 +75,34 @@ public static class LineFinder
             return [];
         }
 
-        var run = new List<LineNote>();
+        var run = new List<(LineNote Line, double Loudness)>();
         for (var i = Array.IndexOf(total, total.Max()); i >= 0; i = before[i])
         {
-            run.Add(placed[i].Line);
+            run.Add((placed[i].Line, placed[i].Loudness));
         }
         run.Reverse();
-        return OneAtATime(run);
+        return OneAtATime(Struck(run));
+    }
+
+    /// <summary>
+    /// A held note is often heard as struck again while it rings. The same note straight after itself is that, unless it
+    /// falls on an eighth and is struck about as hard.
+    /// </summary>
+    private static List<LineNote> Struck(List<(LineNote Line, double Loudness)> run)
+    {
+        var struck = new List<LineNote>();
+        var last = 0.0;
+        foreach (var (line, loudness) in run)
+        {
+            if (struck.Count > 0 && struck[^1].Pitch == line.Pitch && line.Step - struck[^1].End <= 1 && (line.Step % 2 != 0 || loudness < StruckAgain * last))
+            {
+                struck[^1] = struck[^1] with { Steps = line.End - struck[^1].Step };
+                continue;
+            }
+            struck.Add(line);
+            last = loudness;
+        }
+        return struck;
     }
 
     /// <summary>The bass: the lowest note struck, until the next. One struck far above a bass still sounding is the chord's.</summary>
@@ -115,7 +137,7 @@ public static class LineFinder
         return lowest[lowest.Count / 2];
     }
 
-    private static LineNote Placed(HeardNote note, BeatGrid grid)
+    internal static LineNote Placed(HeardNote note, BeatGrid grid)
     {
         var start = (int)Math.Round(grid.PlaceOf(note.Start) * LineNote.StepsInABeat, MidpointRounding.AwayFromZero);
         var end = grid.PlaceOf(note.End) * LineNote.StepsInABeat;
