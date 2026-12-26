@@ -473,6 +473,136 @@ namespace Folio.Infrastructure.Migrations
                     b.ToTable("Novels");
                 });
 
+            modelBuilder.Entity("Folio.Domain.Model.Outline", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BookNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("BookProjectId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("DeletedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DeliveryNote")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DriveFileId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("DriveSettled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("GoogleDocId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("GoogleDocName")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("HomeLabel")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastError")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("OnRemarkable")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PdfPath")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("PreviousOutlineId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("PutAwayAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("ReadAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReadingJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("RemarkableSettled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("RetryNotBeforeUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("SeriesId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SpendJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("WordCount")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Stage");
+
+                    b.ToTable("Outlines");
+                });
+
+            modelBuilder.Entity("Folio.Domain.Model.OutlineExchange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AnswerJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("AskedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("OutlineId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PersonaId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OutlineId", "PersonaId", "AskedAtUtc");
+
+                    b.ToTable("OutlineExchanges");
+                });
+
             modelBuilder.Entity("Folio.Domain.Model.PassRead", b =>
                 {
                     b.Property<Guid>("Id")
@@ -742,6 +872,15 @@ namespace Folio.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Folio.Domain.Model.OutlineExchange", b =>
+                {
+                    b.HasOne("Folio.Domain.Model.Outline", null)
+                        .WithMany("Exchanges")
+                        .HasForeignKey("OutlineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Folio.Domain.Model.PassRead", b =>
                 {
                     b.HasOne("Folio.Domain.Model.Novel", null)
@@ -812,6 +951,11 @@ namespace Folio.Infrastructure.Migrations
                     b.Navigation("SettledMarks");
 
                     b.Navigation("Source");
+                });
+
+            modelBuilder.Entity("Folio.Domain.Model.Outline", b =>
+                {
+                    b.Navigation("Exchanges");
                 });
 #pragma warning restore 612, 618
         }

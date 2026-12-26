@@ -26,6 +26,9 @@ public partial class NewProjectPage : FolioBinderPage
     public Guid? PreviousBookId { get; set; }
     public string? PreviousBookTitle { get; set; }
 
+    // Set by the caller to pick a later outline of the same book: it keeps the last one's home and says what moved.
+    public Guid? PreviousOutlineId { get; set; }
+
     public NewProjectPage(DeviceAccountTokenProvider tokens, DriveDocsLister lister)
     {
         InitializeComponent();
@@ -59,6 +62,10 @@ public partial class NewProjectPage : FolioBinderPage
             ArtStyleEntry.Text = string.Empty;
             ArtStyleEntry.Placeholder = "Leave blank to keep the previous draft’s style";
         }
+        else
+        {
+            ChooseKind();
+        }
         UpdateAccountLabel();
         if (SettingsStore.IsGoogleConfigured && path.Count == 0)
             _ = ResetToRootAsync();
@@ -91,7 +98,17 @@ public partial class NewProjectPage : FolioBinderPage
         }
     }
 
-    private async void OnRefreshClicked(object sender, EventArgs e) => await LoadCurrentFolderAsync();
+    private async void OnRefreshClicked(object sender, EventArgs e)
+    {
+        // Over a picked outline this button reads "Back", and goes back to the list.
+        if (fetched is not null)
+        {
+            ShowPicked(null);
+            Status(string.Empty);
+            return;
+        }
+        await LoadCurrentFolderAsync();
+    }
 
     private async void OnUpClicked(object sender, EventArgs e)
     {
@@ -154,6 +171,11 @@ public partial class NewProjectPage : FolioBinderPage
         else
         {
             selected = entry;
+            if (outlineMode)
+            {
+                await FetchOutline(entry);
+                return;
+            }
             CreateButton.IsEnabled = true;
             Status($"Selected: {entry.Name}");
         }
@@ -163,6 +185,11 @@ public partial class NewProjectPage : FolioBinderPage
     {
         if (selected is null)
             return;
+        if (outlineMode)
+        {
+            await ReadOutline();
+            return;
+        }
 
         var bookMode = PreviousBookId is not null;
         var draftMode = PreviousDraftId is not null;
@@ -229,10 +256,19 @@ public partial class NewProjectPage : FolioBinderPage
     private void Busy(bool busy, string? message = null)
     {
         Status(message ?? string.Empty);
+        Enable(!busy);
+    }
+
+    // Turns the controls on or off without touching what the page is saying.
+    private void Enable(bool on = true)
+    {
+        var busy = !on;
         SignInButton.IsEnabled = !busy;
         RefreshButton.IsEnabled = !busy;
         UpButton.IsEnabled = !busy && path.Count > 1;
-        CreateButton.IsEnabled = !busy && selected is not null;
+        CreateButton.IsEnabled = !busy && (outlineMode ? fetched is not null : selected is not null);
+        ChangeHomeButton.IsEnabled = !busy;
+        KindSlot.IsEnabled = !busy;
     }
 
     private void Status(string sentence)

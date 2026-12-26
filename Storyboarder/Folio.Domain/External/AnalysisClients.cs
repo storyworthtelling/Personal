@@ -219,6 +219,18 @@ public interface IClaudeAnalysisClient
         Persona persona, string manuscript, ReadingFrame frame, Review review,
         IReadOnlyList<Asking.AskedTurn> earlier, string question, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// One part of an outline's reading (the Folio card, boards 7 to 10), on the standard model with the outline
+    /// cached for the parts after it. Throws on a short reply, as a reader's pass does.
+    /// </summary>
+    Task<Outlines.OutlineRead> ReadOutline(
+        Outlines.OutlineToRead outline, Outlines.OutlinePart part, CancellationToken cancellationToken);
+
+    /// <summary>A question to a reader about an outline, given the outline and Folio's reading of it. Quotes unchecked.</summary>
+    Task<Asking.ReaderAnswer> AskAboutOutline(
+        Persona persona, string title, string outline, IReadOnlyList<Outlines.OutlineRead> reading,
+        IReadOnlyList<Asking.AskedTurn> earlier, string question, CancellationToken cancellationToken);
+
     /// <summary>A question to the series bible alone, on the fast model.</summary>
     Task<Asking.BibleAnswer> AskBible(Series.SeriesBible bible, string question, CancellationToken cancellationToken);
 

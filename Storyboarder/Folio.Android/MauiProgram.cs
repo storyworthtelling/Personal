@@ -135,13 +135,16 @@ public static class MauiProgram
 
         // Pipeline + application services.
         builder.Services.AddSingleton<ReviewProcessor>();
-        builder.Services.AddSingleton<IPipelineStep>(sp => sp.GetRequiredService<ReviewProcessor>());
+        builder.Services.AddSingleton<OutlineProcessor>();
+        builder.Services.AddSingleton<IPipelineStep, FolioPipeline>();
         builder.Services.AddSingleton<PipelineRunner>();
         // The suite's seat memory (audit W10.3): what each voiced line was last given, kept across a restart.
         builder.Services.AddSingleton(_ => new Storyworthtelling.CallSheet.SeatMemoryFile(
             Path.Combine(FileSystem.AppDataDirectory, "voice-seats.json")));
         builder.Services.AddScoped<ProjectService>();
         builder.Services.AddScoped<ReaderQuestions>();
+        builder.Services.AddScoped<OutlineService>();
+        builder.Services.AddScoped<OutlineQuestions>();
         builder.Services.AddSingleton<Folio.Domain.Revising.IManuscriptDoc, GoogleManuscriptDoc>();
         builder.Services.AddScoped<ManuscriptMarks>();
         builder.Services.AddSingleton<ProjectBackupService>();

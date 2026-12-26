@@ -22,6 +22,8 @@ public sealed class FolioDbContext(DbContextOptions<FolioDbContext> options)
     public DbSet<PassRead> PassReads => Set<PassRead>();
     public DbSet<ReaderExchange> ReaderExchanges => Set<ReaderExchange>();
     public DbSet<SettledMark> SettledMarks => Set<SettledMark>();
+    public DbSet<Outline> Outlines => Set<Outline>();
+    public DbSet<OutlineExchange> OutlineExchanges => Set<OutlineExchange>();
     public DbSet<SeriesBibleRecord> SeriesBibles => Set<SeriesBibleRecord>();
 
     // Every save moves FolioSaves, so the desk can tell whether anything changed without asking (efficiency §6).
@@ -143,6 +145,29 @@ public sealed class FolioDbContext(DbContextOptions<FolioDbContext> options)
             entity.Property(settled => settled.SettledAtUtc).HasConversion(TicksConverter);
             // A mark is settled once per draft.
             entity.HasIndex(settled => new { settled.NovelId, settled.FindingKey }).IsUnique();
+        });
+
+        model.Entity<Outline>(entity =>
+        {
+            entity.HasKey(outline => outline.Id);
+            entity.Property(outline => outline.Stage).HasConversion<int>();
+            entity.Property(outline => outline.CreatedAtUtc).HasConversion(TicksConverter);
+            entity.Property(outline => outline.RetryNotBeforeUtc).HasConversion(NullableTicksConverter);
+            entity.Property(outline => outline.ReadAtUtc).HasConversion(NullableTicksConverter);
+            entity.Property(outline => outline.PutAwayAtUtc).HasConversion(NullableTicksConverter);
+            entity.Property(outline => outline.DeletedAtUtc).HasConversion(NullableTicksConverter);
+            entity.HasMany(outline => outline.Exchanges)
+                .WithOne()
+                .HasForeignKey(exchange => exchange.OutlineId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(outline => outline.Stage);
+        });
+
+        model.Entity<OutlineExchange>(entity =>
+        {
+            entity.HasKey(exchange => exchange.Id);
+            entity.Property(exchange => exchange.AskedAtUtc).HasConversion(TicksConverter);
+            entity.HasIndex(exchange => new { exchange.OutlineId, exchange.PersonaId, exchange.AskedAtUtc });
         });
 
         model.Entity<SourceText>(entity => entity.HasKey(source => source.Id));

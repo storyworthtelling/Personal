@@ -12,6 +12,7 @@ using Microsoft.Extensions.Options;
 using Folio.Domain.Analysis;
 using Folio.Domain.Cost;
 using Folio.Domain.Markup;
+using Folio.Domain.Outlines;
 using Folio.Domain.Reading;
 using Folio.Domain.Series;
 using Folio.Domain.Scenes;
@@ -1333,6 +1334,37 @@ public sealed class ClaudeAnalysisClient : IClaudeAnalysisClient
         score = review.Score,
         scoreReason = review.ScoreReason,
     });
+
+    public async Task<OutlineRead> ReadOutline(OutlineToRead outline, OutlinePart part, CancellationToken cancellationToken)
+    {
+        // The outline first and cached, the same bytes for all five parts; the bible after it, for continuity alone.
+        var system = OutlinePrompt.System(outline, part)
+            .Select((text, i) => i == 0
+                ? (object)new { type = "text", text, cache_control = new { type = "ephemeral" } }
+                : new { type = "text", text })
+            .ToArray();
+        var reply = await SendRaw(system, OutlinePrompt.Question(outline, part), options.PassMaxTokens, options.StandardModel,
+            $"{nameof(ReadOutline)}[{part}]", options.PassEffort, cancellationToken);
+        var shown = outline.Previous.FirstOrDefault(read => read.Part == part)?.LookAt ?? [];
+        return OutlineReply.Parse(part, reply, [.. shown.Select(OutlinePrompt.Look)]);
+    }
+
+    public async Task<Folio.Domain.Asking.ReaderAnswer> AskAboutOutline(
+        Persona persona, string title, string outline, IReadOnlyList<OutlineRead> reading,
+        IReadOnlyList<Folio.Domain.Asking.AskedTurn> earlier, string question, CancellationToken cancellationToken)
+    {
+        object[] system =
+        [
+            new { type = "text", text = OutlinePrompt.Outline(title, outline), cache_control = new { type = "ephemeral" } },
+            new { type = "text", text = OutlineAsk.Brief(persona, reading) },
+        ];
+        var messages = OutlineAsk.Conversation(earlier, question)
+            .Select(turn => (object)new { role = turn.Role, content = turn.Text }).ToArray();
+        var reply = await SendTurns(system, messages, options.AskMaxTokens,
+            persona.Tier == ModelTier.Strong ? options.StrongModel : options.StandardModel,
+            $"{nameof(AskAboutOutline)}[{persona.Id}]", options.PassEffort, cancellationToken);
+        return Folio.Domain.Asking.ReaderAsk.Parse(reply);
+    }
 
     public async Task<Folio.Domain.Asking.BibleAnswer> AskBible(
         SeriesBible bible, string question, CancellationToken cancellationToken)

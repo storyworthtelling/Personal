@@ -31,5 +31,8 @@ public static class FolioKeyActions
     /// <summary>Making a Google Doc of a manuscript added from a file, so it can be edited from the phone.</summary>
     public const string ConvertToDoc = "folio.convert-doc";
 
-    public static IReadOnlyList<string> All { get; } = [AddManuscript, Retry, OpenReport, SendLogsNow, AskReader, AskBible, WriteToDoc, ConvertToDoc];
+    /// <summary>Adding an outline to be read.</summary>
+    public const string ReadOutline = "folio.read-outline";
+
+    public static IReadOnlyList<string> All { get; } = [AddManuscript, Retry, OpenReport, SendLogsNow, AskReader, AskBible, WriteToDoc, ConvertToDoc, ReadOutline];
 }

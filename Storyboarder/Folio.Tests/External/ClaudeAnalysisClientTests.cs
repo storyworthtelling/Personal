@@ -1761,4 +1761,23 @@ public class ClaudeAnalysisClientTests
         Assert.Contains("The flood hasn’t come yet.", user);
         Assert.Contains("SERIES BIBLE", user);
     }
+
+    [Fact]
+    public async Task AnOutlineIsReadWithItselfCachedFirstAndTheBibleOnlyForContinuity()
+    {
+        var (client, handler) = Create();
+        const string reply = "{\"standing\":\"good\",\"line\":\"It holds.\",\"assessment\":\"All of it.\"}";
+        handler.EnqueueOk(Reply(reply));
+        handler.EnqueueOk(Reply(reply));
+        var outline = new Folio.Domain.Outlines.OutlineToRead("The Ember Charter", "1. Wren leaves.", 3, 3, "THE BIBLE", []);
+
+        await client.ReadOutline(outline, Folio.Domain.Outlines.OutlinePart.Pace, CancellationToken.None);
+        await client.ReadOutline(outline, Folio.Domain.Outlines.OutlinePart.Continuity, CancellationToken.None);
+
+        var systems = handler.RequestBodies.Select(body => JsonDocument.Parse(body).RootElement.GetProperty("system").EnumerateArray().ToList()).ToList();
+        Assert.Single(systems[0]);
+        Assert.Equal(systems[0][0].GetRawText(), systems[1][0].GetRawText());
+        Assert.Equal("ephemeral", systems[0][0].GetProperty("cache_control").GetProperty("type").GetString());
+        Assert.Equal("THE BIBLE", systems[1][1].GetProperty("text").GetString());
+    }
 }

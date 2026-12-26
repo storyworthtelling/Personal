@@ -22,6 +22,15 @@ public enum ProjectStage
 
 // The status of a single unit of work (a chunk analysis, a reference sheet, a scene image, the
 // report composition). Resumability is built on these.
+// Where an outline is. Stored as its number, so the order never changes.
+public enum OutlineStage
+{
+    Reading,
+    Delivering,
+    Read,
+    Stopped
+}
+
 public enum WorkStatus
 {
     Pending,
