@@ -26,6 +26,9 @@ public sealed record ChartSection(int Bar, int Bars, SectionKind Kind, string Na
 /// </summary>
 public static class SectionFinder
 {
+    /// <summary>How far before its bar, in bars, a line may start and still belong to it.</summary>
+    internal const double EarlyBy = 0.3;
+
     private const int PartBars = 8;
     private const int MostParts = 8;
     private const double SamePart = 0.7;
@@ -36,6 +39,16 @@ public static class SectionFinder
         var lines = words is { Timed: true } ? Lines(grid, words) : [];
         return lines.Count == 0 ? Parts(bars) : Sung(bars, lines);
     }
+
+    /// <summary>
+    /// The chart with its sections named from words that couldn't be fetched when it was made, or null when there is nothing
+    /// to change: no timed words, or sections already named by them or by the owner.
+    /// </summary>
+    public static SongChart? Named(SongChart chart, Lyrics words) =>
+        words.Timed && chart.Sections.All(section => section.Kind == SectionKind.Part && section.Name.Length == 1)
+        && Find(chart.Grid, chart.Chords, words) is var sections && sections.Any(section => section.Kind != SectionKind.Part)
+            ? chart with { Sections = sections }
+            : null;
 
     private sealed record Line(int Bar, string Words, bool AfterARest);
 
@@ -53,7 +66,7 @@ public static class SectionFinder
             }
 
             // The first words often come just before the bar they belong to.
-            var bar = (int)Math.Floor((grid.PlaceOf(line.At.TotalSeconds) / grid.BeatsInBar) + 0.3);
+            var bar = (int)Math.Floor((grid.PlaceOf(line.At.TotalSeconds) / grid.BeatsInBar) + EarlyBy);
             if (bar < grid.Bars)
             {
                 lines.Add(new Line(Math.Max(0, bar), folded, rested));

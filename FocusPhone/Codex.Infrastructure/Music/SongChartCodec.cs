@@ -28,6 +28,8 @@ public static class SongChartCodec
             Chord = Numbers(chord.Chord),
             Unsure = chord.Sure ? null : true,
             Others = [.. chord.Others.Select(Numbers)],
+            Yours = chord.Yours ? true : null,
+            WordsLater = chord.WordsLater == 0 ? null : chord.WordsLater,
         })],
         Melody = [.. chart.Melody.SelectMany(Numbers)],
         Bass = [.. chart.Bass.SelectMany(Numbers)],
@@ -37,6 +39,8 @@ public static class SongChartCodec
             Thousandths(note.Start), Thousandths(note.End), note.Pitch, (int)Math.Round(note.Loudness * 100),
         })],
         Blank = chart.BlankBars.Count == 0 ? null : [.. chart.BlankBars],
+        Moved = chart.Moved == 0 ? null : chart.Moved,
+        Capo = chart.Capo,
     }, Options);
 
     /// <summary>The chart, or null when the text isn't one this build reads.</summary>
@@ -56,12 +60,14 @@ public static class SongChartCodec
         kept.Maker,
         new MusicKey(kept.Key[0], kept.Key[1] == 1),
         new BeatGrid([.. kept.Beats.Select(Seconds)], kept.BeatsInBar, kept.Loose is null),
-        [.. kept.Chords.Select(chord => new PlacedChord(chord.At[0], chord.At[1], ChordOf(chord.Chord), chord.Unsure is null, [.. chord.Others.Select(ChordOf)]))],
+        [.. kept.Chords.Select(chord => new PlacedChord(chord.At[0], chord.At[1], ChordOf(chord.Chord), chord.Unsure is null, [.. chord.Others.Select(ChordOf)], chord.Yours is true, chord.WordsLater ?? 0))],
         [.. kept.Melody.Chunk(3).Select(LineNoteOf)],
         [.. kept.Bass.Chunk(3).Select(LineNoteOf)],
         [.. kept.Sections.Select(section => new ChartSection(section.At[0], section.At[1], Enum.Parse<SectionKind>(section.Kind), section.Name))],
         [.. kept.Notes.Chunk(4).Select(note => new HeardNote(Seconds(note[0]), Seconds(note[1]), note[2], note[3] / 100.0))],
-        kept.Blank ?? []);
+        kept.Blank ?? [],
+        kept.Moved ?? 0,
+        kept.Capo);
 
     private static int Thousandths(double seconds) => (int)Math.Round(seconds * 1000);
 
@@ -93,6 +99,8 @@ public static class SongChartCodec
         [JsonPropertyName("sections")] public KeptSection[] Sections { get; init; } = [];
         [JsonPropertyName("notes")] public int[] Notes { get; init; } = [];
         [JsonPropertyName("blank")] public int[]? Blank { get; init; }
+        [JsonPropertyName("moved")] public int? Moved { get; init; }
+        [JsonPropertyName("capo")] public int? Capo { get; init; }
     }
 
     private sealed class KeptChord
@@ -101,6 +109,8 @@ public static class SongChartCodec
         [JsonPropertyName("chord")] public string Chord { get; init; } = string.Empty;
         [JsonPropertyName("unsure")] public bool? Unsure { get; init; }
         [JsonPropertyName("others")] public string[] Others { get; init; } = [];
+        [JsonPropertyName("yours")] public bool? Yours { get; init; }
+        [JsonPropertyName("wordsLater")] public int? WordsLater { get; init; }
     }
 
     private sealed class KeptSection

@@ -49,6 +49,12 @@ public readonly record struct Chord(int Root, ChordKind Kind, int? Bass = null)
         _ => ChordKind.Major,
     });
 
+    /// <summary>Whether a note is the chord's own; a bass that isn't one of its notes isn't.</summary>
+    public bool Holds(int pitchClass) => Steps.Contains(Spelling.Wrap(pitchClass - Root, 12));
+
+    /// <summary>The note at the bottom: the root unless it is written over another.</summary>
+    public int Lowest => Bass ?? Root;
+
     /// <summary>The notes in it, as semitones above the root.</summary>
     public IReadOnlyList<int> Steps => Kind switch
     {
@@ -84,7 +90,8 @@ public readonly record struct Chord(int Root, ChordKind Kind, int? Bass = null)
         return [.. Steps.Select(step => chord.NoteName(key, root + step))];
     }
 
-    private string NoteName(MusicKey key, int pitchClass)
+    /// <summary>One note's name in this chord.</summary>
+    public string NoteName(MusicKey key, int pitchClass)
     {
         var step = Spelling.Wrap(pitchClass - Root, 12);
         var place = key.PlaceOf(Root);
