@@ -53,6 +53,55 @@ public class ScoreCrashGuardTests
         Assert.Contains("<PackageReference Include=\"GoogleGson\" />", csproj);
     }
 
+    // Media3 1.5's binding asks Java for a build() that returns Object, and SimpleBasePlayer's builders have none: the call
+    // compiled, threw NoSuchMethodError on the phone, and unwound through Java's frames as a SIGSEGV that took Score down
+    // seconds after it opened. The player builds through the real signature, and no builder's own Build() is left.
+    [Fact]
+    public void TheTidalSessionBuildsItsStateByTheSignatureJavaHas()
+    {
+        var source = Source("TidalMediaSessionPlayer.cs");
+
+        Assert.Contains("\"()Landroidx/media3/common/SimpleBasePlayer$State;\"", source);
+        Assert.Contains("\"()Landroidx/media3/common/SimpleBasePlayer$MediaItemData;\"", source);
+        Assert.DoesNotContain("JavaCast<", source);
+        var state = source[source.IndexOf("State GetState()", StringComparison.Ordinal)..];
+        state = state[..state.IndexOf("HandlePrepare()", StringComparison.Ordinal)];
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(state, @"\.Build\(\)")); // the player's commands, whose binding is right
+    }
+
+    // What Java asks of the player can't throw across the JNI boundary, so it is asked once in C# first, where a failure
+    // is caught and logged and Score goes on without TIDAL.
+    [Fact]
+    public void TheTidalSessionsStateIsTriedBeforeJavaAsksForIt()
+    {
+        var source = Source("TidalMediaSessionPlayer.cs");
+
+        Assert.Contains("Rehearse();", Body(source, "public TidalMediaSessionPlayer("));
+        Assert.Contains("GetState()", Body(source, "private void Rehearse()"));
+    }
+
+    // TIDAL tells of a track ending or failing on a thread of its own, and Media3 refuses a player touched off its looper
+    // ("Player is accessed on the wrong thread"), so each was dropped: the queue never moved on and no failure showed.
+    [Fact]
+    public void WhatTidalTellsThePlayerIsHeardOnThePlayersOwnThread()
+    {
+        var constructor = Body(Source("TidalMediaSessionPlayer.cs"), "public TidalMediaSessionPlayer(");
+
+        foreach (var told in new[] { "TrackEnded", "StateChanged", "PlaybackError" })
+        {
+            Assert.Matches($@"bridge\.{told} \+= .*=> events\.Post\(", constructor);
+        }
+    }
+
+    private static string Body(string source, string member)
+    {
+        var body = source[source.IndexOf(member, StringComparison.Ordinal)..];
+        return body[..body.IndexOf("\n    }", StringComparison.Ordinal)];
+    }
+
+    private static string Source(string file) =>
+        File.ReadAllText(Path.Combine(RepoRoot(), "FocusPhone", "Score.Android", file));
+
     // Dagger in the binding project makes the generator emit MembersInjector classes that do not
     // compile (CS0535, the Flyleaf build on main). It belongs to the app that runs the player.
     [Fact]

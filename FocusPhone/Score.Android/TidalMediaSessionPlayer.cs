@@ -52,9 +52,29 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     {
         this.bridge = bridge;
         watchHandler = new Handler(applicationLooper);
-        bridge.TrackEnded += OnTrackEnded;
-        bridge.StateChanged += _ => InvalidateState();
-        bridge.PlaybackError += OnPlaybackError;
+        // TIDAL tells these on a thread of its own and Media3 refuses a player touched off its looper. A handler apart from
+        // the watch's, which StopWatching empties.
+        var events = new Handler(applicationLooper);
+        bridge.TrackEnded += () => events.Post(OnTrackEnded);
+        bridge.StateChanged += _ => events.Post(InvalidateState);
+        bridge.PlaybackError += (failure, code) => events.Post(() => OnPlaybackError(failure, code));
+        Rehearse();
+    }
+
+    // Both shapes of state, empty and with a track, built once in C# before Java asks: a throw here reaches the caller's
+    // catch and Score goes on without TIDAL, where one inside Java's own call takes the whole app down with no log line.
+    private void Rehearse()
+    {
+        _ = GetState();
+        item = new MediaItem.Builder().SetMediaId("rehearsal")!.Build();
+        try
+        {
+            _ = GetState();
+        }
+        finally
+        {
+            item = null;
+        }
     }
 
     /// <summary>The active item's media id, or null when nothing is loaded — used by
@@ -71,7 +91,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
 
         if (item is not { } activeItem)
         {
-            return builder.SetPlaybackState(BasePlayer.InterfaceConsts.StateIdle)!.Build()!.JavaCast<State>()!;
+            return BuildState(builder.SetPlaybackState(BasePlayer.InterfaceConsts.StateIdle)!);
         }
 
         if (playerError is not null)
@@ -91,15 +111,37 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         var durationUs = bridge.DurationSeconds is { } seconds
             ? (long)(seconds * 1_000_000)
             : global::AndroidX.Media3.Common.C.TimeUnset;
-        var itemData = new MediaItemData.Builder(activeItem.MediaId!)
+        var itemData = BuildItem(new MediaItemData.Builder(activeItem.MediaId!)
             .SetMediaItem(activeItem)!
-            .SetDurationUs(durationUs)!
-            .Build()!
-            .JavaCast<MediaItemData>()!;
+            .SetDurationUs(durationUs)!);
         builder.SetPlaylist(new List<MediaItemData> { itemData });
 
-        // Media3 1.5's binding types what a builder builds as a plain Java object.
-        return builder.Build()!.JavaCast<State>()!;
+        return BuildState(builder);
+    }
+
+    // Media3 1.5's binding looks for a build() returning Object, which neither builder has, so its own Build() throws
+    // NoSuchMethodError. These ask for the one Java has.
+    private static State BuildState(State.Builder builder) =>
+        Built<State>(builder, "()Landroidx/media3/common/SimpleBasePlayer$State;");
+
+    private static MediaItemData BuildItem(MediaItemData.Builder builder) =>
+        Built<MediaItemData>(builder, "()Landroidx/media3/common/SimpleBasePlayer$MediaItemData;");
+
+    private static T Built<T>(Java.Lang.Object builder, string signature) where T : class, IJavaObject
+    {
+        var type = JNIEnv.GetObjectClass(builder.Handle);
+        try
+        {
+            var build = JNIEnv.GetMethodID(type, "build", signature);
+            var built = JNIEnv.CallObjectMethod(builder.Handle, build);
+            GC.KeepAlive(builder);
+            return Java.Lang.Object.GetObject<T>(built, JniHandleOwnership.TransferLocalRef)
+                ?? throw new InvalidOperationException($"{typeof(T).Name}’s builder built nothing.");
+        }
+        finally
+        {
+            JNIEnv.DeleteLocalRef(type);
+        }
     }
 
     protected override IListenableFuture HandlePrepare()
