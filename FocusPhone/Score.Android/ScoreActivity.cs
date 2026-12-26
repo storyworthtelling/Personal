@@ -101,7 +101,11 @@ public class ScoreActivity : Activity
         var podcasts = new PodcastsArea(this, playback, progressStore);
         var sides = new QueueSides(
             () => musicLibrary.HasQueue, musicLibrary.ResumeQueue, () => podcasts.HasQueue, podcasts.ResumeQueue);
-        chart = new ChartPage(this, musicLibrary, playback) { TurnToPlaying = () => TurnTo(typeof(PlayingArea)) };
+        chart = new ChartPage(this, musicLibrary, playback) 
+        {
+            TurnToPlaying = () => TurnTo(typeof(PlayingArea)),
+            TurnToSettings = () => TurnTo(typeof(SettingsArea)),
+        };
         areas =
         [
             // Playing first: Score opens on it (owner's ruling, Dec 2026).
@@ -151,6 +155,7 @@ public class ScoreActivity : Activity
         // The TIDAL pairing, from this person's own vault. Only when this phone has
         // none — a phone that is signed in is already right, whatever the backup says.
         _ = new TidalAccountSync(this).RestoreAsync(CancellationToken.None);
+        _ = ChartSend.Pairing.RestoreFromVault();
         _ = musicLibrary.RevalidateSavedTidalTracksAsync();
 
         // The ten-day sweep. Here rather than on a schedule: it has nothing to do with

@@ -77,6 +77,15 @@ public static class AppIdentityTokens
     public const string IndexTextHex = "#475735";
     public const string IndexDeepHex = "#2F3C21";
 
+    // Score: teal-slate. The three tiers a printed page is signed with, the same as Tools/IconStudio's.
+    public const string ScoreGroundHex = "#93ABA5";
+    public const string ScoreMarkHex = "#436A61";
+    public const string ScoreDeepHex = "#263B36";
+
+    public static SKColor ScoreGround { get; } = SKColor.Parse(ScoreGroundHex);
+    public static SKColor ScoreMark { get; } = SKColor.Parse(ScoreMarkHex);
+    public static SKColor ScoreDeep { get; } = SKColor.Parse(ScoreDeepHex);
+
     public static SKColor IndexFill { get; } = SKColor.Parse(IndexFillHex);
     public static SKColor IndexGround { get; } = SKColor.Parse(IndexGroundHex);
     public static SKColor IndexMark { get; } = SKColor.Parse(IndexMarkHex);

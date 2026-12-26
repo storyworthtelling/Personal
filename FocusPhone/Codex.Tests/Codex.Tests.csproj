@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Codex.Domain\Codex.Domain.csproj" />
     <ProjectReference Include="..\Codex.Infrastructure\Codex.Infrastructure.csproj" />
+    <ProjectReference Include="..\Codex.ChartPaper\Codex.ChartPaper.csproj" />
     <!-- Test-only: the seam that keeps Codex's DesignTokens a faithful re-export of the shared
          P4 palette. Domain itself never references Paper (which carries SkiaSharp/PDFsharp). -->
     <ProjectReference Include="..\..\Storyworthtelling.Paper\Storyworthtelling.Paper.csproj" />
@@ -20,6 +21,8 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Moq" />
+    <PackageReference Include="PdfPig" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
     <PackageReference Include="coverlet.collector" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio">

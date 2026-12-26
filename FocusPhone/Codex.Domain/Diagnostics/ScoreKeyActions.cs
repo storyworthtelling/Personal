@@ -28,6 +28,9 @@ public static class ScoreKeyActions
     /// <summary>Diagnostics: testing whether TIDAL's own app plays behind Score.</summary>
     public const string TidalAppTest = "score.tidal-app-test";
 
+    /// <summary>A chart: sending the parts ticked to the reMarkable.</summary>
+    public const string SendChart = "score.send-chart";
+
     public static IReadOnlyList<string> All { get; } =
-        [TidalSignIn, Rescan, Play, MarkPlayed, DiscoveryPlaylist, SendLogsNow, TidalAppTest];
+        [TidalSignIn, Rescan, Play, MarkPlayed, DiscoveryPlaylist, SendLogsNow, TidalAppTest, SendChart];
 }

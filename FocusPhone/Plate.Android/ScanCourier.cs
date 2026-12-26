@@ -1,3 +1,4 @@
+using Codex.Tablet;
 using Android.App;
 using Codex.Domain.Diagnostics;
 using Codex.Domain.Plate;
@@ -73,7 +74,7 @@ public static class ScanCourier
     /// Tries everything due. Returns the places that took a scan this run, or nothing when another run is going.
     /// Never throws: each place's failure is settled into the book and said in the log.
     /// </summary>
-    public static async Task<IReadOnlyList<ScanLeg>> RunAsync(VoiceGoogleAccount account, PlateRemarkable remarkable)
+    public static async Task<IReadOnlyList<ScanLeg>> RunAsync(VoiceGoogleAccount account, TabletPairing remarkable)
     {
         if (!await OneRun.WaitAsync(0))
         {
@@ -129,9 +130,9 @@ public static class ScanCourier
     }
 
     private static async Task<(ScanSendProblem? Problem, string? Reason)> TryAsync(
-        OwedScan owed, VoiceGoogleAccount account, PlateRemarkable remarkable)
+        OwedScan owed, VoiceGoogleAccount account, TabletPairing remarkable)
     {
-        if (owed.Leg == ScanLeg.Remarkable && !PlateRemarkable.IsPaired)
+        if (owed.Leg == ScanLeg.Remarkable && !TabletPairing.IsPaired)
         {
             return (ScanSendProblem.NotPaired, null);
         }

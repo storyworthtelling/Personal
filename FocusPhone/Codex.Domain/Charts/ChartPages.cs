@@ -79,19 +79,19 @@ public static class ChartPages
 
     /// <summary>"A♭ · 92 beats a minute · 4/4", or "G, moved from A♭ · 92 beats a minute · 4/4". The alto's says the key it
     /// reads and the key the room hears: "F on the page, A♭ in the room · 92 beats a minute".</summary>
-    public static string Line(SongChart chart, ChartPart part = ChartPart.Piano)
-    {
-        if (part == ChartPart.AltoSax && chart.Grid.Steady)
-        {
-            return $"{chart.Key.Moved(Shift(chart, part)).Name} on the page, {chart.PlayedKey.Name} in the room · "
-                + $"{Quantities.Number((long)Math.Round(chart.Grid.BeatsPerMinute))} beats a minute";
-        }
+    public static string Line(SongChart chart, ChartPart part = ChartPart.Piano) =>
+        part == ChartPart.AltoSax && chart.Grid.Steady ? $"{KeyLine(chart, part)} · {Tempo(chart)}"
+        : $"{KeyLine(chart, chart.Grid.Steady ? part : ChartPart.Piano)} · {Beat(chart)}";
 
-        var key = chart.Moved == 0 ? chart.Key.Name : $"{chart.PlayedKey.Name}, moved from {chart.Key.Name}";
-        return chart.Grid.Steady
-            ? $"{key} · {Quantities.Number((long)Math.Round(chart.Grid.BeatsPerMinute))} beats a minute · {chart.Grid.BeatsInBar}/4"
-            : $"{key} · no steady beat, so the bars are a guide";
-    }
+    /// <summary>"92 beats a minute · 4/4", or that there was no beat to hear.</summary>
+    internal static string Beat(SongChart chart) =>
+        chart.Grid.Steady ? $"{Tempo(chart)} · {chart.Grid.BeatsInBar}/4" : "no steady beat, so the bars are a guide";
+
+    internal static string Tempo(SongChart chart) => $"{Quantities.Number((long)Math.Round(chart.Grid.BeatsPerMinute))} beats a minute";
+
+    internal static string KeyLine(SongChart chart, ChartPart part) =>
+        part == ChartPart.AltoSax ? $"{chart.Key.Moved(Shift(chart, part)).Name} on the page, {chart.PlayedKey.Name} in the room"
+        : chart.Moved == 0 ? chart.Key.Name : $"{chart.PlayedKey.Name}, moved from {chart.Key.Name}";
 
     /// <summary>Every chord the song uses, once, in the order they first come, as it is played now.</summary>
     public static IReadOnlyList<Chord> Used(SongChart chart) =>
