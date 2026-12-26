@@ -5,6 +5,7 @@ using Android.Text;
 using Android.Views;
 using Codex.Domain.Design;
 using Codex.Domain.Music;
+using Codex.Tablet;
 using Codex.Ui;
 using Codex.Ui.Voice;
 using Storyworthtelling.Time;
@@ -59,6 +60,7 @@ public sealed class SettingsArea : ScoreArea
             {
                 body.AddView(AccountRow());
                 body.AddView(StreamingRow());
+                TabletPairingRows.AddTo(body, ChartSend.Pairing, Invalidate, PaperTheme.Dp(Host, DesignTokens.Space.X3));
             }),
             new(SettingsAnatomy.Vault, null, body =>
             {

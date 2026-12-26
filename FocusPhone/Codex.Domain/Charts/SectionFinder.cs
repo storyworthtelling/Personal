@@ -76,7 +76,7 @@ public static class SectionFinder
         return lines;
     }
 
-    private static string Folded(string text) =>
+    internal static string Folded(string text) =>
         string.Join(' ', new string([.. text.Normalize(System.Text.NormalizationForm.FormD)
                 .Where(letter => CharUnicodeInfo.GetUnicodeCategory(letter) != UnicodeCategory.NonSpacingMark && letter is not ('’' or '\''))
                 .Select(letter => char.IsLetterOrDigit(letter) ? char.ToLowerInvariant(letter) : ' ')])

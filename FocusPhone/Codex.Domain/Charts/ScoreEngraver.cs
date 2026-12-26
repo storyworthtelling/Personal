@@ -85,6 +85,7 @@ public static class ScoreEngraver
     private const double HeadWidth = 1.18;
     private const double Clear = 0.35;
     private const double WordsApart = 0.7;
+    private const double WordOffLine = 0.35;
     private const double NamesApart = 0.6;
     private const double Tightest = 0.5;
     private const double Loosest = 1.7;
@@ -176,7 +177,7 @@ public static class ScoreEngraver
                 var here = Math.Max(room + column.Left, nameEnds + NamesApart is var name && column.Name is not null ? name : double.MinValue);
                 if (column.Word is not null)
                 {
-                    here = Math.Max(here, Math.Max(wordEnds + WordsApart, 0) + (column.WordWidth / 2) - (HeadWidth / 2));
+                    here = Math.Max(here, Math.Max(wordEnds + WordsApart, left + WordOffLine) + (column.WordWidth / 2) - (HeadWidth / 2));
                     wordEnds = here + (HeadWidth / 2) + (column.WordWidth / 2);
                 }
                 if (column.Name is not null)
@@ -187,7 +188,7 @@ public static class ScoreEngraver
                 room = Math.Max(here + column.Right + Clear, here + (column.Ideal * looseness));
             }
 
-            x = Math.Max(room, bar + 1 == until ? Math.Max(nameEnds, wordEnds) + Clear : Math.Max(wordEnds - 1, 0));
+            x = Math.Max(room, bar + 1 == until ? Math.Max(nameEnds, wordEnds) + Clear : Math.Max(wordEnds + WordOffLine, 0));
             placed.Add((left, x, at));
         }
         return new Spacing(from, lead, placed, x);

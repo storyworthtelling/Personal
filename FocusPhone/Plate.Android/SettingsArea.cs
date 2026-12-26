@@ -1,3 +1,4 @@
+using Codex.Tablet;
 using Storyworthtelling.Updates;
 using Storyworthtelling.Google.Android;
 using Android.Views;
@@ -26,7 +27,6 @@ public sealed class SettingsArea(PlateActivity host) : PlateArea(host)
     private readonly PlateActivity shell = host;
 
     private EditText? passphrase;
-    private EditText? pairingCode;
     private TextView? status;
 
     public override BinderArea Tab =>
@@ -79,27 +79,8 @@ public sealed class SettingsArea(PlateActivity host) : PlateArea(host)
                 + $"Package: {AppSigningInfo.PackageName}\nSigning fingerprint: {AppSigningInfo.Sha1Fingerprint()}"));
         }
 
-        // The tablet: on the screen only while the pairing needs doing (never paired, or the tablet turned it
-        // away). A working pairing is not on the screen at all (owner's ruling, audit W8.4b), and pairing
-        // health, not the token's presence, decides (audit 11 §11).
-        var pairing = Storyworthtelling.Remarkable.RemarkablePairingStatus.Describe(
-            PlateRemarkable.IsPaired,
-            HeadCredentialHealth.Store().Load().Get(Storyworthtelling.Remarkable.RemarkableCredentialId.Value),
-            "Not paired.");
-        if (pairing.NeedsPairing)
-        {
-            connections.AddView(Label("reMarkable", gap));
-            if (PlateRemarkable.IsPaired)
-            {
-                connections.AddView(PaperUi.Body(Host, pairing.Line));
-            }
-            connections.AddView(PaperUi.Secondary(Host,
-                "Open my.remarkable.com, choose to connect a device, and type the one-time code."));
-            pairingCode = PaperUi.MonoField(Host, "one-time code");
-            connections.AddView(pairingCode);
-            KeyConsoleLink.AddTo(connections, Storyworthtelling.Voice.Health.SharedCredentialIds.Remarkable);
-            connections.AddView(PaperUi.SecondaryButton(Host, pairing.Button, Pair));
-        }
+        // The tablet, on the screen only while the pairing needs doing (owner's ruling, audit W8.4b).
+        TabletPairingRows.AddTo(connections, shell.Remarkable, Invalidate, gap);
 
         status = PaperUi.Secondary(Host, "");
         status.Visibility = ViewStates.Gone;
@@ -156,30 +137,6 @@ public sealed class SettingsArea(PlateActivity host) : PlateArea(host)
         catch (Exception e)
         {
             ShowStatus($"Couldn’t sign in: {Storyworthtelling.Diagnostics.PlainError.Describe(e, "Google")}. If this build is new, see the setup note under Connections.");
-        }
-    }
-
-    private async void Pair()
-    {
-        var code = pairingCode?.Text?.Trim() ?? string.Empty;
-        if (code.Length == 0)
-        {
-            ShowStatus("Type the code from my.remarkable.com first.");
-            return;
-        }
-
-        ShowStatus("Pairing…");
-        try
-        {
-            await PlateRemarkable.Pair(code);
-            // Back it up so the other apps inherit the pairing — one pairing serves all of
-            // them, which is the whole reason the token lives in the vault.
-            await shell.Remarkable.PublishToVault();
-            Invalidate();
-        }
-        catch (Exception e)
-        {
-            ShowStatus($"That code was refused: {Storyworthtelling.Diagnostics.PlainError.Describe(e, "reMarkable")}");
         }
     }
 

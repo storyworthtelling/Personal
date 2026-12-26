@@ -7,6 +7,9 @@ on:
     paths:
       - 'FocusPhone/Plate.Android/**'
       - 'FocusPhone/Codex.Ui.Android/**'
+      - 'FocusPhone/Codex.Tablet.Android/**'
+      # Codex.Tests builds from it.
+      - 'FocusPhone/Codex.ChartPaper/**'
       - 'FocusPhone/Codex.Domain/**'
       - 'FocusPhone/Codex.Infrastructure/**'
       - 'FocusPhone/Codex.Tests/**'

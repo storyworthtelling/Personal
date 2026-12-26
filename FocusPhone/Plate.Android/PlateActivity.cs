@@ -1,3 +1,4 @@
+using Codex.Tablet;
 using Codex.Domain.Diagnostics;
 using Android.App;
 using Android.Content;
@@ -51,7 +52,7 @@ public partial class PlateActivity : AppCompatActivity
     public VoiceGoogleAccount Account { get; } = new();
 
     /// <summary>The tablet. Scan's third door, and the only one that is not another app.</summary>
-    public PlateRemarkable Remarkable { get; private set; } = null!;
+    public TabletPairing Remarkable { get; private set; } = null!;
 
     /// <summary>
     /// Where the Darkroom lives on disk. Areas ask it for files; the shell owns it. Named
@@ -95,7 +96,7 @@ public partial class PlateActivity : AppCompatActivity
         PaperTransitions.Apply(this);
 
         Camera = new PlateCamera(this);
-        Remarkable = new PlateRemarkable(Account);
+        Remarkable = new TabletPairing(Account.GetAccessToken, () => VoiceGoogleAccount.IsSignedIn, "Plate");
         DarkroomFiles = new DarkroomStore(this);
         room = DarkroomFiles.LoadSwept();
         areas =

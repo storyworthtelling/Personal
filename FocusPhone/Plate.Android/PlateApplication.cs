@@ -1,3 +1,4 @@
+using Codex.Tablet;
 using Codex.Ui.Voice;
 using Codex.Domain.Diagnostics;
 using Android.App;
@@ -29,6 +30,6 @@ public class PlateApplication : Application
             "Plate", "plate", PlateKeyActions.SendLogsNow,
             new VoiceGoogleAccount().GetAccessToken, () => VoiceGoogleAccount.IsSignedIn,
             // Plate keeps its own copy of the reMarkable token; the Claude key it reads from the vault.
-            LocalKeyValue: id => id == Storyworthtelling.Voice.Health.SharedCredentialIds.Remarkable ? PlateRemarkable.DeviceToken : null));
+            LocalKeyValue: id => id == Storyworthtelling.Voice.Health.SharedCredentialIds.Remarkable ? TabletPairing.DeviceToken : null));
     }
 }

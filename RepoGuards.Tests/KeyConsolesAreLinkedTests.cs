@@ -23,7 +23,7 @@ public class KeyConsolesAreLinkedTests
         { "FocusPhone/Flyleaf.Android/UnlockActivity.cs", "CredentialIds.GitHubUpdateToken" },
         { "FocusPhone/Score.Android/AppleMusicActivity.cs", "CredentialIds.AppleMusic" },
         { "FocusPhone/Score.Android/Tidal/TidalPairingActivity.cs", "CredentialIds.Tidal" },
-        { "FocusPhone/Plate.Android/SettingsArea.cs", "SharedCredentialIds.Remarkable" },
+        { "FocusPhone/Codex.Tablet.Android/TabletPairingRows.cs", "SharedCredentialIds.Remarkable" },
         { "Constitution/Constitution.Android/SettingsArea.cs", "SharedCredentialIds.Remarkable" },
     };
 

@@ -102,7 +102,11 @@ public class ScoreActivity : Activity
         var podcasts = new PodcastsArea(this, playback, progressStore);
         var sides = new QueueSides(
             () => musicLibrary.HasQueue, musicLibrary.ResumeQueue, () => podcasts.HasQueue, podcasts.ResumeQueue);
-        chart = new ChartPage(this, musicLibrary, playback) { TurnToPlaying = () => TurnTo(typeof(PlayingArea)) };
+        chart = new ChartPage(this, musicLibrary, playback) 
+        {
+            TurnToPlaying = () => TurnTo(typeof(PlayingArea)),
+            TurnToSettings = () => TurnTo(typeof(SettingsArea)),
+        };
         areas =
         [
             // Playing first: Score opens on it (owner's ruling, Dec 2026).
@@ -150,6 +154,7 @@ public class ScoreActivity : Activity
         musicLibrary.RestoreFolderFromVault();
 
         _ = CatchUpOnStreamingAsync(musicLibrary);
+        _ = ChartSend.Pairing.RestoreFromVault();
 
         // The ten-day sweep. Here rather than on a schedule: it has nothing to do with
         // what the app is doing, and a worker for it would be a worker that usually
@@ -492,6 +497,15 @@ public class ScoreActivity : Activity
         foreach (var area in areas)
         {
             area.OnActivityResult(requestCode, resultCode, data);
+        }
+    }
+
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Android.Content.PM.Permission[] grantResults)
+    {
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == ChartListening.PermissionCode)
+        {
+            chart.OnMicrophone(grantResults is [Android.Content.PM.Permission.Granted]);
         }
     }
 

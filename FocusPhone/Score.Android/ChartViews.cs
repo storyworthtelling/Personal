@@ -66,9 +66,8 @@ internal sealed class KeyboardView : View
 /// <summary>A guitar chord's diagram: six strings, four frets, a dot for each finger and the fret it starts at when that isn't the nut.</summary>
 internal sealed class FretView : View
 {
-    public const int WidthDp = 74;
-    public const int HeightDp = 84;
-    private const int FretsShown = 4;
+    public const int WidthDp = (int)FretDiagram.Width;
+    public const int HeightDp = (int)FretDiagram.Height;
 
     private readonly GuitarShape shape;
     private readonly float unit;
@@ -96,11 +95,10 @@ internal sealed class FretView : View
 
     protected override void OnDraw(Canvas canvas)
     {
-        // The board's own drawing, scaled to the view: strings across, frets down, room above for the open rings.
         var scale = Math.Min(Width / (WidthDp * unit), Height / (HeightDp * unit)) * unit;
-        var (left, top, across, down) = (13 * scale, 20 * scale, 10.8f * scale, 15 * scale);
-        var right = left + (5 * across);
-        for (var fret = 1; fret <= FretsShown; fret++)
+        var (left, top, across, down) = (FretDiagram.Left * scale, FretDiagram.Top * scale, FretDiagram.Across * scale, FretDiagram.Down * scale);
+        var (right, ring) = (left + (5 * across), FretDiagram.RingY * scale);
+        for (var fret = 1; fret <= FretDiagram.Frets; fret++)
         {
             canvas.DrawLine(left, top + (fret * down), right, top + (fret * down), line);
         }
@@ -113,21 +111,21 @@ internal sealed class FretView : View
         for (var at = 0; at < shape.Frets.Count; at++)
         {
             var x = left + (at * across);
-            canvas.DrawLine(x, top, x, top + (FretsShown * down), line);
+            canvas.DrawLine(x, top, x, top + (FretDiagram.Frets * down), line);
             var fret = shape.Frets[at];
             if (fret == GuitarShape.Muted)
             {
-                var arm = 3 * scale;
-                canvas.DrawLine(x - arm, (11 * scale) - arm, x + arm, (11 * scale) + arm, line);
-                canvas.DrawLine(x + arm, (11 * scale) - arm, x - arm, (11 * scale) + arm, line);
+                var arm = FretDiagram.Ring * scale;
+                canvas.DrawLine(x - arm, ring - arm, x + arm, ring + arm, line);
+                canvas.DrawLine(x + arm, ring - arm, x - arm, ring + arm, line);
             }
             else if (fret == 0)
             {
-                canvas.DrawCircle(x, 11 * scale, 3 * scale, line);
+                canvas.DrawCircle(x, ring, FretDiagram.Ring * scale, line);
             }
             else
             {
-                canvas.DrawCircle(x, top + ((fret - shape.TopFret + 0.5f) * down), 4.8f * scale, dot);
+                canvas.DrawCircle(x, FretDiagram.DotY(shape, fret) * scale, FretDiagram.Dot * scale, dot);
             }
         }
     }
@@ -174,33 +172,58 @@ internal sealed class BarRules(Context context, bool top, bool right, bool unsur
 #pragma warning restore CS0672
 }
 
-/// <summary>The song's loudness from end to end in pencil strokes.</summary>
+/// <summary>The song's loudness from end to end in pencil strokes, the room's own in rose, and dots for what is still to be
+/// heard.</summary>
 internal sealed class LoudnessView : View
 {
     public const int HeightDp = 68;
 
-    private readonly IReadOnlyList<float> strokes;
     private readonly Paint pencil = new(PaintFlags.AntiAlias);
+    private readonly Paint room = new(PaintFlags.AntiAlias);
+    private readonly Paint ahead = new(PaintFlags.AntiAlias) { Color = PaperTheme.Hairline };
+    private IReadOnlyList<RoomStroke> strokes;
+    private readonly int count;
 
-    public LoudnessView(Context context, IReadOnlyList<float> strokes, Color hue) : base(context)
+    public LoudnessView(Context context, IReadOnlyList<float> strokes, Color hue)
+        : this(context, [.. strokes.Select(height => new RoomStroke(height, false))], strokes.Count, hue)
     {
-        this.strokes = strokes;
+    }
+
+    /// <param name="count">How many strokes the whole song has.</param>
+    public LoudnessView(Context context, IReadOnlyList<RoomStroke> strokes, int count, Color hue) : base(context)
+    {
+        (this.strokes, this.count) = (strokes, count);
         var unit = context.Resources!.DisplayMetrics!.Density;
-        MaterialPainters.Pencil(pencil, hue, unit);
-        pencil.SetStyle(Paint.Style.Stroke);
-        pencil.StrokeWidth = 2.2f * unit;
-        pencil.StrokeCap = Paint.Cap.Round;
+        foreach (var (paint, color) in new[] { (pencil, hue), (room, PaperTheme.ProblemMark) })
+        {
+            MaterialPainters.Pencil(paint, color, unit);
+            paint.SetStyle(Paint.Style.Stroke);
+            paint.StrokeWidth = 2.2f * unit;
+            paint.StrokeCap = Paint.Cap.Round;
+        }
         ImportantForAccessibility = ImportantForAccessibility.No; // the words beside it say what matters
+    }
+
+    public void Show(IReadOnlyList<RoomStroke> heard)
+    {
+        strokes = heard;
+        Invalidate();
     }
 
     protected override void OnDraw(Canvas canvas)
     {
-        var step = (float)Width / Math.Max(1, strokes.Count);
+        var step = (float)Width / Math.Max(1, count);
         var most = (Height / 2f) - pencil.StrokeWidth;
-        for (var at = 0; at < strokes.Count; at++)
+        for (var at = 0; at < count; at++)
         {
-            var half = Math.Max(pencil.StrokeWidth, strokes[at] * most);
-            canvas.DrawLine((at + 0.5f) * step, (Height / 2f) - half, (at + 0.5f) * step, (Height / 2f) + half, pencil);
+            var x = (at + 0.5f) * step;
+            if (at >= strokes.Count)
+            {
+                canvas.DrawCircle(x, Height / 2f, pencil.StrokeWidth / 2, ahead);
+                continue;
+            }
+            var half = Math.Max(pencil.StrokeWidth, strokes[at].Height * most);
+            canvas.DrawLine(x, (Height / 2f) - half, x, (Height / 2f) + half, strokes[at].Loud ? room : pencil);
         }
     }
 }

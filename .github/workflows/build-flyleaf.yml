@@ -10,6 +10,8 @@ on:
       - 'FocusPhone/Codex.Tidal.Binding/**'
       - '.github/scripts/check-tidal-runtime.py'
       - 'FocusPhone/Codex.Ui.Android/**'
+      - 'FocusPhone/Codex.Tablet.Android/**'
+      - 'FocusPhone/Codex.ChartPaper/**'
       - 'FocusPhone/Codex.Domain/**'
       - 'Storyworthtelling.Diagnostics/**'
       - 'Storyworthtelling.Time/**'

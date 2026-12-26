@@ -9,6 +9,8 @@ on:
       - 'FocusPhone/gmbridge/**'
       - 'FocusPhone/Codex.GmBridge.Binding/**'
       - 'FocusPhone/Codex.Ui.Android/**'
+      # Codex.Tests builds from it.
+      - 'FocusPhone/Codex.ChartPaper/**'
       - 'FocusPhone/Codex.Domain/**'
       - 'FocusPhone/Codex.Infrastructure/**'
       - 'FocusPhone/Codex.Tests/**'

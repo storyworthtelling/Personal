@@ -10,26 +10,23 @@ using Storyworthtelling.Voice.Secrets;
 using Codex.Ui.Http;
 using Storyworthtelling.Voice.Health;
 
-namespace Plate;
+namespace Codex.Tablet;
 
 /// <summary>
-/// Plate's end of the reMarkable, and the only piece of a scan's life that does not go
-/// through another app on the phone.
+/// A native head's end of the reMarkable: Plate's scans and Score's charts.
 ///
-/// <para><b>The delivery goes to the account root</b>, not into a folder of Plate's own.
-/// That is a risk reduction rather than a simplification: the repo records the reMarkable
-/// v2 cloud path as reconstructed and not live-verified, and the folder/collection wire
-/// format especially so. The plain root upload is the one part of that library Foreword
-/// has actually exercised, so Plate depends on nothing else.</para>
+/// <para>The delivery goes to the account root: it is the one upload Foreword has actually exercised, where the folder
+/// wire format is reconstructed.</para>
 ///
-/// <para>The device token is the reset-survival credential — a one-time pairing that would
-/// otherwise have to be repeated on every wipe — so it lives in the shared vault and is
-/// restored from there, exactly as Foreword and Canonizer restore it. Pairing in any one
-/// of the three is enough for all of them.</para>
+/// <para>The device token is a one-time pairing that would otherwise be repeated after every wipe, so it lives in the shared
+/// vault and is restored from there. Pairing in any one app is enough for all of them.</para>
 /// </summary>
-public sealed class PlateRemarkable(VoiceGoogleAccount account)
+/// <param name="accessToken">The head's own Google token, for the vault.</param>
+/// <param name="signedIn">Whether there is a Google account to ask.</param>
+/// <param name="app">The head's name, as the vault's trail says it.</param>
+public sealed class TabletPairing(Func<Task<string>> accessToken, Func<bool> signedIn, string app)
 {
-    /// <summary>Plate's own copy of the paired token, refilled from the vault after a reset.</summary>
+    /// <summary>The head's own copy of the paired token, refilled from the vault after a reset.</summary>
     private const string PrefsName = "remarkable";
     private const string DeviceTokenKey = "deviceToken";
 
@@ -58,8 +55,7 @@ public sealed class PlateRemarkable(VoiceGoogleAccount account)
 
     /// <summary>
     /// Sends a finished PDF to the root of the paired tablet, streamed from its file with its length stated, so a long
-    /// scan is never held whole in memory (Phase 2, release 1). Throws rather than swallowing: the caller settles the
-    /// failure into the owed scans and the dog-ear says it.
+    /// scan is never held whole in memory (Phase 2, release 1). Throws rather than swallowing: the caller says the failure.
     /// </summary>
     public async Task DeliverToRoot(string title, Stream pdf, long length, CancellationToken cancellationToken = default)
     {
@@ -89,12 +85,12 @@ public sealed class PlateRemarkable(VoiceGoogleAccount account)
         try
         {
             var refused = HeadCredentialHealth.Store().Load().Get(RemarkableCredentialId.Value).Status == CredentialStatus.Failing;
-            if ((IsPaired && !refused) || !VaultPassphraseStore.IsSet || !VoiceGoogleAccount.IsSignedIn)
+            if ((IsPaired && !refused) || !VaultPassphraseStore.IsSet || !signedIn())
             {
                 return;
             }
 
-            var vault = new SecretsVaultAccess(account.GetAccessToken, "Plate");
+            var vault = new SecretsVaultAccess(accessToken, app);
             var result = await vault.Service.LoadAsync(CancellationToken.None);
             if (result.Status != SecretsVaultStatus.Loaded)
             {
@@ -123,12 +119,12 @@ public sealed class PlateRemarkable(VoiceGoogleAccount account)
     {
         try
         {
-            if (!IsPaired || !VaultPassphraseStore.IsSet || !VoiceGoogleAccount.IsSignedIn)
+            if (!IsPaired || !VaultPassphraseStore.IsSet || !signedIn())
             {
                 return;
             }
 
-            var vault = new SecretsVaultAccess(account.GetAccessToken, "Plate");
+            var vault = new SecretsVaultAccess(accessToken, app);
             await vault.Service.PublishAsync(
                 current => current with { Remarkable = new RemarkableSecrets(DeviceToken) },
                 CancellationToken.None);
