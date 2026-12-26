@@ -81,12 +81,4 @@ public class LyricsPageTests
         Assert.Null(LyricsPage.GoTo(LrcParser.Parse(null, "one\ntwo"), 1));
         Assert.Null(LyricsPage.GoTo(Song(), 99));
     }
-
-    [Fact]
-    public void TheWordsOpenOnANewSongOnlyWhenItHasThemAndTheyWereLastShown()
-    {
-        Assert.True(LyricsPage.OpensOnWords(rememberedWords: true, Song()));
-        Assert.False(LyricsPage.OpensOnWords(rememberedWords: false, Song()));
-        Assert.False(LyricsPage.OpensOnWords(rememberedWords: true, Lyrics.None));
-    }
 }

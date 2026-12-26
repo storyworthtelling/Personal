@@ -140,6 +140,19 @@ public static class ChartPages
         return moved == 0 ? "The same key as the recording" : $"{steps} {(moved > 0 ? "up" : "down")} from the recording";
     }
 
+    /// <summary>The chart to play along with the recording from, which can't be moved: in its own key, with the capo that
+    /// is easiest there.</summary>
+    public static SongChart AsRecorded(SongChart chart) => chart.Moved == 0 ? chart : chart with { Moved = 0, Capo = null };
+
+    public const string FollowAlong = "Follow along";
+    public const string Now = "Now";
+    public const string NowAsRecorded = "Now, in the recording’s key";
+    public const string FirstChord = "First chord";
+    public const string NoChord = "No chord";
+
+    /// <summary>Over written music that was moved, while the song plays.</summary>
+    public const string WrittenAsRecorded = "In the recording’s key while it plays";
+
     /// <summary>What Score has to say about a chord, on its card.</summary>
     public static string Heard(PlacedChord chord, string name) =>
         chord.Yours ? $"You put in {name}"

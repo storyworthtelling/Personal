@@ -2,6 +2,7 @@ using Android.App;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
+using AndroidX.Media3.Common;
 using Codex.Domain.Charts;
 using Codex.Domain.Design;
 using Codex.Domain.Music;
@@ -31,6 +32,7 @@ public sealed class ChartPage
     private readonly ILyricsSource lyrics = new LrcLibClient(HeadHttp.Shared);
     private readonly Handler handler = new(Looper.MainLooper!);
     private readonly ChartListening listening;
+    private readonly SongClock beat;
 
     private Track? track;
     private SongChart? chart;
@@ -57,6 +59,7 @@ public sealed class ChartPage
         this.library = library;
         this.playback = playback;
         listening = new ChartListening(host, library, playback);
+        beat = new SongClock(playback, FollowSheet);
         listening.Changed += () => Changed?.Invoke();
         listening.Ticked += ShowHeard;
         listening.Ready += (song, heard) => ChartJob.Start(host, library.Charts, song, heard);
@@ -70,6 +73,9 @@ public sealed class ChartPage
 
     /// <summary>Turns the binder to Settings, where the reMarkable is paired.</summary>
     public Action? TurnToSettings { get; set; }
+
+    /// <summary>Turns Playing's clipping to its chords, for a part that is followed there.</summary>
+    public Action? ShowChords { get; set; }
 
     public bool IsOpen => track is not null;
 
@@ -86,7 +92,7 @@ public sealed class ChartPage
     private string from = string.Empty;
 
     public string? HeaderLine => chart is { } made
-        ? onPianoScore ? ChartPages.PianoScoreLine(track!.DisplayTitle) : ChartPages.Line(made, PartOf(made))
+        ? onPianoScore ? ChartPages.PianoScoreLine(track!.DisplayTitle) : ChartPages.Line(Written(made), PartOf(made))
         : IsListening ? listening.Now switch
         {
             ChartListening.Phase.Asking => ListeningWords.SongFinished,
@@ -168,6 +174,14 @@ public sealed class ChartPage
             return true;
         }
 
+        var back = leave;
+        Close();
+        back?.Invoke();
+        return true;
+    }
+
+    private void Close()
+    {
         passage++;
         listening.PutAway();
         if (ChartJob.Current is { Problem: not null })
@@ -179,10 +193,9 @@ public sealed class ChartPage
         chart = null;
         written = null;
         scroll = null;
-        var back = leave;
+        sheet = null;
         leave = null;
-        back?.Invoke();
-        return true;
+        onPianoScore = false;
     }
 
     public void Resume(FrameLayout page)
@@ -192,6 +205,7 @@ public sealed class ChartPage
         ChartJob.Changed += OnJob;
         ChartSend.Changed -= OnSend;
         ChartSend.Changed += OnSend;
+        beat.Go();
         OnJob();
         OnSend();
     }
@@ -199,6 +213,7 @@ public sealed class ChartPage
     public void Pause()
     {
         listening.Left();
+        beat.Hold();
         ChartJob.Changed -= OnJob;
         ChartSend.Changed -= OnSend;
     }
@@ -278,7 +293,7 @@ public sealed class ChartPage
 
     public View BuildView(FrameLayout page, BinderArea area)
     {
-        (overlay, tab) = (page, area);
+        (overlay, tab, sheet, drawnPlaying) = (page, area, null, IsPlayingHere);
         var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
         var gap = PaperTheme.Dp(host, DesignTokens.Space.X1);
         column.SetPadding(gap, 0, gap, PaperTheme.Dp(host, DesignTokens.Space.X6));
@@ -344,11 +359,12 @@ public sealed class ChartPage
     }
 
     // A part engraved on a sheet of its own.
-    private PastedSheet Sheet(SongChart made, ChartPart part, string? heading, float space)
+    private PastedSheet Sheet(SongChart kept, ChartPart part, string? heading, float space)
     {
-        if (written is not { } kept || kept.Chart != made || kept.Words != words || kept.Part != part)
+        var made = Written(kept);
+        if (written is not { } set || set.Chart != made || set.Words != words || set.Part != part)
         {
-            written = kept = (made, words, part, part switch
+            written = set = (made, words, part, part switch
             {
                 ChartPart.Bass => ScoreParts.Bass(made),
                 ChartPart.AltoSax => ScoreParts.Alto(made),
@@ -356,14 +372,91 @@ public sealed class ChartPage
             });
         }
 
-        var sheet = new PastedSheet(host, 0);
+        var pasted = new PastedSheet(host, 0);
         if (heading is not null)
         {
-            sheet.AddView(PaperUi.Heading(host, heading));
+            pasted.AddView(PaperUi.Heading(host, heading));
         }
-        sheet.AddView(new ScoreSheet(host, kept.Score, space), new LinearLayout.LayoutParams(
+        if (made != kept)
+        {
+            pasted.AddView(PaperUi.Secondary(host, ChartPages.WrittenAsRecorded));
+        }
+        sheet = new ScoreSheet(host, set.Score, space, tab.Hue);
+        pasted.AddView(sheet, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
-        return sheet;
+        beat.Follow(sheet);
+        return pasted;
+    }
+
+    // ---- Following along (boards 5 and 9 to 11) ----
+
+    private ScoreSheet? sheet;
+    private bool drawnPlaying;
+
+    private bool IsEngraved(SongChart made) => onPianoScore || PartOf(made) is ChartPart.Bass or ChartPart.AltoSax;
+
+    private bool IsThisSongOn => track is { } song && playback.CurrentMediaId == song.Id;
+
+    // Asked of what the player was told rather than what it is doing, so a moment's loading doesn't turn the page over and back.
+    private bool IsPlayingHere => IsThisSongOn && playback.Controller is
+    {
+        PlayWhenReady: true, PlaybackState: BasePlayer.InterfaceConsts.StateReady or BasePlayer.InterfaceConsts.StateBuffering,
+    };
+
+    /// <summary>The chart an engraved part is written from: in the recording's own key while it plays, since that can't be moved.</summary>
+    private SongChart Written(SongChart made) => IsEngraved(made) && IsPlayingHere ? ChartPages.AsRecorded(made) : made;
+
+    // The band goes to the bar being played, and the page to the line it is on.
+    private void FollowSheet(double time)
+    {
+        if (sheet is not { Height: > 0 } music || chart is not { } made)
+        {
+            return;
+        }
+
+        if (drawnPlaying != IsPlayingHere)
+        {
+            keepPlace = true;
+            Changed?.Invoke();
+            return;
+        }
+
+        var at = IsThisSongOn ? made.Grid.BeatAt(time) : -1;
+        if (music.Follow(at < 0 ? -1 : at / made.Grid.BeatsInBar) is { } line && scroll is { } page && drawnPlaying)
+        {
+            using var box = new Android.Graphics.Rect(0, 0, line.Width, line.Height);
+            page.OffsetDescendantRectToMyCoords(line, box);
+            page.SmoothScrollTo(0, Math.Max(0, box.Top - (page.Height / 3)));
+        }
+    }
+
+    /// <summary>Plays the song with the page following it: the written parts here, the chords on Playing.</summary>
+    private void StartFollowing()
+    {
+        var song = track!;
+        passage++; // a bar being heard would stop it at the bar's end
+        if (!IsThisSongOn)
+        {
+            library.PlayPassage(song, TimeSpan.Zero);
+        }
+        else if (playback.Controller is { } controller)
+        {
+            if (controller.PlaybackState == BasePlayer.InterfaceConsts.StateEnded)
+            {
+                controller.SeekTo(0);
+            }
+            controller.Play();
+        }
+
+        if (IsEngraved(chart!))
+        {
+            return; // the clock sees it start, and draws the page again
+        }
+
+        Close();
+        ShowChords?.Invoke();
+        TurnToPlaying?.Invoke();
+        Changed?.Invoke();
     }
 
     public View? BuildBottomBar()
@@ -413,13 +506,15 @@ public sealed class ChartPage
         var sent = ChartSend.Current is { } last && last.Track.Id == track!.Id ? last : null;
         var send = PaperUi.SecondaryButton(host, TabletPages.Send, AskWhichParts);
         send.Enabled = sent is not { Sending: true };
-        var bar = !onPianoScore && PartOf(made) == ChartPart.Piano
-            ? PaperUi.BottomBar(host, send, PaperUi.PrimaryButton(host, ChartPages.PianoScore, () =>
+        var engraved = IsEngraved(made);
+        var bar = PaperUi.BottomBar(host, send,
+            !engraved && PartOf(made) == ChartPart.Piano ? PaperUi.PrimaryButton(host, ChartPages.PianoScore, () =>
             {
                 onPianoScore = true;
                 Changed?.Invoke();
-            }))
-            : PaperUi.BottomBar(host, send);
+            })
+            : engraved && drawnPlaying ? PaperUi.PrimaryButton(host, "Pause", () => playback.Controller?.Pause())
+            : PaperUi.PrimaryButton(host, ChartPages.FollowAlong, StartFollowing));
         if (sent is null)
         {
             return bar;

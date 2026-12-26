@@ -44,6 +44,8 @@ public readonly record struct DrawnBar(int Bar, double Left, double Right);
 /// One line of a score, placed. Every measure is in spaces between two lines of the staff, from the line's top left corner.
 /// </summary>
 /// <param name="Scale">Less than one for a bar too full for the width, which is drawn smaller to fit.</param>
+/// <param name="StavesFrom">The top line of the first staff.</param>
+/// <param name="StavesUntil">The bottom line of the last.</param>
 public sealed record ScoreSystem(
     int From,
     int Until,
@@ -55,7 +57,18 @@ public sealed record ScoreSystem(
     IReadOnlyList<DrawnBeam> Beams,
     IReadOnlyList<DrawnTie> Ties,
     IReadOnlyList<DrawnWord> Words,
-    IReadOnlyList<DrawnBar> Bars);
+    IReadOnlyList<DrawnBar> Bars,
+    double StavesFrom,
+    double StavesUntil)
+{
+    private const double BandOver = 2.2;
+
+    /// <summary>The band behind one of its bars as the song reaches it, at the size the line is drawn, or null for a bar on
+    /// another line.</summary>
+    public (double Left, double Top, double Right, double Bottom)? BandOf(int bar) =>
+        bar < From || bar >= Until ? null
+        : (Bars[bar - From].Left * Scale, Math.Max(0, StavesFrom - BandOver) * Scale, Bars[bar - From].Right * Scale, Math.Min(Height, StavesUntil + BandOver) * Scale);
+}
 
 /// <summary>
 /// Sets a written score in lines of a given width: spaces the notes by how long they last, keeps every head, accidental,
@@ -353,7 +366,7 @@ public static class ScoreEngraver
             }
 
             return new ScoreSystem(spacing.From, until, width, y + 0.4, scale, signs, lines, beams, ties, words,
-                [.. spacing.Bars.Select((bar, at) => new DrawnBar(spacing.From + at, bar.Left, bar.Right))]);
+                [.. spacing.Bars.Select((bar, at) => new DrawnBar(spacing.From + at, bar.Left, bar.Right))], first, last);
         }
 
         private void Move((int Signs, int Lines, int Beams, int Ties, int Words) from, double by)

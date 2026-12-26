@@ -39,6 +39,12 @@ public static class LyricsPage
             return LyricLook.Plain;
         }
 
+        return Look(index, lit);
+    }
+
+    /// <summary>The same for any list the band moves down.</summary>
+    public static LyricLook Look(int index, int lit)
+    {
         if (index == lit)
         {
             return LyricLook.Now;
@@ -62,7 +68,4 @@ public static class LyricsPage
     /// <summary>Where a tap on a line goes, or null for untimed words.</summary>
     public static TimeSpan? GoTo(Lyrics lyrics, int index) =>
         lyrics.Timed && index >= 0 && index < lyrics.Lines.Count ? lyrics.Lines[index].At : null;
-
-    /// <summary>Whether a new song turns over to its words once they arrive.</summary>
-    public static bool OpensOnWords(bool rememberedWords, Lyrics lyrics) => rememberedWords && !lyrics.IsEmpty;
 }
