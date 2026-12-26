@@ -13,6 +13,7 @@ public static class SignInFlowKinds
     public const string GoogleDeviceAccount = "google-device-account";
     public const string TidalPkce = "tidal-pkce";
     public const string TidalDevice = "tidal-device";
+    public const string AppleMusic = "apple-music";
     public const string PlaidHostedLink = "plaid-hosted-link";
     public const string RemarkablePairing = "remarkable-pairing";
     public const string SleepNumber = "sleep-number";
@@ -28,6 +29,7 @@ public static class SignInBrowserPaths
     public const string CustomTab = "custom tab";
     public const string ChromeByPackage = "chrome by package";
     public const string RestrictedBrowser = "flyleaf restricted browser";
+    public const string InApp = "the service's own page inside the app";
     public const string None = "none";
 }
 

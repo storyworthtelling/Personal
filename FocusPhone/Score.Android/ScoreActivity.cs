@@ -38,12 +38,13 @@ public class ScoreActivity : Activity
     private readonly DeviceAccountTokenProvider musicTokens = new();
     private BackCallback? backCallback;
 
-    // The fold that says a TIDAL start was given up (ScorePlayback.TidalReachable).
-    private const string TidalNoticeKey = "tidal-unavailable"; // not copy: a notice key
+    // The fold that says a streaming start was given up (ScorePlayback.StreamReachable).
+    private const string StreamNoticeKey = "stream-unavailable"; // not copy: a notice key
 
     private ScorePlayback playback = null!;
     private ListeningLog listening = null!;
     private MusicLibrary? radioLibrary;
+    private bool signedInToStreaming;
 
     private ScoreArea[] areas = [];
     private int activeIndex;
@@ -132,26 +133,23 @@ public class ScoreActivity : Activity
             musicTokens.GetAccessToken, "Score", Path.Combine(FilesDir!.AbsolutePath, "voice-seats.json"));
         rescanOutcomeStore = new RescanOutcomeStore(this);
         SetContentView(BuildLayout());
-        playback.TidalReachable += reachable => DogEar.SetNotice(this, pageOverlay, TidalNoticeKey, reachable
+        playback.StreamReachable += reachable => DogEar.SetNotice(this, pageOverlay, StreamNoticeKey, reachable
             ? null
             : new DogEar.Notice(
-                "TIDAL didn’t start.",
-                "Score couldn’t reach TIDAL to play that. Check you’re online and signed in to TIDAL in Settings, then try again.",
+                $"{StreamingService.Current.Name} didn’t start.",
+                $"Score couldn’t reach {StreamingService.Current.Name} to play that. Check you’re online and signed in to it in Settings, then try again.",
                 DogEar.Hues.Problem));
-        playback.TidalFailed += failure =>
+        playback.StreamFailed += failure =>
         {
-            var (title, body) = TidalFailures.Notice(failure);
-            DogEar.SetNotice(this, pageOverlay, TidalNoticeKey, new DogEar.Notice(title, body, DogEar.Hues.Problem));
+            var (title, body) = StreamFailures.Notice(failure, StreamingService.Current.Name);
+            DogEar.SetNotice(this, pageOverlay, StreamNoticeKey, new DogEar.Notice(title, body, DogEar.Hues.Problem));
         };
-        TidalMediaSessionPlayer.PreviewPlayed += SayPreview;
+        StreamSessionPlayer.PreviewPlayed += SayPreview;
         playback.Connect();
         ShowGreetingAsync();
         musicLibrary.RestoreFolderFromVault();
 
-        // The TIDAL pairing, from this person's own vault. Only when this phone has
-        // none — a phone that is signed in is already right, whatever the backup says.
-        _ = new TidalAccountSync(this).RestoreAsync(CancellationToken.None);
-        _ = musicLibrary.RevalidateSavedTidalTracksAsync();
+        _ = CatchUpOnStreamingAsync(musicLibrary);
 
         // The ten-day sweep. Here rather than on a schedule: it has nothing to do with
         // what the app is doing, and a worker for it would be a worker that usually
@@ -301,6 +299,14 @@ public class ScoreActivity : Activity
             area.Resume();
         }
 
+        // Back from signing in: the saved songs are looked for now, not at the next launch.
+        var signedIn = StreamingService.Current.IsSignedIn(this);
+        if (signedIn && !signedInToStreaming && radioLibrary is { } library)
+        {
+            _ = library.CatchUpOnSavedTracksAsync();
+        }
+
+        signedInToStreaming = signedIn;
         ApplyPendingArea();
     }
 
@@ -342,16 +348,33 @@ public class ScoreActivity : Activity
             OnBackInvokedDispatcher?.UnregisterOnBackInvokedCallback(backCallback);
         }
 
-        TidalMediaSessionPlayer.PreviewPlayed -= SayPreview;
+        StreamSessionPlayer.PreviewPlayed -= SayPreview;
         playback.Release();
         base.OnDestroy();
     }
 
-    // TIDAL is playing a clip from inside the song, which otherwise just sounds like a song started partway through.
-    private void SayPreview(TidalPreview preview)
+    // The sign-in from this person's own vault, only when this phone has none (one that is signed in is already right,
+    // whatever the backup says); then the saved songs.
+    private async Task CatchUpOnStreamingAsync(MusicLibrary library)
     {
-        var (title, body) = TidalPreviews.Notice(preview);
-        DogEar.SetNotice(this, pageOverlay, TidalNoticeKey, new DogEar.Notice(title, body, DogEar.Hues.Problem));
+        try
+        {
+            await StreamingService.Current.RestoreAsync(this, CancellationToken.None);
+        }
+        catch (Exception failure)
+        {
+            HeadLog.Quiet("Music", $"The {StreamingService.Current.Name} sign-in wasn’t restored", failure);
+        }
+
+        signedInToStreaming = StreamingService.Current.IsSignedIn(this);
+        await library.CatchUpOnSavedTracksAsync();
+    }
+
+    // The service is playing a clip from inside the song, which otherwise just sounds like a song started partway through.
+    private void SayPreview(StreamPreview preview)
+    {
+        var (title, body) = StreamPreviews.Notice(preview, StreamingService.Current.Name);
+        DogEar.SetNotice(this, pageOverlay, StreamNoticeKey, new DogEar.Notice(title, body, DogEar.Hues.Problem));
     }
 
     public override void OnBackPressed()

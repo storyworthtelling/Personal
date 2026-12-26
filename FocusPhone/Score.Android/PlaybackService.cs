@@ -26,12 +26,12 @@ namespace Score;
 /// ExoPlayer setting not reachable through MediaController) is toggled via an
 /// Intent from the activity.
 ///
-/// Also hosts a second, independent <see cref="MediaLibrarySession"/> for TIDAL
-/// streams, wrapping <see cref="TidalMediaSessionPlayer"/> instead of ExoPlayer — see
+/// Also hosts a second, independent <see cref="MediaLibrarySession"/> for the streaming
+/// service's songs, wrapping <see cref="StreamSessionPlayer"/> instead of ExoPlayer — see
 /// the design note above <see cref="DriveSessionId"/>. <c>MediaLibraryService</c>'s
 /// covariant <c>OnGetSession</c> override requires returning a
 /// <c>MediaLibrarySession</c> specifically (not a plain <c>MediaSession</c>), which is
-/// why the TIDAL side is a second <c>MediaLibrarySession</c> too rather than a lighter
+/// why the streaming side is a second <c>MediaLibrarySession</c> too rather than a lighter
 /// plain session — this single service can only ever hand back that one type.
 /// </summary>
 [Service(
@@ -43,20 +43,17 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
 {
     private const long RecordIntervalMs = 10_000;
 
-    // Score's media-id prefix for a TIDAL track (TidalCatalogClient), the test ScorePlayback makes too.
-    private const string TidalIdPrefix = "tidal:";  // not copy: a media-id prefix
-
     /// <summary>The connection-hint value (see <see cref="ConnectionHintSessionKey"/>) and
     /// <see cref="AudioPlaybackCommands.ExtraSessionId"/> value naming the Drive/podcast session.</summary>
     public const string DriveSessionId = "drive";
 
     /// <summary>The connection-hint value and <see cref="AudioPlaybackCommands.ExtraSessionId"/>
-    /// value naming the TIDAL session.</summary>
-    public const string TidalSessionId = "tidal";
+    /// value naming the streaming session.</summary>
+    public const string StreamSessionId = "stream";
 
     /// <summary>
     /// The <c>MediaController.Builder.SetConnectionHints</c> key <see cref="ScorePlayback"/> sets
-    /// to <see cref="DriveSessionId"/> or <see cref="TidalSessionId"/> to reach a specific one of
+    /// to <see cref="DriveSessionId"/> or <see cref="StreamSessionId"/> to reach a specific one of
     /// this service's two sessions — an ordinary <c>SessionToken(context, componentName)</c> only
     /// names the service, not which of several sessions inside it a controller wants, so
     /// <see cref="OnGetSession"/> reads this out of <c>ControllerInfo.ConnectionHints</c> instead.
@@ -68,10 +65,9 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
     private const string ConnectionHintSessionKey = "score.session";
 
     private MediaLibrarySession? driveMediaSession;
-    private MediaLibrarySession? tidalMediaSession;
-    private TidalPlaybackBridge? tidalBridge;
+    private MediaLibrarySession? streamMediaSession;
     private MediaBrowseTree? browseTree;
-    private Task? tidalBuild;
+    private Task? streamBuild;
     private IExoPlayer? player;
     private PlaybackProgressStore? progressStore;
     private PlaybackProgressBook book = new();
@@ -93,7 +89,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
     private float loudnessVolume = 1f;
 
     // Which session OnGetSession hands back to a controller that connects without naming one —
-    // see ConnectionHintSessionKey. Defaults to Drive: until something has actually started TIDAL
+    // see ConnectionHintSessionKey. Defaults to Drive: until something has actually started streaming
     // playback, the lockscreen/Bluetooth/Auto should see the session that might have something in
     // it, not the one that provably doesn't yet.
     private string activeSessionId = DriveSessionId;
@@ -151,70 +147,52 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         deviceAudio.Start(handler);
         handler.PostDelayed(recorder, RecordIntervalMs);
 
-        // Best-effort, off the main thread, matching MusicLibrary.RestoreFolderFromVault: there is
-        // no stored TIDAL account today (no pairing screen has ever produced one — see
-        // TidalAccountStore), so this quietly leaves tidalMediaSession null and the service behaves
-        // exactly as it did before tonight.
+        // Best-effort, off the main thread, matching MusicLibrary.RestoreFolderFromVault: with nobody signed in this
+        // quietly leaves streamMediaSession null, and the owner's files and podcasts play as they always did.
         browseTree = tree;
-        EnsureTidalSession();
+        EnsureStreamSession();
     }
 
     /// <summary>
-    /// Starts building the TIDAL session unless it exists or a build is already running. Called
-    /// at creation and again whenever Score asks for the TIDAL session before it exists — the
+    /// Starts building the streaming session unless it exists or a build is already running. Called
+    /// at creation and again whenever Score asks for the streaming session before it exists — the
     /// first build can fail for a reason that has since cleared (no network at the moment the
-    /// service started, or no TIDAL sign-in yet: signing in does not restart this service).
+    /// service started, or no sign-in yet: signing in does not restart this service).
     /// Main thread only, like everything else that touches the session fields.
     /// </summary>
-    private void EnsureTidalSession()
+    private void EnsureStreamSession()
     {
         // A Player that failed to construct fails the same way again in this process (and used to leak
         // its cache's folder lock doing it), so it is not asked for twice.
-        if (tidalMediaSession is not null || tidalBuild is { IsCompleted: false } || browseTree is not { } tree
-            || TidalPlayerFactory.GaveUp)
+        if (streamMediaSession is not null || streamBuild is { IsCompleted: false } || browseTree is not { } tree
+            || !StreamingService.Current.CanPlay)
         {
             return;
         }
 
-        tidalBuild = Task.Run(() => BuildTidalSessionAsync(tree));
+        streamBuild = Task.Run(() => BuildStreamSessionAsync(tree));
     }
 
     /// <summary>
-    /// Builds the second session, if there is a TIDAL account to build it for. Every step degrades
-    /// quietly (log and return) rather than throwing, the same rule every other vault-backed feature
-    /// in this app follows — a missing account, an unreachable vault, or a rejected refresh token are
-    /// all "not signed in today", not errors.
+    /// Builds the second session, if somebody is signed in to the streaming service. Every step degrades quietly (log and
+    /// return) rather than throwing, the same rule every other vault-backed feature in this app follows: a missing account,
+    /// an unreachable vault or a refused token are all "not signed in today", not errors.
     /// </summary>
-    private async Task BuildTidalSessionAsync(MediaBrowseTree tree)
+    private async Task BuildStreamSessionAsync(MediaBrowseTree tree)
     {
-        const string logTag = "PlaybackService.Tidal";
+        const string logTag = "PlaybackService.Stream";
         try
         {
-            var account = new TidalAccountStore(this).Load();
-            if (account is null)
+            var service = StreamingService.Current;
+            if (!service.IsSignedIn(this))
             {
-                Android.Util.Log.Debug(logTag, "No stored TIDAL account; skipping the TIDAL session.");
+                Android.Util.Log.Debug(logTag, "Nobody is signed in; skipping the streaming session.");
                 return;
             }
 
-            // Called by TidalCredentialsProvider each time the SDK asks for fresh credentials, not just
-            // once here — TidalAccessTokenProvider refreshes on demand over the Player's lifetime, the
-            // same contract ICredentialsProvider.GetCredentials documents.
-            var tokenProvider = new TidalAccessTokenProvider(this);
-            var probe = await tokenProvider.RefreshAsync(CancellationToken.None);
-            if (probe.Status != TidalTokenPollStatus.Success)
+            if (await service.PrepareAsync(Application!, CancellationToken.None) is not { } build)
             {
-                HeadLog.Warn(logTag, $"Stored TIDAL refresh token did not exchange (status={probe.Status}); " +
-                    "skipping the TIDAL session.");
-                return;
-            }
-
-            var credentialsProvider = new TidalCredentialsProvider(fresh => tokenProvider.RefreshAsync(CancellationToken.None, fresh));
-            var tidalPlayer = TidalPlayerFactory.Create(Application!, credentialsProvider, appVersion: "1.0.0");
-            if (tidalPlayer is null)
-            {
-                AudioDiagnostics.LogWarning(logTag, "TidalPlayerFactory.Create returned null; skipping the TIDAL session.");
-                return;
+                return; // the service has said why
             }
 
             // Session/player construction has to happen on the application looper's thread — everything
@@ -226,17 +204,15 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
             {
                 try
                 {
-                    var bridge = new TidalPlaybackBridge(tidalPlayer);
-                    var sessionPlayer = new TidalMediaSessionPlayer(Looper.MainLooper!, bridge);
-                    tidalBridge = bridge;
-                    tidalMediaSession = new MediaLibrarySession.Builder(this, sessionPlayer, new LibraryCallback(tree))
-                        .SetId(TidalSessionId)!
+                    var sessionPlayer = new StreamSessionPlayer(Looper.MainLooper!, build());
+                    streamMediaSession = new MediaLibrarySession.Builder(this, sessionPlayer, new LibraryCallback(tree))
+                        .SetId(StreamSessionId)!
                         .Build();
-                    Android.Util.Log.Debug(logTag, "TIDAL session built.");
+                    Android.Util.Log.Debug(logTag, "Streaming session built.");
                 }
                 catch (Exception e)
                 {
-                    AudioDiagnostics.LogWarning(logTag, $"Building the TIDAL session threw: {e}");
+                    AudioDiagnostics.LogWarning(logTag, $"Building the streaming session threw: {e}");
                 }
                 finally
                 {
@@ -249,10 +225,10 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         {
             // Nothing awaits this task, so a throw here (the token refresh offline, its host not resolving)
             // went unobserved and was recorded as a crash. One line instead; the task then completes, which
-            // is what leaves EnsureTidalSession free to build again the next time Score asks for the session
+            // is what leaves EnsureStreamSession free to build again the next time Score asks for the session
             // (clearing the field from here could race a build already started after it).
-            HeadLog.Warn(logTag, "TIDAL session not built: "
-                + Storyworthtelling.Diagnostics.PlainError.Describe(e, "TIDAL"));
+            HeadLog.Warn(logTag, "Streaming session not built: "
+                + Storyworthtelling.Diagnostics.PlainError.Describe(e, StreamingService.Current.Name));
         }
     }
 
@@ -321,31 +297,31 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         ResolveSession(controllerInfo);
 
     // See ConnectionHintSessionKey: a controller that didn't ask gets whichever source is actually
-    // active (Drive while the TIDAL session is not built yet).
+    // active (Drive while the streaming session is not built yet).
     //
-    // A controller that asked for TIDAL by name is refused (null) until the TIDAL session exists,
+    // A controller that asked for the streaming session is refused (null) until it exists,
     // and its asking starts a build. It used to be handed the Drive session instead, which is how
     // Play on a Discover pick "opened the bar but never played": Score connects both controllers
-    // the moment it opens, the TIDAL session takes a network token refresh to build, so on a cold
-    // start Score's "TIDAL" controller was bound to the Drive ExoPlayer for the rest of the run —
-    // and ExoPlayer cannot play a "tidal:" id, so the bar showed the track's name and nothing
-    // played. Refused, ScorePlayback knows it has no TIDAL session and connects again on Play.
+    // the moment it opens, the streaming session takes the network to build, so on a cold
+    // start Score's streaming controller was bound to the Drive ExoPlayer for the rest of the run —
+    // and ExoPlayer cannot play a streamed song's id, so the bar showed the track's name and nothing
+    // played. Refused, ScorePlayback knows it has no streaming session and connects again on Play.
     private MediaLibrarySession? ResolveSession(MediaSession.ControllerInfo? controllerInfo)
     {
         var hint = controllerInfo?.ConnectionHints?.GetString(ConnectionHintSessionKey);
-        if (hint == TidalSessionId)
+        if (hint == StreamSessionId)
         {
-            if (tidalMediaSession is null)
+            if (streamMediaSession is null)
             {
-                EnsureTidalSession();
+                EnsureStreamSession();
             }
 
-            return tidalMediaSession;
+            return streamMediaSession;
         }
 
         return (hint ?? activeSessionId) switch
         {
-            TidalSessionId => tidalMediaSession ?? driveMediaSession,
+            StreamSessionId => streamMediaSession ?? driveMediaSession,
             _ => driveMediaSession,
         };
     }
@@ -377,7 +353,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         if (intent?.Action == AudioPlaybackCommands.ActionSetActiveSession)
         {
             var sessionId = intent.GetStringExtra(AudioPlaybackCommands.ExtraSessionId);
-            if (sessionId is DriveSessionId or TidalSessionId)
+            if (sessionId is DriveSessionId or StreamSessionId)
             {
                 activeSessionId = sessionId;
             }
@@ -437,18 +413,17 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         driveMediaSession = null;
         player = null;
 
-        tidalMediaSession?.Player?.Release();
-        tidalMediaSession?.Release();
-        tidalMediaSession = null;
-        tidalBridge = null;
+        streamMediaSession?.Player?.Release();
+        streamMediaSession?.Release();
+        streamMediaSession = null;
 
         base.OnDestroy();
     }
 
     // ---- Wave on the watch (P14 C2): what the wrist asks of the player, on this service's own thread ----
 
-    // The session external surfaces are handed: TIDAL's while it is the active one and built, else the Drive session's.
-    private IPlayer? ActivePlayer() => activeSessionId == TidalSessionId ? tidalMediaSession?.Player ?? player : player;
+    // The session external surfaces are handed: the streaming one while it is active and built, else the Drive session's.
+    private IPlayer? ActivePlayer() => activeSessionId == StreamSessionId ? streamMediaSession?.Player ?? player : player;
 
     PlayerState IWavePlayer.State()
     {
@@ -511,13 +486,13 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
             return false;
         }
 
-        var tidal = start.Items[0].MediaId?.StartsWith(TidalIdPrefix, StringComparison.Ordinal) == true;
-        IPlayer? chosen = tidal ? tidalMediaSession?.Player : player;
+        var streamed = StreamingService.Current.Owns(start.Items[0].MediaId);
+        IPlayer? chosen = streamed ? streamMediaSession?.Player : player;
         if (chosen is null)
         {
-            if (tidal)
+            if (streamed)
             {
-                EnsureTidalSession();
+                EnsureStreamSession();
             }
             return false;
         }
@@ -533,13 +508,13 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         {
             chosen.Pause();
         }
-        if (!tidal && player is not null)
+        if (!streamed && player is not null)
         {
             player.SkipSilenceEnabled = start.SkipSilence;
         }
 
-        (tidal ? player : tidalMediaSession?.Player)?.Pause();
-        activeSessionId = tidal ? TidalSessionId : DriveSessionId;
+        (streamed ? player : streamMediaSession?.Player)?.Pause();
+        activeSessionId = streamed ? StreamSessionId : DriveSessionId;
         return true;
     }
 

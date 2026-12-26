@@ -33,7 +33,7 @@ public sealed record FadeSide(Track? Track, bool IsEpisode, TimeSpan Length)
 
 /// <summary>
 /// Whether one song fades into the next, and for how long. A fade happens only between two things the
-/// tail player can open again (a Drive file or an episode; a TIDAL stream plays in its own session), never
+/// tail player can open again (a Drive file or an episode; a streamed song plays in its own session), never
 /// between the two halves of one file, never between an album's songs played in order while that is on,
 /// and never into or out of an episode unless podcasts are ticked. A fade ends the song early, so it is held
 /// under a tenth of either song (<see cref="MostOfASong"/>) and the listening log still counts it heard;

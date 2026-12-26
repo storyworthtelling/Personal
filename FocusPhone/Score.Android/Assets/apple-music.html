@@ -1,0 +1,214 @@
+<!doctype html>
+<!--
+  Score's page for Apple Music. Apple gives other apps whole songs only through its own script, MusicKit, which this
+  loads from Apple each time and never keeps. The app talks to the page over one message port; the words are
+  Codex.Domain/Music/AppleMusicWire.cs, and both ends change together.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Score</title>
+</head>
+<body>
+<script>
+(function () {
+  'use strict';
+
+  // MusicKit's PlaybackStates.
+  var LOADING = 1, PLAYING = 2, ENDED = 5, COMPLETED = 10;
+  // A clip in place of a song runs about thirty seconds.
+  var CLIP_SECONDS = 31;
+  // Apple can say a song ended when the network only stalled, so an end counts only near the song's own.
+  var NEAR_THE_END = 15;
+
+  var port = null;
+  var music = null;
+  var wanted = false;
+  var load = 0;
+  var song = null;
+  var chain = Promise.resolve();
+  // Why MusicKit never came up, for every song asked of it after.
+  var broken = null;
+
+  function say(what) { if (port) { port.postMessage(JSON.stringify(what)); } }
+
+  function codeOf(error) {
+    var code = error && (error.errorCode || error.reason || error.name);
+    return typeof code === 'string' ? code : 'UNNAMED';
+  }
+
+  function fail(about, error) {
+    if (!about || about !== song || about.over) { return; }
+    about.over = true;
+    say({ say: 'failed', load: about.load, code: codeOf(error) });
+  }
+
+  // The song's own length, as Apple's catalogue has it; a clip's is shorter.
+  function wholeLength() {
+    var item = music.nowPlayingItem;
+    var ms = item && item.attributes && item.attributes.durationInMillis;
+    return ms ? ms / 1000 : 0;
+  }
+
+  function moved() {
+    if (!song || song.over) { return; }
+    var state = song.queued ? music.playbackState : LOADING;
+    var length = song.queued ? music.currentPlaybackDuration || wholeLength() : 0;
+    if (state === PLAYING) {
+      song.position = music.currentPlaybackTime || 0;
+      if (!song.clipSaid && music.currentPlaybackDuration > 0
+          && music.currentPlaybackDuration <= CLIP_SECONDS && wholeLength() > CLIP_SECONDS + 5) {
+        song.clipSaid = true;
+        say({ say: 'preview', load: song.load });
+      }
+    }
+    if (length > 0) { song.length = length; }
+    song.saidAt = Date.now();
+    say({ say: 'moved', load: song.load, state: state, position: song.position, length: length });
+  }
+
+  function onState() {
+    if (!song || song.over || !song.queued) { return; }
+    var state = music.playbackState;
+    if ((state === ENDED || state === COMPLETED) && song.position > 0) {
+      song.over = true;
+      if (song.length > 0 && song.length - song.position > NEAR_THE_END) {
+        say({ say: 'failed', load: song.load, code: 'BUFFER_STALLED_ERROR' });
+      } else {
+        say({ say: 'ended', load: song.load });
+      }
+      return;
+    }
+    moved();
+    // Said again once a tap has settled, so a stop that came right after one isn't missed.
+    setTimeout(moved, 2500);
+  }
+
+  function onTime() {
+    if (song && Date.now() - (song.saidAt || 0) >= 1000) { moved(); }
+  }
+
+  function start(next) {
+    if (next !== song) { return Promise.resolve(); }
+    if (broken) { fail(next, broken); return Promise.resolve(); }
+    // Checked first: MusicKit would otherwise open Apple's sign-in from a page nobody can see.
+    if (!music.isAuthorized) { fail(next, { errorCode: 'AUTHORIZATION_ERROR' }); return Promise.resolve(); }
+    return Promise.resolve(music.stop())
+      .catch(function () { })
+      .then(function () { return next === song ? music.setQueue({ song: next.id, startPlaying: false }) : null; })
+      .then(function () {
+        if (next !== song) { return null; }
+        next.queued = true;
+        return wanted ? play(next) : null;
+      })
+      .catch(function (error) { fail(next, error); });
+  }
+
+  function play(about) {
+    if (about.asking) { return about.asking; }
+    about.asking = Promise.resolve(music.play()).then(function () {
+      about.asking = null;
+      if (about === song && about.from > 0) {
+        var from = about.from;
+        about.from = 0;
+        return music.seekToTime(from);
+      }
+      return null;
+    }).catch(function (error) { about.asking = null; throw error; });
+    return about.asking;
+  }
+
+  function configure(said) {
+    ready.then(function () {
+      return MusicKit.configure({
+        developerToken: said.developerToken,
+        app: { name: 'Score', build: '1' },
+        suppressErrorDialog: true,
+        // Whole songs or a failure Score can name, never a clip that sounds like a song started partway through.
+        playbackMode: MusicKit.PlaybackMode.FULL_PLAYBACK_ONLY
+      });
+    }).then(function () {
+      music = MusicKit.getInstance();
+      music.autoplayEnabled = false;
+      if (said.userToken) { music.musicUserToken = said.userToken; }
+      music.addEventListener('playbackStateDidChange', onState);
+      music.addEventListener('playbackTimeDidChange', onTime);
+      music.addEventListener('mediaPlaybackError', function (error) { fail(song, error); });
+      music.addEventListener('drmUnsupported', function () { fail(song, { errorCode: 'MEDIA_KEY' }); });
+      configured();
+      say({ say: 'ready' });
+    }).catch(function (error) {
+      broken = error || {};
+      configured();
+      if (!song) { say({ say: 'failed', load: 0, code: codeOf(broken) }); }
+    });
+  }
+
+  function hear(said) {
+    switch (said.say) {
+      case 'configure':
+        configure(said);
+        break;
+      case 'token':
+        if (music) { music.musicUserToken = said.userToken; }
+        break;
+      case 'load':
+        load = said.load;
+        song = { load: said.load, id: said.song, queued: false, over: false, position: 0, length: 0, from: 0 };
+        var next = song;
+        chain = chain.then(function () { return settled; }).then(function () { return start(next); });
+        break;
+      case 'play':
+        wanted = true;
+        if (song && song.queued && !song.over) {
+          var playing = song;
+          play(playing).catch(function (error) { fail(playing, error); });
+        }
+        break;
+      case 'pause':
+        wanted = false;
+        if (music && song && song.queued) { music.pause(); }
+        break;
+      case 'seek':
+        if (music && song && song.queued && !song.over && music.playbackState !== 0) {
+          song.position = said.seconds;
+          Promise.resolve(music.seekToTime(said.seconds)).catch(function () { });
+        } else if (song) {
+          song.from = said.seconds;
+        }
+        break;
+      case 'sign-in':
+        settled
+          .then(function () { if (broken) { throw broken; } return music.authorize(); })
+          .then(function (token) {
+            say(token ? { say: 'signed-in', token: token } : { say: 'sign-in-failed', code: 'AUTHORIZATION_ERROR' });
+          })
+          .catch(function (error) { say({ say: 'sign-in-failed', code: codeOf(error) }); });
+        break;
+    }
+  }
+
+  var configured;
+  var settled = new Promise(function (resolve) { configured = resolve; });
+  var ready = new Promise(function (resolve, reject) {
+    if (window.MusicKit) { resolve(); return; }
+    document.addEventListener('musickitloaded', function () { resolve(); });
+    window.scoreScriptFailed = function () { reject({ errorCode: 'SCRIPT_UNREACHABLE' }); };
+  });
+
+  ready.catch(function () { }); // said when a song is asked for
+
+  // The app's own message is the first and only one with a port; the page has no other way in.
+  window.addEventListener('message', function take(event) {
+    if (port || event.data !== 'score' || !event.ports || !event.ports[0]) { return; }
+    window.removeEventListener('message', take);
+    port = event.ports[0];
+    port.onmessage = function (message) { hear(JSON.parse(message.data)); };
+    say({ say: 'hello' });
+  });
+})();
+</script>
+<script src="https://js-cdn.music.apple.com/musickit/v3/musickit.js" async onerror="scoreScriptFailed()"></script>
+</body>
+</html>

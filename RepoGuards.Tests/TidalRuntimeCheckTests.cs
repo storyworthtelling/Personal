@@ -10,6 +10,9 @@ namespace RepoGuards.Tests;
 /// missing class; each fix (Dagger, then Gson) only uncovered the next. <c>.github/scripts/check-tidal-runtime.py</c>
 /// follows the player through the committed Jars and fails if the built APK lacks anything it calls. That APK exists
 /// only where Score is built, so these tests hold that both builds run it, and that it can fail.
+///
+/// <para>Score streams from Apple Music now (Dec 2026) and TIDAL's player isn't in its APK. The check reads Score's own
+/// <c>StreamFrom</c> line, so it comes back with TIDAL and nobody has to remember it.</para>
 /// </summary>
 public class TidalRuntimeCheckTests
 {
@@ -48,6 +51,17 @@ public class TidalRuntimeCheckTests
         var text = Workflow("pr-build-check.yml");
 
         Assert.True(text.IndexOf("python3 " + Script, StringComparison.Ordinal) > text.IndexOf("dotnet build", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("build-flyleaf.yml")]
+    [InlineData("pr-build-check.yml")]
+    public void TheCheckComesBackWithTidal(string workflow)
+    {
+        var project = File.ReadAllText(Path.Combine(GuardScan.RepoRoot(), "FocusPhone", "Score.Android", "Score.Android.csproj"));
+
+        Assert.Contains("grep -q '>Tidal</StreamFrom>' FocusPhone/Score.Android/Score.Android.csproj", Workflow(workflow), StringComparison.Ordinal);
+        Assert.Matches(@"<StreamFrom Condition=""'\$\(StreamFrom\)' == ''"">(AppleMusic|Tidal)</StreamFrom>", project);
     }
 
     // The tidal binding's Jars and the check itself decide what is in Score's APK, so a change to either builds it.

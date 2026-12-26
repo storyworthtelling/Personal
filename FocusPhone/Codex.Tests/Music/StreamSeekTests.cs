@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Codex.Tests.Music;
 
-public class TidalSeekTests
+public class StreamSeekTests
 {
     // What Media3 hands a seek with nowhere to go (Skip on the last song) and one that names no position.
     private const int NoTrack = -1;
@@ -11,26 +11,26 @@ public class TidalSeekTests
 
     [Fact]
     public void ASkipWithNowhereToGoDoesNothing() =>
-        Assert.Equal(TidalSeek.Nowhere, TidalSeek.To(NoTrack, NoPosition, current: 1, count: 2));
+        Assert.Equal(StreamSeek.Nowhere, StreamSeek.To(NoTrack, NoPosition, current: 1, count: 2));
 
     [Fact]
     public void ATrackPastTheEndOfTheQueueDoesNothing() =>
-        Assert.Equal(TidalSeek.Nowhere, TidalSeek.To(2, 0, current: 1, count: 2));
+        Assert.Equal(StreamSeek.Nowhere, StreamSeek.To(2, 0, current: 1, count: 2));
 
     [Fact]
     public void TheScrubberMovesWithinTheSong()
     {
-        var seek = TidalSeek.To(1, 42_000, current: 1, count: 2);
+        var seek = StreamSeek.To(1, 42_000, current: 1, count: 2);
 
-        Assert.Equal(new TidalSeek(1, 42_000, ChangesTrack: false), seek);
+        Assert.Equal(new StreamSeek(1, 42_000, ChangesTrack: false), seek);
     }
 
     [Fact]
     public void ASkipStartsTheOtherSongFromItsBeginning()
     {
-        var seek = TidalSeek.To(1, NoPosition, current: 0, count: 2);
+        var seek = StreamSeek.To(1, NoPosition, current: 0, count: 2);
 
-        Assert.Equal(new TidalSeek(1, 0, ChangesTrack: true), seek);
+        Assert.Equal(new StreamSeek(1, 0, ChangesTrack: true), seek);
     }
 
     [Theory]
@@ -39,5 +39,5 @@ public class TidalSeekTests
     [InlineData(2, 3, null)]
     [InlineData(0, 1, null)]
     public void ASongsEndGoesToTheNextUntilTheQueueRunsOut(int current, int count, int? next) =>
-        Assert.Equal(next, TidalSeek.AfterEnd(current, count));
+        Assert.Equal(next, StreamSeek.AfterEnd(current, count));
 }

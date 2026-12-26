@@ -16,7 +16,7 @@ namespace Score;
 ///
 /// It lands on disk because <c>Codex.Ui.CoverCache</c> is deliberately a synchronous,
 /// disk-only decoder (see its own remarks), so a URL has to become a file before a row
-/// can show it. Same "art" directory as Drive covers and TIDAL covers — one directory,
+/// can show it. Same "art" directory as Drive covers and streamed covers — one directory,
 /// one eviction story.
 ///
 /// Cached per SHOW rather than per episode. Episode art is usually the show's art
@@ -73,7 +73,7 @@ public sealed class PodcastArtworkCache(Context context)
         return System.IO.File.Exists(path) ? path : null;
     }
 
-    // Mirrors MusicTagReader.SafeName and TidalArtworkCache.SafeName exactly — same
+    // Mirrors MusicTagReader.SafeName and StreamArtworkCache.SafeName exactly — same
     // cache directory, so the same filename rule or two of them collide.
     private static string SafeName(string feedId) =>
         string.Concat(feedId.Select(character => char.IsLetterOrDigit(character) ? character : '_'));

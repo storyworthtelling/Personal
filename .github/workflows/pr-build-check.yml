@@ -123,6 +123,11 @@ jobs:
         if: contains(matrix.projects, 'Score.Android')
         run: |
           set -euo pipefail
+          # Only while Score streams from TIDAL: with Apple Music its player isn't in the APK at all.
+          if ! grep -q '>Tidal</StreamFrom>' FocusPhone/Score.Android/Score.Android.csproj; then
+            echo "Score doesn't stream from TIDAL; nothing to check."
+            exit 0
+          fi
           APK=$(ls -1 FocusPhone/Score.Android/bin/Release/net10.0-android/*-Signed.apk | head -1)
           python3 .github/scripts/check-tidal-runtime.py "$APK" FocusPhone/Codex.Tidal.Binding/Jars
 

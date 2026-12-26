@@ -21,10 +21,12 @@ public class ArtistPhotoFinderTests
     private const string DeezerSearch = "https://api.deezer.com/search/artist?q=The%20Lantern%20Choir";
     private const string DeezerPhoto = "https://cdn.deezer.example.com/images/artist/abc/1000x1000.jpg";
 
-    private static (ArtistPhotoFinder Finder, FakeHttpMessageHandler Handler) Build()
+    private FakeHttpMessageHandler answers = new();
+
+    private (ArtistPhotoFinder Finder, FakeHttpMessageHandler Handler) Build()
     {
-        var handler = new FakeHttpMessageHandler();
-        return (new ArtistPhotoFinder(new HttpClient(handler)), handler);
+        answers = new FakeHttpMessageHandler();
+        return (new ArtistPhotoFinder(new HttpClient(answers)), answers);
     }
 
     private static void Picture(FakeHttpMessageHandler handler, string url, string body = "jpeg-bytes") =>
@@ -68,8 +70,8 @@ public class ArtistPhotoFinderTests
         Picture(handler, DeezerPhoto, "deezer-photo");
     }
 
-    private static Task<ArtistPhotoSearch> Find(ArtistPhotoFinder finder, string? token = "token", Func<byte[], bool>? usable = null) =>
-        finder.FindAsync(Artist, token, "US", usable ?? (_ => true), CancellationToken.None);
+    private Task<ArtistPhotoSearch> Find(ArtistPhotoFinder finder, string? token = "token", Func<byte[], bool>? usable = null) =>
+        finder.FindAsync(Artist, new TidalArtistPictures(new HttpClient(answers), token, "US"), usable ?? (_ => true), CancellationToken.None);
 
     [Fact]
     public async Task TheArtistsOwnSiteComesFirst()
@@ -168,6 +170,40 @@ public class ArtistPhotoFinderTests
         Assert.Equal(ArtistPhotoSource.Deezer, found.Source);
         Assert.Contains("tidal: not signed in", found.Steps);
         Assert.DoesNotContain(handler.Requests, r => r.RequestUri!.Host == "openapi.tidal.com");
+    }
+
+    // Apple's catalogue answers with Score's own token, signed in or not; its picture's address leaves the size to fill in.
+    [Fact]
+    public async Task AppleMusicsPictureIsAskedForAtAPagesSize()
+    {
+        var (finder, handler) = Build();
+        handler.Respond(MbSearch, """{"artists":[]}""");
+        handler.Respond("https://api.music.apple.com/v1/catalog/us/search?types=artists&limit=5&term=The%20Lantern%20Choir", """
+            {"results":{"artists":{"data":[
+              {"id":"1","type":"artists","attributes":{"name":"Lantern"}},
+              {"id":"2","type":"artists","attributes":{"name":"The Lantern Choir",
+                "artwork":{"url":"https://art.example.com/{w}x{h}bb.jpg","width":2400,"height":2400}}}]}}}
+            """);
+        Picture(handler, "https://art.example.com/1000x1000bb.jpg", "apple-photo");
+
+        var found = await finder.FindAsync(
+            Artist, new AppleMusicCatalogClient(new HttpClient(handler), "token", "us"), _ => true, CancellationToken.None);
+
+        Assert.Equal(ArtistPhotoSource.AppleMusic, found.Source);
+        Assert.Equal("apple-photo", System.Text.Encoding.UTF8.GetString(found.Bytes!));
+        Assert.Contains("apple: found", found.Steps);
+    }
+
+    [Fact]
+    public async Task WithNoServiceSetUpTheLookGoesStraightOn()
+    {
+        var (finder, handler) = Build();
+        handler.Respond(MbSearch, """{"artists":[]}""");
+        DeezerWithPhoto(handler);
+
+        var found = await finder.FindAsync(Artist, null, _ => true, CancellationToken.None);
+
+        Assert.Equal(["site: no match", "deezer: found"], found.Steps);
     }
 
     // Deezer gives every artist a picture address; one with no picture has an empty hash in it and shows a silhouette.

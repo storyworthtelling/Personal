@@ -16,7 +16,7 @@ public static class AudioPlaybackCommands
 
     /// <summary>
     /// Tells <see cref="PlaybackService"/> which session — <see cref="PlaybackService.DriveSessionId"/> or
-    /// <see cref="PlaybackService.TidalSessionId"/> — is the one actually playing. The service needs this
+    /// <see cref="PlaybackService.StreamSessionId"/> — is the one actually playing. The service needs this
     /// even though <c>ScorePlayback</c> already knows which <c>MediaController</c> it just started, because
     /// an external surface (lockscreen, Bluetooth, Android Auto) connects straight to the service without
     /// going through <c>ScorePlayback</c> at all, and <c>OnGetSession</c>'s default (no connection hints)

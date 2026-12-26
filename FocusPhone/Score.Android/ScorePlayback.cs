@@ -33,21 +33,17 @@ public enum MediaKind
 /// knowledge back in the shell.
 ///
 /// <see cref="PlaybackService"/> hosts two independent sessions — Drive/podcasts over
-/// ExoPlayer, and TIDAL over <see cref="TidalMediaSessionPlayer"/> — because TIDAL's
-/// SDK owns its own internal player that can never be handed to the existing session.
+/// ExoPlayer, and streamed songs over <see cref="StreamSessionPlayer"/> — because a
+/// streaming service plays through its own player, which can never be handed to the existing session.
 /// This class holds a <see cref="MediaController"/> for each and picks between them
 /// per call, rather than exposing two controllers to every caller: everything reads
 /// and writes through the one <see cref="Controller"/> a caller already expects, and
 /// only <see cref="Start"/>/<see cref="FadeInto"/> — the calls that know what is about
-/// to play — decide which session that means. A TIDAL <see cref="MediaItem"/> is
-/// recognised by its id carrying Score's existing "tidal:" prefix (see
-/// <c>TidalCatalogClient</c>), the same test <c>TidalMediaSessionPlayer</c> uses to
-/// recover a TIDAL product id from a <c>MediaItem</c> — one convention, not two.
+/// to play — decide which session that means. A streamed <see cref="MediaItem"/> is
+/// recognised by its id's prefix (<see cref="StreamingService.Owns"/>).
 /// </summary>
 public sealed class ScorePlayback(Activity host)
 {
-    private const string TidalIdPrefix = "tidal:";
-
     // A skip is 30 seconds. Podcast-shaped by origin — the workout and music screens
     // want their own steps — but this is the only skip the app has today.
     private const long SkipMs = 30_000;
@@ -56,31 +52,31 @@ public sealed class ScorePlayback(Activity host)
     /// not a thing anyone wants to set, and a dial for it would be a worse screen.</summary>
     private const int FadeMs = 700;
 
-    // How long a TIDAL start waits for the service to finish building its TIDAL session (a token
+    // How long a streaming start waits for the service to finish building its streaming session (a token
     // refresh over the network) before it is given up and said so: eight tries, two seconds apart.
-    private const int TidalConnectAttempts = 8;
-    private const int TidalRetryMs = 2_000;
+    private const int StreamConnectAttempts = 8;
+    private const int StreamRetryMs = 2_000;
 
     private MediaController? driveController;
-    private MediaController? tidalController;
-    private bool tidalConnecting;
-    private int tidalAttempts;
-    private readonly List<Action> pendingOnTidal = [];
+    private MediaController? streamController;
+    private bool streamConnecting;
+    private int streamAttempts;
+    private readonly List<Action> pendingOnStream = [];
 
     private bool released;
 
     /// <summary>
-    /// Raised (on the main thread) with false when a TIDAL start had to be given up because the
-    /// TIDAL session never came up — so the screen can say so rather than show a bar that never
-    /// plays — and with true when a waiting TIDAL start finally went through.
+    /// Raised (on the main thread) with false when a streaming start had to be given up because the
+    /// streaming session never came up — so the screen can say so rather than show a bar that never
+    /// plays — and with true when a waiting streaming start finally went through.
     /// </summary>
-    public event Action<bool>? TidalReachable;
+    public event Action<bool>? StreamReachable;
 
     /// <summary>
-    /// Raised (on the main thread) when a TIDAL start failed or never played (Phase 2, release 1), with what went
+    /// Raised (on the main thread) when a streaming start failed or never played (Phase 2, release 1), with what went
     /// wrong, so the screen can say so in a dog-ear where it happened.
     /// </summary>
-    public event Action<Codex.Domain.Music.TidalFailure>? TidalFailed;
+    public event Action<Codex.Domain.Music.StreamFailure>? StreamFailed;
 
     /// <summary>
     /// Whichever session last had something started on it — what every read
@@ -98,8 +94,8 @@ public sealed class ScorePlayback(Activity host)
     /// <summary>What was last started. None until something plays.</summary>
     public MediaKind Kind { get; private set; }
 
-    /// <summary>Whether what is currently active is a TIDAL stream rather than Drive/podcast content.</summary>
-    public bool IsTidal => active is not null && active == tidalController;
+    /// <summary>Whether what is currently active is a streamed song rather than Drive/podcast content.</summary>
+    public bool IsStream => active is not null && active == streamController;
 
     /// <summary>
     /// What the current item's playback settings are filed under — a podcast's feed
@@ -143,77 +139,77 @@ public sealed class ScorePlayback(Activity host)
             RunPending();
         }), executor);
 
-        ConnectTidal();
+        ConnectStream();
     }
 
     private SessionToken Token() =>
         new(host, new ComponentName(host, Java.Lang.Class.FromType(typeof(PlaybackService))));
 
     /// <summary>
-    /// Connects the TIDAL controller. The service refuses it until its TIDAL session exists (see
+    /// Connects the streaming controller. The service refuses it until its streaming session exists (see
     /// <c>PlaybackService.ResolveSession</c>) and starts building one when asked, so a refusal
-    /// with a TIDAL start waiting is retried a few times, two seconds apart; with nothing waiting
-    /// it is left until the next TIDAL start asks again.
+    /// with a streaming start waiting is retried a few times, two seconds apart; with nothing waiting
+    /// it is left until the next streaming start asks again.
     /// </summary>
-    private void ConnectTidal()
+    private void ConnectStream()
     {
-        if (tidalConnecting || released)
+        if (streamConnecting || released)
         {
             return;
         }
 
-        tidalConnecting = true;
+        streamConnecting = true;
         var executor = AndroidX.Core.Content.ContextCompat.GetMainExecutor(host);
         var future = new MediaController.Builder(host, Token())
-            .SetConnectionHints(SessionHint(PlaybackService.TidalSessionId))!
+            .SetConnectionHints(SessionHint(PlaybackService.StreamSessionId))!
             .BuildAsync();
         future.AddListener(new Java.Lang.Runnable(() =>
         {
-            tidalConnecting = false;
+            streamConnecting = false;
             try
             {
-                tidalController = (MediaController)future.Get()!;
-                tidalController.AddListener(new TidalErrorListener(failure => TidalFailed?.Invoke(failure)));
-                tidalAttempts = 0;
-                if (pendingOnTidal.Count > 0)
+                streamController = (MediaController)future.Get()!;
+                streamController.AddListener(new StreamErrorListener(failure => StreamFailed?.Invoke(failure)));
+                streamAttempts = 0;
+                if (pendingOnStream.Count > 0)
                 {
-                    RunPendingTidal();
-                    TidalReachable?.Invoke(true);
+                    RunPendingStream();
+                    StreamReachable?.Invoke(true);
                 }
             }
             catch (Exception e)
             {
-                tidalController = null;
-                RetryTidal(e);
+                streamController = null;
+                RetryStream(e);
             }
         }), executor);
     }
 
-    private void RetryTidal(Exception refusal)
+    private void RetryStream(Exception refusal)
     {
-        if (pendingOnTidal.Count == 0)
+        if (pendingOnStream.Count == 0)
         {
-            tidalAttempts = 0; // nothing waiting: the next TIDAL start asks again from scratch
+            streamAttempts = 0; // nothing waiting: the next streaming start asks again from scratch
             return;
         }
 
-        if (++tidalAttempts < TidalConnectAttempts)
+        if (++streamAttempts < StreamConnectAttempts)
         {
-            new global::Android.OS.Handler(global::Android.OS.Looper.MainLooper!).PostDelayed(ConnectTidal, TidalRetryMs);
+            new global::Android.OS.Handler(global::Android.OS.Looper.MainLooper!).PostDelayed(ConnectStream, StreamRetryMs);
             return;
         }
 
-        AudioDiagnostics.LogWarning("ScorePlayback.Tidal",
-            $"The TIDAL session never came up after {tidalAttempts} tries; dropping {pendingOnTidal.Count} start(s).", refusal);
-        tidalAttempts = 0;
-        pendingOnTidal.Clear();
-        TidalReachable?.Invoke(false);
+        AudioDiagnostics.LogWarning("ScorePlayback.Stream",
+            $"The streaming session never came up after {streamAttempts} tries; dropping {pendingOnStream.Count} start(s).", refusal);
+        streamAttempts = 0;
+        pendingOnStream.Clear();
+        StreamReachable?.Invoke(false);
     }
 
-    private void RunPendingTidal()
+    private void RunPendingStream()
     {
-        var actions = pendingOnTidal.ToList();
-        pendingOnTidal.Clear();
+        var actions = pendingOnStream.ToList();
+        pendingOnStream.Clear();
         foreach (var action in actions)
         {
             action();
@@ -270,15 +266,15 @@ public sealed class ScorePlayback(Activity host)
     public void Release()
     {
         released = true;
-        pendingOnTidal.Clear();
+        pendingOnStream.Clear();
         driveController?.Release();
-        tidalController?.Release();
+        streamController?.Release();
     }
 
     /// <summary>
     /// Starts a list at an index. Speed and skip-silence are set on every start
     /// rather than left as they were, so a podcast at 1.4× can't carry its speed
-    /// into the next album. Picks Drive or TIDAL by the first item's id (see the
+    /// into the next album. Picks the Drive or streaming session by the first item's id (see the
     /// class remarks) and pauses whichever session is not the one just started, so
     /// only one thing is ever actually playing — two active sessions would mean two
     /// competing audio-focus holders and two lockscreen cards fighting over one now-
@@ -293,31 +289,31 @@ public sealed class ScorePlayback(Activity host)
             return;
         }
 
-        var startingTidal = items[0].MediaId?.StartsWith(TidalIdPrefix, StringComparison.Ordinal) == true;
+        var startingStream = StreamingService.Current.Owns(items[0].MediaId);
 
-        // No live TIDAL controller (the session was still building when Score opened, the
-        // service has since restarted, or TIDAL was signed into after it started): connect, and
+        // No live streaming controller (the session was still building when Score opened, the
+        // service has since restarted, or the service was signed into after it started): connect, and
         // make this start once it is there rather than dropping it.
-        if (startingTidal && tidalController is not { IsConnected: true })
+        if (startingStream && streamController is not { IsConnected: true })
         {
-            tidalController?.Release();
-            tidalController = null;
-            pendingOnTidal.Add(() => Start(kind, items, index, startMs, speed, skipSilence, settingsKey));
-            ConnectTidal();
+            streamController?.Release();
+            streamController = null;
+            pendingOnStream.Add(() => Start(kind, items, index, startMs, speed, skipSilence, settingsKey));
+            ConnectStream();
             return;
         }
 
-        var controller = startingTidal ? tidalController : driveController;
-        var idle = startingTidal ? driveController : tidalController;
+        var controller = startingStream ? streamController : driveController;
+        var idle = startingStream ? driveController : streamController;
         if (controller is null)
         {
             // The session this pool needs never finished connecting (or failed to).
             // Silent here used to mean exactly the same untraceable symptom Fade()'s
             // own remarks describe — music just stops with nothing captured anywhere —
             // except mid-run rather than mid-fade, e.g. a workout's pool switching to a
-            // TIDAL track whose controller never came up.
+            // streamed track whose controller never came up.
             AudioDiagnostics.LogWarning("ScorePlayback.Start",
-                $"No {(startingTidal ? "TIDAL" : "Drive")} controller — dropping start of {items.Count} item(s).");
+                $"No {(startingStream ? "streaming" : "Drive")} controller — dropping start of {items.Count} item(s).");
             return;
         }
 
@@ -331,7 +327,7 @@ public sealed class ScorePlayback(Activity host)
         SendSkipSilence(skipSilence);
 
         idle?.Pause();
-        SetActiveSession(startingTidal ? PlaybackService.TidalSessionId : PlaybackService.DriveSessionId);
+        SetActiveSession(startingStream ? PlaybackService.StreamSessionId : PlaybackService.DriveSessionId);
     }
 
     // Tells PlaybackService which session external surfaces (lockscreen, Bluetooth, Android Auto)
@@ -483,8 +479,8 @@ public sealed class ScorePlayback(Activity host)
 
     public void SkipForward() => Controller?.SeekTo((Controller?.CurrentPosition ?? 0) + SkipMs);
 
-    // Skip-silence lives in the Drive session's ExoPlayer audio processor — TIDAL's
-    // Player has no equivalent setting, so this only ever needs to reach the Drive
+    // Skip-silence lives in the Drive session's ExoPlayer audio processor — a streaming
+    // player has no such setting, so this only ever needs to reach the Drive
     // service instance regardless of which controller is currently active.
     private void SendSkipSilence(bool enabled)
     {
@@ -495,12 +491,12 @@ public sealed class ScorePlayback(Activity host)
     }
 }
 
-/// <summary>Hears the TIDAL session's player error and reads back which failure it carries.</summary>
-internal sealed class TidalErrorListener(Action<Codex.Domain.Music.TidalFailure> failed) : Java.Lang.Object, IPlayerListener
+/// <summary>Hears the streaming session's player error and reads back which failure it carries.</summary>
+internal sealed class StreamErrorListener(Action<Codex.Domain.Music.StreamFailure> failed) : Java.Lang.Object, IPlayerListener
 {
     public void OnPlayerError(PlaybackException? error)
     {
-        if (Codex.Domain.Music.TidalFailures.FromWord(error?.Message) is { } failure)
+        if (Codex.Domain.Music.StreamFailures.FromWord(error?.Message) is { } failure)
         {
             failed(failure);
         }

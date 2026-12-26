@@ -18,11 +18,8 @@ internal static class ScoreMediaItems
             .SetArtist(track.DisplayArtist)!
             .SetAlbumTitle(track.DisplayAlbum)!
             .Build()!;
-        // A TIDAL track's uri is inert — TidalMediaSessionPlayer.HandleSetMediaItems
-        // reads only MediaId (stripping the "tidal:" prefix to recover the SDK's
-        // product id; TIDAL's own Player resolves the actual stream, never Media3's
-        // DataSource pipeline) — but MediaItem still needs a well-formed uri, and
-        // "drive://tidal:…" would be actively misleading if ever inspected.
+        // A streamed track's uri is inert: StreamSessionPlayer reads only MediaId, and the service's own player finds the
+        // stream, never Media3's. MediaItem still needs a well-formed uri, and a "drive://" one would mislead.
         var uri = track.Availability == TrackAvailability.Streaming ? track.Id : $"drive://{track.ResolvedSourceId}";
         var builder = new MediaItem.Builder()
             .SetMediaId(track.Id)!

@@ -46,7 +46,7 @@ namespace Score;
 /// resumed under normal operation; if it ever is, that is itself a signal (the flow
 /// ended or errored) worth logging loudly.
 /// </summary>
-public sealed class TidalPlaybackBridge : Java.Lang.Object, IFlowCollector
+public sealed class TidalPlaybackBridge : Java.Lang.Object, IFlowCollector, IStreamEngine
 {
     private const string LogTag = "TidalPlaybackBridge";
 
@@ -65,10 +65,21 @@ public sealed class TidalPlaybackBridge : Java.Lang.Object, IFlowCollector
     /// Fires on a stream failure, or when another device takes the account's one stream: what failed, and TIDAL's
     /// error code when it gave one.
     /// </summary>
-    public event Action<TidalFailure, string?>? PlaybackError;
+    public event Action<StreamFailure, string?>? PlaybackError;
 
     /// <summary>Fires whenever TIDAL's own play/pause/buffering state changes.</summary>
-    public event Action<PlaybackState>? StateChanged;
+    public event Action? StateChanged;
+
+    /// <summary>TIDAL's player says nothing of stopping by itself.</summary>
+    public event Action<bool>? PlayingChanged
+    {
+        add { }
+        remove { }
+    }
+
+    public string Service => "TIDAL";
+
+    public TimeSpan Patience => StreamStartWatch.Patience;
 
     public void Load(string productId) => player.PlaybackEngine.Load(TrackProduct(productId));
 
@@ -79,24 +90,24 @@ public sealed class TidalPlaybackBridge : Java.Lang.Object, IFlowCollector
 
     public void Pause() => player.PlaybackEngine.Pause();
 
-    public void Seek(float seconds) => player.PlaybackEngine.Seek(seconds);
+    public void Seek(double seconds) => player.PlaybackEngine.Seek((float)seconds);
 
     public void SkipToNext() => player.PlaybackEngine.SkipToNext();
 
     public void Release() => player.PlaybackEngine.Release();
 
     /// <summary>Seconds into the active track. Polled, not pushed — see the class remarks.</summary>
-    public float PositionSeconds => player.PlaybackEngine.AssetPosition;
+    public double PositionSeconds => player.PlaybackEngine.AssetPosition;
 
     /// <summary>Seconds long the active track is, or null if nothing is loaded yet.</summary>
-    public float? DurationSeconds => player.PlaybackEngine.PlaybackContext?.Duration;
+    public double? DurationSeconds => player.PlaybackEngine.PlaybackContext?.Duration;
 
     /// <summary>Why TIDAL is playing a clip rather than the whole song, or null when it is the whole song.</summary>
-    public TidalPreview? Preview => player.PlaybackEngine.PlaybackContext is IPlaybackContext.Track track
-        ? TidalPreviews.Read(track.AssetPresentation?.Name(), track.PreviewReason?.Name())
+    public StreamPreview? Preview => player.PlaybackEngine.PlaybackContext is IPlaybackContext.Track track
+        ? TidalEngine.Preview(track.AssetPresentation?.Name(), track.PreviewReason?.Name())
         : null;
 
-    public PlaybackState State => player.PlaybackEngine.PlaybackState!;
+    public StreamEngineState State => TidalEngine.Read(StateName);
 
     /// <summary>The engine's state by its enum name (IDLE, PLAYING, NOT_PLAYING, STALLED), or null.</summary>
     public string? StateName => player.PlaybackEngine.PlaybackState?.Name();
@@ -163,13 +174,13 @@ public sealed class TidalPlaybackBridge : Java.Lang.Object, IFlowCollector
                 break;
             case IEvent.Error error:
                 // Java's simple name is the Kotlin subclass (NotAllowed, Network, …) whatever .NET wrapped it as.
-                PlaybackError?.Invoke(TidalFailures.FromErrorName(error.Class.SimpleName), error.ErrorCode);
+                PlaybackError?.Invoke(TidalEngine.Failure(error.Class.SimpleName), error.ErrorCode);
                 break;
             case IEvent.StreamingPrivilegesRevoked:
-                PlaybackError?.Invoke(TidalFailure.AnotherDevice, null);
+                PlaybackError?.Invoke(StreamFailure.AnotherDevice, null);
                 break;
-            case IEvent.PlaybackStateChange stateChange:
-                StateChanged?.Invoke(stateChange.PlaybackState!);
+            case IEvent.PlaybackStateChange:
+                StateChanged?.Invoke();
                 break;
         }
     }

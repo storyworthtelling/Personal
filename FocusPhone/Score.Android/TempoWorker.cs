@@ -106,7 +106,7 @@ public class TempoWorker : Worker
     {
         var context = ApplicationContext!;
         using var database = MusicDatabase.Open(context);
-        var tracks = LibraryMerge.Merge(database.Catalog.LoadAll(), new SavedTidalTracksStore(context).Load());
+        var tracks = LibraryMerge.Merge(database.Catalog.LoadAll(), new SavedStreams(context).Load());
         var connectivity = (ConnectivityManager?)context.GetSystemService(Context.ConnectivityService);
         return await new TempoRun(
             database.Catalog.Tempos,
