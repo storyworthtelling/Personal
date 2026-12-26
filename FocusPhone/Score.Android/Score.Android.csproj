@@ -26,6 +26,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- What hears the notes for a chord chart: Spotify's Basic Pitch (Apache 2.0, which asks its license to travel with it). -->
+    <AndroidAsset Include="Assets\note-model.tflite" />
+    <AndroidAsset Include="Assets\note-model-LICENSE.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Runs the note model, as it runs Plate's face model. -->
+    <PackageReference Include="Xamarin.TensorFlow.Lite" />
     <!-- Media3 stays on 1.5 in Score: every TIDAL player to date (0.0.80 included) is compiled against 1.5.0, and a
          later one breaks it on the phone, not in the build. 1.6 dropped a constructor its player calls and 1.9
          changed the DRM callback it implements. Wave, which has no TIDAL, takes the central version. -->

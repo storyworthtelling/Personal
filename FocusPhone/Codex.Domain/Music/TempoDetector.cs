@@ -39,7 +39,7 @@ public static class TempoDetector
     public static readonly TimeSpan Passage = TimeSpan.FromSeconds(45);
 
     private const int WorkingRate = 11_025; // the beat lives well under 5 kHz
-    private const int StepsPerSecond = 100;
+    internal const int StepsPerSecond = 100;
     private const int Window = 512;
     private const int Bands = 24;
     private const double LowestBand = 40;
@@ -62,8 +62,18 @@ public static class TempoDetector
             return null;
         }
 
+        return ReadHits(Hits(samples, sampleRate));
+    }
+
+    /// <summary>How hard the music hits at each hundredth of a second, for finding the beats themselves (a chord chart).</summary>
+    internal static double[] Hits(ReadOnlySpan<float> samples, int sampleRate)
+    {
         var (thinned, rate) = Thin(samples, sampleRate);
-        var hits = Hits(thinned, rate);
+        return Hits(thinned, rate);
+    }
+
+    internal static TempoReading? ReadHits(double[] hits)
+    {
         var alike = Alike(hits, (int)(StepsPerSecond * 60 / Slowest * (Multiples + 1)));
         return alike is null ? null : Best(alike);
     }
