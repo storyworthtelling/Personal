@@ -59,6 +59,9 @@ public sealed class MusicArea : ScoreArea
         ArtistPhotoSync.OnOpen(host);
     }
 
+    /// <summary>Opens a song's chart, or starts making it.</summary>
+    public Action<Track>? OpenChart { get; init; }
+
     public override BinderArea Tab => new("Music", TabGlyphs.Note, PaperTheme.ProgressMark, PaperTheme.ProgressFill);
 
     private bool Browsing => library.IsSignedIn && library.HasFolder && editor is null;
@@ -923,11 +926,14 @@ public sealed class MusicArea : ScoreArea
         return column;
     }
 
-    // Every song's long press (board 3): the same four wherever the song is, and Download after them.
+    // Every song's long press (board 3): the same four wherever the song is, then its chart and Download.
     private void ShowTrackActions(Track track)
     {
         var lines = SongCard.For(track)
             .Select(line => new CardAction(line.Words, () => Act(line.Act, track), Lead: line.Lead))
+            .Concat(library.Charts.Row(track) is { } chart
+                ? [new CardAction(chart.Words, () => OpenChart?.Invoke(track), Detail: chart.Detail)]
+                : Array.Empty<CardAction>())
             .Append(new CardAction("Download", () => Download(track.DisplayTitle, [track])));
         ActionCard.Show(Host, Overlay, track.DisplayTitle, track.DisplayArtist, [.. lines]);
     }

@@ -47,6 +47,7 @@ public class ScoreActivity : Activity
 
     private ScoreArea[] areas = [];
     private int activeIndex;
+    private ChartPage chart = null!;
 
     // Owner's-voice greeting, reusing the music Google account to read the shared voice profile from Drive.
     private Codex.Ui.Voice.VoiceGreeting? greeting;
@@ -100,11 +101,12 @@ public class ScoreActivity : Activity
         var podcasts = new PodcastsArea(this, playback, progressStore);
         var sides = new QueueSides(
             () => musicLibrary.HasQueue, musicLibrary.ResumeQueue, () => podcasts.HasQueue, podcasts.ResumeQueue);
+        chart = new ChartPage(this, musicLibrary, playback) { TurnToPlaying = () => TurnTo(typeof(PlayingArea)) };
         areas =
         [
             // Playing first: Score opens on it (owner's ruling, Dec 2026).
-            new PlayingArea(this, playback, musicLibrary.ArtRefFor, musicLibrary.RadioLine, () => TurnTo(typeof(MusicArea)), sides, progressStore),
-            new MusicArea(this, musicLibrary),
+            new PlayingArea(this, playback, musicLibrary.ArtRefFor, musicLibrary.RadioLine, () => TurnTo(typeof(MusicArea)), sides, progressStore, chart),
+            new MusicArea(this, musicLibrary) { OpenChart = OpenChartFromMusic },
             podcasts,
             new DiscoverArea(this, musicLibrary),
             new WorkoutArea(this, musicLibrary, playback),
@@ -257,7 +259,9 @@ public class ScoreActivity : Activity
             // this is not guarded on the index having changed.
             if (index == activeIndex)
             {
-                while (Active.GoBack())
+                // Coming up a level can turn to another tab (a chart opened from Music goes back there): stop at that.
+                var area = Active;
+                while (Active == area && area.GoBack())
                 {
                 }
             }
@@ -380,6 +384,9 @@ public class ScoreActivity : Activity
         binder.SetActive(index);
         RenderContent();
     }
+
+    /// <summary>A song's chart, asked for on Music: it opens on Playing, and back returns to where it was asked for.</summary>
+    private void OpenChartFromMusic(Track track) => chart.Open(track, "Music", () => TurnTo(typeof(MusicArea)));
 
     private void RenderContent()
     {

@@ -34,6 +34,7 @@ public sealed class PlayingArea : ScoreArea
     private readonly Action openMusic;
     private readonly QueueSides sides;
     private readonly PlaybackProgressStore progressStore;
+    private readonly ChartPage chart;
     private readonly ArtworkOverrideStore artworkStore;
     private readonly PlaybackSettingsStore settingsStore;
     private readonly PodcastArtworkCache podcastArtwork;
@@ -69,13 +70,16 @@ public sealed class PlayingArea : ScoreArea
     /// song whose file carries no art of its own.</param>
     /// <param name="radioLine">"Radio from Harbour Light" while the song playing is on a radio (board 4), else null.</param>
     /// <param name="openMusic">Turns the binder to Music, from the empty page.</param>
+    /// <param name="chart">A song's chart, a level below Playing.</param>
     /// <param name="sides">The stored music and podcast queues the switch at the top moves between.</param>
     public PlayingArea(
         Android.App.Activity host, ScorePlayback playback, Func<string?, string?> artRefFor,
         Func<string?, string?> radioLine, Action openMusic,
-        QueueSides sides, PlaybackProgressStore progressStore)
+        QueueSides sides, PlaybackProgressStore progressStore, ChartPage chart)
         : base(host)
     {
+        this.chart = chart;
+        chart.Changed += Invalidate;
         this.playback = playback;
         this.sides = sides;
         this.progressStore = progressStore;
@@ -90,7 +94,17 @@ public sealed class PlayingArea : ScoreArea
     public override BinderArea Tab => new("Playing", TabGlyphs.PlayCircle, PaperTheme.ScoreMark, PaperTheme.ScoreFill);
 
     /// <summary>The header names the song a radio came from (board 4).</summary>
-    public override string? HeaderLine => radioLine(playback.CurrentMediaId);
+    public override string? HeaderLine => chart.IsOpen ? chart.HeaderLine : radioLine(playback.CurrentMediaId);
+
+    public override string Title => chart.IsOpen ? chart.Title : base.Title;
+
+    public override string? HeaderBack => chart.IsOpen ? chart.BackTo : null;
+
+    public override bool GoBack() => chart.GoBack();
+
+    public override void Resume() => chart.Resume(Overlay);
+
+    public override void Pause() => chart.Pause();
 
     /// <summary>This screen <i>is</i> the current track, so the bar would only repeat it.</summary>
     public override bool ShowsNowPlayingBar => false;
@@ -101,6 +115,12 @@ public sealed class PlayingArea : ScoreArea
     {
         var page = new FrameLayout(Host) { Background = new ScorePaperGround(Host) };
         ClearViews();
+        if (chart.IsOpen)
+        {
+            page.AddView(chart.BuildView(Overlay, Tab));
+            return page;
+        }
+
         builtEmpty = !HasSomething;
         if (builtEmpty)
         {
@@ -357,7 +377,7 @@ public sealed class PlayingArea : ScoreArea
         (item.FeedId is { } feed ? FeedArt(feed, sizePx) : null)
         ?? CoverCache.Get(artRefFor(item.MediaId), sizePx);
 
-    public override View? BuildBottomBar() => !HasSomething
+    public override View? BuildBottomBar() => chart.IsOpen ? chart.BuildBottomBar() : !HasSomething
         ? null
         : PaperUi.BottomBar(Host,
             PaperUi.SecondaryButton(Host, "Back", () => playback.Controller?.SeekToPrevious()),
@@ -373,6 +393,11 @@ public sealed class PlayingArea : ScoreArea
         }
 
         var actions = new List<CardAction>();
+        if (playback.Kind == MediaKind.Music && chart.RowFor(playback.CurrentMediaId, "Playing", Invalidate) is { } row)
+        {
+            actions.Add(row);
+        }
+
         if (HasWords())
         {
             actions.Add(new CardAction(showingWords ? "Show the cover" : "Show the words", TurnOver));
@@ -574,6 +599,11 @@ public sealed class PlayingArea : ScoreArea
 
     public override void OnTick()
     {
+        if (chart.IsOpen)
+        {
+            return; // the player's own page is under the chart, and is drawn again when it closes
+        }
+
         Render();
         if (showingWords && playback.Kind != MediaKind.Podcast)
         {

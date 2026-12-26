@@ -24,6 +24,7 @@ public static class MusicSettingsStore
     private const string AlbumsStraightThroughKey = "albumsStraightThrough";
     private const string CrossfadePodcastsKey = "crossfadePodcasts";
     private const string PlayingShowsWordsKey = "playingShowsWords";
+    private const string ChartPartKey = "chartPart";
 
     private static ISharedPreferences Preferences =>
         global::Android.App.Application.Context.GetSharedPreferences(PreferencesName, FileCreationMode.Private)!;
@@ -38,6 +39,13 @@ public static class MusicSettingsStore
     {
         get => Preferences.GetString(FolderKey, null);
         set => Preferences.Edit()!.PutString(FolderKey, value)!.Apply();
+    }
+
+    /// <summary>The instrument a chart was last read for, so the next one opens on it.</summary>
+    public static Codex.Domain.Charts.ChartPart ChartPart
+    {
+        get => Enum.TryParse<Codex.Domain.Charts.ChartPart>(Preferences.GetString(ChartPartKey, null), out var part) ? part : default;
+        set => Preferences.Edit()!.PutString(ChartPartKey, value.ToString())!.Apply();
     }
 
     /// <summary>Listening Genius kill switch. On by default — the owner asked for the feature; off stops
