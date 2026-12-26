@@ -30,6 +30,7 @@ public sealed class MarksPage : FolioBinderPage
     private readonly FlexLayout chips = new() { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, Margin = new Thickness(0, DesignTokens.Space.X3, 0, 0) };
     private readonly VerticalStackLayout list = new();
     private readonly Button start = new() { Text = "Start with the first", IsEnabled = false };
+    private readonly Button chapters = new() { Text = "Open a chapter", Style = PaperResources.Token<Style>("SecondaryButton"), IsEnabled = false };
     private readonly HashSet<ReadinessTier> tiers = [];
     private bool settledOnly;
     private DraftMarks? draft;
@@ -46,7 +47,12 @@ public sealed class MarksPage : FolioBinderPage
 
         Wrap(FolioArea.Shelf, "Marks");
         start.Clicked += (_, _) => Open(null);
-        SetBar(start);
+        chapters.Clicked += (_, _) =>
+        {
+            if (draft is not null)
+                _ = Navigation.PushAsync(new ChaptersPage(draft));
+        };
+        SetBar(chapters, start);
     }
 
     protected override async void OnAppearing()
@@ -61,6 +67,7 @@ public sealed class MarksPage : FolioBinderPage
             }
 
             problem.IsVisible = false;
+            chapters.IsEnabled = true;
             Show();
         }
         catch (Exception ex)

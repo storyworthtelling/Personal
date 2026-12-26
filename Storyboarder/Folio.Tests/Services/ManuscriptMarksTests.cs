@@ -95,6 +95,35 @@ public class ManuscriptMarksTests : IDisposable
     }
 
     [Fact]
+    public async Task TheChaptersAreTheDocsTodayWithTheirOpenMarks()
+    {
+        var draft = Seed();
+        var marks = await Marks().LoadAsync(draft, CancellationToken.None);
+        doc.Setup(d => d.ReadAsync("doc", "token", It.IsAny<CancellationToken>())).ReturnsAsync(new DocText(Text, "rev"));
+
+        var opened = await Marks().ChaptersAsync(marks, "token", CancellationToken.None);
+
+        var row = Assert.Single(opened.Rows);
+        Assert.Equal(1, row.OpenMarks);
+        Assert.Equal(Text, opened.Doc.Text);
+    }
+
+    [Fact]
+    public async Task AChapterSaveWritesTheWholeDocBeforeAndAfterAndSettlesNothing()
+    {
+        var draft = Seed();
+        var marks = await Marks().LoadAsync(draft, CancellationToken.None);
+        var after = Text.Replace("empty", "bare", StringComparison.Ordinal);
+        doc.Setup(d => d.WriteAsync("doc", "token", Text, after, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DocWrite(DocWriteOutcome.Written, 1, after));
+
+        var write = await Marks().SaveChapterAsync(marks, Text, after, "token", CancellationToken.None);
+
+        Assert.Equal(DocWriteOutcome.Written, write.Outcome);
+        Assert.Empty((await Marks().LoadAsync(draft, CancellationToken.None)).Settled);
+    }
+
+    [Fact]
     public async Task ConvertingPointsTheDraftAtTheNewDoc()
     {
         var draft = Seed();

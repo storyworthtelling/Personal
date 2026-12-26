@@ -49,7 +49,8 @@ public sealed class GoogleManuscriptDoc : IManuscriptDoc
     {
         using var docs = new DocsService(Initializer(accessToken));
         var document = await docs.Documents.Get(fileId).ExecuteAsync(cancellationToken);
-        return new DocText(DocMap.From(document).Text, document.RevisionId ?? string.Empty);
+        var map = DocMap.From(document);
+        return new DocText(map.Text, document.RevisionId ?? string.Empty) { Styles = map.Styles };
     }
 
     public async Task<DocWrite> WriteAsync(
