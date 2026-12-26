@@ -27,6 +27,11 @@ public sealed class ChartShelf
         });
     }
 
+    private int version;
+
+    /// <summary>Goes up whenever a chart is made or changed, for a page that has one open.</summary>
+    public int Version => Volatile.Read(ref version);
+
     public bool Has(string id) => made.Contains(id);
 
     /// <summary>The chart's row on a song's long press, or null when there is none to offer.</summary>
@@ -47,6 +52,7 @@ public sealed class ChartShelf
             using var database = MusicDatabase.Open(context);
             database.Catalog.Charts.Save(id, chart);
             made = database.Catalog.Charts.Ids();
+            Interlocked.Increment(ref version);
         }
     }
 
@@ -56,6 +62,7 @@ public sealed class ChartShelf
         {
             using var database = MusicDatabase.Open(context);
             made = database.Catalog.Charts.Ids();
+            Interlocked.Increment(ref version);
         }
     }
 }
