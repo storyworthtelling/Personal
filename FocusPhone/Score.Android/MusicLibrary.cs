@@ -477,7 +477,7 @@ public sealed class MusicLibrary(
     /// <summary>What finding tempos is doing or found, said plainly, or null.</summary>
     public string? TempoStatus { get; private set; }
 
-    public bool IsFindingTempos => tempoObserver is not null;
+    public bool IsFindingTempos { get; private set; }
 
     /// <summary>How many songs still have a way to a tempo that hasn't been tried.</summary>
     public int TemposToFind => Tempos.Due(Catalog.Songs(), tempos, DateTimeOffset.UtcNow);
@@ -485,17 +485,22 @@ public sealed class MusicLibrary(
     /// <summary>Finds the missing tempos now rather than after tonight's scan. It goes on with the app closed.</summary>
     public void FindTempos()
     {
-        if (tempoObserver is not null)
+        if (IsFindingTempos)
         {
             return;
         }
 
-        TempoWorker.Enqueue(host);
+        IsFindingTempos = true;
         TempoStatus = "Finding tempos…";
-        tempoObserver = new WorkInfoObserver(OnTempoWorkInfo);
-        WorkManager.GetInstance(host)
-            .GetWorkInfosForUniqueWorkLiveData(TempoWorker.WorkName)!
-            .ObserveForever(tempoObserver);
+
+        // Watched only once this run is in: before that, WorkManager's answer is how the last one ended.
+        TempoWorker.Enqueue(host).Result.AddListener(new Java.Lang.Runnable(() =>
+        {
+            tempoObserver = new WorkInfoObserver(OnTempoWorkInfo);
+            WorkManager.GetInstance(host)
+                .GetWorkInfosForUniqueWorkLiveData(TempoWorker.WorkName)!
+                .ObserveForever(tempoObserver);
+        }), host.MainExecutor!);
     }
 
     private void OnTempoWorkInfo(WorkInfo info)
@@ -509,7 +514,7 @@ public sealed class MusicLibrary(
             return;
         }
 
-        if (state is null || !state.IsFinished)
+        if (tempoObserver is null || state is null || !state.IsFinished)
         {
             return; // Between two runs of a long library, or waiting for a connection.
         }
@@ -520,8 +525,9 @@ public sealed class MusicLibrary(
             : "Finding tempos stopped. It tries again after tonight’s scan.";
         WorkManager.GetInstance(host)
             .GetWorkInfosForUniqueWorkLiveData(TempoWorker.WorkName)!
-            .RemoveObserver(tempoObserver!);
+            .RemoveObserver(tempoObserver);
         tempoObserver = null;
+        IsFindingTempos = false;
     }
 
     // WorkManager hands progress and terminal state back on the main thread as a list

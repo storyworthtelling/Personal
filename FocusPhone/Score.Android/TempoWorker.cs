@@ -37,9 +37,9 @@ public class TempoWorker : Worker
     {
     }
 
-    public static void Enqueue(Context context) => Enqueue(context, WorkName, NetworkType.Connected!);
+    public static IOperation Enqueue(Context context) => Enqueue(context, WorkName, NetworkType.Connected!);
 
-    private static void Enqueue(Context context, string name, NetworkType network)
+    private static IOperation Enqueue(Context context, string name, NetworkType network)
     {
         var constraints = new Constraints.Builder()
             .SetRequiredNetworkType(network)!
@@ -50,7 +50,7 @@ public class TempoWorker : Worker
             .SetBackoffCriteria(BackoffPolicy.Linear!, TimeSpan.FromSeconds(10))!
             .AddTag(name)!
             .Build();
-        WorkManager.GetInstance(context).EnqueueUniqueWork(name, ExistingWorkPolicy.Keep!, request);
+        return WorkManager.GetInstance(context).EnqueueUniqueWork(name, ExistingWorkPolicy.Keep!, request);
     }
 
     public override void OnStopped()
