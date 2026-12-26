@@ -315,7 +315,9 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
     public override MediaLibrarySession? OnGetSession(MediaSession.ControllerInfo? controllerInfo) =>
         ResolveSession(controllerInfo);
 
-    public override MediaLibrarySession? OnGetSessionFromMediaLibraryService(MediaSession.ControllerInfo? controllerInfo) =>
+    // The one Java calls. The misspelling is the Media3 1.5 binding's own (put right in later ones), and the return type
+    // must be exactly its: a covariant override is left out of the generated Java class, which then won't compile.
+    public override MediaSession? OnGetSeesionFromMediaLibraryService(MediaSession.ControllerInfo? controllerInfo) =>
         ResolveSession(controllerInfo);
 
     // See ConnectionHintSessionKey: a controller that didn't ask gets whichever source is actually

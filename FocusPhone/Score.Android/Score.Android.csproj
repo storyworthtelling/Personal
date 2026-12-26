@@ -26,8 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer" />
-    <PackageReference Include="Xamarin.AndroidX.Media3.Session" />
+    <!-- Media3 stays on 1.5 in Score: every TIDAL player to date (0.0.80 included) is compiled against 1.5.0, and a
+         later one breaks it on the phone, not in the build. 1.6 dropped a constructor its player calls and 1.9
+         changed the DRM callback it implements. Wave, which has no TIDAL, takes the central version. -->
+    <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer" VersionOverride="1.5.1.1" />
+    <PackageReference Include="Xamarin.AndroidX.Media3.Session" VersionOverride="1.5.1.1" />
     <PackageReference Include="Google.Apis.Drive.v3" />
     <PackageReference Include="TagLibSharp" />
     <PackageReference Include="Xamarin.AndroidX.Work.Runtime" />
@@ -53,5 +56,14 @@
          stayed null, the TIDAL session never came up and Play did nothing
          (ScoreCrashGuardTests.ScorePackagesTheGsonRuntimeThePlayerBuildsItsJsonWith). -->
     <PackageReference Include="GoogleGson" />
+    <!-- The rest of what TIDAL's .poms ask for and its .aars don't carry: DASH and HLS (how TIDAL streams), Retrofit
+         with its Gson converter, and Kotlin's JSON. Without them the player never constructed and no
+         TIDAL song ever played. What NuGet doesn't have is in Codex.Tidal.Binding/Jars, and
+         .github/scripts/check-tidal-runtime.py fails the build if the APK is short of anything the player calls. -->
+    <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer.Dash" />
+    <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer.Hls" />
+    <PackageReference Include="Square.Retrofit2" />
+    <PackageReference Include="Square.Retrofit2.ConverterGson" />
+    <PackageReference Include="Xamarin.KotlinX.Serialization.Json" />
   </ItemGroup>
 </Project>

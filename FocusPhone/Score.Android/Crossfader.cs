@@ -146,7 +146,7 @@ internal sealed class Crossfader : Java.Lang.Object, IPlayerListener
             return IdleTickMs;
         }
 
-        tail.SetAudioSessionId(main.AudioSessionId);
+        tail.AudioSessionId = main.AudioSessionId;
         tail.Volume = 0f;
         tail.SetMediaItem(current, (long)start.TotalMilliseconds);
         tail.Prepare();

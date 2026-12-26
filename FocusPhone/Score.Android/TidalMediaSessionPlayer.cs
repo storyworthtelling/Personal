@@ -1,4 +1,5 @@
 using Android.OS;
+using Android.Runtime;
 using Codex.Domain.Music;
 using Codex.Ui;
 using AndroidX.Media3.Common;
@@ -70,7 +71,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
 
         if (item is not { } activeItem)
         {
-            return builder.SetPlaybackState(BasePlayer.InterfaceConsts.StateIdle)!.Build()!;
+            return builder.SetPlaybackState(BasePlayer.InterfaceConsts.StateIdle)!.Build()!.JavaCast<State>()!;
         }
 
         if (playerError is not null)
@@ -93,10 +94,12 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         var itemData = new MediaItemData.Builder(activeItem.MediaId!)
             .SetMediaItem(activeItem)!
             .SetDurationUs(durationUs)!
-            .Build()!;
+            .Build()!
+            .JavaCast<MediaItemData>()!;
         builder.SetPlaylist(new List<MediaItemData> { itemData });
 
-        return builder.Build()!;
+        // Media3 1.5's binding types what a builder builds as a plain Java object.
+        return builder.Build()!.JavaCast<State>()!;
     }
 
     protected override IListenableFuture HandlePrepare()

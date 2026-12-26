@@ -42,6 +42,22 @@
     <AndroidLibrary Include="Jars\player-playback-engine-0.0.71.aar" Bind="false" />
     <AndroidLibrary Include="Jars\player-streaming-api-0.0.71.aar" Bind="false" />
     <AndroidLibrary Include="Jars\player-streaming-privileges-0.0.71.aar" Bind="false" />
+    <!-- TIDAL's own web client, which the streaming API asks for every track's manifest. -->
+    <AndroidLibrary Update="Jars\tidalapi-0.3.45.aar" Bind="false" />
+
+    <!-- An .aar names its dependencies in its .pom, not in itself, so nothing here says what is missing until the
+         phone does. These are the ones TIDAL's .poms ask for that NuGet doesn't carry; the rest are packages in
+         Score.Android. check-tidal-runtime.py proves the whole set against the built APK.
+         Update, not Include: the SDK already takes in every file under Jars as bound, so an Include with Bind="false"
+         is only a second copy of the item and the generator binds the library anyway, and these don't compile bound. -->
+    <AndroidLibrary Update="Jars\media3-datasource-okhttp-1.5.1.aar" Bind="false" />
+    <AndroidLibrary Update="Jars\converter-kotlinx-serialization-2.11.0.jar" Bind="false" />
+    <AndroidLibrary Update="Jars\converter-scalars-2.11.0.jar" Bind="false" />
+    <AndroidLibrary Update="Jars\kotlin-logging-jvm-6.0.3.jar" Bind="false" />
+    <AndroidLibrary Update="Jars\slf4j-api-2.0.12.jar" Bind="false" />
+    <!-- At Square.OkHttp3's version. Not its NuGet package, which brings OkHttp's desktop half in beside the Android
+         one: two copies of every okhttp3 class. -->
+    <AndroidLibrary Update="Jars\logging-interceptor-5.5.0.jar" Bind="false" />
   </ItemGroup>
 
   <ItemGroup>
@@ -50,7 +66,7 @@
          the merged library. It also carries the Kotlin runtime and coroutines the SDK
          is written against, so those are left to resolve transitively: pinning them
          here only produces downgrade errors against whatever Media3 asks for. -->
-    <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer" />
+    <PackageReference Include="Xamarin.AndroidX.Media3.ExoPlayer" VersionOverride="1.5.1.1" />
 
     <!-- Player's own constructor takes an OkHttpClient — confirmed straight from the
          bytecode (javap), not the generator's own (silent, unlogged) explanation. With
