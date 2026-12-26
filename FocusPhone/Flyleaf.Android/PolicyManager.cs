@@ -291,6 +291,7 @@ public static class PolicyManager
         ApplyResetProtection(dpm, admin, context, events);
         PinHomeActivity(dpm, admin, context);
         PinRestrictedBrowser(dpm, admin, context);
+        BrowserTabsService.Offer(context, plan.OffersCustomTabs);
         HeadLog.Info(Tag, $"Policy applied: {plan.UserRestrictions.Count} restrictions, {installed.Length} packages suspended, {plan.PermissionGrants.Count} permission grants.");
 
         // A rolling audit line per pass; consecutive-identical lines collapse, so this records once

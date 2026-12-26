@@ -131,6 +131,7 @@ public static class PolicyPlanBuilder
             LoginBrowser: new LoginBrowserPolicy(
                 PolicyContext.LoginBrowserPackage, Hardcover.Domain.Policy.SignInSites.Allowlist(context.SignInSites),
                 BlockNonAllowlisted: context.AdminModeActive),
+            OffersCustomTabs: !context.AdminModeActive,
             LockedAccountTypes: new HashSet<string>(StringComparer.Ordinal),
             UninstallBlocked: new HashSet<string>(StringComparer.Ordinal) { PolicyContext.HardcoverPackage, PolicyContext.LauncherPackage },
             PinnedHomePackage: PolicyContext.LauncherPackage,

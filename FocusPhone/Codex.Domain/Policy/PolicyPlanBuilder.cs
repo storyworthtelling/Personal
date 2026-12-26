@@ -152,6 +152,7 @@ public static class PolicyPlanBuilder
             LoginBrowser: new LoginBrowserPolicy(
                 PolicyContext.LoginBrowserPackage, Codex.Domain.Policy.SignInSites.Allowlist(context.SignInSites),
                 BlockNonAllowlisted: context.AdminModeActive),
+            OffersCustomTabs: !context.AdminModeActive,
             LockedAccountTypes: accounts.LockedTypes);
     }
 }

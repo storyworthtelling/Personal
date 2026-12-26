@@ -211,6 +211,7 @@ public static class PolicyManager
         ApplyResetProtection(dpm, admin, snapshot, events);
         PinHome(context, dpm, admin, plan, events);
         PinBrowser(dpm, admin, plan);
+        BrowserTabsService.Offer(context, plan.OffersCustomTabs);
 
         new HardcoverState(context).CountRefusals(events.Count(e => PolicyLogLines.IsProblem(e.Kind)));
         events.Add(Event(PolicyEventKind.Applied,
