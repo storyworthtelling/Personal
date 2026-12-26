@@ -245,7 +245,8 @@ and brings it back (marked **⚠ finding**). No personal data: people are Sam, L
   fallback. The vault and its passphrase stay off the watch (A79).
 - **A84 — Tempo uses both modes.** When cadence moves by **up to 5%**, the current track is stretched to
   the new tempo with its pitch kept; a bigger move crossfades over 5–6 s to a track near the new BPM,
-  chosen as Score's Workout chooses (A21).
+  chosen as Score's Workout chooses (A21). *Superseded in part, Dec 2026 (owner's ruling): all music plays at
+  1x and speed is a podcast's alone, so nothing is stretched; only the crossfade stands.*
 - **A85 — Cadence tempo splits across releases.** Release C: Wave reads cadence from the watch's own step
   sensor, for running and walking. Release D: strength's plan band, and cycling and rowing cadence from
   Beat's sessions.

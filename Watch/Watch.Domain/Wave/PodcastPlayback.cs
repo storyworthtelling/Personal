@@ -6,8 +6,8 @@ public sealed record WristSpeed(int Rate, bool SkipSilence);
 /// <summary>
 /// Podcasts on the wrist (P14 C4, W-6.1.3, A18): an episode plays at the speed and skip-silence the phone set for its show,
 /// else the phone's own (<c>wave/settings</c>), and starts from its resume point in the shared queue unless it was all but
-/// finished. Music plays at the rate given, as the phone's player does, with no skipping. With no settings heard yet, the rate
-/// given is kept.
+/// finished. Music always plays as recorded, with no skipping (owner's ruling, Dec 2026). With no settings heard yet, an
+/// episode keeps the rate given.
 /// </summary>
 public static class PodcastPlayback
 {
@@ -16,7 +16,11 @@ public static class PodcastPlayback
 
     public static WristSpeed For(WaveMedium medium, string? show, WaveSettings? settings, int rate)
     {
-        if (medium != WaveMedium.Podcast || settings is null)
+        if (medium != WaveMedium.Podcast)
+        {
+            return new WristSpeed(PlaybackRate.Recorded, false);
+        }
+        if (settings is null)
         {
             return new WristSpeed(Clamp(rate), false);
         }

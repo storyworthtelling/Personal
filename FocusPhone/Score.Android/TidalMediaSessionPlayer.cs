@@ -30,8 +30,37 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
 {
     private const string LogTag = "TidalMediaSessionPlayer";
 
+    // Every command here has its Handle* below: Media3 throws inside Java, closing the app, for one a player says it takes
+    // and doesn't handle. TIDAL's player has no speed, volume, shuffle or repeat, so those aren't here and a controller that
+    // asks for one is passed over.
+    private static readonly int[] Commands =
+    [
+        BasePlayer.InterfaceConsts.CommandPlayPause,
+        BasePlayer.InterfaceConsts.CommandPrepare,
+        BasePlayer.InterfaceConsts.CommandStop,
+        BasePlayer.InterfaceConsts.CommandRelease,
+        BasePlayer.InterfaceConsts.CommandSetMediaItem,
+        BasePlayer.InterfaceConsts.CommandChangeMediaItems,
+        BasePlayer.InterfaceConsts.CommandSeekToDefaultPosition,
+        BasePlayer.InterfaceConsts.CommandSeekInCurrentMediaItem,
+        BasePlayer.InterfaceConsts.CommandSeekToPreviousMediaItem,
+        BasePlayer.InterfaceConsts.CommandSeekToPrevious,
+        BasePlayer.InterfaceConsts.CommandSeekToNextMediaItem,
+        BasePlayer.InterfaceConsts.CommandSeekToNext,
+        BasePlayer.InterfaceConsts.CommandSeekToMediaItem,
+        BasePlayer.InterfaceConsts.CommandSeekBack,
+        BasePlayer.InterfaceConsts.CommandSeekForward,
+        BasePlayer.InterfaceConsts.CommandGetCurrentMediaItem,
+        BasePlayer.InterfaceConsts.CommandGetTimeline,
+        BasePlayer.InterfaceConsts.CommandGetMetadata,
+        BasePlayer.InterfaceConsts.CommandGetAudioAttributes,
+        BasePlayer.InterfaceConsts.CommandGetVolume,
+        BasePlayer.InterfaceConsts.CommandGetTracks,
+    ];
+
     private readonly TidalPlaybackBridge bridge;
-    private MediaItem? item;
+    private IList<MediaItem> items = [];
+    private int current;
     private bool playWhenReady;
     private bool ended;
 
@@ -55,41 +84,44 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         // TIDAL tells these on a thread of its own and Media3 refuses a player touched off its looper. A handler apart from
         // the watch's, which StopWatching empties.
         var events = new Handler(applicationLooper);
-        bridge.TrackEnded += () => events.Post(OnTrackEnded);
+        bridge.TrackEnded += productId => events.Post(() => OnTrackEnded(productId));
         bridge.StateChanged += _ => events.Post(InvalidateState);
         bridge.PlaybackError += (failure, code) => events.Post(() => OnPlaybackError(failure, code));
         Rehearse();
     }
 
-    // Both shapes of state, empty and with a track, built once in C# before Java asks: a throw here reaches the caller's
+    // Both shapes of state, empty and with a song queued twice, built once in C# before Java asks: a throw here reaches the caller's
     // catch and Score goes on without TIDAL, where one inside Java's own call takes the whole app down with no log line.
     private void Rehearse()
     {
         _ = GetState();
-        item = new MediaItem.Builder().SetMediaId("rehearsal")!.Build();
+        var song = new MediaItem.Builder().SetMediaId("rehearsal")!.Build()!;
+        items = [song, song];
         try
         {
             _ = GetState();
         }
         finally
         {
-            item = null;
+            items = [];
         }
     }
+
+    private MediaItem? Item => current < items.Count ? items[current] : null;
 
     /// <summary>The active item's media id, or null when nothing is loaded — used by
     /// <see cref="PlaybackService"/> to know whether it is safe to idle this player
     /// when the other source becomes active.</summary>
-    public string? ActiveMediaId => item?.MediaId;
+    public string? ActiveMediaId => Item?.MediaId;
 
     protected override State GetState()
     {
         var builder = new State.Builder()
-            .SetAvailableCommands(new PlayerCommands.Builder().AddAllCommands().Build()!)!
+            .SetAvailableCommands(new PlayerCommands.Builder().AddAll(Commands)!.Build()!)!
             .SetPlayWhenReady(playWhenReady, BasePlayer.InterfaceConsts.PlayWhenReadyChangeReasonUserRequest)!
             .SetContentPositionMs((long)(bridge.PositionSeconds * 1000))!;
 
-        if (item is not { } activeItem)
+        if (Item is null)
         {
             return BuildState(builder.SetPlaybackState(BasePlayer.InterfaceConsts.StateIdle)!);
         }
@@ -111,10 +143,11 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         var durationUs = bridge.DurationSeconds is { } seconds
             ? (long)(seconds * 1_000_000)
             : global::AndroidX.Media3.Common.C.TimeUnset;
-        var itemData = BuildItem(new MediaItemData.Builder(activeItem.MediaId!)
-            .SetMediaItem(activeItem)!
-            .SetDurationUs(durationUs)!);
-        builder.SetPlaylist(new List<MediaItemData> { itemData });
+        // The place in the queue is part of each uid: Media3 refuses a playlist holding one twice, and a queue may.
+        builder.SetPlaylist(items.Select((queued, at) => BuildItem(new MediaItemData.Builder($"{at}:{queued.MediaId}")
+            .SetMediaItem(queued)!
+            .SetDurationUs(at == current ? durationUs : global::AndroidX.Media3.Common.C.TimeUnset)!)).ToList());
+        builder.SetCurrentMediaItemIndex(current);
 
         return BuildState(builder);
     }
@@ -147,7 +180,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     protected override IListenableFuture HandlePrepare()
     {
         Android.Util.Log.Debug(LogTag, "HandlePrepare");
-        if (item is { } activeItem && loadedProductId != ProductId(activeItem))
+        if (Item is { } activeItem && loadedProductId != ProductId(activeItem))
         {
             Load(activeItem);
         }
@@ -162,7 +195,7 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         if (playWhenReady)
         {
             bridge.Play();
-            if (item is not null && !ended && watch is null)
+            if (Item is not null && !ended && watch is null)
             {
                 Watch();
             }
@@ -179,7 +212,16 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     protected override IListenableFuture HandleSeek(int mediaItemIndex, long positionMs, int seekCommand)
     {
         Android.Util.Log.Debug(LogTag, $"HandleSeek({positionMs}ms)");
-        bridge.Seek(positionMs / 1000f);
+        var seek = TidalSeek.To(mediaItemIndex, positionMs, current, items.Count);
+        if (seek.ChangesTrack || (ended && seek != TidalSeek.Nowhere))
+        {
+            GoTo(seek.Track);
+        }
+        if (seek.PositionMs > 0 || seek is { Track: >= 0, ChangesTrack: false })
+        {
+            bridge.Seek(seek.PositionMs / 1000f);
+        }
+
         InvalidateState();
         return ImmediateFuture.Instance;
     }
@@ -187,12 +229,14 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
     protected override IListenableFuture HandleSetMediaItems(
         IList<MediaItem> mediaItems, int startIndex, long startPositionMs)
     {
-        item = mediaItems.Count > 0 ? mediaItems[Math.Clamp(startIndex, 0, mediaItems.Count - 1)] : null;
+        // Copied out of Java's list, which is only lent for this call.
+        items = [.. mediaItems];
+        current = items.Count > 0 ? Math.Clamp(startIndex, 0, items.Count - 1) : 0;
         ended = false;
         playerError = null;
         StopWatching();
-        Android.Util.Log.Debug(LogTag, $"HandleSetMediaItems: active={item?.MediaId}");
-        if (item is { } activeItem)
+        Android.Util.Log.Debug(LogTag, $"HandleSetMediaItems: active={Item?.MediaId}, {items.Count} queued");
+        if (Item is { } activeItem)
         {
             Load(activeItem);
         }
@@ -200,6 +244,17 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         InvalidateState();
         return ImmediateFuture.Instance;
     }
+
+    // Setting a list is the same command as editing one, so Media3 may ask for these. Score always sets the whole run, so an
+    // edit leaves the queue as it is rather than closing the app.
+    protected override IListenableFuture HandleAddMediaItems(int index, IList<MediaItem> mediaItems) => ImmediateFuture.Instance;
+
+    protected override IListenableFuture HandleMoveMediaItems(int fromIndex, int toIndex, int newIndex) => ImmediateFuture.Instance;
+
+    protected override IListenableFuture HandleReplaceMediaItems(int fromIndex, int toIndex, IList<MediaItem> mediaItems) =>
+        ImmediateFuture.Instance;
+
+    protected override IListenableFuture HandleRemoveMediaItems(int fromIndex, int toIndex) => ImmediateFuture.Instance;
 
     protected override IListenableFuture HandleStop()
     {
@@ -225,9 +280,35 @@ public sealed class TidalMediaSessionPlayer : SimpleBasePlayer
         bridge.Load(loadedProductId);
     }
 
-    private void OnTrackEnded()
+    // Loads another song of the queue, and plays it when the one before was playing.
+    private void GoTo(int track)
+    {
+        current = track;
+        ended = false;
+        StopWatching();
+        Load(items[track]);
+        if (playWhenReady)
+        {
+            bridge.Play();
+            Watch();
+        }
+    }
+
+    private void OnTrackEnded(string? productId)
     {
         Android.Util.Log.Debug(LogTag, "TrackEnded");
+        if (productId is not null && productId != loadedProductId)
+        {
+            return; // a song already skipped past
+        }
+
+        if (TidalSeek.AfterEnd(current, items.Count) is { } next)
+        {
+            GoTo(next);
+            InvalidateState();
+            return;
+        }
+
         StopWatching();
         loadedProductId = null;
         ended = true;

@@ -425,9 +425,9 @@ on hand, mark the other size S with that reason.
 
 **F13 · Cadence tempo** (W-6.1.9)
 - Steps: Browse → Match your steps; allow physical activity. Walk, then run, for ten minutes each, with tracks of known tempo queued.
-- Pass: the tempo follows the steps; small changes stretch with the pitch kept; a large one fades to a queued track near the tempo
-  over about five seconds; standing still keeps the tempo.
-- Record: stretches heard (yes/no); fades (count); sounded off (yes/no).
+- Pass: a track that keeps step plays on; otherwise the music fades to a queued track that does over about five seconds; every
+  track plays at its own speed; standing still keeps the tempo.
+- Record: fades (count); any track sped up or slowed down (yes/no).
 
 **F14 · The permission dialog** (W-6.1.9)
 - Steps: refuse physical activity once.
@@ -684,7 +684,7 @@ Each was chosen, not measured. Bring back what the device showed beside each; a 
 - Bring back: from G15, whether the cadence record was written.
 
 **K9 · Cadence tempo** (W-6.1.9)
-- Constants: 90–180 steps a minute, a 3 % band, 10 s to settle, 20 s between changes, a 5 % stretch, a 5.5 s fade.
+- Constants: 90–180 steps a minute, a 3 % band, 10 s to settle, 20 s between changes, a 5.5 s fade.
 - Bring back: from F13.
 
 **K10 · Wave's player and relay** (W-6.1.2, W-6.1.3, W-6.1.4)

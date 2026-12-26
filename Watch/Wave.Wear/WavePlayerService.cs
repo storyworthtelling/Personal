@@ -52,7 +52,6 @@ public sealed class WavePlayerService : MediaSessionService
     private Java.Lang.Runnable? fader;
     private long fadeFrom;
     private string? fadeTo;
-    private int fadeRate;
     private bool faded;
     private IExoPlayer? player;
     private MediaSession? session;
@@ -616,8 +615,8 @@ public sealed class WavePlayerService : MediaSessionService
         handler?.PostDelayed(ticker!, (long)WaveWaits.Redraw.TotalMilliseconds);
     }
 
-    // An item's speed and skip-silence (W-6.1.3, A18): an episode's show's own, else the phone's, as wave/settings said;
-    // music as it was started.
+    // An item's speed and skip-silence (W-6.1.3, A18): an episode's show's own, else the phone's, as wave/settings said, the
+    // pitch kept; music always as recorded.
     private void Speed(string id)
     {
         if (player is null)
@@ -625,24 +624,8 @@ public sealed class WavePlayerService : MediaSessionService
             return;
         }
         var speed = PodcastPlayback.For(medium, WaveSession.Library.Episode(id)?.Show, WaveSession.Playback.Settings, rate);
-        var applied = speed.Rate;
-        if (medium == WaveMedium.Music && (WaveSession.TempoOn || TempoLead.Leads(WaveSession.BeatCue, Elapsed())))
-        {
-            // A new track is stretched toward the tempo, as far as 5% (A84); before a tempo has settled it plays as started.
-            tempo.Arrived(TrackOf(id));
-            applied = tempo.Target is null ? speed.Rate : tempo.Rate;
-        }
-        Stretch(applied);
+        player.PlaybackParameters = new PlaybackParameters(speed.Rate / (float)PlaybackRate.Recorded, 1f);
         player.SkipSilenceEnabled = speed.SkipSilence;
-    }
-
-    // The speed in the wire's thousandths, the pitch kept: Media3 stretches rather than resamples when the pitch is 1.
-    private void Stretch(int thousandths)
-    {
-        if (player is not null)
-        {
-            player.PlaybackParameters = new PlaybackParameters(thousandths / (float)PlaybackRate.Recorded, 1f);
-        }
     }
 
     // ---- cadence tempo (P14 C5) ----
@@ -680,7 +663,7 @@ public sealed class WavePlayerService : MediaSessionService
         WaveSession.Cadence = null;
     }
 
-    // One reading of the cadence, decided by the domain and applied here; turned off, the music goes back to as it was started.
+    // One reading of the cadence, decided by the domain and applied here.
     // Since D4 the beat comes from Beat's session while Beat has told one lately, ahead of the step counter and whether or not
     // Match your steps is on (TempoLead); where it comes from is said as it changes.
     private void FollowSteps()
@@ -697,7 +680,6 @@ public sealed class WavePlayerService : MediaSessionService
             if (tempo.Target is not null)
             {
                 tempo.Off();
-                Speed(id);
             }
             return;
         }
@@ -710,18 +692,12 @@ public sealed class WavePlayerService : MediaSessionService
             WaveSession.Cadence = input.Cadence;
         }
         var step = tempo.Heard(input.Cadence, TrackOf(id), Queued(id), DateTimeOffset.UtcNow);
-        switch (step.Move)
+        if (step is { Move: TempoMove.Crossfade, Next: { } next })
         {
-            case TempoMove.Stretch:
-                Stretch(step.Rate);
-                break;
-            case TempoMove.Crossfade when step.Next is { } next:
-                fadeTo = next;
-                fadeRate = step.Rate;
-                faded = false;
-                fadeFrom = SystemClock.ElapsedRealtime();
-                Fade();
-                break;
+            fadeTo = next;
+            faded = false;
+            fadeFrom = SystemClock.ElapsedRealtime();
+            Fade();
         }
     }
 
@@ -771,7 +747,7 @@ public sealed class WavePlayerService : MediaSessionService
     }
 
     // At the fade's middle: the track near the tempo goes next in the shared queue, as a play next does, and the player goes on
-    // to it at the new speed. The track faded away from is dropped from the count rather than counted as a skip.
+    // to it. When the queue refuses it or nothing is next, the one playing plays on. The track faded away from is dropped from the count rather than counted as a skip.
     private void OverTo(string next)
     {
         if (player?.CurrentMediaItem?.MediaId is not { } id)
@@ -781,7 +757,6 @@ public sealed class WavePlayerService : MediaSessionService
         var change = QueueEdits.PlayNext(WaveSession.Playback.Queue(medium), next, id, WaveSide.Watch, DateTimeOffset.UtcNow);
         if (change.Refusal != QueueRefusal.None)
         {
-            Unfaded(id);
             return;
         }
         var held = WaveSession.Playback.Edited(change.Queue);
@@ -791,11 +766,6 @@ public sealed class WavePlayerService : MediaSessionService
             listening.Drop();
             begun = null;
             player.SeekToNextMediaItem();
-            Stretch(fadeRate);
-        }
-        else
-        {
-            Unfaded(id);
         }
         var context = ApplicationContext!;
         Task.Run(async () =>
@@ -809,16 +779,6 @@ public sealed class WavePlayerService : MediaSessionService
             CancellationToken.None,
             TaskContinuationOptions.OnlyOnFaulted,
             TaskScheduler.Default);
-    }
-
-    // The fade didn't move the player (fix round, finding 11): the track playing is stretched as the tempo now says, so the
-    // tempo's rate is the player's own.
-    private void Unfaded(string id)
-    {
-        if (tempo.Unfaded(TrackOf(id)) is { Move: TempoMove.Stretch } step)
-        {
-            Stretch(step.Rate);
-        }
     }
 
     private static TempoTrack? TrackOf(string id) => WaveSession.Library.Track(id) is { } track ? new TempoTrack(track.Id, track.Bpm) : null;

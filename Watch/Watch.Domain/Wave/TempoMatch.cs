@@ -18,17 +18,6 @@ public static class TempoMatch
     public static int? Distance(int bpm, int target) =>
         bpm <= 0 ? null : Math.Min(Math.Abs(bpm - target), Math.Min(Math.Abs((bpm * 2) - target), Math.Abs((bpm / 2) - target)));
 
-    /// <summary>The track's tempo at whichever of as written, double or half time is nearest the target; 0 when unknown.</summary>
-    public static int Effective(int bpm, int target)
-    {
-        if (bpm <= 0)
-        {
-            return 0;
-        }
-        int[] times = [bpm, bpm * 2, bpm / 2];
-        return times.Where(time => time > 0).OrderBy(time => Math.Abs(time - target)).ThenBy(time => time == bpm ? 0 : 1).First();
-    }
-
     /// <summary>The track that keeps step with the target best, or null when none is within <see cref="Tolerance"/>.</summary>
     public static TempoTrack? Pick(IEnumerable<TempoTrack> candidates, int target) =>
         candidates

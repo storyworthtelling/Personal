@@ -93,6 +93,46 @@ public class ScoreCrashGuardTests
         }
     }
 
+    // SimpleBasePlayer throws ("Missing implementation to handle COMMAND_…") inside Java for any command a player says it
+    // takes and doesn't handle. This one said it took them all, and Score sets the speed on every start, so every TIDAL song
+    // closed the app. It names the ones it takes, and each of those has its handler.
+    [Fact]
+    public void TheTidalPlayerTakesOnlyTheCommandsItHandles()
+    {
+        var source = Source("TidalMediaSessionPlayer.cs");
+        Assert.DoesNotContain("AddAllCommands", source);
+
+        var handlers = new Dictionary<string, string[]>
+        {
+            ["CommandPlayPause"] = ["HandleSetPlayWhenReady"],
+            ["CommandPrepare"] = ["HandlePrepare"],
+            ["CommandStop"] = ["HandleStop"],
+            ["CommandRelease"] = ["HandleRelease"],
+            ["CommandSetMediaItem"] = ["HandleSetMediaItems"],
+            ["CommandChangeMediaItems"] =
+                ["HandleSetMediaItems", "HandleAddMediaItems", "HandleMoveMediaItems", "HandleReplaceMediaItems", "HandleRemoveMediaItems"],
+        };
+        var taken = System.Text.RegularExpressions.Regex.Matches(source, @"InterfaceConsts\.(Command\w+)").Select(match => match.Groups[1].Value).ToList();
+
+        Assert.Contains("CommandPlayPause", taken);
+        foreach (var command in taken.Where(command => !command.StartsWith("CommandGet", StringComparison.Ordinal)))
+        {
+            var needed = command.StartsWith("CommandSeek", StringComparison.Ordinal) ? ["HandleSeek"]
+                : handlers.TryGetValue(command, out var named) ? named
+                : throw new Xunit.Sdk.XunitException($"{command} has no handler named here.");
+            Assert.All(needed, handler => Assert.Contains($"override IListenableFuture {handler}(", source));
+        }
+    }
+
+    // Media3 refuses a playlist holding one uid twice, and a queue may hold one song twice.
+    [Fact]
+    public void ASongQueuedTwiceIsTwoItemsToMedia3()
+    {
+        var source = Source("TidalMediaSessionPlayer.cs");
+
+        Assert.Contains("new MediaItemData.Builder($\"{at}:", source);
+    }
+
     private static string Body(string source, string member)
     {
         var body = source[source.IndexOf(member, StringComparison.Ordinal)..];
