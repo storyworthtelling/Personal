@@ -203,6 +203,32 @@ public class ClaudeAnalysisClientTests
         Assert.Contains("Cozy mystery", system[^1], StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task AQuestionToAReaderReplaysItsReviewAndKeepsTheBookAnHour()
+    {
+        var (client, handler) = Create();
+        handler.EnqueueOk(Reply("{\"answer\": \"Yes.\", \"quotes\": []}"));
+        var persona = PersonaCatalogue.ById("agent");
+        const string manuscript = "The tide was out and the wall was down.";
+        var review = new Review("agent", "Yes", "A review.", ["s"], ["w"], "c") { Score = 7, ScoreReason = "r" };
+        var earlier = new Folio.Domain.Asking.AskedTurn("First?",
+            new Folio.Domain.Asking.ReaderAnswer("No.", []), DateTimeOffset.UnixEpoch);
+
+        var answer = await client.AskReader(persona, manuscript, GenreFrame.Unknown, review, [earlier], "Second?", CancellationToken.None);
+
+        Assert.Equal("Yes.", answer.Answer);
+        using var body = JsonDocument.Parse(Assert.Single(handler.RequestBodies));
+        var system = body.RootElement.GetProperty("system").EnumerateArray().ToList();
+        Assert.Equal(ReadingPrompt.System(manuscript, persona, GenreFrame.Unknown).Select(block => block.Text),
+            system.Select(block => block.GetProperty("text").GetString()));
+        Assert.Equal("1h", system[0].GetProperty("cache_control").GetProperty("ttl").GetString());
+        var messages = body.RootElement.GetProperty("messages").EnumerateArray().ToList();
+        Assert.Equal(["user", "assistant", "user", "assistant", "user"], messages.Select(m => m.GetProperty("role").GetString()));
+        Assert.StartsWith(ReadingPrompt.Question(persona, StoryLength.ShortStory), messages[0].GetProperty("content").GetString(), StringComparison.Ordinal);
+        Assert.Contains("\"assessment\":\"A review.\"", messages[1].GetProperty("content").GetString(), StringComparison.Ordinal);
+        Assert.Contains("Second?", messages[4].GetProperty("content").GetString(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("7", 7)]
     [InlineData("\"8\"", 8)]

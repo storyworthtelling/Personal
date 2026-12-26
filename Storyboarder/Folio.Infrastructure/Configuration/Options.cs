@@ -64,6 +64,10 @@ public sealed class ClaudeOptions
     // thrown away wholesale, not trimmed — a truncated read costs the whole pass.
     public int PassMaxTokens { get; set; } = 16_000;
 
+    // A question to a reader or to the series bible (the Folio card): a 250-word answer and its quotes,
+    // with room for the reasoning medium effort spends first.
+    public int AskMaxTokens { get; set; } = 8_000;
+
     // A reader on a novel writes more (R12: each reader's own novel-length purpose), so its pass gets more
     // room. The reasoning shares the budget, which is how a too-small ceiling truncated a read before.
     public int NovelReaderMaxTokens { get; set; } = 24_000;

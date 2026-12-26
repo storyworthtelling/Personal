@@ -20,6 +20,7 @@ public sealed class FolioDbContext(DbContextOptions<FolioDbContext> options)
     public DbSet<BookAnalysis> BookAnalyses => Set<BookAnalysis>();
     public DbSet<Finding> Findings => Set<Finding>();
     public DbSet<PassRead> PassReads => Set<PassRead>();
+    public DbSet<ReaderExchange> ReaderExchanges => Set<ReaderExchange>();
     public DbSet<SeriesBibleRecord> SeriesBibles => Set<SeriesBibleRecord>();
 
     // Every save moves FolioSaves, so the desk can tell whether anything changed without asking (efficiency §6).
@@ -93,6 +94,10 @@ public sealed class FolioDbContext(DbContextOptions<FolioDbContext> options)
                 .WithOne()
                 .HasForeignKey(pass => pass.NovelId)
                 .OnDelete(DeleteBehavior.Cascade);
+            entity.HasMany(novel => novel.ReaderExchanges)
+                .WithOne()
+                .HasForeignKey(exchange => exchange.NovelId)
+                .OnDelete(DeleteBehavior.Cascade);
             entity.HasMany(novel => novel.ChunkAnalyses)
                 .WithOne()
                 .HasForeignKey(analysis => analysis.NovelId)
@@ -116,6 +121,15 @@ public sealed class FolioDbContext(DbContextOptions<FolioDbContext> options)
             // unread — so that is the index. Unique on the pair, because a second row for the same
             // pass is a double billing waiting to happen.
             entity.HasIndex(pass => new { pass.NovelId, pass.PassId }).IsUnique();
+        });
+
+        model.Entity<ReaderExchange>(entity =>
+        {
+            entity.HasKey(exchange => exchange.Id);
+            entity.Property(exchange => exchange.AskedAtUtc).HasConversion(TicksConverter);
+            // One reader's conversation about one draft is read in order, and the book's open window
+            // from every reader's latest question on the draft.
+            entity.HasIndex(exchange => new { exchange.NovelId, exchange.PersonaId, exchange.AskedAtUtc });
         });
 
         model.Entity<SourceText>(entity => entity.HasKey(source => source.Id));

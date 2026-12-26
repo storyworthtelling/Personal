@@ -141,6 +141,7 @@ public static class MauiProgram
         builder.Services.AddSingleton(_ => new Storyworthtelling.CallSheet.SeatMemoryFile(
             Path.Combine(FileSystem.AppDataDirectory, "voice-seats.json")));
         builder.Services.AddScoped<ProjectService>();
+        builder.Services.AddScoped<ReaderQuestions>();
         builder.Services.AddSingleton<ProjectBackupService>();
 
         // Android-side Google helpers consumed by the New Project page.

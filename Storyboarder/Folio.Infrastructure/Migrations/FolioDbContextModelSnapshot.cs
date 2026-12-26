@@ -506,6 +506,37 @@ namespace Folio.Infrastructure.Migrations
                     b.ToTable("PassReads");
                 });
 
+            modelBuilder.Entity("Folio.Domain.Model.ReaderExchange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AnswerJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("AskedAtUtc")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("NovelId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PersonaId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NovelId", "PersonaId", "AskedAtUtc");
+
+                    b.ToTable("ReaderExchanges");
+                });
+
             modelBuilder.Entity("Folio.Domain.Model.Scene", b =>
                 {
                     b.Property<Guid>("Id")
@@ -696,6 +727,15 @@ namespace Folio.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Folio.Domain.Model.ReaderExchange", b =>
+                {
+                    b.HasOne("Folio.Domain.Model.Novel", null)
+                        .WithMany("ReaderExchanges")
+                        .HasForeignKey("NovelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Folio.Domain.Model.Scene", b =>
                 {
                     b.HasOne("Folio.Domain.Model.Novel", null)
@@ -731,6 +771,8 @@ namespace Folio.Infrastructure.Migrations
                     b.Navigation("ModelBatches");
 
                     b.Navigation("PassReads");
+
+                    b.Navigation("ReaderExchanges");
 
                     b.Navigation("Scenes");
 

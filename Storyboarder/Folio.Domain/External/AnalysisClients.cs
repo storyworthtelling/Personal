@@ -211,6 +211,18 @@ public interface IClaudeAnalysisClient
     Task<Review> ReadAsReader(Persona persona, string manuscript, ReadingFrame frame, CancellationToken cancellationToken);
 
     /// <summary>
+    /// A question to a reader that has read the draft (the Folio card): the reader's own review request
+    /// replayed with its review and every earlier question, then the new one, with the manuscript cached
+    /// for an hour. The answer's quotes are not yet checked against the book; the caller does that.
+    /// </summary>
+    Task<Asking.ReaderAnswer> AskReader(
+        Persona persona, string manuscript, ReadingFrame frame, Review review,
+        IReadOnlyList<Asking.AskedTurn> earlier, string question, CancellationToken cancellationToken);
+
+    /// <summary>A question to the series bible alone, on the fast model.</summary>
+    Task<Asking.BibleAnswer> AskBible(Series.SeriesBible bible, string question, CancellationToken cancellationToken);
+
+    /// <summary>
     /// The two synthesis passes, which read the other fourteen rather than the manuscript: the revision
     /// plan, then the verdict. They run last for that reason. <paramref name="wordCount"/> is the
     /// manuscript's own measured length — not re-derived here, since the passes never see the

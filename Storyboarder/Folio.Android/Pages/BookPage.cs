@@ -19,6 +19,12 @@ public sealed record DraftRow(Guid Id, int Number, string Date, string Words, bo
 /// <summary>One reader's score on the book page: who, on what question, the number and why.</summary>
 public sealed record ScoreRow(string Name, string Question, string Line, string Reason)
 {
+    /// <summary>The reader's persona id, for asking it a question (the Folio card).</summary>
+    public string PersonaId { get; init; } = string.Empty;
+
+    /// <summary>"Agent · read draft 3 · 7/10", the line over its conversation.</summary>
+    public string AskLine { get; init; } = string.Empty;
+
     /// <summary>This reader's scores across drafts, for its trend line; fewer than two draws nothing.</summary>
     public IReadOnlyList<DraftScore> History { get; init; } = [];
 }
@@ -65,6 +71,8 @@ public sealed record BookPageModel(
             score.Name, $"{score.Role} · {score.Question}", ReaderScores.Line(score.Score, score.Previous), score.Reason)
         {
             History = score.History,
+            PersonaId = score.PersonaId,
+            AskLine = $"{score.Role} · read draft {book.ScoredDraftNumber} · {score.Score}/10",
         })],
     };
 
@@ -285,7 +293,7 @@ public class BookPage : FolioBinderPage
             body.Add(SectionLabel(heading));
             foreach (var score in book.Scores)
             {
-                body.Add(Score(score, last: ReferenceEquals(score, book.Scores[^1])));
+                body.Add(Score(score, last: ReferenceEquals(score, book.Scores[^1]), Ask(score)));
             }
         }
 
@@ -412,7 +420,28 @@ public class BookPage : FolioBinderPage
     }
 
     // One reader: the name and its question, the score and how it moved, and the sentence saying why.
-    private static View Score(ScoreRow row, bool last)
+    // The chip under a reader's score that opens its conversation (the Folio card, board 1).
+    private Button Ask(ScoreRow row)
+    {
+        var reader = Folio.Domain.Reading.PersonaCatalogue.ById(row.PersonaId);
+        var chip = new Button
+        {
+            Text = $"Ask {Folio.Domain.Asking.ReaderAsk.FirstName(reader)}",
+            Style = PaperResources.Token<Style>("SecondaryButton"),
+            HorizontalOptions = LayoutOptions.Start,
+            Margin = new Thickness(0, DesignTokens.Space.X2, 0, 0),
+        };
+        var scored = record.Drafts.FirstOrDefault(draft => draft.Number == record.ScoredDraftNumber);
+        chip.IsEnabled = scored is not null;
+        chip.Clicked += (_, _) =>
+        {
+            if (scored is not null)
+                _ = Navigation.PushAsync(new ReaderPage(scored.Id, row.PersonaId, scored.Number, row.AskLine));
+        };
+        return chip;
+    }
+
+    private static View Score(ScoreRow row, bool last, View ask)
     {
         var line = new Grid
         {
@@ -468,6 +497,7 @@ public class BookPage : FolioBinderPage
                     TextColor = PaperResources.Colour("InkSoft"),
                     Margin = new Thickness(0, 4, 0, 0),
                 },
+                ask,
             },
         };
 
