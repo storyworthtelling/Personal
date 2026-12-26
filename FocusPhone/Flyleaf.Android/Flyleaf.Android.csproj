@@ -27,6 +27,9 @@
     <!-- WorkManager needs androidx.concurrent.futures; without a direct reference, transitive pinning drops it from
          the APK and the app dies at start (OneBuildSettingTests.EveryProjectWithWorkManagerNamesConcurrentFuturesItself). -->
     <PackageReference Include="Xamarin.AndroidX.Concurrent.Futures" />
+    <!-- Custom Tabs (BrowserTabsService), Microsoft's binding of androidx.browser. No central version: transitive pinning
+         would force one on the MAUI heads, whose Essentials brings its own. -->
+    <PackageReference Include="Xamarin.AndroidX.Browser" VersionOverride="1.8.0.11" />
     <!-- The Data Layer (CapabilityClient, MessageClient, ChannelClient), Microsoft's binding of play-services-wearable:
          CLAUDE.md's dependency rule 2, and the only way to reach the Point installer on the watch (A70). -->
     <PackageReference Include="Xamarin.GooglePlayServices.Wearable" />

@@ -291,6 +291,15 @@ public class PolicyPlanBuilderTests
         Assert.Contains("org.mozilla.firefox", plan.SuspendedPackages);
     }
 
+    // Chrome keeps the sign-ins of an Admin session, where it can reach the banks and Google that a web view can't.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void TheRestrictedBrowserOffersCustomTabs_OnlyOutsideAdminMode(bool adminModeActive, bool offers)
+    {
+        Assert.Equal(offers, PolicyPlanBuilder.Build(DefaultContext(adminModeActive: adminModeActive)).OffersCustomTabs);
+    }
+
     [Fact]
     public void LoginBrowser_IsRunnable_OnlyWhileAdminModeIsActive()
     {

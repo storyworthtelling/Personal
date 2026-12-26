@@ -83,10 +83,10 @@ public class SignInDiagnosisTests
     [Fact]
     public void BlockedAtFlyleafsHop()
     {
-        var trail = Browser().LeftApp(T0).Hop(T0.AddSeconds(20), handedTo: null, blockedReason: "scheme not in SuiteRedirect's list");
+        var trail = Browser().LeftApp(T0).Hop(T0.AddSeconds(20), handedTo: null, blockedReason: "not an allowed host, and no app opens it");
 
         Assert.Equal(
-            "Redirect reached Flyleaf's browser and was blocked: scheme not in SuiteRedirect's list.",
+            "Redirect reached Flyleaf's browser and was blocked: not an allowed host, and no app opens it.",
             SignInDiagnosis.Explain(trail));
     }
 

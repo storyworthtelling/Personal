@@ -14,6 +14,9 @@ public record PolicyPlan(
     string PrivateDnsHost,
     bool DisableStatusBar,
     LoginBrowserPolicy LoginBrowser,
+    // Whether the restricted browser says it has Custom Tabs, so an app's sign-in opens there rather than in Chrome.
+    // Not in an Admin session: Chrome is runnable then, and reaches the sign-ins that refuse a web view.
+    bool OffersCustomTabs,
     // Account types locked one by one (setAccountManagementDisabled). Always empty here: Hardcover has no exception
     // to the device-wide no_modify_accounts restriction (owner's ruling, Dec 2026), and the head unlocks every type
     // the device knows that is not listed, so a type Flyleaf's Cigna exception locked is released on the first pass.

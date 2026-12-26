@@ -10,7 +10,7 @@ using Android.Webkit;
 using Android.Widget;
 using Codex.Domain.Design;
 using Hardcover.Domain.Web;
-using SuiteRedirect = Codex.Domain.Web.SuiteRedirect;
+using ReturnAim = Codex.Domain.Web.ReturnAim;
 using WebPosture = Codex.Domain.Web.WebPosture;
 using Codex.Ui;
 
@@ -19,7 +19,7 @@ namespace Hardcover;
 /// <summary>
 /// Moved from Flyleaf in release 2 of the Hardcover move (H6, H38): registered as a web handler now, pinned by the
 /// policy from release 3, when the callers retarget to it. Its link rules are Hardcover.Domain's copy; the
-/// posture and the suite-redirect hand-back stay Codex's, since Post and the kit read them (H40).
+/// posture and the return-link hand-back stay Codex's, since Post and the kit read them (H40).
 /// The only web surface on the device. Opens a single link (from a QR scan,
 /// email, or text) and confines all navigation to the originating link's
 /// registrable domain. No URL entry, no tabs. Downloads are the one thing
@@ -227,31 +227,28 @@ public class RestrictedBrowserActivity : Activity
     }
 
     /// <summary>
-    /// Hands a suite app's OAuth redirect to that app and closes, the way a Custom Tab does:
-    /// the sign-in is finished, and this page has nothing left to show.
+    /// Hands a link back to the app it belongs to and closes, the way a Custom Tab does: the sign-in is finished,
+    /// and this page has nothing left to show.
     /// </summary>
-    public void HandBack(string redirect, string? targetPackage = null)
+    public void HandBack(ReturnAim aim)
     {
-        try
+        var link = Uri.TryCreate(aim.Link, UriKind.Absolute, out var parsed) ? parsed : null;
+        if (ReturnLinks.Open(this, aim))
         {
-            var intent = new Intent(Intent.ActionView, Android.Net.Uri.Parse(redirect));
-            if (targetPackage is not null)
+            if (link is not null)
             {
-                intent.SetPackage(targetPackage);
+                // §4.2: the hop, keyed by the redirect's state so the app's own trail joins it.
+                HeadLog.Info("SignIn", RedirectHop.Handed(link, aim.Package, DateTimeOffset.Now).ToLogText());
             }
-
-            StartActivity(intent);
             Finish();
+            return;
         }
-        catch (ActivityNotFoundException)
+
+        if (link is not null)
         {
-            // The app that asked for the sign-in is not installed to receive it.
-            if (Uri.TryCreate(redirect, UriKind.Absolute, out var redirectUri))
-            {
-                HeadDiagnostics.Current?.SignIn(RedirectHop.Blocked(redirectUri, "no app installed to receive it", DateTimeOffset.Now));
-            }
-            ShowBlockedPage(redirect);
+            HeadDiagnostics.Current?.SignIn(RedirectHop.Blocked(link, "the app wouldn’t open", DateTimeOffset.Now));
         }
+        ShowBlockedPage(aim.Link);
     }
 
     public void ShowBlockedPage(string blockedUrl)
@@ -311,30 +308,19 @@ public class RestrictedBrowserActivity : Activity
         public override bool ShouldOverrideUrlLoading(WebView? view, IWebResourceRequest? request)
         {
             var target = request?.Url?.ToString();
-            if (target is not null && Uri.TryCreate(target, UriKind.Absolute, out var targetUri)
-                && policy.IsNavigationAllowed(origin, targetUri))
+            var allowed = target is not null && Uri.TryCreate(target, UriKind.Absolute, out var targetUri)
+                && policy.IsNavigationAllowed(origin, targetUri);
+
+            // The way back to the app that opened the page, whichever app it is (ReturnLink).
+            if (target is not null && ReturnLinks.Find(activity, target, offSite: !allowed) is { } aim)
+            {
+                activity.HandBack(aim);
+                return true;
+            }
+
+            if (allowed)
             {
                 return false;
-            }
-
-            // A suite app's own sign-in redirect (Score's TIDAL code coming back) goes to that
-            // app rather than to the Blocked page — the one non-web scheme handed on.
-            if (target is not null && Uri.TryCreate(target, UriKind.Absolute, out var redirectUri)
-                && SuiteRedirect.IsSuiteRedirect(redirectUri))
-            {
-                // §4.2: the hop, keyed by the redirect's state so the app's own trail joins it.
-                HeadLog.Info("SignIn", RedirectHop.Handed(redirectUri, redirectUri.Scheme, DateTimeOffset.Now).ToLogText());
-                activity.HandBack(target);
-                return true;
-            }
-
-            // A third-party app's sign-in callback (Chick-fil-A's cfa://) goes to that app's package only.
-            if (target is not null && Uri.TryCreate(target, UriKind.Absolute, out var appUri)
-                && SuiteRedirect.AppRedirectPackage(appUri) is { } appPackage)
-            {
-                HeadLog.Info("SignIn", RedirectHop.Handed(appUri, appPackage, DateTimeOffset.Now).ToLogText());
-                activity.HandBack(target, appPackage);
-                return true;
             }
 
             // A same-domain page loads above; anything else is off-limits — unless
@@ -349,7 +335,7 @@ public class RestrictedBrowserActivity : Activity
                 if (target is not null && Uri.TryCreate(target, UriKind.Absolute, out var blockedUri)
                     && RedirectHop.IsSignInAnswer(blockedUri))
                 {
-                    HeadDiagnostics.Current?.SignIn(RedirectHop.Blocked(blockedUri, "not an allowed host or a suite redirect", DateTimeOffset.Now));
+                    HeadDiagnostics.Current?.SignIn(RedirectHop.Blocked(blockedUri, "not an allowed host, and no app opens it", DateTimeOffset.Now));
                 }
                 activity.ShowBlockedPage(target ?? "(unparseable URL)");
             }

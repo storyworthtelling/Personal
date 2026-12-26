@@ -277,7 +277,7 @@ app's trail join on it), else a random id.
 | `Started` | flow kind, client id, redirect URI, scopes, which browser path (Custom Tab, Chrome by package, Flyleaf's restricted browser, account picker) |
 | `NoBrowser` / `BrowserRefused` | the exception or the policy decision (`ConnectBrowserPolicy`, `LoginBrowserPolicy`, Admin mode on or off) |
 | `LeftApp` | time |
-| `Hop` (Flyleaf) | `RestrictedBrowserActivity` saw the redirect: handed back to package X via `SuiteRedirect`, or **blocked** and why (`FocusPhone/Codex.Domain/Web/SuiteRedirect.cs`, `LinkPolicy.cs`) |
+| `Hop` (Flyleaf) | `RestrictedBrowserActivity` saw the redirect: handed back to package X via `ReturnLink`, or **blocked** and why (`FocusPhone/Codex.Domain/Web/ReturnLink.cs`, `LinkPolicy.cs`) |
 | `Returned` | **the full redirect URL** (O9) |
 | `ProviderError` | `error`, `error_description` from the URL or page |
 | `StateMismatch` / `StaleRedirect` | expected vs received state (TIDAL already distinguishes these: `TidalPairingActivity.cs:212-219`) |
@@ -292,7 +292,7 @@ sentence, written into the log beside the trail. Examples:
 - *"Opened the TIDAL page; no redirect ever reached Flyleaf or Score; came back by Back after 40 s.
   The provider page most likely refused the request before redirecting (the Error 1002 class: scope
   or redirect URI not registered)."*
-- *"Redirect reached Flyleaf's browser and was blocked: scheme not in SuiteRedirect's list."*
+- *"Redirect reached Flyleaf's browser and was blocked: not an allowed host, and no app opens it."*
 - *"Plaid returned but `/link/token/get` had no public_token after 6 polls."*
 - *"Google account picker cancelled."*
 
@@ -572,7 +572,7 @@ as information only.
 - A "button does nothing" or "app won't open" finding can lead to a fix that loosens policy:
   `PolicyPlanBuilder` (`FocusPhone/Codex.Domain/Policy/PolicyPlanBuilder.cs:51`),
   `PolicyContext.AllowlistedPackages` (`PolicyContext.cs:109`), Admin-mode gating (`PolicyContext.cs:21`).
-- A sign-in fix can widen Chrome's allowlist or `SuiteRedirect` (`Codex.Domain/Web/`), opening the web
+- A sign-in fix can widen Chrome's allowlist or `ReturnLink` (`Codex.Domain/Web/`), opening the web
   on the locked phone.
 - A frozen identifier can move. `FrozenInvariantsTests` would catch it, but only if the fix doesn't
   also edit the guard. Nothing stops a log-derived fix from editing a guard.
@@ -650,7 +650,7 @@ Each finding and PR carries one mark:
 
 | Mark | Meaning | Examples |
 |---|---|---|
-| **Test-verified** | A synthetic test reproduced the bug, red then green | Domain parsers, `TimelineMerger`, `DeleteBuffer`, `ReadingPlan`, `CallGate`, `SnowballEngine`, `PolicyPlanBuilder`, `SiblingUpdatePlan`, `ChildFilter`, `EventLanes`, `TapJudge`, `SignInDiagnosis`, `OAuthRedirect.Read`, `SuiteRedirect` |
+| **Test-verified** | A synthetic test reproduced the bug, red then green | Domain parsers, `TimelineMerger`, `DeleteBuffer`, `ReadingPlan`, `CallGate`, `SnowballEngine`, `PolicyPlanBuilder`, `SiblingUpdatePlan`, `ChildFilter`, `EventLanes`, `TapJudge`, `SignInDiagnosis`, `OAuthRedirect.Read`, `ReturnLink` |
 | **Compile-verified** | Head code builds locally (`setup-android-build.sh`), behaviour needs a phone | Click wiring in an Activity or XAML page, receivers, WorkManager, `PolicyManager`, `TidalPairingActivity` |
 | **Device-pending** | Matches a CLAUDE.md "pending on-device" item, or depends on a carrier, provider page or Health Connect | Role consent under lockdown, MMSC, TIDAL portal settings, Plaid OAuth banks, lock-task |
 
@@ -718,7 +718,7 @@ fingerprint is **Gone** or explained in the following week's report.
 - Tests: `EveryActivityIsWatchedTests` covers all six heads; `KeyActionsDeclaredTests` per app;
   `SignInFlowsCoveredTests` complete for native; `BodyLogsCarryNoValuesTests` and the extended
   `BodyStaysHomeTests`; `FlyleafDiagnosticsTests` (a policy-pass failure lands in the log);
-  `RedirectHopTrailTests` (`SuiteRedirect` hand-back and block both logged with the flow id).
+  `RedirectHopTrailTests` (`ReturnLink` hand-back and block both logged with the flow id).
 - **Exit:** every native head in two consecutive reports. One TIDAL sign-in that never returns is
   diagnosed end to end through Flyleaf's hop.
 

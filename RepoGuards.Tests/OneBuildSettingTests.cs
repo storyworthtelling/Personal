@@ -119,14 +119,15 @@ public partial class OneBuildSettingTests
     // 2.9.1 refuses by an exact range; raising it for everyone would move every head's Lifecycle graph).
     // A package one head raises above what the rest resolve, with no central version: transitive pinning would force a
     // central one on every head that reaches it (LiveDataIsNotPinnedForEveryone). The head names its version itself.
-    private static readonly HashSet<string> OneHeadsOwn = ["Xamarin.AndroidX.Lifecycle.LiveData"];
+    // Browser is the two restricted browsers' (Flyleaf, Hardcover): MAUI Essentials brings its own to the MAUI heads.
+    private static readonly HashSet<string> OneHeadsOwn = ["Xamarin.AndroidX.Lifecycle.LiveData", "Xamarin.AndroidX.Browser"];
 
     // Media3: Score stays on the version TIDAL's player is compiled against while Wave takes the central one
     // (TidalRuntimeCheckTests.EveryMedia3PieceInScoreIsTheOneTidalWasBuiltFor holds Score's to one version).
     private static readonly HashSet<string> AllowedOverrides =
     [
         "Microsoft.Maui.Controls", "Xamarin.AndroidX.AppCompat", "Xamarin.AndroidX.Lifecycle.LiveData",
-        "Xamarin.AndroidX.Media3.ExoPlayer", "Xamarin.AndroidX.Media3.Session",
+        "Xamarin.AndroidX.Media3.ExoPlayer", "Xamarin.AndroidX.Media3.Session", "Xamarin.AndroidX.Browser",
     ];
 
     [GeneratedRegex(@"<PackageReference\s+Include=""(?<name>[^""]+)""[^>]*>")]

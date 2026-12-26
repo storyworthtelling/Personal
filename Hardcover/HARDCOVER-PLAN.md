@@ -47,7 +47,7 @@ This plan records the owner's answers to the 44 scoping questions (§1) and turn
 | H35 | versionCode band | **2** (phone form). |
 | H36 | Children's devices | A seam only: the policy takes a named profile, and only `owner` exists. |
 | H37 | Pure code | `Hardcover.Domain/Policy`, `/Unlock` and the browser half of `/Web` move to `Hardcover.Domain`. |
-| H38 | Browser behaviours kept | Suite-redirect hand-back, downloads, Post's Reading posture, the Blocked page. |
+| H38 | Browser behaviours kept | Return-link hand-back (any app's, Dec 2026), Custom Tabs, downloads, Post's Reading posture, the Blocked page. |
 | H39 | Log loop | Full head: outbox, `LoopUploadWorker`, key actions, guard tables. |
 | H40 | `PaperWebView` | Stays in `Codex.Ui.Android`, the one place the engine is configured. |
 | H41 | CI | Its own `build-hardcover.yml`. |
@@ -81,7 +81,7 @@ This plan records the owner's answers to the 44 scoping questions (§1) and turn
 
 **Added since (Lapses, Dec 2026):** `HiddenForNowWatch` stays in Flyleaf, since it watches the shelf, but the suspend it asks for (`PolicyContext.HiddenForNowPackages`) is the lockdown's. Release 3 needs Flyleaf to tell Hardcover which packages are hidden for now and until when.
 
-**To `Hardcover.Domain`** (from `FocusPhone/Hardcover.Domain`): all of `Policy/`, all of `Unlock/`, and from `Web/` `LinkPolicy`, `DownloadHeuristics`, `WebHosts`, `PublicSuffixList`, `WebPermissionPlan` and `RedirectHop`. `Apps/PlayRating` and `Apps/RatingBook` go too. `SuiteRedirect` and `WebPosture` stay in `Hardcover.Domain`, since Post and the kit read them. `Hardcover.Domain` takes no reference to `Hardcover.Domain`. Anything both need moves to a BCL-only home: the suite prefix is already in `Storyworthtelling.Updates.SuiteApps`.
+**To `Hardcover.Domain`** (from `FocusPhone/Hardcover.Domain`): all of `Policy/`, all of `Unlock/`, and from `Web/` `LinkPolicy`, `DownloadHeuristics`, `WebHosts`, `PublicSuffixList`, `WebPermissionPlan` and `RedirectHop`. `Apps/PlayRating` and `Apps/RatingBook` go too. `ReturnLink` and `WebPosture` stay in `Hardcover.Domain`, since Post and the kit read them. `Hardcover.Domain` takes no reference to `Hardcover.Domain`. Anything both need moves to a BCL-only home: the suite prefix is already in `Storyworthtelling.Updates.SuiteApps`.
 
 **Tests:** the matching folders of `Codex.Tests` (`Policy/`, `Unlock/`, `Web/`, and the policy parts of `Guard/`) move to `Hardcover.Tests` and run there unchanged, then grow. The `FrozenInvariantsTests` entries for the admin receiver and the browser move to `HardcoverInvariantsTests`.
 
@@ -168,7 +168,7 @@ An Admin session in the strictest state can approve apps by hand, and that is wr
 In release 2, Flyleaf sends `VAULT_HANDOVER` once Hardcover is installed and has answered nothing yet (`HardcoverHandover` state in Flyleaf prefs). Hardcover stores the passphrase in its own `VaultPassphraseStore` and signs in to Drive with its own device-account token (token type: Hardcover's own; scope `drive`). One consent screen appears on the phone the first time, and the device test plan says so. Hardcover reads the sealed file once and shows what it read on its read-only Admin screen, which is how the owner sees the data arrived before release 3.
 
 ### 5.5 The browser, moved
-`RestrictedBrowserActivity` moves with the suite-redirect hand-back, downloads, Post's Reading posture and the Blocked page (H38), configured through `PaperWebView` (H40). Hardcover's browser is registered as a web handler from release 2 but only pinned by the policy in release 3. The callers retarget in release 3, in the same PR as the transfer, because until then Flyleaf's browser is the pinned one.
+`RestrictedBrowserActivity` moves with the return-link hand-back, Custom Tabs (`BrowserTabsService`), downloads, Post's Reading posture and the Blocked page (H38), configured through `PaperWebView` (H40). Hardcover's browser is registered as a web handler from release 2 but only pinned by the policy in release 3. The callers retarget in release 3, in the same PR as the transfer, because until then Flyleaf's browser is the pinned one.
 
 ### 5.6 The update custodian, moved
 `UpdateService` and the custodian role move. While passive, Hardcover's worker is scheduled but returns `Skipped(not owner)`. The self-update hold becomes `SelfUpdateHold.For(package)`: 7 days for Hardcover, none for Flyleaf (H24), 72 hours for nothing. `SiblingUpdatePlan` is unchanged.

@@ -14,6 +14,9 @@ public record PolicyPlan(
     string PrivateDnsHost,
     bool DisableStatusBar,
     LoginBrowserPolicy LoginBrowser,
+    // Whether the restricted browser says it has Custom Tabs, so an app's sign-in opens there rather than in Chrome.
+    // Not in an Admin session: Chrome is runnable then, and reaches the sign-ins that refuse a web view.
+    bool OffersCustomTabs,
     // Account types locked one by one (setAccountManagementDisabled) in place of the device-wide
     // no_modify_accounts restriction, while an exempt app is installed (AccountLock). Every other
     // type the device knows is unlocked, so a type locked by an earlier pass is released.
