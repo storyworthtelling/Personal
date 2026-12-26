@@ -89,6 +89,16 @@ public sealed class MusicLibrary(
 
     public ListeningLog Listening => listening;
 
+    /// <summary>The chord charts made so far.</summary>
+    public ChartShelf Charts { get; } = new(host);
+
+    /// <summary>
+    /// Plays a song from a point, to hear one bar of its chart: like a workout, neither saved as the music run nor counted
+    /// as listening.
+    /// </summary>
+    public void PlayPassage(Track track, TimeSpan from) => playback.WhenReady(() =>
+        playback.Start(MediaKind.Music, [BuildItem(track)], 0, (long)from.TotalMilliseconds, 1.0f, skipSilence: false));
+
     /// <summary>The owner's playlists, newest last, as they were saved.</summary>
     public IReadOnlyList<Playlist> Playlists() => playlistStore.Load();
 

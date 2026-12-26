@@ -4,7 +4,13 @@ namespace Codex.Domain.Charts;
 /// <param name="Beat">The beat it starts on, counted from the start.</param>
 /// <param name="Sure">False when another chord fits what was heard nearly as well.</param>
 /// <param name="Others">The next likeliest, likeliest first.</param>
-public sealed record PlacedChord(int Beat, int Beats, Chord Chord, bool Sure, IReadOnlyList<Chord> Others);
+/// <param name="Yours">The owner put it in, so Score didn't hear it.</param>
+/// <param name="WordsLater">How many words the owner moved it along the line; earlier is negative.</param>
+public sealed record PlacedChord(
+    int Beat, int Beats, Chord Chord, bool Sure, IReadOnlyList<Chord> Others, bool Yours = false, int WordsLater = 0)
+{
+    public int End => Beat + Beats;
+}
 
 /// <summary>
 /// Works out the chords from the notes heard. Each beat is weighed against every major, minor and diminished chord, by how

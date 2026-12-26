@@ -1,0 +1,61 @@
+using Android.Content;
+using Codex.Domain.Charts;
+using Codex.Domain.Music;
+
+namespace Score;
+
+/// <summary>The chord charts on this phone (<see cref="Codex.Infrastructure.Storage.ChartStore"/>), and the row that offers one.</summary>
+public sealed class ChartShelf
+{
+    private readonly Context context;
+    private readonly object writing = new();
+    private volatile IReadOnlySet<string> made = new HashSet<string>();
+
+    public ChartShelf(Context context)
+    {
+        this.context = context.ApplicationContext!;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                Recount();
+            }
+            catch (Exception e)
+            {
+                AudioDiagnostics.LogWarning("Chart", "Counting the charts failed", e);
+            }
+        });
+    }
+
+    public bool Has(string id) => made.Contains(id);
+
+    /// <summary>The chart's row on a song's long press, or null when there is none to offer.</summary>
+    public (string Words, string? Detail)? Row(Track track) =>
+        ChartWords.Row(track, Has(track.Id), ChartJob.Current is { Problem: null } job ? job.Track.DisplayTitle : null);
+
+    public SongChart? Load(string id)
+    {
+        using var database = MusicDatabase.Open(context);
+        return database.Catalog.Charts.Load(id);
+    }
+
+    /// <summary>One write at a time, so quick changes land in the order they were made.</summary>
+    public void Save(string id, SongChart chart)
+    {
+        lock (writing)
+        {
+            using var database = MusicDatabase.Open(context);
+            database.Catalog.Charts.Save(id, chart);
+            made = database.Catalog.Charts.Ids();
+        }
+    }
+
+    private void Recount()
+    {
+        lock (writing)
+        {
+            using var database = MusicDatabase.Open(context);
+            made = database.Catalog.Charts.Ids();
+        }
+    }
+}
