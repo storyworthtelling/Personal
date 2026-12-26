@@ -41,9 +41,8 @@ public sealed class WorkoutArea : ScoreArea
     private Dial? dial;
     private FrameLayout? poolLine;
 
-    // The tempo lookup, and what it is saying while it runs.
-    private string? lookupStatus;
-    private bool lookingUp;
+    // What the page last said about finding tempos, so a tick redraws only when that moves.
+    private string? tempoStatusShown;
 
     public WorkoutArea(Activity host, MusicLibrary library, ScorePlayback playback) : base(host)
     {
@@ -115,6 +114,10 @@ public sealed class WorkoutArea : ScoreArea
     {
         if (!running)
         {
+            if (library.TempoStatus != tempoStatusShown)
+            {
+                FillBelowDial();
+            }
             return;
         }
 
@@ -154,24 +157,30 @@ public sealed class WorkoutArea : ScoreArea
         {
             column.AddView(PaperUi.Secondary(Host,
                 "That will loop. Friday’s crate will be asked for more at this tempo."));
-
-            // Offered only when the pool is thin, and only while there is anything left
-            // to look up — a button that is usually there and usually does nothing
-            // teaches you to press it for reassurance rather than for a reason.
-            var unmeasured = library.Catalog.Songs().Count(track => track.Bpm <= 0);
-            if (unmeasured > 0 && !lookingUp)
-            {
-                column.AddView(PaperUi.Secondary(Host,
-                    (unmeasured == 1 ? "1 track has" : $"{Storyworthtelling.Time.Quantities.Number(unmeasured)} tracks have") + " no tempo yet — most files never carry one."));
-                column.AddView(PaperUi.SecondaryButton(Host, "Look up tempos", () => _ = LookUpTemposAsync()));
-            }
         }
 
-        if (!string.IsNullOrEmpty(lookupStatus))
+        // How much of the library Workout can choose from, and a way to look now. It is looked for after every scan anyway.
+        var songs = library.Catalog.Songs();
+        if (TempoWords.Measured(songs.Count(track => track.Bpm > 0), songs.Count) is { } measured)
         {
-            column.AddView(PaperUi.Secondary(Host, lookupStatus));
+            column.AddView(PaperUi.Secondary(Host, measured));
         }
 
+        if (!string.IsNullOrEmpty(library.TempoStatus))
+        {
+            column.AddView(PaperUi.StatusLine(Host, library.TempoStatus));
+        }
+
+        if (!library.IsFindingTempos && library.TemposToFind > 0)
+        {
+            column.AddView(PaperUi.SecondaryButton(Host, "Find tempos", () =>
+            {
+                library.FindTempos();
+                FillBelowDial();
+            }));
+        }
+
+        tempoStatusShown = library.TempoStatus;
         return column;
     }
 
@@ -188,46 +197,6 @@ public sealed class WorkoutArea : ScoreArea
         }
 
         return column;
-    }
-
-    /// <summary>
-    /// Asks a public catalogue for the tempos the files do not carry. Loading is a
-    /// status sentence, never a spinner, and it counts up over a real library rather
-    /// than saying "working…" for several minutes.
-    /// </summary>
-    private async Task LookUpTemposAsync()
-    {
-        lookingUp = true;
-        lookupStatus = "Looking up tempos…";
-        FillBelowDial();
-
-        try
-        {
-            var found = await new TempoBackfill(Host).RunAsync(
-                library.Catalog.Songs(),
-                (done, total) =>
-                {
-                    lookupStatus = $"Looking up tempos… {done} of {total}.";
-                    Host.RunOnUiThread(FillBelowDial);
-                },
-                CancellationToken.None);
-
-            // The long tail nobody has measured anywhere is the normal outcome, and
-            // saying so is better than implying the lookup failed.
-            lookupStatus = found == 0
-                ? "No tempos found for those."
-                : $"Found {found}. Rescan isn’t needed — they’re in the library now.";
-            library.LoadCatalog();
-        }
-        catch (Exception e)
-        {
-            lookupStatus = "Couldn’t reach the tempo catalog: " + Storyworthtelling.Diagnostics.PlainError.Describe(e) + " Try again in a moment.";
-        }
-        finally
-        {
-            lookingUp = false;
-            FillBelowDial();
-        }
     }
 
     private TempoPool Pool() => TempoPool.Build(library.Catalog.Songs(), tempo);

@@ -18,7 +18,7 @@ public class DeezerTempoClientTests
         return (new DeezerTempoClient(new HttpClient(handler)), handler);
     }
 
-    private static Task<int> Lookup(DeezerTempoClient client) =>
+    private static Task<int?> Lookup(DeezerTempoClient client) =>
         client.LookupAsync("Switchfoot", "Dare You To Move", CancellationToken.None);
 
     [Fact]
@@ -87,7 +87,6 @@ public class DeezerTempoClientTests
     }
 
     [Theory]
-    [InlineData("not json")]
     [InlineData("""{"data":[]}""")]
     [InlineData("""{"total":0}""")]
     public async Task LookupAsync_ReturnsNothingForAReplyItCannotUse(string body)
@@ -98,12 +97,57 @@ public class DeezerTempoClientTests
         Assert.Equal(0, await Lookup(client));
     }
 
-    [Fact]
-    public async Task LookupAsync_ReturnsNothingWhenTheServiceIsDown()
+    // "Couldn't ask" is not "has none": read as none, the song would not be asked about again for months.
+    [Theory]
+    [InlineData("not json")]
+    [InlineData("""{"error":{"type":"Exception","message":"Quota limit exceeded","code":4}}""")]
+    public async Task LookupAsync_SaysItCouldNotAskWhenTheSearchIsRefused(string body)
     {
-        var (client, _) = Build();
+        var (client, handler) = Build();
+        handler.Respond(SearchUrl, body);
 
-        Assert.Equal(0, await Lookup(client));
+        Assert.Null(await Lookup(client));
+    }
+
+    [Fact]
+    public async Task LookupAsync_SaysItCouldNotAskWhenTheTrackIsRefused()
+    {
+        var (client, handler) = Build();
+        handler.Respond(SearchUrl, Found);
+        handler.Respond("https://api.deezer.com/track/3135556", """{"error":{"type":"Exception","message":"Quota limit exceeded","code":4}}""");
+
+        Assert.Null(await Lookup(client));
+    }
+
+    [Fact]
+    public async Task LookupAsync_SaysItCouldNotAskWhenThereIsNoNetwork()
+    {
+        var client = new DeezerTempoClient(new HttpClient(new NoNetwork()));
+
+        Assert.Null(await Lookup(client));
+    }
+
+    private sealed class NoNetwork : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new HttpRequestException("No such host is known.");
+    }
+
+    // The same song is there from the album, the single and a compilation, and often only one was measured.
+    [Fact]
+    public async Task LookupAsync_TriesTheSongsOtherReleases()
+    {
+        var (client, handler) = Build();
+        handler.Respond(SearchUrl, """
+            {"data":[{"id":1,"title":"Dare You To Move","artist":{"name":"Switchfoot"}},
+                     {"id":2,"title":"Dare You To Move","artist":{"name":"Switchfoot"}},
+                     {"id":3,"title":"Dare You To Move","artist":{"name":"Switchfoot"}}]}
+            """);
+        handler.Respond("https://api.deezer.com/track/1", """{"bpm":0}""");
+        handler.Respond("https://api.deezer.com/track/2", """{"error":{"type":"DataException","message":"no data","code":800}}""");
+        handler.Respond("https://api.deezer.com/track/3", """{"bpm":142.5}""");
+
+        Assert.Equal(143, await Lookup(client));
     }
 
     [Fact]

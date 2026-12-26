@@ -187,6 +187,52 @@ public class MusicCatalogCacheTests : IDisposable
         Assert.Equal(128, cache.LoadAll().Single().Bpm);
     }
 
+    // Why the Workout tab never kept what it found: a learned tempo was written onto the scan's own row, and the next scan
+    // read the file's tags again and wrote "unknown" back over it.
+    [Fact]
+    public void ALearnedTempoOutlivesTheNextScanOfItsFile()
+    {
+        var version = new MusicFileVersion(100, 200);
+        cache.Upsert([(Tr("1"), version)], readerVersion: 4);
+        cache.Tempos.Save("1", new TempoEntry(128, TempoOrigin.Heard));
+
+        Assert.Equal(version, cache.LoadVersions()["1"]);
+        cache.Delete("1", releaseSetAside: false);
+        cache.Upsert([(Tr("1"), version)], readerVersion: 5);
+
+        Assert.Equal(128, cache.LoadAll().Single().Bpm);
+    }
+
+    [Fact]
+    public void AFilesOwnTagWinsOverALearnedTempo()
+    {
+        cache.Upsert([(Tr("1") with { Bpm = 90 }, new MusicFileVersion(1, 1))], readerVersion: 4);
+        cache.Tempos.Save("1", new TempoEntry(128, TempoOrigin.Heard));
+
+        Assert.Equal(90, cache.LoadAll().Single().Bpm);
+    }
+
+    // What the old lookup did find is on rows with their file's signature taken off, about to be read again.
+    [Fact]
+    public void ATempoTheOldLookupFoundIsTakenAcross()
+    {
+        cache.Upsert([Tr("1") with { Bpm = 128 }]);
+
+        var reopened = new MusicCatalogCache(connection);
+        reopened.Upsert([(Tr("1"), new MusicFileVersion(100, 200))], readerVersion: 4);
+
+        Assert.Equal(128, reopened.LoadAll().Single().Bpm);
+    }
+
+    [Fact]
+    public void TheTempoStoreKeepsEverythingItIsGiven()
+    {
+        var entry = new TempoEntry(0, TempoOrigin.None, new DateTimeOffset(2026, 12, 26, 8, 0, 0, TimeSpan.Zero), 1, 2);
+        cache.Tempos.Save("1", entry);
+
+        Assert.Equal(entry, cache.Tempos.LoadAll()["1"]);
+    }
+
     // A cache written before tempo existed must keep its rows and read them back as
     // unknown, so the next scan fills them in rather than the library emptying.
     [Fact]

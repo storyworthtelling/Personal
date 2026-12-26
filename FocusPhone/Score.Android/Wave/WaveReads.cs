@@ -45,14 +45,16 @@ internal static class WaveReads
 
         var progress = new PlaybackProgressStore(context).Load();
         IReadOnlyList<Codex.Domain.Music.Track> owned;
+        IReadOnlyList<Codex.Domain.Music.Track> streamed;
         using (var database = MusicDatabase.Open(context))
         {
             owned = database.Catalog.LoadAll();
+            streamed = Codex.Domain.Music.Tempos.Fill(new SavedTidalTracksStore(context).Load(), database.Catalog.Tempos.LoadAll());
         }
         var episodes = new EpisodeCacheStore(context).Load().Episodes;
         var played = PodcastShelf.DoneEpisodes(episodes, new PodcastStore(context).ListenedIds, new PlaybackProgressBook(progress));
         var read = new WaveLibrary(new ScoreShelf(
-            owned, new SavedTidalTracksStore(context).Load(), new PlaylistStore(context).Load(), new SubscriptionStore(context).Load(), episodes, [.. played]));
+            owned, streamed, new PlaylistStore(context).Load(), new SubscriptionStore(context).Load(), episodes, [.. played]));
 
         lock (Gate)
         {

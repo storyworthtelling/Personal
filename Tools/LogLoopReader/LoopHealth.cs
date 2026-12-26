@@ -39,7 +39,7 @@ public sealed partial record LoopHealth(
             ["score"] =
             [
                 ("ScoreUpdateWorker", TimeSpan.FromDays(1)), ("FridayPicksWorker", TimeSpan.FromDays(1)),
-                ("MusicScanWorker", TimeSpan.FromDays(1)), ("LoopUploadWorker", TimeSpan.FromDays(1)),
+                ("MusicScanWorker", TimeSpan.FromDays(1)), ("TempoWorker", TimeSpan.FromDays(1)), ("LoopUploadWorker", TimeSpan.FromDays(1)),
             ],
             ["post"] = [("EmailSyncWorker", TimeSpan.FromMinutes(30)), ("LogUploadWorker", TimeSpan.FromDays(1))],
             ["plate"] = [("LoopUploadWorker", TimeSpan.FromDays(1))],

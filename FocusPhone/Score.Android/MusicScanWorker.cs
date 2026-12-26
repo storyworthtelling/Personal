@@ -52,7 +52,7 @@ public class MusicScanWorker : Worker
     // Comfortably under the ~10-minute ceiling a plain (non-expedited, non-foreground)
     // WorkManager job can generally count on before the system reclaims it, leaving
     // room for the in-flight batch and, on the run that finally drains the backlog,
-    // the dedup + tempo-backfill passes after it.
+    // the dedup pass after it.
     private static readonly TimeSpan ScanTimeBudget = TimeSpan.FromMinutes(8);
 
     // Cancelled when WorkManager stops us (e.g. a replacing enqueue, or the system
@@ -173,46 +173,19 @@ public class MusicScanWorker : Worker
         var tagReader = new MusicTagReader(Path.Combine(context.CacheDir!.AbsolutePath, "art"));
         var scanner = new MusicScanner(driveClient, tokens, tagReader);
 
-        MusicScanRunResult result;
-        IReadOnlyList<Codex.Domain.Music.Track> catalog;
-        using (var database = MusicDatabase.Open(context))
+        using var database = MusicDatabase.Open(context);
+        var result = await scanner.ScanAsync(folderId, database.Catalog, (done, total) =>
         {
-            result = await scanner.ScanAsync(folderId, database.Catalog, (done, total) =>
-            {
-                SetProgressAsync(new Data.Builder()
-                    .PutInt(ProgressDone, done)!
-                    .PutInt(ProgressTotal, total)!
-                    .Build()!);
-            }, cts.Token, ScanTimeBudget);
+            SetProgressAsync(new Data.Builder()
+                .PutInt(ProgressDone, done)!
+                .PutInt(ProgressTotal, total)!
+                .Build()!);
+        }, cts.Token, ScanTimeBudget);
 
-            catalog = database.Catalog.LoadAll();
-        }
-
-        // Only once the backlog is actually drained — running this against a catalog
-        // that's still missing most of a large library would waste the lookup on tracks
-        // this same worker is about to re-read anyway on its next chained run.
-        if (!result.FullyDrained)
+        // Only once the backlog is drained: a file this worker is about to read may carry its own tempo.
+        if (result.FullyDrained)
         {
-            return result;
-        }
-
-        // Tag BPM already ran during the scan above (MusicTagReader/TagMapping); this backfills
-        // the long tail that never carries one via a free public catalogue (Deezer). Moved here
-        // from the Workout screen's "Look up tempos" button, which ran the exact same live,
-        // mid-session network lookup on demand — the owner asked for it to happen as part of
-        // import instead, so a workout never has to wait on it. Best-effort: a network hiccup
-        // here just leaves the long tail for the next scan, same as before.
-        try
-        {
-            await new TempoBackfill(context).RunAsync(catalog, (_, _) => { }, cts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception e)
-        {
-            Log.Warn(Tag, $"Tempo backfill failed: {e.Message}");
+            TempoWorker.Enqueue(context);
         }
 
         return result;
