@@ -905,9 +905,12 @@ public sealed class PodcastsArea : ScoreArea
             var startEpisode = episodes.First(episode => episode.Id == startId);
             nowPlaying = startEpisode;
             var showSettings = settings.For(startEpisode.FeedId);
-            var resume = new PlaybackProgressBook(progressStore.Load())
-                .ResumeWithRewind(startEpisode.Id, DateTimeOffset.Now);
+            var now = DateTimeOffset.Now;
+            var saved = progressStore.Load();
+            var resume = new PlaybackProgressBook(saved).ResumeWithRewind(startEpisode.Id, now);
             var startMs = resume is { } point ? (long)point.TotalMilliseconds : 0L;
+            HeadLog.Info("Podcasts", PodcastStartLine.For(
+                saved.FirstOrDefault(entry => entry.MediaId == startEpisode.Id), resume ?? TimeSpan.Zero, now));
 
             playback.Start(MediaKind.Podcast, items, start.Index, startMs, showSettings.Speed, showSettings.SkipSilence,
                 settingsKey: startEpisode.FeedId);

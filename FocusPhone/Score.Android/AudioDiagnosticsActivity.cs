@@ -84,6 +84,9 @@ public class AudioDiagnosticsActivity : Activity
               + "— will be recorded here."),
             Spaced(0, DesignTokens.Space.X4));
 
+        contentColumn.AddView(PaperUi.QuietButton(this, "Test TIDAL’s app",
+            () => StartActivity(new Intent(this, typeof(TidalAppTestActivity)))), Spaced(0, DesignTokens.Space.X4));
+
         if (hasEntries)
         {
             var card = PaperUi.HairlineCard(this);

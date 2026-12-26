@@ -143,6 +143,7 @@ public class ScoreActivity : Activity
             var (title, body) = TidalFailures.Notice(failure);
             DogEar.SetNotice(this, pageOverlay, TidalNoticeKey, new DogEar.Notice(title, body, DogEar.Hues.Problem));
         };
+        TidalMediaSessionPlayer.PreviewPlayed += SayPreview;
         playback.Connect();
         ShowGreetingAsync();
         musicLibrary.RestoreFolderFromVault();
@@ -341,8 +342,16 @@ public class ScoreActivity : Activity
             OnBackInvokedDispatcher?.UnregisterOnBackInvokedCallback(backCallback);
         }
 
+        TidalMediaSessionPlayer.PreviewPlayed -= SayPreview;
         playback.Release();
         base.OnDestroy();
+    }
+
+    // TIDAL is playing a clip from inside the song, which otherwise just sounds like a song started partway through.
+    private void SayPreview(TidalPreview preview)
+    {
+        var (title, body) = TidalPreviews.Notice(preview);
+        DogEar.SetNotice(this, pageOverlay, TidalNoticeKey, new DogEar.Notice(title, body, DogEar.Hues.Problem));
     }
 
     public override void OnBackPressed()
