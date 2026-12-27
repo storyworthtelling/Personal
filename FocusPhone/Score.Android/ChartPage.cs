@@ -1,4 +1,5 @@
 using Android.App;
+using Android.Graphics.Drawables;
 using Android.OS;
 using Android.Views;
 using Android.Widget;
@@ -16,7 +17,7 @@ namespace Score;
 /// <summary>
 /// A song's chart, a level below Playing (the owner's approved boards 2 to 4 and 6 to 12, Dec 2026): a streamed song heard
 /// through the microphone first, what Score is doing while the chart is worked out, then the chords for piano, guitar or singing, the bass line, the tune for alto sax and the piano
-/// score, on sheets pasted on the score paper. A tap on a
+/// score, on sheets pasted on the score paper. A piece for one piano opens on its score, and one for many players is a sketch (board 15). A tap on a
 /// chord puts it right, a tap on a section's name renames it, and each change is kept at once and undone from the dog-ear.
 /// </summary>
 public sealed class ChartPage
@@ -48,6 +49,7 @@ public sealed class ChartPage
     // The piano score, a level below the chart.
     private bool onPianoScore;
     private (SongChart Chart, Lyrics Words, ChartPart Part, WrittenScore Score)? written;
+    private (SongChart Chart, IReadOnlyList<SketchSection> Sections)? sketched;
 
     // Where the page was, so a changed chord doesn't send it back to the top.
     private ScrollView? scroll;
@@ -192,8 +194,9 @@ public sealed class ChartPage
         track = null;
         chart = null;
         written = null;
+        sketched = null;
         scroll = null;
-        sheet = null;
+        followed.Clear();
         leave = null;
         onPianoScore = false;
     }
@@ -262,6 +265,7 @@ public sealed class ChartPage
             Show(() =>
             {
                 chart = made;
+                onPianoScore = made?.Piece == PieceKind.Piano;
                 problem = made is null ? "This chart couldn’t be opened." : null;
             });
             var found = made is null
@@ -270,10 +274,15 @@ public sealed class ChartPage
             Show(() =>
             {
                 (words, lookingForWords, keepPlace) = (found, false, true);
-                if (chart is { } open && SectionFinder.Named(open, found) is { } named)
+                if (chart is { } open)
                 {
-                    chart = named;
-                    Save(song, named);
+                    var named = SectionFinder.Named(open, found) ?? open;
+                    named = named with { Piece = PieceFinder.Of(song, named, found) ?? named.Piece };
+                    if (named != open)
+                    {
+                        chart = named;
+                        Save(song, named);
+                    }
                 }
             });
             return found;
@@ -293,7 +302,8 @@ public sealed class ChartPage
 
     public View BuildView(FrameLayout page, BinderArea area)
     {
-        (overlay, tab, sheet, drawnPlaying) = (page, area, null, IsPlayingHere);
+        (overlay, tab, drawnPlaying) = (page, area, IsPlayingHere);
+        followed.Clear();
         var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
         var gap = PaperTheme.Dp(host, DesignTokens.Space.X1);
         column.SetPadding(gap, 0, gap, PaperTheme.Dp(host, DesignTokens.Space.X6));
@@ -320,6 +330,9 @@ public sealed class ChartPage
                     break;
                 case ChartPart.Singing:
                     BuildSinging(column, made);
+                    break;
+                case ChartPart.Piano when Sketch.Is(made):
+                    BuildSketch(column, made);
                     break;
                 default:
                     Paste(column, Bars(made, ChartPart.Piano, hint: true), -0.4f);
@@ -377,23 +390,69 @@ public sealed class ChartPage
         {
             pasted.AddView(PaperUi.Heading(host, heading));
         }
-        if (made != kept)
+        SayAsRecorded(pasted, made != kept);
+        AddMusic(pasted, set.Score, space);
+        beat.Follow(pasted);
+        return pasted;
+    }
+
+    private void SayAsRecorded(PastedSheet pasted, bool moved)
+    {
+        if (moved)
         {
             pasted.AddView(PaperUi.Secondary(host, ChartPages.WrittenAsRecorded));
         }
-        sheet = new ScoreSheet(host, set.Score, space, tab.Hue);
-        pasted.AddView(sheet, new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
-        beat.Follow(sheet);
-        return pasted;
+    }
+
+    private void AddMusic(PastedSheet pasted, WrittenScore score, float space)
+    {
+        var music = new ScoreSheet(host, score, space, tab.Hue);
+        pasted.AddView(music, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
+        followed.Add(music.Follow);
+    }
+
+    // Many players (board 15): the tune written out where one is heard, and bars where only the chords are.
+    private void BuildSketch(LinearLayout column, SongChart kept)
+    {
+        var said = new PastedSheet(host, 0);
+        said.AddView(PaperUi.Heading(host, Sketch.Heading));
+        said.AddView(PaperUi.Secondary(host, Sketch.Why));
+        Paste(column, said, -0.3f);
+
+        var made = Written(kept);
+        if (sketched is not { } set || set.Chart != made)
+        {
+            sketched = set = (made, Sketch.Of(made));
+        }
+
+        var pasted = new PastedSheet(host, 0);
+        SayAsRecorded(pasted, made != kept);
+        var grids = BarGrid.Of(made);
+        foreach (var section in set.Sections)
+        {
+            pasted.AddView(SectionName(made, section.Section));
+            if (section.Music is { } music)
+            {
+                AddMusic(pasted, music, ScoreSheet.PianoSpaceDp);
+            }
+            else
+            {
+                AddBars(pasted, made, ChartPart.Piano, grids[section.Section], follows: true);
+            }
+        }
+        Paste(column, pasted, 0.2f);
+        beat.Follow(pasted);
     }
 
     // ---- Following along (boards 5 and 9 to 11) ----
 
-    private ScoreSheet? sheet;
+    // Each moves its band to the bar it is told and hands back the line it has just reached, if it has.
+    private readonly List<Func<int, View?>> followed = [];
     private bool drawnPlaying;
 
-    private bool IsEngraved(SongChart made) => onPianoScore || PartOf(made) is ChartPart.Bass or ChartPart.AltoSax;
+    /// <summary>Whether the page is written music, or the sketch that stands in for it, and so follows the song where it is.</summary>
+    private bool IsEngraved(SongChart made) => onPianoScore || PartOf(made) is ChartPart.Bass or ChartPart.AltoSax
+        || (PartOf(made) == ChartPart.Piano && Sketch.Is(made));
 
     private bool IsThisSongOn => track is { } song && playback.CurrentMediaId == song.Id;
 
@@ -409,7 +468,7 @@ public sealed class ChartPage
     // The band goes to the bar being played, and the page to the line it is on.
     private void FollowSheet(double time)
     {
-        if (sheet is not { Height: > 0 } music || chart is not { } made)
+        if (followed.Count == 0 || scroll is not { Height: > 0 } page || chart is not { } made)
         {
             return;
         }
@@ -422,7 +481,8 @@ public sealed class ChartPage
         }
 
         var at = IsThisSongOn ? made.Grid.BeatAt(time) : -1;
-        if (music.Follow(at < 0 ? -1 : at / made.Grid.BeatsInBar) is { } line && scroll is { } page && drawnPlaying)
+        var bar = at < 0 ? -1 : at / made.Grid.BeatsInBar;
+        if (followed.Select(follow => follow(bar)).ToList().OfType<View>().LastOrDefault() is { } line && drawnPlaying)
         {
             using var box = new Android.Graphics.Rect(0, 0, line.Width, line.Height);
             page.OffsetDescendantRectToMyCoords(line, box);
@@ -521,7 +581,7 @@ public sealed class ChartPage
         }
 
         var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
-        var said = PaperUi.StatusLine(host, sent.Sending ? TabletPages.Sending : TabletPages.Sent(sent.Parts, sent.Sung));
+        var said = PaperUi.StatusLine(host, sent.Sending ? TabletPages.Sending : TabletPages.Sent(sent.Parts, sent.Sung, Sketch.Is(sent.Chart)));
         var edge = PaperTheme.Dp(host, DesignTokens.Shape.ScreenEdgeDp);
         said.SetPadding(edge, PaperTheme.Dp(host, DesignTokens.Space.X2), edge, 0);
         column.AddView(said);
@@ -544,7 +604,7 @@ public sealed class ChartPage
         var parts = TabletPages.Parts(made);
         var last = MusicSettingsStore.TabletParts;
         ActionCard.ChooseMany(host, overlay, TabletPages.Send, TabletPages.Which,
-            [.. parts.Select(part => TabletPages.Name(part, words.Timed))], "Send", picked =>
+            [.. parts.Select(part => TabletPages.Name(part, words.Timed, Sketch.Is(made)))], "Send", picked =>
             {
                 if (picked.Count == 0)
                 {
@@ -834,7 +894,8 @@ public sealed class ChartPage
         return sheet;
     }
 
-    private void AddBars(LinearLayout sheet, SongChart made, ChartPart part, BarGrid grid)
+    /// <param name="follows">Whether the band moves over the bars as the song plays.</param>
+    private void AddBars(LinearLayout sheet, SongChart made, ChartPart part, BarGrid grid, bool follows = false)
     {
         for (var line = 0; line < grid.Rows.Count; line++)
         {
@@ -844,8 +905,38 @@ public sealed class ChartPage
                 row.AddView(BarCellView(made, part, grid.Rows[line][at], top: line == 0, last: at == grid.Rows[line].Count - 1),
                     new LinearLayout.LayoutParams(0, PaperTheme.Dp(host, DesignTokens.Shape.TouchTargetDp)) { Weight = 1 });
             }
+            if (follows)
+            {
+                followed.Add(FollowRow(row, grid.Rows[line][0].Bar));
+            }
             sheet.AddView(row);
         }
+    }
+
+    // Its band goes behind the bar's own rules, by drawing the cell over it.
+    private Func<int, View?> FollowRow(LinearLayout row, int first)
+    {
+        var on = -1;
+        return bar =>
+        {
+            var here = bar >= first && bar < first + row.ChildCount ? bar - first : -1;
+            if (here == on)
+            {
+                return null;
+            }
+
+            if (row.GetChildAt(on) is { Background: LayerDrawable banded } before)
+            {
+                before.Background = banded.GetDrawable(1);
+            }
+            if (row.GetChildAt(here) is { Background: { } rules } cell)
+            {
+                cell.Background = new LayerDrawable([PaperUi.Highlight(host, tab.Hue), rules]);
+            }
+            var arrived = on < 0;
+            on = here;
+            return here >= 0 && arrived ? row : null;
+        };
     }
 
     private TextView BarCellView(SongChart made, ChartPart part, BarCell bar, bool top, bool last)

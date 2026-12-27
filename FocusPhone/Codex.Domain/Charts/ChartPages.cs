@@ -73,7 +73,7 @@ public static class ChartPages
     public static string Spoken(WrittenScore score, int from, int until)
     {
         var bars = until - from <= 1 ? $"Bar {from + 1}" : $"Bars {from + 1} to {until}";
-        var names = score.Bars.Skip(from).Take(until - from).SelectMany(bar => bar.Blank ? ["not heard"] : bar.Names.Select(name => name.Name)).ToList();
+        var names = score.Bars.Skip(from - score.FirstBar).Take(until - from).SelectMany(bar => bar.Blank ? ["not heard"] : bar.Names.Select(name => name.Name)).ToList();
         return names.Count == 0 ? bars : $"{bars}. {string.Join(", ", names)}";
     }
 

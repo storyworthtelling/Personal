@@ -10,6 +10,7 @@ namespace Codex.Domain.Charts;
 /// <param name="BlankBars">Bars the room drowned out, left for the owner to fill in.</param>
 /// <param name="Moved">How many half steps the owner moved the key, for every instrument alike.</param>
 /// <param name="Capo">The fret the owner put the capo on, or null for the easiest.</param>
+/// <param name="Piece">What was played, or null when nothing has said yet.</param>
 public sealed record SongChart(
     int Version,
     MusicKey Key,
@@ -21,7 +22,8 @@ public sealed record SongChart(
     IReadOnlyList<HeardNote> Notes,
     IReadOnlyList<int> BlankBars,
     int Moved = 0,
-    int? Capo = null)
+    int? Capo = null,
+    PieceKind? Piece = null)
 {
     /// <summary>The key it is played in now.</summary>
     public MusicKey PlayedKey => Key.Moved(Moved);

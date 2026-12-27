@@ -83,6 +83,19 @@ public class LrcLibClientTests
     }
 
     [Theory]
+    [InlineData("""{"instrumental":true,"syncedLyrics":null,"plainLyrics":null}""", true)]
+    [InlineData("""{"instrumental":false,"syncedLyrics":null,"plainLyrics":null}""", false)]
+    public async Task FetchAsync_SaysWhenNobodySings(string body, bool instrumental)
+    {
+        var (client, handler) = Build();
+        handler.Respond(Url, body);
+
+        var words = await Fetch(client);
+        Assert.True(words.IsEmpty);
+        Assert.Equal(instrumental, words.Instrumental);
+    }
+
+    [Theory]
     [InlineData("not json")]
     [InlineData("{}")]
     [InlineData("""{"syncedLyrics":"","plainLyrics":""}""")]

@@ -45,6 +45,15 @@ public class ChartDocumentTests
         Assert.Throws<ArgumentException>(() => ChartDocument.Bind(Chart, Lyrics.None, "", "", []));
     }
 
+    [Fact]
+    public void ManyPlayersPrintAsASketch()
+    {
+        var page = Assert.Single(Pages(Sketches.Chart(), Lyrics.None, TabletPart.Piano));
+        Assert.Contains("Piano sketch", page, StringComparison.Ordinal);
+        Assert.Contains("D minor", page, StringComparison.Ordinal);
+        Assert.Contains("Gm", page, StringComparison.Ordinal);
+    }
+
     /// <summary>A verse that doesn't fit under the last one starts the next page, name and all.</summary>
     [Fact]
     public void ASectionIsNeverSplit()

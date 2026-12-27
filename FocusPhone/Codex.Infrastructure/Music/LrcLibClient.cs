@@ -69,7 +69,7 @@ public sealed class LrcLibClient : ILyricsSource
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken);
             var found = JsonSerializer.Deserialize<LyricsReply>(json, SerializerOptions);
-            return LrcParser.Parse(found?.SyncedLyrics, found?.PlainLyrics);
+            return LrcParser.Parse(found?.SyncedLyrics, found?.PlainLyrics) with { Instrumental = found?.Instrumental is true };
         }
         catch (Exception e) when (e is HttpRequestException or JsonException)
         {
@@ -77,5 +77,5 @@ public sealed class LrcLibClient : ILyricsSource
         }
     }
 
-    private sealed record LyricsReply(string? SyncedLyrics, string? PlainLyrics);
+    private sealed record LyricsReply(string? SyncedLyrics, string? PlainLyrics, bool? Instrumental);
 }

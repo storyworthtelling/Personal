@@ -77,7 +77,8 @@ public sealed record WrittenBar(
     bool Blank = false);
 
 /// <summary>A part written out, bar by bar, ready to be engraved at any width.</summary>
-public sealed record WrittenScore(IReadOnlyList<Clef> Staves, MusicKey Key, int BeatsInBar, IReadOnlyList<WrittenBar> Bars);
+/// <param name="FirstBar">Where its first bar is in the piece, for a section written on its own.</param>
+public sealed record WrittenScore(IReadOnlyList<Clef> Staves, MusicKey Key, int BeatsInBar, IReadOnlyList<WrittenBar> Bars, int FirstBar = 0);
 
 /// <summary>Turns notes into written ones: values that show the beat, ties, rests and accidentals.</summary>
 public static class ScoreScribe

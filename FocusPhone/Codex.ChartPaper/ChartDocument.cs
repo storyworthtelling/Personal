@@ -73,7 +73,7 @@ public static class ChartDocument
             canvas.Scale(Frame.Scale);
             SheetFrame.Header(canvas, Frame, name, Signature);
             SheetFrame.Binder(canvas, Frame, tabs, bound.IndexOf(page.Part), anchor: page.Number == 1);
-            SheetFrame.Folio(canvas, Frame, TabletPages.Foot(TabletPages.Name(page.Part, words.Timed), page.Number, page.Of), at + 1);
+            SheetFrame.Folio(canvas, Frame, TabletPages.Foot(TabletPages.Name(page.Part, words.Timed, Sketch.Is(chart)), page.Number, page.Of), at + 1);
             canvas.Restore();
 
             Underline(canvas, chart, by, page.Part);
@@ -143,6 +143,7 @@ public static class ChartDocument
 
     private static IReadOnlyList<Group> Content(SongChart chart, Lyrics words, TabletPart part) => part switch
     {
+        TabletPart.Piano when Sketch.Is(chart) => Sketched(chart),
         TabletPart.Piano => Systems(ScoreParts.Piano(chart, words), PianoSpace),
         TabletPart.Bass => Systems(ScoreParts.Bass(chart), LineSpace),
         TabletPart.Sax => Systems(ScoreParts.Alto(chart), LineSpace),
@@ -160,21 +161,43 @@ public static class ChartDocument
         ];
     }
 
+    // A section's name stays with the first line under it.
+    private static List<Group> Sketched(SongChart chart)
+    {
+        var grids = BarGrid.Of(chart);
+        var groups = new List<Group>();
+        foreach (var section in Sketch.Of(chart))
+        {
+            var name = chart.Sections[section.Section].Name;
+            if (section.Music is not { } music)
+            {
+                groups.Add(Section(new LeadSection(name, false, [], LeadSheet.Bars(chart, grids[section.Section], ChartPart.Piano))));
+                continue;
+            }
+
+            var systems = Systems(music, PianoSpace);
+            groups.Add(systems[0] with { Blocks = Kept([Name(name, Left), .. systems[0].Blocks]) });
+            groups.AddRange(systems.Skip(1));
+        }
+        return groups;
+    }
+
     // ---- Words and chords ----
 
     private static Group Section(LeadSection section)
     {
         var left = Left + (section.Inset ? Inset : 0);
-        var name = new Block(SheetFrame.LineHeight(Small) + 1, (canvas, top) =>
-            ChartLettering.Draw(canvas, section.Name, left, top + Ascent(Small), Small, SheetFrame.InkSoft));
         List<Block> blocks =
         [
-            name,
+            Name(section.Name, left),
             .. section.Lines.SelectMany(line => Wrapped(line, Right - left)).Select(line => Line(line, left)),
             .. section.Bars.Select(row => Bars(row, left)),
         ];
         return new Group(Kept(blocks), SectionsApart);
     }
+
+    private static Block Name(string name, float left) => new(SheetFrame.LineHeight(Small) + 1, (canvas, top) =>
+        ChartLettering.Draw(canvas, name, left, top + Ascent(Small), Small, SheetFrame.InkSoft));
 
     // A name is never left at the foot of a page without the line under it.
     private static List<Block> Kept(List<Block> blocks) => blocks.Count < 2 ? blocks :
