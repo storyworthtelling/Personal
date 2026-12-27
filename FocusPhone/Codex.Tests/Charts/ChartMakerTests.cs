@@ -132,8 +132,8 @@ public class ChartMakerTests
         var store = new ChartStore(connection);
 
         Assert.Null(store.Load("song"));
-        store.Save("song", chart);
-        store.Save("song", chart);
+        store.Save("song", chart, "Song", DateTimeOffset.UnixEpoch);
+        store.Save("song", chart, "Song", DateTimeOffset.UnixEpoch);
         var kept = store.Load("song")!;
 
         Assert.Equal(["song"], store.Ids());

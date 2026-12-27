@@ -1267,7 +1267,7 @@ public sealed class ChartPage
     {
         try
         {
-            library.Charts.Save(song.Id, changed);
+            library.Charts.Save(song, changed);
         }
         catch (Exception e)
         {
