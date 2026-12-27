@@ -154,7 +154,7 @@ public static class MauiTapWatch
             }
         }
         var longPress = start is { } t && up.EventTime - t.Time >= ViewConfiguration.LongPressTimeout;
-        var hit = Deepest(root, (int)x, (int)y);
+        var hit = TapTarget.Deepest(root, Children, view => Under(view, (int)x, (int)y), PassesThrough);
         if (hit is null)
         {
             return;
@@ -201,17 +201,10 @@ public static class MauiTapWatch
             // Its text is whatever was typed into it; only the hint or the id may name it.
             return TapWatchCore.TextEntryName(field.Hint, id, inList: inList);
         }
-        var text = inList ? null : view is TextView own && !IsTextEntry(own) ? own.Text : FirstText(view);
-        if (!inList && string.IsNullOrWhiteSpace(text))
-        {
-            text = view.ContentDescription;
-        }
-        if (!inList && string.IsNullOrWhiteSpace(text) && Views.TryGetValue(view, out var mauiView))
-        {
-            text = Microsoft.Maui.Controls.AutomationProperties.GetName(mauiView);
-        }
-        var type = Views.TryGetValue(view, out var named) ? named.GetType().Name : view.GetType().Name;
-        return TapWatchCore.ControlName(text, id, type, inList: inList);
+        var mapped = Views.TryGetValue(view, out var mauiView) ? mauiView : null;
+        var isButton = view is Android.Widget.Button || mapped is Microsoft.Maui.Controls.Button;
+        var text = TapTarget.Label(view is TextView textView && !IsTextEntry(textView) ? textView.Text : null, isButton);
+        return TapWatchCore.ControlName(text, id, (mapped?.GetType() ?? view.GetType()).Name, inList: inList);
     }
 
     /// <summary>
@@ -241,45 +234,36 @@ public static class MauiTapWatch
     private static bool IsList(object view) =>
         view is AdapterView || view.GetType().Name.EndsWith("RecyclerView", StringComparison.Ordinal);
 
-    private static string? FirstText(AView view)
+    private static IReadOnlyList<AView> Children(AView view)
     {
-        if (view is TextView textView && !IsTextEntry(textView) && !string.IsNullOrWhiteSpace(textView.Text))
+        if (view is not ViewGroup group)
         {
-            return textView.Text;
+            return [];
         }
-        if (view is ViewGroup group)
+        var children = new List<AView>(group.ChildCount);
+        for (var i = 0; i < group.ChildCount; i++)
         {
-            for (var i = 0; i < group.ChildCount; i++)
+            if (group.GetChildAt(i) is { } child)
             {
-                if (group.GetChildAt(i) is { Visibility: ViewStates.Visible } child && FirstText(child) is { } found)
-                {
-                    return found;
-                }
+                children.Add(child);
             }
         }
-        return null;
+        return children;
     }
 
-    // The topmost visible view under the point, in window coordinates.
-    private static AView? Deepest(AView view, int x, int y)
-    {
-        if (view.Visibility != ViewStates.Visible || !Contains(view, x, y))
-        {
-            return null;
-        }
-        if (view is ViewGroup group)
-        {
-            for (var i = group.ChildCount - 1; i >= 0; i--)
-            {
-                if (group.GetChildAt(i) is { } child && Deepest(child, x, y) is { } found)
-                {
-                    return found;
-                }
-            }
-        }
-        return view;
-    }
+    private static bool Under(AView view, int x, int y) => view.Visibility == ViewStates.Visible && Contains(view, x, y);
 
+    /// <summary>
+    /// Whether touches go through <paramref name="view"/> to what lies under it, as Android itself hands them on: a MAUI
+    /// view that says so, or a native one with no MAUI view, no children and nothing to click. MAUI lays one of those over
+    /// the whole of every page (its window overlay), and it is not what anybody tapped.
+    /// </summary>
+    private static bool PassesThrough(AView view) =>
+        Views.TryGetValue(view, out var mauiView)
+            ? mauiView.InputTransparent
+            : view is not ViewGroup && !view.Clickable && !view.LongClickable && !view.HasOnClickListeners;
+
+    // In window coordinates.
     private static bool Contains(AView view, int x, int y)
     {
         var location = new int[2];
