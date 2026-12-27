@@ -345,7 +345,7 @@ public static class DogEar
     // Draws a folded top-right page corner: the page curls to reveal a coloured underside with a soft fold
     // shadow. The undo form adds a back-turn arrow; a notice form deliberately does not, because it turns
     // TO something rather than reversing anything.
-    private sealed class FoldView : View
+    private sealed class FoldView : View, ITapNamed
     {
         // How many straight segments the arrow's arc is flattened to; at 40dp indistinguishable
         // from the true curve.
@@ -365,6 +365,9 @@ public static class DogEar
             Clickable = true;
             ContentDescription = hint;
         }
+
+        /// <summary>What the tap log calls it: its message holds whoever the act was about.</summary>
+        public string? TapName => showsBackArrow ? "dog-ear undo" : "dog-ear notice"; // not copy: a log line
 
         /// <summary>The auto-flatten timer, held so a replacing fold can cancel it. Null for a notice,
         /// which has no clock — it waits until it is turned to.</summary>

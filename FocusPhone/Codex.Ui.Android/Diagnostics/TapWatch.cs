@@ -217,6 +217,10 @@ public static class TapWatch
 
     private static string Name(View view, Activity activity)
     {
+        if (view is ITapNamed { TapName: { } tapName })
+        {
+            return tapName;
+        }
         string? id = null;
         if (view.Id != View.NoId)
         {

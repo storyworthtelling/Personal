@@ -224,13 +224,13 @@ internal static class DashCarrier
             return;
         }
 
-        foreach (var item in plan.Items)
+        if (plan.Kind == DashActKind.File)
         {
-            if (plan.Kind == DashActKind.File)
-            {
-                Filing.Unfile(context, item.SourceId);
-            }
-            else
+            Filing.Unfile(context, [.. plan.Items.Select(item => item.SourceId)]);
+        }
+        else
+        {
+            foreach (var item in plan.Items)
             {
                 SourceDeletes.Held.Undo(item.Kind, item.SourceId);
             }

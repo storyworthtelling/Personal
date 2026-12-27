@@ -78,6 +78,29 @@ public class FilingStore
         RememberUnfiled([new UnfiledGhost(sourceId, unfiledAtUtc)]);
     }
 
+    /// <summary>
+    /// Puts messages back: each one's ghost is taken out and remembered as unfiled, and its tombstone withdrawn. Only the
+    /// ghosts named are read, and the tombstones are written once, since this runs under an undo's tap and the archive holds
+    /// thousands. What was not filed is passed over. The messages come back in the order asked.
+    /// </summary>
+    public IReadOnlyList<TimelineItem> Unfile(IReadOnlyList<string> sourceIds, DateTimeOffset now)
+    {
+        var ghosts = LoadGhosts(sourceIds);
+        if (ghosts.Count == 0)
+        {
+            return [];
+        }
+
+        var tombstones = LoadTombstones();
+        foreach (var ghost in ghosts)
+        {
+            RemoveGhost(ghost.Item.SourceId, now);
+            tombstones.SourceConfirmed(ghost.Item.SourceId);
+        }
+        SaveTombstones(tombstones);
+        return [.. ghosts.Select(ghost => ghost.Item)];
+    }
+
     /// <summary>Keeps unfiled entries (this phone's, or the backup's) so a merge honours them after a restart.</summary>
     public void RememberUnfiled(IEnumerable<UnfiledGhost> entries)
     {

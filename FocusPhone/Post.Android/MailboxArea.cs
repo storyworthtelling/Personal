@@ -829,7 +829,7 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
                     return;
                 }
                 ReloadThreads();
-            }))]);
+            }, Personal: true))]);
     }
 
     // A failed save is not a confirmation the owner needs to dismiss: it folds into the
@@ -986,10 +986,7 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
         }
         DogEar.Show(Host, Overlay, $"Filed {row.Title}.", onUndo: () =>
         {
-            foreach (var item in filed)
-            {
-                Filing.Unfile(Host, item.SourceId);
-            }
+            Filing.Unfile(Host, [.. filed.Select(item => item.SourceId)]);
             if (flight is null)
             {
                 ReloadThreads();
@@ -1527,10 +1524,7 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
 
         DogEar.Show(Host, Overlay, CountMessage(items.Count, "filed"), onUndo: () =>
         {
-            foreach (var item in items)
-            {
-                Filing.Unfile(Host, item.SourceId);
-            }
+            Filing.Unfile(Host, [.. items.Select(item => item.SourceId)]);
             LoadOpenThread();
         });
 
@@ -1857,10 +1851,7 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
         DogEar.Show(Host, Overlay, $"Blocked {title}.", onUndo: () =>
         {
             Unblock(number);
-            foreach (var item in filed)
-            {
-                Filing.Unfile(Host, item.SourceId);
-            }
+            Filing.Unfile(Host, [.. filed.Select(item => item.SourceId)]);
             ReloadThreads();
         });
 

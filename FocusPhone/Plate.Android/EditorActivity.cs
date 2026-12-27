@@ -280,7 +280,7 @@ public class EditorActivity : AppCompatActivity
             {
                 faces.Save(book.Learn(match.ContactId, match.Name, descriptor));
                 DogEar.SetNotice(this, overlay, "face", null);
-            }, Lead: true),
+            }, Lead: true, Personal: true),
             new CardAction("No, it is someone else", () => ChooseSomeoneElse(book, match, descriptor)));
     }
 

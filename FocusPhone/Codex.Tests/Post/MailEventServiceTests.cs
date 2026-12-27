@@ -249,6 +249,22 @@ public class MailEventServiceTests
         Assert.Contains(lines, line => line.Problem);
     }
 
+    // "failed=1" was all the log said, so nobody could tell a refused calendar from a lost connection. The sentence is the
+    // calendar adapter's own and quotes nothing.
+    [Fact]
+    public async Task AFailedWriteSaysWhyInTheLogAndNeverWhat()
+    {
+        var (service, calendar, lines) = Make();
+        calendar.FailWrites = true;
+
+        await service.ApplyAsync(PostChangeBook.Empty, Message(), [Event(), Event("Pajama day")], Household);
+
+        var line = Assert.Single(lines).Line;
+        Assert.EndsWith(" because 2x The calendar didn’t take the event.", line);
+        Assert.DoesNotContain("Picture day", line);
+        Assert.DoesNotContain("example.com", line);
+    }
+
     [Fact]
     public async Task NoFamilyCalendarAndNobodyNamedIsSaidNotWrittenAnywhere()
     {

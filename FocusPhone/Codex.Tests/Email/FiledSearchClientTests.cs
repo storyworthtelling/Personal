@@ -61,6 +61,19 @@ public class FiledSearchClientTests
         Assert.Contains("the quote", body.RootElement.GetProperty("messages")[0].GetProperty("content").GetString());
     }
 
+    // Five picks fit in a few hundred tokens, but whatever the model thinks first counts too: a reply stopped at 400 and the
+    // search fell back to matching words (log loop, week of 2026-12-27).
+    [Fact]
+    public async Task TheReplyHasRoomForWhatTheModelThinksFirst()
+    {
+        var handler = new QueuedHttpMessageHandler().EnqueueOk(Reply("""{"matches":[]}"""));
+
+        await Client(handler).AskAsync(Catalogue(), "the quote", shownLines: [], new DateOnly(2026, 11, 5));
+
+        using var body = JsonDocument.Parse(handler.RequestBodies.Single());
+        Assert.InRange(body.RootElement.GetProperty("max_tokens").GetInt32(), 1500, 4000);
+    }
+
     [Fact]
     public void WithoutAKeyThereIsNothingToAsk()
     {

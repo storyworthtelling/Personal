@@ -9,7 +9,8 @@ namespace Codex.Ui;
 /// <summary>
 /// One line on the card. Lead marks the primary intent. Detail is a second, quieter line
 /// beneath the label — a notice needs to say what happened, not just name itself, and Hue
-/// lets a notice carry its own functional colour (§13).
+/// lets a notice carry its own functional colour (§13). Personal says the label is a person (a contact), so the tap log
+/// calls the row what it is instead.
 ///
 /// <para>There is no destructive weight (audit W8.2): a delete on a card happens at once and
 /// is undone from the dog-ear, so painting it red would warn about something that cannot
@@ -20,7 +21,8 @@ public sealed record CardAction(
     Action Invoke,
     bool Lead = false,
     string? Detail = null,
-    Color? Hue = null);
+    Color? Hue = null,
+    bool Personal = false);
 
 /// <summary>
 /// A button along a card's foot. The primary goes last (right) and takes the room left over,
@@ -372,7 +374,7 @@ public static class ActionCard
         }
 
         var vertical = PaperTheme.Dp(context, DesignTokens.Space.X3);
-        var row = new LinearLayout(context) { Orientation = Orientation.Vertical };
+        var row = new CardRow(context, action.Personal ? "card row" : null) { Orientation = Orientation.Vertical }; // not copy: a log line
         row.SetPadding(pad, vertical, pad, vertical);
         row.SetMinimumHeight(PaperTheme.Dp(context, DesignTokens.Shape.TouchTargetDp));
         row.AddView(label);
@@ -392,6 +394,12 @@ public static class ActionCard
         };
 
         return row;
+    }
+
+    // One action's row. A personal one (a contact's name) is named by what it is in the tap log.
+    private sealed class CardRow(Context context, string? tapName) : LinearLayout(context), ITapNamed
+    {
+        public string? TapName { get; } = tapName;
     }
 
     private static View Hairline(Context context)

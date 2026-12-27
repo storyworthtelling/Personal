@@ -72,6 +72,33 @@ public class FilingStoreTests : IDisposable
         Assert.Empty(new FilingStore(connection).LoadArchive().All);
     }
 
+    // Undoing a filing read every ghost in the archive, bodies and all, once for each message put back, on the main thread:
+    // Post froze for up to fifteen seconds and Android ended it. Only the ghosts named are read now, so a row that won't
+    // parse elsewhere in the archive isn't even looked at.
+    [Fact]
+    public void UnfilingReadsOnlyWhatItPutsBack()
+    {
+        store.SaveGhost(new Ghost(Message("m1"), Now));
+        store.SaveGhost(new Ghost(Message("m2"), Now));
+        store.SaveGhost(new Ghost(Message("other"), Now));
+        using (var damage = connection.CreateCommand())
+        {
+            damage.CommandText = "UPDATE ghosts SET item = 'not json' WHERE sourceId = 'other'";
+            damage.ExecuteNonQuery();
+        }
+        var tombstones = store.LoadTombstones();
+        tombstones.Mark("m1", Now);
+        tombstones.Mark("other", Now);
+        store.SaveTombstones(tombstones);
+
+        var back = store.Unfile(["m1", "m2", "never filed"], Now);
+
+        Assert.Equal(["m1", "m2"], back.Select(item => item.SourceId));
+        Assert.Empty(store.LoadGhosts(["m1", "m2"]));
+        Assert.Equal(["other"], store.LoadTombstones().Outstanding());
+        Assert.Equal(["m1", "m2"], store.LoadUnfiled().Select(entry => entry.SourceId).Order(StringComparer.Ordinal));
+    }
+
     // The backup is a union now, so an unfiled message must be remembered as unfiled or the next sync
     // brings it back from Drive (error-handling §2).
     [Fact]
