@@ -22,9 +22,12 @@ public static class PlateKeyActions
     /// <summary>Faces: recognising the people in a photo.</summary>
     public const string Recognise = "plate.recognise";  // not copy: a stage, id or wire word
 
+    /// <summary>Scan a book: Take, answered once the pages are read and kept.</summary>
+    public const string BookPage = "plate.book-page";
+
     /// <summary>Diagnostics: Send logs now.</summary>
     public const string SendLogsNow = "plate.send-logs-now";
 
     public static IReadOnlyList<string> All { get; } =
-        [Shutter, Send, Scan, Deliver, Recognise, SendLogsNow];
+        [Shutter, Send, Scan, Deliver, Recognise, BookPage, SendLogsNow];
 }

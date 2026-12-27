@@ -33,7 +33,7 @@ internal static class LogLoopHeads
         ]),
         new("plate", "FocusPhone/Plate.Android", "FocusPhone/Codex.Domain/Diagnostics/PlateKeyActions.cs", "PlateKeyActions",
         [
-            "plate.shutter", "plate.send", "plate.scan", "plate.deliver", "plate.recognise", "plate.send-logs-now",
+            "plate.shutter", "plate.send", "plate.scan", "plate.deliver", "plate.recognise", "plate.book-page", "plate.send-logs-now",
         ]),
         new("pulp", "Pulp/Pulp.Android", "Pulp/Pulp.Domain/Diagnostics/PulpKeyActions.cs", "PulpKeyActions",
         [

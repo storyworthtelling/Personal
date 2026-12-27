@@ -31,6 +31,15 @@ public static class BookWords
 
     public const string NoPages = "Plate can’t find a page in the picture. Fit the whole book in, on something darker than its paper.";
 
+    public const string NotRead = "That picture couldn’t be read. Take it again.";
+
+    public const string CardNotRead = "Plate couldn’t tell what this book is. Tap a line to fill it in.";
+
+    public const string Reading = "Reading…";
+
+    /// <summary>The slip when a photo held only pages Plate has.</summary>
+    public const string Already = "Already taken";
+
     /// <summary>The slip over the picture once pages are read.</summary>
     /// <param name="numbers">Their printed numbers, null for one that has none.</param>
     public static string Taken(IReadOnlyList<int?> numbers) => numbers.OfType<int>().Any()

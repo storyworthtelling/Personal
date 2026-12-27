@@ -26,6 +26,17 @@ public class PrintTests
         Assert.Equal(0, Print.Crisp(Strokes(0, 210, 40), new ReadPage(600, 400, [])));
     }
 
+    [Fact]
+    public void ACameraFrameLosesItsPaddingAndTurnsAsTheScreenShowsIt()
+    {
+        byte[] padded = [1, 2, 3, 0, 4, 5, 6, 0];
+
+        Assert.Equal([1, 2, 3, 4, 5, 6], GreyPhoto.FromFrame(padded, 3, 2, 4, 1, 0).Dots);
+        Assert.Equal([4, 1, 5, 2, 6, 3], GreyPhoto.FromFrame(padded, 3, 2, 4, 1, 90).Dots);
+        Assert.Equal([6, 5, 4, 3, 2, 1], GreyPhoto.FromFrame(padded, 3, 2, 4, 1, 180).Dots);
+        Assert.Equal([3, 6, 2, 5, 1, 4], GreyPhoto.FromFrame(padded, 3, 2, 4, 1, 270).Dots);
+    }
+
     private static ReadPage Lines(double size) => new(600, 400, [.. Enumerable.Range(0, 8).Select(row =>
         new ReadLine([.. Enumerable.Range(0, 5).Select(word => new ReadWord("mole", new Box(20 + word * 110, 20 + row * 45, 120 + word * 110, 50 + row * 45)))], size, 50 + row * 45))]);
 

@@ -97,7 +97,42 @@ public sealed record HeldBook(string Id, DateTime StartedAt, BookCard Card, IRea
                 return this with { Pages = pages };
             }
         }
+        if (AlreadyHeld(taken))
+        {
+            return this;
+        }
         pages.AddRange(taken);
+        return this with { Pages = pages };
+    }
+
+    // A hand passing over a still book sets the camera off again. It is the same spread when a page carries the number of the
+    // one last taken in its place and neither carries the number that should come next, or when both pages' numbers, one after
+    // the other, are held. One number alone proves little, since a verse or a year can stand where a page number might.
+    private bool AlreadyHeld(IReadOnlyList<HeldPage> taken)
+    {
+        var numbers = Count.Numbers;
+        if (taken.Count == 0 || numbers.Count < taken.Count)
+        {
+            return false;
+        }
+        var last = taken.Select((page, i) => (page.Numbers, Before: numbers[numbers.Count - taken.Count + i])).ToList();
+        if (last.Any(item => item.Before is { } before && item.Numbers.Contains(before))
+            && !last.Any(item => item.Before is { } before && item.Numbers.Contains(before + taken.Count)))
+        {
+            return true;
+        }
+        return taken is [var left, var right] && left.Numbers.Any(number => numbers.Contains(number) && numbers.Contains(number + 1) && right.Numbers.Contains(number + 1));
+    }
+
+    /// <summary>Puts a removed page back in its place, leaving whatever was taken since.</summary>
+    public HeldBook PutBack(HeldPage page, int at)
+    {
+        if (Pages.Any(held => held.Id == page.Id))
+        {
+            return this;
+        }
+        var pages = Pages.ToList();
+        pages.Insert(Math.Min(at, pages.Count), page);
         return this with { Pages = pages };
     }
 

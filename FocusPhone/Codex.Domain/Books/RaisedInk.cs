@@ -5,6 +5,43 @@ public sealed record GreyPhoto(byte[] Dots, int Width, int Height)
 {
     public byte this[int x, int y] => Dots[y * Width + x];
 
+    /// <summary>A camera's frame of light and dark, whose rows may be padded, shrunk and turned as the screen shows it.</summary>
+    /// <param name="turn">How far to turn it clockwise: 0, 90, 180 or 270.</param>
+    public static GreyPhoto FromFrame(byte[] light, int width, int height, int rowLength, int shrink, int turn)
+    {
+        var dots = new byte[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            Array.Copy(light, y * rowLength, dots, y * width, width);
+        }
+        return new GreyPhoto(dots, width, height).Shrunk(shrink).Turned(turn);
+    }
+
+    /// <summary>The same photo turned clockwise by 0, 90, 180 or 270.</summary>
+    public GreyPhoto Turned(int degrees)
+    {
+        if (degrees % 360 == 0)
+        {
+            return this;
+        }
+        var across = degrees % 180 != 0;
+        var (width, height) = across ? (Height, Width) : (Width, Height);
+        var dots = new byte[Dots.Length];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                dots[y * width + x] = degrees switch
+                {
+                    90 => this[y, Height - 1 - x],
+                    180 => this[Width - 1 - x, Height - 1 - y],
+                    _ => this[Width - 1 - y, x],
+                };
+            }
+        }
+        return new GreyPhoto(dots, width, height);
+    }
+
     /// <summary>The shade at a place between dots; past an edge, the edge's own.</summary>
     public byte At(double x, double y)
     {

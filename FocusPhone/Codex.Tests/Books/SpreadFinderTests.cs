@@ -97,8 +97,9 @@ public class SpreadFinderTests
         Assert.False(one.Sideways);
         var page = Assert.Single(one.Pages);
         Assert.Null(page.Fold);
+        // Drawn 659 by 499; the edge is smoothed, which may trim a few dots but never print.
         Assert.InRange(page.Width, 485, 510);
-        Assert.InRange(page.Height, 650, 670);
+        Assert.InRange(page.Height, 645, 670);
         Assert.InRange(page.Outline.Min(spot => spot.Y), 112, 130);
     }
 

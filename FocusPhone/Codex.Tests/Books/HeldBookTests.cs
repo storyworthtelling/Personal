@@ -51,6 +51,32 @@ public class HeldBookTests
     }
 
     [Fact]
+    public void APagePutBackKeepsWhatWasTakenMeanwhile()
+    {
+        var book = Book(84, 85, 86);
+        var removed = book.Pages[1];
+
+        var later = book.Without(removed.Id).With([Page(87), Page(88)]).PutBack(removed, 1);
+
+        Assert.Equal([84, 85, 86, 87, 88], later.Count.Numbers);
+        Assert.Same(later, later.PutBack(removed, 1));
+    }
+
+    [Fact]
+    public void AHandPassingOverTheBookDoesNotTakeTheSameSpreadTwice()
+    {
+        var book = Book(84, 85, 86, 87);
+
+        Assert.Same(book, book.With([Page(86, 0.4), Page(87, 0.4)]));
+        Assert.Same(book, book.With([new HeldPage("unread", Now, [], 0.5), Page(87, 0.4)]));
+        Assert.Same(book, book.With([Page(84, 0.4), Page(85, 0.4)]));
+        // A verse 12 or an unread number is no reason to drop a page.
+        Assert.Equal(6, book.With([new HeldPage("a", Now, [84], 0.5), new HeldPage("b", Now, [], 0.5)]).Pages.Count);
+        Assert.Equal(6, book.With([new HeldPage("a", Now, [86, 88], 0.5), Page(89)]).Pages.Count);
+        Assert.Equal(6, book.With([new HeldPage("a", Now, [], 0.5), new HeldPage("b", Now, [], 0.5)]).Pages.Count);
+    }
+
+    [Fact]
     public void ABlurredPageIsJudgedAgainstTheRestOfItsBookAndTakenAgain()
     {
         var book = new HeldBook("b1", Now, Card, [Page(93), Page(94), Page(95), Page(96, 0.2), Page(97), new HeldPage("map", Now, [98], 0)]);

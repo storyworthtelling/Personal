@@ -43,6 +43,13 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
 
     private readonly PlateActivity shell = host;
 
+    private BookScan? books;
+
+    // A book has the whole tab while it is open.
+    private BookScan Books => books ??= new BookScan(shell, () => Overlay, Invalidate);
+
+    public override string Title => Books.IsOpen ? Books.Title : base.Title;
+
     public override BinderArea Tab =>
         new("Scan", TabGlyphs.ScanFrame, PaperTheme.ReferenceMark, PaperTheme.ReferenceFill);
 
@@ -108,6 +115,11 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
 
     public override View BuildView()
     {
+        if (Books.IsOpen)
+        {
+            return Books.BuildView();
+        }
+
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
         var gap = PaperTheme.Dp(Host, DesignTokens.Space.X3);
 
@@ -139,6 +151,7 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
 
     private void BuildDoors(LinearLayout column)
     {
+        Books.AddDoors(column, (title, detail, open) => Door(title, detail, open));
         column.AddView(Door("Scan to Drive", "Found again by the words on its pages", ScanDestination.Drive));
         column.AddView(Door("Scan to Post", "Attached to a new message", ScanDestination.Post));
         column.AddView(Door("Scan to the reMarkable", "Straight to the tablet, with a copy in Drive",
@@ -149,7 +162,7 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
         var rule = PaperUi.Secondary(Host, "— — —");
         rule.Gravity = GravityFlags.CenterHorizontal;
         column.AddView(rule);
-        column.AddView(Door("Read a QR code", "Opens it, or shows you what it says", null));
+        column.AddView(Door("Read a QR code", "Opens it, or shows you what it says", destination: null));
     }
 
     private void BuildTray(LinearLayout column)
@@ -239,7 +252,7 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
         shell.Camera.BindPreview(codePreview);
     }
 
-    public override View? BuildBottomBar() => face switch
+    public override View? BuildBottomBar() => Books.IsOpen ? Books.BuildBar() : face switch
     {
         Face.Tray => PaperUi.BottomBar(Host,
             Tray!.HasPages
@@ -262,6 +275,10 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
     /// <summary>Back leaves the tray rather than the app, which is a level to come up from.</summary>
     public override bool GoBack()
     {
+        if (Books.IsOpen)
+        {
+            return Books.GoBack();
+        }
         if (face == Face.Doors)
         {
             return false;
@@ -270,28 +287,30 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
         return true;
     }
 
-    private View Door(string title, string detail, ScanDestination? destination)
+    private View Door(string title, string detail, ScanDestination? destination) => Door(title, detail, () =>
+    {
+        if (destination is { } door)
+        {
+            Tray = ScanTray.For(door);
+            face = Face.Tray;
+            Invalidate();
+            StartDocumentScan();
+        }
+        else
+        {
+            reading = default;
+            face = Face.Code;
+            Invalidate();
+        }
+    });
+
+    private View Door(string title, string detail, Action open)
     {
         var card = PaperUi.HairlineCard(Host);
         card.AddView(PaperUi.Body(Host, title));
         card.AddView(PaperUi.Secondary(Host, detail));
         card.Clickable = true;
-        card.Click += (_, _) =>
-        {
-            if (destination is { } door)
-            {
-                Tray = ScanTray.For(door);
-                face = Face.Tray;
-                Invalidate();
-                StartDocumentScan();
-            }
-            else
-            {
-                reading = default;
-                face = Face.Code;
-                Invalidate();
-            }
-        };
+        card.Click += (_, _) => open();
         var gap = PaperTheme.Dp(Host, DesignTokens.Space.X2);
         var layout = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
@@ -618,6 +637,7 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
     /// <summary>Plate came back to the front: anything owed and due is tried again, and the fold says what waits.</summary>
     public override void Resume()
     {
+        Books.Resume();
         SendOwed();
     }
 
@@ -705,6 +725,12 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
 
     public override void OnShown(bool showing)
     {
+        Books.OnShown(showing);
+        if (Books.IsOpen)
+        {
+            return;
+        }
+
         // Only the code face holds the camera, and only while it is the one on screen.
         if (!showing)
         {
@@ -716,7 +742,11 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
         }
     }
 
-    public override void Pause() => shell.Camera.Release();
+    public override void Pause()
+    {
+        Books.OnShown(false);
+        shell.Camera.Release();
+    }
 
     private void ShowStatus(string message)
     {

@@ -20,7 +20,7 @@ public static class BookCardReply
 
     public static string Question(IReadOnlyCollection<string> genres) => genres.Count == 0
         ? "What is this book?"
-        : $"What is this book? The owner's genres so far: {string.Join("; ", genres.Order(StringComparer.OrdinalIgnoreCase))}.";
+        : $"What is this book? The owner’s genres so far: {string.Join("; ", genres.Order(StringComparer.OrdinalIgnoreCase))}.";
 
     /// <summary>The card in a reply, or null when it holds none.</summary>
     public static BookCard? Read(string reply)

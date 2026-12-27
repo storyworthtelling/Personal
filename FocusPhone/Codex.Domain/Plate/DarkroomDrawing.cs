@@ -63,6 +63,10 @@ public static class DarkroomDrawing
         [new(12f, 15f), new(22f, 15f), new(20f, 24f), new(14f, 24f)]);
 
     // A rounded rectangle as a closed run of points, each corner ten steps of its arc.
+    /// <summary>One wandering line straight across at a height, for how far a book has come.</summary>
+    public static CrayonStroke Rule(float toDp, float atDp, float widthDp) =>
+        new(WanderAcross(Dense([new(2, atDp), new(Math.Max(3, toDp), atDp)]), 7), widthDp, 1f);
+
     private static List<DrawPoint> Rounded(float left, float top, float width, float height, float radius)
     {
         var points = new List<DrawPoint>();
