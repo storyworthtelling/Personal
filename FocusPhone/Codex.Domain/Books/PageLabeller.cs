@@ -28,7 +28,7 @@ public sealed record LabelledLine(PlacedLine Placed, LineRole Role, string Mark 
 /// <summary>A page with every line's purpose known.</summary>
 /// <param name="Index">Its place among the pages taken, from 0.</param>
 /// <param name="Number">Its printed number, when known.</param>
-public sealed record LabelledPage(int Index, int? Number, double Leading, IReadOnlyList<LabelledLine> Lines, IReadOnlyList<Box> Pictures);
+public sealed record LabelledPage(int Index, int? Number, double Leading, IReadOnlyList<LabelledLine> Lines, IReadOnlyList<Box> Pictures, bool KnownBlank = false);
 
 /// <summary>The whole book, labelled.</summary>
 /// <param name="BodySize">The height of the main text's type.</param>
@@ -74,7 +74,7 @@ public static partial class PageLabeller
         {
             var lines = Roles(content[i], body, top, notes, ref inContents);
             labelled.Add(new LabelledPage(i, count.Numbers[i], content[i].Leading,
-                [.. furniture[i].Select(line => new LabelledLine(line, LineRole.Furniture)), .. lines], pages[i].Pictures));
+                [.. furniture[i].Select(line => new LabelledLine(line, LineRole.Furniture)), .. lines], pages[i].Pictures, pages[i].KnownBlank));
         }
         return new LabelledBook(labelled, body, count);
     }

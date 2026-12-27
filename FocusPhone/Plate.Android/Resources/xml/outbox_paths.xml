@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- What Plate's outbox provider may share, and nothing else: the copies handed to Post for one send (the Plate card's
-     boards 9 to 11), in the cache, cleared at the start of the next. The Darkroom itself, in the app's files, is nobody
+<!-- What Plate's outbox provider may share, and nothing else: the last book made, and the copies handed to Post for one send
+     (the Plate card's boards 9 to 11), in the cache, cleared at the start of the next. The Darkroom itself, in the app's files, is nobody
      else's business. -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
   <cache-path name="post-outbox" path="post-outbox/" />
+  <!-- The last scanned book made, for whatever reads an epub. -->
+  <cache-path name="made-books" path="made-books/" />
 </paths>

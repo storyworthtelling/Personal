@@ -20,10 +20,10 @@ using Orientation = Android.Widget.Orientation;
 namespace Plate;
 
 /// <summary>
-/// Scanning a book, from its cover to its last page (approved boards 1 to 5): the Scan tab hands over to this while a book
+/// Scanning a book, from its cover to its place in the Library (approved boards 1 to 9): the Scan tab hands over to this while a book
 /// is open and draws whatever it gives back.
 /// </summary>
-internal sealed class BookScan
+internal sealed partial class BookScan
 {
     private enum Step
     {
@@ -32,6 +32,10 @@ internal sealed class BookScan
         Card,
         Taking,
         Pages,
+        Making,
+        Checks,
+        Fix,
+        Landed,
     }
 
     private readonly PlateActivity host;
@@ -61,16 +65,21 @@ internal sealed class BookScan
     {
         (this.host, this.overlay, this.changed) = (host, overlay, changed);
         BookReading.Read = read => host.RunOnUiThread(() => PagesRead(read));
+        BookMakingJob.News = news => host.RunOnUiThread(() => Heard(news));
     }
 
     private HeldBook? Book => open is { } id ? store.Find(id) : null;
 
     /// <summary>Whether a book is open, and this has the tab.</summary>
-    public bool IsOpen => Book is not null;
+    public bool IsOpen => landed is not null || Book is not null;
 
     public string Title => step switch
     {
         Step.Pages => "Pages",
+        Step.Making => "Making the book",
+        Step.Checks when draft is not null => BookMakingWords.ToCheck(draft),
+        Step.Fix when Checking is { } check => BookMakingWords.PageName(NumberOf(check.Page)),
+        Step.Landed => "Scan",
         Step.Taking when Book is { Card.Title.Length: > 0 } book => book.Card.Title,
         _ => "A new book",
     };
@@ -110,17 +119,23 @@ internal sealed class BookScan
             words.AddView(new BookProgressView(host, book.Held / (double)last, Hue),
                 new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         }
-        var on = PaperUi.Label(host, BookWords.CarryOn(book));
+        var on = PaperUi.Label(host, BookMakingJob.For(book.Id)?.Doing ?? (store.Making(book.Id).Made ? BookMakingWords.Waiting : BookWords.CarryOn(book)));
         on.SetTextColor(PaperTheme.Accent);
         words.AddView(on);
         row.AddView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
         card.AddView(row);
 
         card.Clickable = true;
-        card.Click += (_, _) => Open(book, book.Card.Title.Length == 0 ? Step.Card : book.Whole ? Step.Pages : Step.Taking);
+        card.Click += (_, _) =>
+        {
+            var going = BookMakingJob.For(book.Id);
+            Open(book, store.Making(book.Id).Made || going is { Doing: not null } or { ToCheck: true } ? Step.Making
+                : book.Card.Title.Length == 0 ? Step.Card : book.Whole ? Step.Pages : Step.Taking);
+        };
         card.LongClickable = true;
         card.LongClick += (_, _) => ActionCard.Show(host, overlay(), book.Card.Title.Length > 0 ? book.Card.Title : "A new book", BookWords.Progress(book),
             new CardAction("Change what it says about the book", () => Open(book, Step.Card)),
+            new CardAction("Make the book from the pages so far", () => Open(book, Step.Making)),
             new CardAction("Delete this book and its pages", () => Delete(book)));
         PaperUi.NameLongPress(card, "Actions for this book");
         var gap = PaperTheme.Dp(host, DesignTokens.Space.X2);
@@ -150,6 +165,11 @@ internal sealed class BookScan
         step = next;
         (problem, taken, paused) = (null, null, false);
         watch = new HandsFree();
+        if (next == Step.Making)
+        {
+            draft = null;
+            PutTogether();
+        }
         changed();
     }
 
@@ -180,7 +200,7 @@ internal sealed class BookScan
     private void Close()
     {
         LetGo();
-        open = null;
+        (open, landed, draft) = (null, null, null);
         changed();
     }
 
@@ -191,6 +211,11 @@ internal sealed class BookScan
             return false;
         }
 
+        if (step is Step.Making or Step.Checks or Step.Fix)
+        {
+            Go(step == Step.Making ? Step.Pages : step == Step.Checks ? Step.Making : Step.Checks);
+            return true;
+        }
         if (step == Step.Pages && Book is { Whole: false })
         {
             Go(Step.Taking);
@@ -212,6 +237,10 @@ internal sealed class BookScan
     {
         Step.Card => CardPage(),
         Step.Pages => PagesPage(),
+        Step.Making => MakingPage(),
+        Step.Checks => ChecksPage(),
+        Step.Fix => FixPage(),
+        Step.Landed => LandedPage(),
         _ => TakingPage(),
     };
 
@@ -226,7 +255,9 @@ internal sealed class BookScan
         Step.Pages => Book!.Count.Missing.Count > 0
             ? PaperUi.BottomBar(host, PaperUi.SecondaryButton(host, "Carry on", CarryOn),
                 PaperUi.PrimaryButton(host, BookWords.TakeMissing(Book!), () => Go(Step.Taking)))
-            : PaperUi.BottomBar(host, PaperUi.PrimaryButton(host, "Carry on", CarryOn)),
+            : Book!.Pages.Count == 0 ? PaperUi.BottomBar(host, PaperUi.PrimaryButton(host, "Carry on", CarryOn))
+            : PaperUi.BottomBar(host, PaperUi.SecondaryButton(host, "Carry on", CarryOn), PaperUi.PrimaryButton(host, "Make the book", () => Go(Step.Making))),
+        Step.Making or Step.Checks or Step.Fix or Step.Landed => MakingBar(),
         _ => PaperUi.BottomBar(host, PaperUi.SecondaryButton(host, "Pages", () => Go(Step.Pages)),
             BookStore.Way != TakingWay.HandsFree ? PaperUi.PrimaryButton(host, "Take", TakePages)
             : PaperUi.PrimaryButton(host, paused ? "Carry on" : "Pause", () => { paused = !paused; watch = new HandsFree(); changed(); })),
@@ -328,20 +359,6 @@ internal sealed class BookScan
         column.AddView(Field("Genre", card.Genre, () => Ask("Genre", card.Genre, text => card with { Genre = text })));
         column.AddView(Field("Shelf", card.Author.Length == 0 && !card.OnSeriesShelf ? "" : BookWords.Shelf(card), ChooseShelf));
         column.AddView(Field("Last page", card.LastPage?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", AskLastPage));
-
-        var row = new LinearLayout(host) { Orientation = Orientation.Horizontal, Clickable = true };
-        row.SetGravity(GravityFlags.CenterVertical);
-        row.SetMinimumHeight(PaperTheme.Dp(host, DesignTokens.Shape.TouchTargetDp));
-        var box = new Checkbox(host);
-        box.SetPicked(card.ToTablet);
-        row.AddView(box, Beside(DesignTokens.Space.X3));
-        row.AddView(PaperUi.Body(host, "Send it to the reMarkable too"));
-        row.Click += (_, _) =>
-        {
-            var now = Change(held => held with { ToTablet = !held.ToTablet });
-            box.SetPicked(now?.Card.ToTablet ?? true);
-        };
-        column.AddView(row, Spaced(DesignTokens.Space.X2));
 
         var scroll = new ScrollView(host);
         scroll.AddView(column);
@@ -680,6 +697,11 @@ internal sealed class BookScan
         foreach (var book in store.Books.Where(book => BookReading.Waiting(book.Id)))
         {
             _ = BookReading.RunAsync(book.Id);
+        }
+        // So is a book on its way to being made, or to Drive.
+        foreach (var book in store.Books.Where(book => store.Making(book.Id) is { Going: true } or { Made: true }))
+        {
+            _ = BookMakingJob.RunAsync(book.Id, host.Account, asItIs: false);
         }
     }
 

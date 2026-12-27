@@ -79,7 +79,7 @@ internal static class BookPageReader
             }
         }
         tilts.Sort();
-        return (new ReadPage(flat.Width, flat.Height, lines), tilts.Count == 0 ? 0 : tilts[tilts.Count / 2], even);
+        return (PictureFinder.With(new ReadPage(flat.Width, flat.Height, lines), flat), tilts.Count == 0 ? 0 : tilts[tilts.Count / 2], even);
     }
 
     private static Box BoxOf(Rect box) => new(box.Left, box.Top, box.Right, box.Bottom);

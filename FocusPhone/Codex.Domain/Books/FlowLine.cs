@@ -14,6 +14,9 @@ internal sealed class FlowWord(ReadWord read)
     /// <summary>The note cited after this word.</summary>
     public string? NoteId { get; set; }
 
+    /// <summary>Set when nobody could read it, so the page's own picture of it stands in its place.</summary>
+    public bool Cut { get; set; }
+
     /// <summary>More white after it than between the line's other words, as where a tiny figure stands that nobody read.</summary>
     public bool Loose { get; init; }
 }

@@ -17,12 +17,14 @@ internal sealed class BookStore
     public static BookStore Shared { get; } = new();
 
     private const string BookFile = "book.json";
+    private const string MakingFile = "making.json";
     private const string ShotEnding = ".shot.jpg";
     private const string Preferences = "books";
     private const string WayKey = "way";
     private const string OverKey = "over";
 
     private readonly Lock gate = new();
+    private readonly Dictionary<string, BookMaking> makings = [];
     private Dictionary<string, HeldBook>? books;
 
     private static ISharedPreferences Prefs => Application.Context.GetSharedPreferences(Preferences, FileCreationMode.Private)!;
@@ -116,9 +118,61 @@ internal sealed class BookStore
                 return null;
             }
             changed = change(book);
+            // An epub made from other pages is no longer this book.
+            if (!ReferenceEquals(changed.Pages, book.Pages) && Making(id) is { Made: true } or { Going: true })
+            {
+                ChangeMaking(id, making => making with { Made = false, Going = false });
+            }
             Save(changed);
         }
         return changed;
+    }
+
+    /// <summary>How far the book has come on its way to an epub.</summary>
+    public BookMaking Making(string id)
+    {
+        lock (gate)
+        {
+            if (!makings.TryGetValue(id, out var making))
+            {
+                var file = PathOf(id, MakingFile);
+                makings[id] = making = BookMaking.Read(File.Exists(file) ? File.ReadAllText(file) : null);
+            }
+            return making;
+        }
+    }
+
+    public BookMaking ChangeMaking(string id, Func<BookMaking, BookMaking> change)
+    {
+        lock (gate)
+        {
+            var making = change(Making(id));
+            makings[id] = making;
+            // A book deleted while it was being made has no folder to write in.
+            if (Directory.Exists(Folder(id)))
+            {
+                var fresh = PathOf(id, MakingFile + ".new");
+                File.WriteAllText(fresh, making.Write());
+                File.Move(fresh, PathOf(id, MakingFile), overwrite: true);
+            }
+            return making;
+        }
+    }
+
+    /// <summary>Lets go of a book that has reached Drive, photos and all, unless its pages changed while it was on its way.</summary>
+    public bool Finish(string id)
+    {
+        lock (gate)
+        {
+            if (!Making(id).Made)
+            {
+                return false;
+            }
+            Remove(id);
+            makings.Remove(id);
+            Forget(id);
+            return true;
+        }
     }
 
     /// <summary>Takes a book off the list. Its folder stays until <see cref="Forget"/>, so this can be undone.</summary>
@@ -166,6 +220,9 @@ internal sealed class BookStore
     public static string Small(string id, string page) => PathOf(id, page + ".small.jpg");
 
     public static string Reading(string id, string page) => PathOf(id, page + ".json");
+
+    /// <summary>The finished epub, until it has reached Drive.</summary>
+    public static string Epub(string id) => PathOf(id, "book.epub");
 
     public static string Cover(string id) => PathOf(id, "cover.jpg");
 

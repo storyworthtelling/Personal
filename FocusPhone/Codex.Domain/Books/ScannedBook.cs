@@ -12,9 +12,16 @@ public enum PieceOfText
 
     /// <summary>A line that ends where the book ended it, as in a poem.</summary>
     LineEnd,
+
+    /// <summary>A word nobody could read, shown as the page has it; the value is the phone's best guess.</summary>
+    Cut,
 }
 
-public readonly record struct TextPiece(PieceOfText Kind, string Value);
+/// <param name="Place">Where a <see cref="PieceOfText.Cut"/> stands on its page.</param>
+public readonly record struct TextPiece(PieceOfText Kind, string Value, PagePlace? Place = null);
+
+/// <param name="Page">The page, by its place among the pages taken.</param>
+public readonly record struct PagePlace(int Page, Box Box);
 
 public enum BlockKind
 {
@@ -33,7 +40,7 @@ public sealed record BookBlock(BlockKind Kind, IReadOnlyList<TextPiece> Pieces, 
 {
     public string Text => string.Concat(Pieces.Select(piece => piece.Kind switch
     {
-        PieceOfText.Words => piece.Value,
+        PieceOfText.Words or PieceOfText.Cut => piece.Value,
         PieceOfText.LineEnd => "\n",
         _ => "",
     }));
@@ -69,7 +76,9 @@ public enum DoubtKind
 /// <summary>Something on a page that wants a second look.</summary>
 /// <param name="Subject">The word or the note's mark in question.</param>
 /// <param name="Words">The words around it.</param>
-public sealed record PageDoubt(int Page, DoubtKind Kind, string Subject, string Words);
+/// <param name="Where">The word in question, or the first of the note's; a blank page has none.</param>
+/// <param name="LookOn">The pages that could settle it, <paramref name="Page"/> among them only when it could.</param>
+public sealed record PageDoubt(int Page, DoubtKind Kind, string Subject, string Words, Box Where, IReadOnlyList<int> LookOn);
 
 /// <summary>A printed book turned back into text.</summary>
 public sealed record ScannedBook(IReadOnlyList<BookChapter> Chapters, IReadOnlyList<PageDoubt> Doubts);

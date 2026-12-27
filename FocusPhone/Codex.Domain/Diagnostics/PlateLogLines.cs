@@ -67,6 +67,14 @@ public static class PlateLogLines
     /// <summary>A photo of a book that gave no pages.</summary>
     public static string BookPagesFailed(TakingWay way, string why) => $"BOOK {way}: no pages ({why})";
 
+    /// <summary>What Claude settled of a scanned book: counts only.</summary>
+    public static string BookSettled(string outcome, int doubts, int left, int requests, int read, int written, TimeSpan took) =>
+        string.Create(CultureInfo.InvariantCulture, $"BOOK settled {doubts - left} of {doubts} doubts ({outcome}): {requests} requests, {read} tokens in, {written} out, {took.TotalSeconds:0} s");
+
+    /// <summary>A scanned book bound as an epub.</summary>
+    public static string BookMade(int pages, int chapters, int notes, int pictures, int left, long bytes, TimeSpan took) =>
+        string.Create(CultureInfo.InvariantCulture, $"BOOK made: {pages} pages, {chapters} chapters, {notes} notes, {pictures} pictures, {left} left as they are, {bytes / 1024} KB, {took.TotalSeconds:0} s");
+
     public static string Errand(string action, bool returned) =>
         returned ? $"ERRAND {action}: returned a result" : $"ERRAND {action}: cancelled";  // not copy: a stage, id or wire word
 }
