@@ -84,6 +84,9 @@ public class InkOnPdfTests
         var result = Draw(InkFixtures.Pdf(2), InkFixtures.Content(("a", 0), ("added", null), ("b", 1)), ("added", ink), ("b", ink));
 
         Assert.Equal([0, 1, 1], InkFixtures.PathsPerPage(result.Pdf));
+        // The strokes themselves are handed back too, by the page they are on.
+        Assert.Equal([null, 1], result.Written.Select(page => page.Page));
+        Assert.All(result.Written, page => Assert.Single(page.Ink.Strokes));
     }
 
     [Theory]

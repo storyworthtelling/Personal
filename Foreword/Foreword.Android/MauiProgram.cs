@@ -434,6 +434,14 @@ public static class MauiProgram
             },
             sp.GetRequiredService<ILogger<Foreword.Infrastructure.Reading.OwnReadings>>()));
         builder.Services.AddSingleton<IOwnReadings>(sp => sp.GetRequiredService<Foreword.Infrastructure.Reading.OwnReadings>());
+        // What the pen left on the reading pages: a sealed Drive file of its own, and where yesterday's pages were printed.
+        builder.Services.AddSingleton<IPenNotes>(sp => new Foreword.Infrastructure.Reading.DrivePenNotes(
+            new DriveTextFile(VoiceDriveFactory(sp), Foreword.Infrastructure.Reading.DrivePenNotes.FileName,
+                sp.GetRequiredService<InMemoryDriveFileIdStore>(), readCache: DriveReadCache.Shared),
+            () => CredentialStore.VaultPassphrase));
+        builder.Services.AddSingleton<IPrintedReadings>(_ => new Foreword.Infrastructure.Reading.PrintedReadingFile(
+            Path.Combine(FileSystem.AppDataDirectory, Foreword.Infrastructure.Reading.PrintedReadingFile.FileName)));
+        builder.Services.AddTransient<Foreword.Infrastructure.Reading.ReadingPen>();
         builder.Services.AddTransient<PrayerSettings>();
         builder.Services.AddTransient<PrayerDeliveryService>(sp => new PrayerDeliveryService(
             sp.GetRequiredService<IPrayerArchive>(),
@@ -445,7 +453,8 @@ public static class MauiProgram
             () => CredentialStore.VaultPassphrase,
             sp.GetRequiredService<ILogger<PrayerDeliveryService>>(),
             sp.GetRequiredService<IMorningReadings>(),
-            sp.GetRequiredService<IOwnReadings>()));
+            sp.GetRequiredService<IOwnReadings>(),
+            sp.GetRequiredService<Foreword.Infrastructure.Reading.ReadingPen>()));
         builder.Services.AddSingleton<IVoiceConfigStore>(sp =>
             new VaultVoiceConfigStore(sp.GetRequiredService<ISecretsVaultStore>(), () => CredentialStore.VaultPassphrase));
         builder.Services.AddSingleton<DriveVoiceOptions>();

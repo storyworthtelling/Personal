@@ -53,7 +53,7 @@ public class PrayerPagesTests
         ],
     };
 
-    private static byte[] Composed() => new PrayerPages().Compose(Sample());
+    private static byte[] Composed() => new PrayerPages().Compose(Sample()).Pdf;
 
     [Fact]
     public void ItIsTwoPagesPortrait()
@@ -176,7 +176,7 @@ public class PrayerPagesTests
     [Fact]
     public void AnEmptyMorningStillComposes()
     {
-        var bytes = new PrayerPages().Compose(new PrayerDocument { Date = Day });
+        var bytes = new PrayerPages().Compose(new PrayerDocument { Date = Day }).Pdf;
 
         using var document = PdfDocument.Open(new MemoryStream(bytes));
 
@@ -200,7 +200,7 @@ public class PrayerPagesTests
     {
         var document = new PrayerDocument { Date = Day, Notice = "Nothing on your list this morning." };
 
-        using var pdf = PdfDocument.Open(new MemoryStream(new PrayerPages().Compose(document)));
+        using var pdf = PdfDocument.Open(new MemoryStream(new PrayerPages().Compose(document).Pdf));
 
         Assert.Contains("Nothing on your list this morning.", Words(pdf, 1));
     }

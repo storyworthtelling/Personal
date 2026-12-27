@@ -152,7 +152,7 @@ public sealed class OwnReadings(StudyLibrary library, Func<OwnReadingState> stat
         var chapters = epub.Chapters.Skip(opens).Take(at - opens + 1).Select(epub.Read).ToList();
         var title = bible.Title.StartsWith("The ", StringComparison.OrdinalIgnoreCase) ? bible.Title : $"The {bible.Title}";
         return new OwnSection(OwnSection.Chapter, ShortNames.Of(place), place.Name,
-            chapters[^1].Scripture is { Study.Count: > 0 } ? $"{title}, with its notes" : title, place.Name, chapters, Pictures(epub, chapters));
+            chapters[^1].Scripture is { Study.Count: > 0 } ? $"{title}, with its notes" : title, place.Name, chapters, Pictures(epub, chapters)) { Title = bible.Title };
     }
 
     private static OwnSection? Commentary(EpubReader epub, StudyBook book, ReadingPlace place)
@@ -164,7 +164,7 @@ public sealed class OwnReadings(StudyLibrary library, Func<OwnReadingState> stat
         }
 
         BookChapter[] chapters = [CommentaryCut.Together(parts)];
-        return new OwnSection(book.Id, book.Label, book.Label, book.About(place.Chapter), $"{book.Label} · {place.Name}", chapters, Pictures(epub, chapters));
+        return new OwnSection(book.Id, book.Label, book.Label, book.About(place.Chapter), $"{book.Label} · {place.Name}", chapters, Pictures(epub, chapters)) { Title = book.Title };
     }
 
     private static Dictionary<int, byte[]> Pictures(EpubReader epub, IReadOnlyList<BookChapter> chapters)

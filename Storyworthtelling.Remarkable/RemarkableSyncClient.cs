@@ -222,7 +222,7 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
 
             var drawn = InkOnPdf.Draw(bytes, pages, inkByPage);
             trail?.Invoke(drawn.Unplaced > 0, $"REMARKABLE sync read: ok files={index.Entries.Count} inkPages={ink.Count} marks={drawn.Marks} unplaced={drawn.Unplaced}");
-            return new RemarkableDoc { Id = doc.Id, Title = doc.Title, PdfBytes = drawn.Pdf };
+            return new RemarkableDoc { Id = doc.Id, Title = doc.Title, PdfBytes = drawn.Pdf, Written = drawn.Written };
         }
         catch (InkUnreadableException unreadable)
         {

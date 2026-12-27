@@ -33,7 +33,7 @@ public class ReadingPagesTests
         ["Colossians 1:1–8"], "Sample Translation, copyright its publisher.", ScriptureProblem.None);
 
     private static PdfDocument Open(MorningReading? reading) =>
-        PdfDocument.Open(new MemoryStream(new PrayerPages().Compose(new PrayerDocument { Date = Day, Reading = reading })));
+        PdfDocument.Open(new MemoryStream(new PrayerPages().Compose(new PrayerDocument { Date = Day, Reading = reading }).Pdf));
 
     private static string Text(PdfDocument document, int page) => string.Join(" ", document.GetPage(page).GetWords().Select(word => word.Text));
 
@@ -106,7 +106,7 @@ public class ReadingPagesTests
     [Fact]
     public void OnlyTheJournalPageAndWhatWasAddedAfterItAreSentToBeRead()
     {
-        var bytes = new PrayerPages().Compose(new PrayerDocument { Date = Day, Reading = Sample() });
+        var bytes = new PrayerPages().Compose(new PrayerDocument { Date = Day, Reading = Sample() }).Pdf;
         // The tablet's ink is drawn on and any sheet added is put at the end, as the read-back does it.
         using var stream = new MemoryStream(bytes);
         using var marked = PdfReader.Open(stream, PdfDocumentOpenMode.Modify);
@@ -118,7 +118,7 @@ public class ReadingPagesTests
 
         Assert.Equal(2, journal.NumberOfPages);
         Assert.Contains("Add to the list", Text(journal, 1));
-        using var plain = PdfDocument.Open(new MemoryStream(JournalPage.Of(new PrayerPages().Compose(new PrayerDocument { Date = Day }))));
+        using var plain = PdfDocument.Open(new MemoryStream(JournalPage.Of(new PrayerPages().Compose(new PrayerDocument { Date = Day }).Pdf)));
         Assert.Equal(1, plain.NumberOfPages);
         Assert.Equal([1, 2, 3], JournalPage.Of([1, 2, 3]));
     }
@@ -128,7 +128,7 @@ public class ReadingPagesTests
     {
         if (Environment.GetEnvironmentVariable("FOREWORD_READING_SAMPLE") is { Length: > 0 } path)
         {
-            File.WriteAllBytes(path, new PrayerPages().Compose(new PrayerDocument { Date = Day, Reading = Sample() }));
+            File.WriteAllBytes(path, new PrayerPages().Compose(new PrayerDocument { Date = Day, Reading = Sample() }).Pdf);
         }
     }
 }

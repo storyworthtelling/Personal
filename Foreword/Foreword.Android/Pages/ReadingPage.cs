@@ -24,18 +24,22 @@ public sealed class ReadingPage : BinderPage
     private readonly VerticalStackLayout place = new();
     private readonly VerticalStackLayout tomorrow = new();
     private readonly VerticalStackLayout then = new();
+    private readonly IPenNotes pen = IPlatformApplication.Current!.Services.GetRequiredService<IPenNotes>();
+    private readonly Label notes = Words("", "CardRowDescription");
     private readonly Label lists = Words("", "CardRowDescription");
 
     public ReadingPage()
     {
         var kept = Row("Prayer lists", "", Act("Open", "QuietButton", OpenListsAsync));
         ((VerticalStackLayout)kept.Children[0]).Add(lists);
+        var written = Row("Your notes", "", Act("Open", "QuietButton", async () => await Navigation.PushAsync(new PenNotesPage())));
+        ((VerticalStackLayout)written.Children[0]).Add(notes);
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
             {
                 Padding = PaperResources.Token<Thickness>("ScreenPadding"),
-                Children = { status, place, tomorrow, then, Words("Kept", "GroupLabel"), Card(kept) },
+                Children = { status, place, tomorrow, then, Words("Kept", "GroupLabel"), Card(written, kept) },
             },
         };
         Wrap(ForewordArea.Today, "Reading");
@@ -45,7 +49,7 @@ public sealed class ReadingPage : BinderPage
     {
         base.OnAppearing();
         ShowBar();
-        await Task.WhenAll(ShowAsync(), ShowListsAsync());
+        await Task.WhenAll(ShowAsync(), ShowNotesAsync(), ShowListsAsync());
     }
 
     private void ShowBar()
@@ -130,6 +134,19 @@ public sealed class ReadingPage : BinderPage
         {
             tomorrow.Add(Words("Tomorrow", "GroupLabel"));
             tomorrow.Add(Card(rows));
+        }
+    }
+
+    private async Task ShowNotesAsync()
+    {
+        try
+        {
+            var read = await pen.LoadAsync(CancellationToken.None);
+            notes.Text = PenWords.Trouble(read.Status) ?? PenWords.Line(read.Notes);
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            notes.Text = PlainError.Describe(failure, "Google Drive");
         }
     }
 

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Foreword.Domain.Interfaces;
 using Foreword.Domain.Prayer;
 using Foreword.Domain.Reading;
+using Foreword.Infrastructure.Reading;
 using Storyworthtelling.Paper;
 using Storyworthtelling.Remarkable;
 
@@ -31,7 +32,8 @@ public sealed class PrayerDeliveryService(
     Func<string> passphrase,
     ILogger<PrayerDeliveryService> logger,
     IMorningReadings? readings = null,
-    IOwnReadings? ownReadings = null)
+    IOwnReadings? ownReadings = null,
+    ReadingPen? pen = null)
 {
     public async Task Deliver(DateOnly date)
     {
@@ -50,9 +52,10 @@ public sealed class PrayerDeliveryService(
                 "The prayer archive couldn’t be opened ({Status}); delivering a page with nothing "
                 + "on it and leaving yesterday’s sheet alone", opened.Status);
 
-            if (await Upload(date, Compose(date, new PrayerArchive(), PrayerText.Empty, opened.Status, key, reading).Document))
+            var locked = Compose(date, new PrayerArchive(), PrayerText.Empty, opened.Status, key, reading, []).Sheets;
+            if (await Upload(date, locked.Pdf))
             {
-                Landed(reading, date);
+                Landed(reading, locked, date);
             }
 
             return;
@@ -60,15 +63,16 @@ public sealed class PrayerDeliveryService(
 
         var stored = opened.Archive;
 
-        var (read, yesterdaysId) = await ReadBackYesterday(date);
+        var (read, yesterdays) = await ReadBackYesterday(date);
         if (read.Succeeded)
         {
             stored = Fold(stored, read, date);
         }
 
-        var composed = Compose(date, stored, await PastoralLine(stored, read, date), opened.Status, key, reading);
+        var written = pen is null ? PenMorning.None : await pen.LookAsync(yesterdays, date.AddDays(-1), CancellationToken.None);
+        var composed = Compose(date, stored, await PastoralLine(stored, read, date), opened.Status, key, reading, written.Kept);
 
-        if (!await Upload(date, composed.Document))
+        if (!await Upload(date, composed.Sheets.Pdf))
         {
             // No new sheet means yesterday's is the only one on the tablet. Keep it.
             logger.LogWarning(
@@ -76,41 +80,46 @@ public sealed class PrayerDeliveryService(
             return;
         }
 
-        Landed(reading, date);
+        Landed(reading, composed.Sheets, date);
 
         // The strike-through is earned by being printed, so it is marked after the page exists.
         var settled = MarkStrikes(stored, composed.StrikesShown);
 
-        if (!await Save(settled, key, date))
+        // Each is kept whatever became of the other, and yesterday's document goes only once both are.
+        var saved = await Save(settled, key, date);
+        var kept = pen is null || await pen.KeepAsync(written, CancellationToken.None);
+        if (saved && kept && yesterdays is not null && read.Succeeded)
         {
-            return;
-        }
-
-        if (yesterdaysId is not null && read.Succeeded)
-        {
-            await Trash(yesterdaysId);
+            await Trash(yesterdays.Id);
         }
     }
 
-    private async Task<(JournalRead Read, string? DocId)> ReadBackYesterday(DateOnly date)
+    private async Task<(JournalRead Read, RemarkableDoc? Doc)> ReadBackYesterday(DateOnly date)
     {
         var yesterday = date.AddDays(-1);
 
         foreach (var title in PrayerTitles.ToReadBack(yesterday))
         {
+            RemarkableDoc? doc = null;
             try
             {
-                if (await remarkable.DownloadByTitle(title) is not { } doc)
+                doc = await remarkable.DownloadByTitle(title);
+                if (doc is null)
                 {
                     continue;
                 }
 
-                return (await transcriber.Read(doc.PdfBytes, yesterday), doc.Id);
+                return (await transcriber.Read(doc.PdfBytes, yesterday), doc);
             }
             catch (Exception ex)
             {
                 // Best-effort, like The Day's read-back: a failure here must not cost today's sheet.
                 logger.LogWarning(ex, "Prayer read-back failed for {Title}", title);
+                if (doc is not null)
+                {
+                    // The journal wasn't read, so the document stays; the pen's notes on the readings need no one to read them.
+                    return (JournalRead.Nothing, doc);
+                }
             }
         }
 
@@ -145,8 +154,9 @@ public sealed class PrayerDeliveryService(
         return stored with { Journal = journal, Requests = requests };
     }
 
-    private (byte[] Document, IReadOnlyList<string> StrikesShown) Compose(
-        DateOnly date, PrayerArchive stored, PrayerText lead, PrayerArchiveStatus status, string passphrase, Readings reading)
+    private (PrayerSheets Sheets, IReadOnlyList<string> StrikesShown) Compose(
+        DateOnly date, PrayerArchive stored, PrayerText lead, PrayerArchiveStatus status, string passphrase, Readings reading,
+        IReadOnlyList<PenNote> notes)
     {
         var printed = PrayerPrinting.ForToday(stored.Requests, date);
 
@@ -158,7 +168,7 @@ public sealed class PrayerDeliveryService(
             Rotations = RotationPick.ForAll(stored.Rotations, date),
             FromBefore = Resurfacing.From(stored.Journal, date),
         };
-        document = document with { Notice = PrayerPageNotice.For(status, !string.IsNullOrEmpty(passphrase), document), Reading = reading.Plan, Own = reading.Own };
+        document = document with { Notice = PrayerPageNotice.For(status, !string.IsNullOrEmpty(passphrase), document), Reading = reading.Plan, Own = reading.Own, Notes = notes };
 
         return (pages.Compose(document), printed.StrikesShown);
     }
@@ -181,8 +191,13 @@ public sealed class PrayerDeliveryService(
     }
 
     // Only a page that is on the tablet has a Read Bible box to check.
-    private void Landed(Readings reading, DateOnly date)
+    private void Landed(Readings reading, PrayerSheets sheets, DateOnly date)
     {
+        if (sheets.Readings is { } printed)
+        {
+            pen?.Landed(printed);
+        }
+
         if (reading.Own is { } own)
         {
             ownReadings?.Landed(own, date);

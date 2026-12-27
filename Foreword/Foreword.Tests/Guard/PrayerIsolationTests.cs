@@ -218,6 +218,30 @@ public class PrayerIsolationTests
             + string.Join("\n", offenders));
     }
 
+    /// <summary>
+    /// What the pen left on the reading pages is kept as strokes and read by nobody (owner's ruling). These are the files that
+    /// may handle a stroke at all: where it is read off the page, kept, printed and shown. None of them talks to a model, to
+    /// Google's calendar or tasks, or to the voice, and one more is a decision.
+    /// </summary>
+    [Fact]
+    public void OnlyThePagesTheFileAndTheScreenHandleThePensStrokes()
+    {
+        string[] allowed =
+        [
+            "PenNotes.cs", "PenReader.cs", "PenWords.cs", "IPenNotes.cs", "PrayerModels.cs",
+            "PenNotesCodec.cs", "DrivePenNotes.cs", "ReadingPen.cs", "ReadingPages.cs", "PrayerDeliveryService.cs",
+            "PenNotesPage.cs", "HandwritingView.cs",
+        ];
+        var handling = new[] { "Foreword.Infrastructure", "Foreword.Android", "Foreword.Domain" }
+            .SelectMany(project => Directory.EnumerateFiles(Path.Combine(Root(), project), "*.cs", SearchOption.AllDirectories))
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Where(file => Regex.IsMatch(File.ReadAllText(file), @"\b(PenNote|PenStroke|PenMorning)\b"))
+            .ToList();
+
+        Assert.Equal(allowed.Order(), handling.Select(file => Path.GetFileName(file)!).Order());
+        Assert.DoesNotContain(handling, file => Regex.IsMatch(File.ReadAllText(file), @"\b(ClaudeMessagesClient|IGoogleCalendarClient|ITaskStore|IVoiceProfile\w*)\b"));
+    }
+
     private sealed class PermittedReader : IPrayerReader
     {
     }

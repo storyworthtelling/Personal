@@ -54,6 +54,6 @@ public class SamplePrayerTests
             ],
         };
 
-        File.WriteAllBytes(path, new PrayerPages().Compose(document));
+        File.WriteAllBytes(path, new PrayerPages().Compose(document).Pdf);
     }
 }
