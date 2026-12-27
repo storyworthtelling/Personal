@@ -154,6 +154,37 @@ public class RemarkableSyncTests
         Assert.Contains(lines, line => line.Line.Contains("trash: ok attempts=2"));
     }
 
+    // The first listing the live cloud answered (26 Dec 2026) read 22 documents of 190 and said nothing about the rest.
+    [Fact]
+    public async Task APartialListingSaysWhyTheRestWereNotRead()
+    {
+        var (sync, cloud, lines) = Make();
+        cloud.AddDocument("doc-1", "Workout Mon");
+        cloud.AddDocument("doc-2", "An invented title", withMetadata: false);
+        cloud.AddDocument("doc-3", "Another invented title", withMetadata: false);
+        cloud.AddDocument("doc-4", "A third invented title", metadata: "not json");
+
+        Assert.Single(await sync.ListAsync());
+
+        var line = Assert.Single(lines, item => item.Line.StartsWith("REMARKABLE sync list: partial")).Line;
+        Assert.Contains("2x document index has no metadata file", line);
+        Assert.Contains("1x System.Text.Json.JsonReaderException", line);
+        Assert.DoesNotContain("invented", line);
+        Assert.DoesNotContain("doc-", line);
+    }
+
+    // "Not on the tablet" is only true of a listing that was read whole.
+    [Fact]
+    public async Task ATitleMissingFromAPartialListingIsNotCalledAbsent()
+    {
+        var (sync, cloud, _) = Make();
+        cloud.AddDocument("doc-1", "Workout Mon");
+        cloud.AddDocument("doc-2", "Worksheet", metadata: "not json");
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => sync.DownloadByTitleAsync("Worksheet"));
+        Assert.NotNull(await sync.DownloadByTitleAsync("Workout Mon"));
+    }
+
     [Fact]
     public async Task ADocumentThatIsNotThereIsANotFound()
     {

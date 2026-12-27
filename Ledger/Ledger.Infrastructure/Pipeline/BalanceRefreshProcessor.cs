@@ -123,13 +123,13 @@ public sealed class BalanceRefreshProcessor : IPipelineStep
         {
             await plaid.RemoveItemAsync(release.AccessToken, cancellationToken);
             db.PendingPlaidReleases.Remove(release);
-            logger.LogInformation("Released {Name} at Plaid after {Attempts} earlier attempts.", release.InstitutionName, release.Attempts);
+            logger.LogInformation("Released bank {Bank} at Plaid after {Attempts} earlier attempts.", BankLabel.For(release.Id), release.Attempts);
         }
         catch (Exception ex) when (ex is not OperationCanceledException && ItemIsGone(ex))
         {
             // Plaid no longer knows the Item (or its token): there is nothing left to release or to bill.
             db.PendingPlaidReleases.Remove(release);
-            logger.LogInformation("{Name} was already released at Plaid.", release.InstitutionName);
+            logger.LogInformation("Bank {Bank} was already released at Plaid.", BankLabel.For(release.Id));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -137,8 +137,8 @@ public sealed class BalanceRefreshProcessor : IPipelineStep
             release.LastError = ex.Message;
             var wait = TimeSpan.FromHours(Math.Min(24, Math.Pow(2, release.Attempts - 1)));
             release.NextAttemptAtUtc = now + wait;
-            logger.LogWarning(ex, "Releasing {Name} at Plaid failed again (attempt {Attempts}); trying again in {Hours} h.",
-                release.InstitutionName, release.Attempts, wait.TotalHours);
+            logger.LogWarning(ex, "Releasing bank {Bank} at Plaid failed again (attempt {Attempts}); trying again in {Hours} h.",
+                BankLabel.For(release.Id), release.Attempts, wait.TotalHours);
         }
 
         await db.SaveChangesAsync(cancellationToken);
@@ -171,7 +171,7 @@ public sealed class BalanceRefreshProcessor : IPipelineStep
             institution.LastError = null;
             institution.LastRefreshedUtc = now;
             institution.NextAttemptAtUtc = now.AddHours(options.RefreshIntervalHours);
-            logger.LogInformation("Refreshed {Name}: {Count} accounts.", institution.Name, balances.Count);
+            logger.LogInformation("Refreshed bank {Bank}: {Count} accounts.", BankLabel.For(institution.Id), balances.Count);
             refreshed = true;
         }
         catch (RateLimitException ex)
@@ -180,7 +180,7 @@ public sealed class BalanceRefreshProcessor : IPipelineStep
             institution.RefreshStatus = WorkStatus.NeedsRetry;
             institution.LastError = ex.Message;
             institution.NextAttemptAtUtc = now + (ex.RetryAfter ?? backoff.NextDelay(institution.Attempts));
-            logger.LogWarning("Rate limited refreshing {Name}; retrying later.", institution.Name);
+            logger.LogWarning("Rate limited refreshing bank {Bank}; retrying later.", BankLabel.For(institution.Id));
         }
         catch (Exception ex) when (NetworkFailure.IsOffline(ex))
         {
@@ -189,7 +189,7 @@ public sealed class BalanceRefreshProcessor : IPipelineStep
             institution.RefreshStatus = WorkStatus.NeedsRetry;
             institution.LastError = ex.Message;
             institution.NextAttemptAtUtc = now.AddMinutes(OfflineRetryMinutes);
-            logger.LogInformation("Offline refreshing {Name}; trying again in {Minutes} minutes.", institution.Name, OfflineRetryMinutes);
+            logger.LogInformation("Offline refreshing bank {Bank}; trying again in {Minutes} minutes.", BankLabel.For(institution.Id), OfflineRetryMinutes);
         }
         catch (Exception ex)
         {
@@ -199,15 +199,15 @@ public sealed class BalanceRefreshProcessor : IPipelineStep
             {
                 institution.RefreshStatus = WorkStatus.Failed;
                 institution.NextAttemptAtUtc = now.AddHours(FailedRetryHours);
-                logger.LogError(ex, "Refresh of {Name} failed permanently after {Attempts} attempts.",
-                    institution.Name, institution.Attempts);
+                logger.LogError(ex, "Refresh of bank {Bank} failed permanently after {Attempts} attempts.",
+                    BankLabel.For(institution.Id), institution.Attempts);
             }
             else
             {
                 institution.RefreshStatus = WorkStatus.NeedsRetry;
                 institution.NextAttemptAtUtc = now + backoff.NextDelay(institution.Attempts - 1);
-                logger.LogWarning(ex, "Refresh of {Name} failed (attempt {Attempts}); will retry.",
-                    institution.Name, institution.Attempts);
+                logger.LogWarning(ex, "Refresh of bank {Bank} failed (attempt {Attempts}); will retry.",
+                    BankLabel.For(institution.Id), institution.Attempts);
             }
         }
 

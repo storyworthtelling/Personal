@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -7,6 +8,7 @@ using Index.Domain.Model;
 using Index.Infrastructure.Configuration;
 using Index.Infrastructure.Pipeline;
 using Index.Tests.Support;
+using Index.Tests.Voice;
 using Storyworthtelling.Pipeline;
 
 namespace Index.Tests.Pipeline;
@@ -18,7 +20,8 @@ public class BalanceRefreshProcessorTests
     private static readonly DateTimeOffset Now = new(2026, 7, 18, 12, 0, 0, TimeSpan.Zero);
 
     private static BalanceRefreshProcessor Create(
-        TestDatabase db, IPlaidClient plaid, FakeClock clock, int maxAttempts = 5) =>
+        TestDatabase db, IPlaidClient plaid, FakeClock clock, int maxAttempts = 5,
+        ILogger<BalanceRefreshProcessor>? logger = null) =>
         new(db, plaid, clock,
             Options.Create(new RefreshOptions
             {
@@ -27,7 +30,7 @@ public class BalanceRefreshProcessorTests
                 BaseDelaySeconds = 30,
                 MaxDelaySeconds = 3600
             }),
-            NullLogger<BalanceRefreshProcessor>.Instance);
+            logger ?? NullLogger<BalanceRefreshProcessor>.Instance);
 
     private static Guid SeedInstitution(
         TestDatabase db, WorkStatus status = WorkStatus.Pending, DateTimeOffset? nextAttempt = null)
@@ -84,6 +87,67 @@ public class BalanceRefreshProcessorTests
 
         // A depository-only Item needs no Liabilities call.
         plaid.Verify(p => p.GetLiabilitiesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // The refresh log is uploaded, and it named the household's bank on every line. A bank is a short form of its own
+    // row's id there, whatever became of the refresh.
+    [Theory]
+    [InlineData("refreshed")]
+    [InlineData("offline")]
+    [InlineData("throttled")]
+    [InlineData("failed")]
+    [InlineData("given up")]
+    [InlineData("released")]
+    [InlineData("already released")]
+    [InlineData("release failed")]
+    public async Task TheLogNeverNamesTheBank(string outcome)
+    {
+        using var db = new TestDatabase();
+        var id = SeedInstitution(db);
+        if (outcome.Contains("release", StringComparison.Ordinal))
+        {
+            using var context = db.CreateDbContext();
+            context.PendingPlaidReleases.Add(new PendingPlaidRelease
+            {
+                Id = id, ItemId = "item-9", AccessToken = "access-9", InstitutionName = "Cedar Hollow", NextAttemptAtUtc = Now,
+            });
+            context.SaveChanges();
+        }
+
+        var plaid = new Mock<IPlaidClient>();
+        var balances = plaid.Setup(p => p.GetBalancesAsync("access-1", It.IsAny<CancellationToken>()));
+        var release = plaid.Setup(p => p.RemoveItemAsync("access-9", It.IsAny<CancellationToken>()));
+        switch (outcome)
+        {
+            case "offline":
+                balances.ThrowsAsync(new HttpRequestException("no host", new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.HostNotFound)));
+                break;
+            case "throttled":
+                balances.ThrowsAsync(new RateLimitException("slow down", null));
+                break;
+            case "failed" or "given up":
+                balances.ThrowsAsync(new InvalidOperationException("broken"));
+                break;
+            case "already released":
+                release.ThrowsAsync(new InvalidOperationException("ITEM_NOT_FOUND"));
+                break;
+            case "release failed":
+                release.ThrowsAsync(new InvalidOperationException("broken"));
+                break;
+            default:
+                balances.ReturnsAsync(new[] { Depository("acc1") });
+                break;
+        }
+
+        // Asking for its colour fails too, which is a line of its own after a refresh that worked.
+        plaid.Setup(p => p.GetItemInstitutionIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("broken"));
+        var log = new CapturingLogger<BalanceRefreshProcessor>();
+
+        await Create(db, plaid.Object, new FakeClock(Now), outcome == "given up" ? 1 : 5, log).ProcessNextAsync(CancellationToken.None);
+
+        Assert.NotEmpty(log.Entries);
+        Assert.DoesNotContain(log.Entries, entry => entry.Contains("Cedar Hollow", StringComparison.Ordinal));
+        Assert.Contains(log.Entries, entry => entry.Contains(id.ToString("N")[..8], StringComparison.Ordinal));
     }
 
     // Orphan audit §33, D149: "balances refresh every time Index opens". The open asks for every bank, so a

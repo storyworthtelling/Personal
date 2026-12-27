@@ -55,7 +55,7 @@ public static class InstitutionColorLookup
         {
             // Rate limit, network, a rejected call: none of them says the bank has no colour, so the
             // marker stays unset and the next refresh asks again.
-            logger.LogWarning(ex, "Could not look up the colour for {Name}; the post-it stays default and the lookup is retried next refresh.", institution.Name);
+            logger.LogWarning(ex, "Could not look up the colour for bank {Bank}; the post-it stays default and the lookup is retried next refresh.", BankLabel.For(institution.Id));
         }
     }
 }

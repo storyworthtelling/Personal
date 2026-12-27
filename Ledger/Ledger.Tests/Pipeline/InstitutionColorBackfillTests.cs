@@ -198,7 +198,9 @@ public class InstitutionColorBackfillTests
         // ...and nothing says "looked up", so the next refresh asks again.
         Assert.Null(afterFailure.ColorLookedUpAtUtc);
         // ...and the failure went to the logger, not into thin air.
-        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains("Cedar Hollow"));
+        // The line says which bank by its row, never by its name: the log is uploaded.
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning && e.Message.Contains(id.ToString("N")[..8]));
+        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains("Cedar Hollow"));
 
         clock.Advance(TimeSpan.FromHours(25));
         await processor.ProcessNextAsync(CancellationToken.None);
