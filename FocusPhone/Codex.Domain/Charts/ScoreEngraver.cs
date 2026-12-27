@@ -176,7 +176,7 @@ public static class ScoreEngraver
     /// <summary>Every column's place with the notes as loose as <paramref name="looseness"/> says, and never closer than clear.</summary>
     private static Spacing Spaced(WrittenScore score, List<List<Column>> bars, int from, int until, double looseness)
     {
-        var x = Prefix(score, from == 0);
+        var x = Prefix(score, score.FirstBar + from == 0);
         var lead = x;
         var (nameEnds, wordEnds) = (double.MinValue, double.MinValue);
         var placed = new List<(double, double, IReadOnlyDictionary<int, double>)>();
@@ -327,7 +327,7 @@ public static class ScoreEngraver
                 if (staff == 0)
                 {
                     var over = written.Any(bar => bar.Names.Count > 0) ? Size(ScoreLettering.ChordName) + 0.7 : 0;
-                    if (spacing.From > 0)
+                    if (score.FirstBar + spacing.From > 0)
                     {
                         top = Math.Min(top, -1.9 - Size(ScoreLettering.BarNumber) + over);
                     }
@@ -365,8 +365,8 @@ public static class ScoreEngraver
                 lines.Add(new DrawnLine(x - (BarLine / 2), first, x - (BarLine / 2), last, BarLine));
             }
 
-            return new ScoreSystem(spacing.From, until, width, y + 0.4, scale, signs, lines, beams, ties, words,
-                [.. spacing.Bars.Select((bar, at) => new DrawnBar(spacing.From + at, bar.Left, bar.Right))], first, last);
+            return new ScoreSystem(score.FirstBar + spacing.From, score.FirstBar + until, width, y + 0.4, scale, signs, lines, beams, ties, words,
+                [.. spacing.Bars.Select((bar, at) => new DrawnBar(score.FirstBar + spacing.From + at, bar.Left, bar.Right))], first, last);
         }
 
         private void Move((int Signs, int Lines, int Beams, int Ties, int Words) from, double by)
@@ -399,9 +399,9 @@ public static class ScoreEngraver
                     words.Add(new DrawnWord(name, spacing.Bars[bar].At[step], baseline, ScoreLettering.ChordName));
                 }
             }
-            if (spacing.From > 0)
+            if (score.FirstBar + spacing.From > 0)
             {
-                words.Add(new DrawnWord($"{spacing.From + 1}", 0, staff - 1.7, ScoreLettering.BarNumber));
+                words.Add(new DrawnWord($"{score.FirstBar + spacing.From + 1}", 0, staff - 1.7, ScoreLettering.BarNumber));
             }
         }
 
@@ -436,7 +436,7 @@ public static class ScoreEngraver
                 (top, bottom) = (-1.5, 5.7);
             }
             Signature(clef);
-            if (spacing.From == 0)
+            if (score.FirstBar + spacing.From == 0)
             {
                 Time();
             }

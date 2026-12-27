@@ -41,6 +41,7 @@ public static class SongChartCodec
         Blank = chart.BlankBars.Count == 0 ? null : [.. chart.BlankBars],
         Moved = chart.Moved == 0 ? null : chart.Moved,
         Capo = chart.Capo,
+        Piece = chart.Piece?.ToString(),
     }, Options);
 
     /// <summary>The chart, or null when the text isn't one this build reads.</summary>
@@ -67,7 +68,8 @@ public static class SongChartCodec
         [.. kept.Notes.Chunk(4).Select(note => new HeardNote(Seconds(note[0]), Seconds(note[1]), note[2], note[3] / 100.0))],
         kept.Blank ?? [],
         kept.Moved ?? 0,
-        kept.Capo);
+        kept.Capo,
+        Enum.TryParse<PieceKind>(kept.Piece, out var piece) ? piece : null);
 
     private static int Thousandths(double seconds) => (int)Math.Round(seconds * 1000);
 
@@ -101,6 +103,7 @@ public static class SongChartCodec
         [JsonPropertyName("blank")] public int[]? Blank { get; init; }
         [JsonPropertyName("moved")] public int? Moved { get; init; }
         [JsonPropertyName("capo")] public int? Capo { get; init; }
+        [JsonPropertyName("piece")] public string? Piece { get; init; }
     }
 
     private sealed class KeptChord

@@ -71,6 +71,17 @@ public static class ScoreParts
             [.. notes.Select(note => note with { Pitches = [.. note.Pitches.Select(pitch => pitch + chart.Moved)] })], key, chart.Grid.BeatsInBar, chart.Grid.Bars);
     }
 
+    /// <summary>The tune, with the bass and the chords under it: what a sketch of many players holds.</summary>
+    internal static WrittenScore Sketch(SongChart chart)
+    {
+        var tune = Voice([.. ScoreScribe.Tidied(chart.Melody).Select(note => new StruckNotes(note.Step, note.Steps, [note.Pitch]))]);
+        var left = Voice(Charts.Sketch.LeftHand(chart));
+        return Written(chart, ChartPart.Piano, [Clef.Treble, Clef.Bass], bar => [[tune[bar]], [left[bar]]], []);
+
+        IReadOnlyList<IReadOnlyList<WrittenChord>> Voice(IReadOnlyList<StruckNotes> notes) => ScoreScribe.Voice(
+            [.. notes.Select(note => note with { Pitches = [.. note.Pitches.Select(pitch => pitch + chart.Moved)] })], chart.PlayedKey, chart.Grid.BeatsInBar, chart.Grid.Bars);
+    }
+
     private static WrittenScore Single(SongChart chart, Clef clef, ChartPart part, IReadOnlyList<LineNote> line, IReadOnlyList<int> pitches)
     {
         var voice = ScoreScribe.Voice([.. line.Select((note, at) => new StruckNotes(note.Step, note.Steps, [pitches[at]]))],

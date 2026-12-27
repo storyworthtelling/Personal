@@ -32,7 +32,7 @@ public static class LeadSheet
         {
             var section = chart.Sections[sung.Section];
             var lines = sung.Lines.Select(line => Line(chart, line)).ToList();
-            var bars = lines.Count > 0 ? [] : grids[sung.Section].Rows.Select(row => (IReadOnlyList<string>)[.. row.Select(bar => Bar(chart, bar))]).ToList();
+            var bars = lines.Count > 0 ? [] : Bars(chart, grids[sung.Section], ChartPart.Guitar);
             var printed = new LeadSection(section.Name, section.Kind == SectionKind.Chorus, lines, bars);
             if (!printed.Inset)
             {
@@ -71,10 +71,11 @@ public static class LeadSheet
     private static string Words(string text) =>
         string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(word => word.Any(letter => char.IsLetterOrDigit(letter) || char.IsPunctuation(letter))));
 
-    private static string Bar(SongChart chart, BarCell bar) =>
-        bar.Blank ? ChartPages.BarNotHeard : string.Join(' ', bar.Chords.Select(at => Name(chart, at)));
+    /// <summary>What each bar of a section holds, four to a line, as the instrument reads it.</summary>
+    public static List<IReadOnlyList<string>> Bars(SongChart chart, BarGrid grid, ChartPart part) =>
+        [.. grid.Rows.Select(row => (IReadOnlyList<string>)[.. row.Select(bar => bar.Blank ? ChartPages.BarNotHeard : string.Join(' ', bar.Chords.Select(at => Name(chart, at, part))))])];
 
-    private static string Name(SongChart chart, int at) => ChartPages.Name(chart, ChartPart.Guitar, chart.Chords[at].Chord);
+    private static string Name(SongChart chart, int at, ChartPart part = ChartPart.Guitar) => ChartPages.Name(chart, part, chart.Chords[at].Chord);
 
     // What is sung and played, leaving out which word each chord fell on: the words are timed only by the line, so that shifts
     // by a word from one time through to the next with nothing changed.

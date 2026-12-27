@@ -19,6 +19,9 @@ public sealed record Lyrics(IReadOnlyList<LyricLine> Lines, bool Timed)
 {
     public static Lyrics None { get; } = new([], false);
 
+    /// <summary>Whoever was asked for the words knows the song, and says nobody sings on it.</summary>
+    public bool Instrumental { get; init; }
+
     public bool IsEmpty => Lines.Count == 0;
 
     /// <summary>

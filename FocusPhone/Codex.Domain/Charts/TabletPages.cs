@@ -32,9 +32,10 @@ public static class TabletPages
 
     /// <summary>What a part is called where it is ticked and at the foot of its pages; its tab has the one word.</summary>
     /// <param name="sung">Whether the chords stand over words.</param>
-    public static string Name(TabletPart part, bool sung) => part switch
+    /// <param name="sketch">Whether the piano's page is a sketch of many players.</param>
+    public static string Name(TabletPart part, bool sung, bool sketch = false) => part switch
     {
-        TabletPart.Piano => ChartPages.PianoScore,
+        TabletPart.Piano => sketch ? "Piano sketch" : ChartPages.PianoScore,
         TabletPart.Chords => sung ? "Words and chords" : "Chords",
         TabletPart.Bass => "Bass line",
         TabletPart.Sax => "Alto sax",
@@ -66,8 +67,8 @@ public static class TabletPages
     }
 
     /// <summary>"On the reMarkable: piano score, fingerings".</summary>
-    public static string Sent(IReadOnlyList<TabletPart> parts, bool sung) =>
-        $"On the reMarkable: {string.Join(", ", parts.Select(part => Name(part, sung).ToLowerInvariant()))}";
+    public static string Sent(IReadOnlyList<TabletPart> parts, bool sung, bool sketch = false) =>
+        $"On the reMarkable: {string.Join(", ", parts.Select(part => Name(part, sung, sketch).ToLowerInvariant()))}";
 
     public static string NotSent(string title) => $"The chart for {title} didn’t reach the reMarkable.";
 
