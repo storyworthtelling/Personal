@@ -44,16 +44,16 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
 
     /// <summary>Every document that is not a folder and not in the trash, the newest first. A document's metadata is fetched once for as long as its hash does not change.</summary>
     public async Task<IReadOnlyList<RemarkableDoc>> ListAsync(CancellationToken cancellation = default) =>
-        (await ListDocsAsync(cancellation)).Select(doc => new RemarkableDoc { Id = doc.Id, Title = doc.Title, PdfBytes = [] }).ToList();
+        (await ListDocsAsync(cancellation)).Docs.Select(doc => new RemarkableDoc { Id = doc.Id, Title = doc.Title, PdfBytes = [] }).ToList();
 
-    private async Task<IReadOnlyList<SyncDoc>> ListDocsAsync(CancellationToken cancellation)
+    // The live documents, and how many entries of the root could not be read (their titles are unknown).
+    private async Task<(IReadOnlyList<SyncDoc> Docs, int Unread)> ListDocsAsync(CancellationToken cancellation)
     {
         var watch = Stopwatch.StartNew();
         var (_, rootIndex) = await ReadRootAsync(cancellation);
         var cached = 0;
         var fetched = 0;
-        var failed = 0;
-        Exception? firstFailure = null;
+        var failures = new List<Exception>();
         var docs = new List<SyncDoc>();
         using var limit = new SemaphoreSlim(ListConcurrency);
 
@@ -85,8 +85,11 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
             }
             catch (Exception failure) when (failure is HttpRequestException or JsonException or InvalidOperationException)
             {
-                Interlocked.Increment(ref failed);
-                firstFailure ??= failure;
+                lock (gate)
+                {
+                    failures.Add(failure);
+                }
+
                 return null;
             }
             finally
@@ -103,14 +106,31 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
             }
         }
 
-        trail?.Invoke(failed > 0, $"REMARKABLE sync list: {(failed > 0 ? "partial" : "ok")} entries={rootIndex.Entries.Count} fetched={fetched} cached={cached} failed={failed} ms={watch.ElapsedMilliseconds}");
-        if (failed > 0 && failed == rootIndex.Entries.Count && firstFailure is not null)
+        var failed = failures.Count;
+        trail?.Invoke(failed > 0, $"REMARKABLE sync list: {(failed > 0 ? "partial" : "ok")} entries={rootIndex.Entries.Count} fetched={fetched} cached={cached} failed={failed} ms={watch.ElapsedMilliseconds}{Causes(failures)}");
+        if (failed > 0 && failed == rootIndex.Entries.Count)
         {
-            throw firstFailure;
+            throw failures[0];
         }
 
-        return docs.Where(doc => doc.Type == "DocumentType" && !doc.Deleted && doc.Parent != "trash").OrderByDescending(doc => doc.LastModified).ToList();
+        return (docs.Where(doc => doc.Type == "DocumentType" && !doc.Deleted && doc.Parent != "trash").OrderByDescending(doc => doc.LastModified).ToList(), failed);
     }
+
+    // Why entries could not be read, counted by kind, the commonest first: this client's own words for a blob it couldn't use,
+    // the status for a refusal, else the exception's types. Never a title, an id or a message that isn't ours.
+    private static string Causes(IReadOnlyList<Exception> failures) =>
+        failures.Count == 0
+            ? string.Empty
+            : " because " + string.Join(", ", failures.GroupBy(Cause, StringComparer.Ordinal)
+                .OrderByDescending(group => group.Count()).ThenBy(group => group.Key, StringComparer.Ordinal)
+                .Take(5).Select(group => $"{group.Count()}x {group.Key}"));
+
+    private static string Cause(Exception failure) => failure switch
+    {
+        HttpRequestException { StatusCode: HttpStatusCode.BadGateway } own when own.Message.StartsWith(UnreadableWords, StringComparison.Ordinal) => own.Message[UnreadableWords.Length..].TrimEnd('.'),
+        HttpRequestException { StatusCode: { } status } => $"HTTP {(int)status}",
+        _ => ExceptionShape.TypeChain(failure),
+    };
 
     /// <summary>Moves a document to the trash: its metadata gets the trash as its parent, and the new blobs and the root are written up the chain.</summary>
     public async Task TrashAsync(string docId, CancellationToken cancellation = default)
@@ -163,14 +183,16 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
 
     /// <summary>
     /// The document's PDF by its title with whatever was written on it drawn in, the newest when several share the title; null
-    /// when there is none. One whose ink can't be read is refused (501).
+    /// when there is none. One whose ink can't be read is refused (501), and so is a title that isn't among the documents a
+    /// partial listing did read (502): it may be one of those it didn't.
     /// </summary>
     public async Task<RemarkableDoc?> DownloadByTitleAsync(string title, CancellationToken cancellation = default)
     {
-        var doc = (await ListDocsAsync(cancellation)).FirstOrDefault(item => string.Equals(item.Title, title, StringComparison.OrdinalIgnoreCase));
+        var (docs, unread) = await ListDocsAsync(cancellation);
+        var doc = docs.FirstOrDefault(item => string.Equals(item.Title, title, StringComparison.OrdinalIgnoreCase));
         if (doc is null)
         {
-            return null;
+            return unread == 0 ? null : throw Unreadable("the listing is incomplete, so the document may be one it couldn’t read");
         }
 
         var index = await ReadIndexAsync(doc.EntryHash, doc.Id + DocumentSuffix, "document index", cancellation);
@@ -322,5 +344,8 @@ public sealed class RemarkableSyncClient(HttpClient http, IRemarkableAuthProvide
 
     private static string Sha256(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
 
-    private static HttpRequestException Unreadable(string what) => new($"reMarkable sync failed: {what}.", null, HttpStatusCode.BadGateway);
+    // What follows these words is always this client's own, so it may be logged.
+    private const string UnreadableWords = "reMarkable sync failed: ";
+
+    private static HttpRequestException Unreadable(string what) => new($"{UnreadableWords}{what}.", null, HttpStatusCode.BadGateway);
 }
