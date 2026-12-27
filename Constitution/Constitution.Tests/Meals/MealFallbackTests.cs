@@ -37,7 +37,7 @@ public class MealFallbackTests
         var outcome = await new MealWithFallback(new NoMealAuthor(), log).PlanAsync(request, CancellationToken.None);
 
         Assert.Equal(PlanOrigin.RulesOnly, outcome.Origin);
-        Assert.Equal(AuthorUnavailable.NotConfigured, outcome.Reason);
+        Assert.Equal(AuthorUnavailable.NoAuthorYet, outcome.Reason);
         Assert.True(outcome.Week.IsPlanned);
         Assert.Empty(MealRules.Violations(request, outcome.Week));
     }
