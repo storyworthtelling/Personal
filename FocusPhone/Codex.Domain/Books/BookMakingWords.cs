@@ -23,7 +23,7 @@ public static class BookMakingWords
     {
         var chapters = book.Chapters.Count(chapter => chapter.Name.Length > 0 && chapter.Blocks.Count > 0 && !(chapter == book.Chapters[^1] && chapter.Title == BookMaker.NotesAtBack));
         var notes = book.Chapters.SelectMany(chapter => chapter.Notes).ToList();
-        var foot = notes.Count(note => note.Id.StartsWith('n'));
+        var foot = notes.Count(note => note.Id.TrimEnd([.. "0123456789"]).EndsWith('n'));
         var pictures = book.Chapters.SelectMany(chapter => chapter.Blocks).Count(block => block.Kind == BlockKind.Picture);
         static string Some(int count, string one) => count == 0 ? $"no {one}s" : Quantities.Count(count, one);
         var lines = new List<string>();
@@ -32,6 +32,10 @@ public static class BookMakingWords
             lines.Add(Quantities.Count(chapters, "chapter"));
         }
         lines.Add(notes.Count == 0 ? "No notes" : $"{Capital(Some(foot, "footnote"))}, {Some(notes.Count - foot, "endnote")}");
+        if (book.Chapters.Sum(chapter => chapter.Scripture?.Study.Count ?? 0) is > 0 and var study)
+        {
+            lines.Add(Quantities.Count(study, "study note"));
+        }
         if (pictures > 0)
         {
             lines.Add(Quantities.Count(pictures, "picture"));
@@ -80,6 +84,7 @@ public static class BookMakingWords
         { Doubt: { Kind: DoubtKind.Word } doubt } => ("One word nobody could read", $"…{doubt.Words}…"),
         { Doubt: { Kind: DoubtKind.NoteWithoutPlace } doubt } => ($"{NoteName(doubt.Subject)} has no number in the text", $"“{Short(doubt.Words)}”"),
         { Doubt: { Kind: DoubtKind.PlaceWithoutNote } doubt } => ($"{(doubt.Subject == Unread ? "A small mark" : $"A small {doubt.Subject}")} with no note", $"…{doubt.Words}…"),
+        { Doubt: { Kind: DoubtKind.VerseWithoutPlace } doubt } => ($"The number of {doubt.Words} wasn’t made out", ""),
         _ => ("Nothing to read on it", ""),
     };
 
@@ -88,10 +93,14 @@ public static class BookMakingWords
     {
         DoubtKind.NoteWithoutPlace when check.Doubt.LookOn.Count == 0 => "Its number wasn’t found in its chapter. The note waits at the back of the book.",
         DoubtKind.NoteWithoutPlace => "Tap the word its number stands after.",
+        DoubtKind.VerseWithoutPlace => "Tap the word the verse opens with.",
         DoubtKind.PlaceWithoutNote => "If it’s part of the text, say so. If it isn’t a number at all, take it out.",
         DoubtKind.Blank => "If the page is blank, say so. Otherwise take it again.",
         _ => "The word in color is the doubtful one. Correct it here, or take the page again.",
     };
+
+    /// <summary>Whether it is settled by tapping a word on one of the pages it could stand on.</summary>
+    public static bool IsTapped(BookCheck check) => check.Doubt is { Kind: DoubtKind.NoteWithoutPlace or DoubtKind.VerseWithoutPlace, LookOn.Count: > 0 };
 
     public static string Place(int at, int of) => $"{Quantities.Number(at)} of {Quantities.Number(of)} to check";
 

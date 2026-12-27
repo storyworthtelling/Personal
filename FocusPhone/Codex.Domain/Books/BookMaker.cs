@@ -19,7 +19,11 @@ public static partial class BookMaker
     private const string Raised = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 
     /// <param name="asItIs">Whether this is the last word: what is still in doubt goes in as a picture of itself.</param>
-    public static ScannedBook Make(IReadOnlyList<ReadPage> pages, bool asItIs = false)
+    public static ScannedBook Make(IReadOnlyList<ReadPage> pages, bool asItIs = false) =>
+        BibleMaker.IsBible(pages) ? BibleMaker.Make(pages, asItIs) : Ordinary(pages, asItIs);
+
+    /// <summary>A book that isn't a Bible, or the pages of one that aren't its text.</summary>
+    internal static ScannedBook Ordinary(IReadOnlyList<ReadPage> pages, bool asItIs)
     {
         var book = PageLabeller.Label(pages);
         var blank = Blank(book);
@@ -328,7 +332,9 @@ public static partial class BookMaker
         cites.Length == 0 ? mark : string.Concat(mark.Select(letter => char.IsAsciiDigit(letter) ? Raised[letter - '0'] : letter));
 
     private static IEnumerable<(FlowWord Word, PageDoubt Doubt)> UnsureWords(HeldChapter chapter, Vocabulary vocabulary) =>
-        from line in chapter.Items.Where(item => item.Line is not null).Select(item => item.Line!)
+        chapter.Items.Where(item => item.Line is not null).SelectMany(item => UnsureWords(item.Line!, vocabulary));
+
+    internal static IEnumerable<(FlowWord Word, PageDoubt Doubt)> UnsureWords(FlowLine line, Vocabulary vocabulary) =>
         from i in Enumerable.Range(0, line.Words.Count)
         let word = line.Words[i]
         where word.Read.Sure < UnsureWord && word.Text.Any(char.IsLetter) && vocabulary.Uses(word.Text) < 2

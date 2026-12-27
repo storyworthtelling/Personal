@@ -55,6 +55,8 @@ public static class BookAsks
             + "Give the four or five words just before the number, exactly as printed. Fields: \"after\", and \"mark\", the number as printed.",
         DoubtKind.PlaceWithoutNote => $"{number}. The phone saw a small raised mark, perhaps {doubt.Subject}, among “{doubt.Words}”. Is there a note’s number there? "
             + "Fields: \"isNote\", true or false; \"mark\", the number as printed; and \"opens\", the first five words of that note on this page, or null when it isn’t here.",
+        DoubtKind.VerseWithoutPlace => $"{number}. The number of the verse {doubt.Words} wasn’t made out. Which words does that verse open with? "
+            + $"Give the four or five words just after the small {doubt.Subject}, exactly as printed. Field: \"opens\".",
         _ => $"{number}. The phone read nothing on this page. Is it blank, or empty but for a page number? Field: \"blank\", true or false.",
     };
 
@@ -140,6 +142,10 @@ public static class BookAsks
                 var number = Mark(Text("mark"), doubt.Subject);
                 return [new PageFix(id, FixKind.Cites, doubt.Where, number), new PageFix(id, FixKind.OpensNote, opens.First.Box, number)];
 
+            case DoubtKind.VerseWithoutPlace:
+                var starts = doubt.LookOn.Select(page => (Page: page, Found: Phrase.Find(pages[page], Text("opens"), endsMatter: false))).Where(place => place.Found is not null).ToList();
+                return starts.Count == 1 ? [new PageFix(ids[starts[0].Page], FixKind.OpensVerse, starts[0].Found!.Value.First.Box, doubt.Subject)] : [];
+
             default:
                 return Said("blank") == true ? [new PageFix(id, FixKind.Blank, default, "")] : [];
         }
@@ -158,6 +164,12 @@ public static class BookAsks
     internal static bool Close(string one, string other)
     {
         var (a, b) = (Phrase.Folded(one), Phrase.Folded(other));
+        return Apart(a, b) <= Math.Max(1, Math.Max(a.Length, b.Length) * 0.4);
+    }
+
+    /// <summary>How many letters have to change to make one word the other.</summary>
+    internal static int Apart(string a, string b)
+    {
         var row = Enumerable.Range(0, b.Length + 1).ToArray();
         for (var i = 1; i <= a.Length; i++)
         {
@@ -168,7 +180,7 @@ public static class BookAsks
                 (corner, row[j]) = (row[j], Math.Min(Math.Min(row[j], row[j - 1]) + 1, corner + (a[i - 1] == b[j - 1] ? 0 : 1)));
             }
         }
-        return row[b.Length] <= Math.Max(1, Math.Max(a.Length, b.Length) * 0.4);
+        return row[b.Length];
     }
 
     /// <summary>

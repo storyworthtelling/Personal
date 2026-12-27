@@ -259,8 +259,8 @@ internal sealed partial class BookScan
         changed();
     }
 
-    // The page being looked at: the doubt's own, or for a note one that could hold its number.
-    private int Looking(BookCheck check) => check.Doubt is { Kind: DoubtKind.NoteWithoutPlace, LookOn: { Count: > 0 } pages }
+    // The page being looked at: the doubt's own, or for a note or a verse one that could hold its number.
+    private int Looking(BookCheck check) => BookMakingWords.IsTapped(check) && check.Doubt!.LookOn is var pages
         ? pages[Math.Clamp(pages.Count - 1 - looking, 0, pages.Count - 1)] : check.Page;
 
     private View FixPage()
@@ -278,9 +278,9 @@ internal sealed partial class BookScan
         var where = check.Fix?.Where ?? check.Doubt!.Where;
         column.AddView(PaperUi.StatusLine(host, BookMakingWords.Place(at + 1, book.ToCheck.Count)));
         column.AddView(PageShown(id, book.Ids[onPage], page, ofWord || check.Doubt!.Kind == DoubtKind.PlaceWithoutNote, onPage == check.Page ? where : null), Spaced(DesignTokens.Space.X3));
-        if (check.Doubt is { Kind: DoubtKind.NoteWithoutPlace } note)
+        if (check.Doubt is { Kind: DoubtKind.NoteWithoutPlace or DoubtKind.VerseWithoutPlace } note)
         {
-            column.AddView(PaperUi.Body(host, string.Join(". ", new[] { BookMakingWords.Check(check).Wrong, note.Words }.Where(said => said.Length > 0))), Spaced(DesignTokens.Space.X3));
+            column.AddView(PaperUi.Body(host, string.Join(". ", new[] { BookMakingWords.Check(check).Wrong, note.Kind == DoubtKind.NoteWithoutPlace ? note.Words : "" }.Where(said => said.Length > 0))), Spaced(DesignTokens.Space.X3));
             if (note.LookOn.Count > 1)
             {
                 var other = PaperUi.SecondaryButton(host, "Another page", () => { (looking, tapped) = ((looking + 1) % note.LookOn.Count, null); changed(); });
@@ -298,7 +298,7 @@ internal sealed partial class BookScan
             column.AddView(PaperUi.Label(host, check.Fix is null ? "What Plate read" : "What Claude read"), Spaced(DesignTokens.Space.X4));
             column.AddView(typed, Spaced(DesignTokens.Space.X1));
         }
-        else if (check.Doubt is { Kind: DoubtKind.NoteWithoutPlace, LookOn.Count: > 0 })
+        else if (BookMakingWords.IsTapped(check))
         {
             column.AddView(WordsToTap(Passage.Of(page)), Spaced(DesignTokens.Space.X4));
         }
@@ -332,7 +332,7 @@ internal sealed partial class BookScan
             DoubtKind.NoteWithoutPlace when check.Doubt.LookOn.Count == 0 => "Leave it at the back",
             _ => "That’s right",
         }, () => ThatIsRight(book, check));
-        right.Enabled = check.Doubt is not { Kind: DoubtKind.NoteWithoutPlace, LookOn.Count: > 0 } || tapped is not null;
+        right.Enabled = !BookMakingWords.IsTapped(check) || tapped is not null;
         return PaperUi.BottomBar(host, again, right);
     }
 
@@ -355,6 +355,7 @@ internal sealed partial class BookScan
         Settle(doubt.Kind switch
         {
             DoubtKind.Blank => [new PageFix(page, FixKind.Blank, default, "")],
+            DoubtKind.VerseWithoutPlace when tapped is { } opens => [new PageFix(book.Ids[Looking(check)], FixKind.OpensVerse, opens, doubt.Subject)],
             DoubtKind.NoteWithoutPlace when tapped is { } word => doubt.Subject == $"{LineReader.Unread}"
                 ? [new PageFix(book.Ids[Looking(check)], FixKind.Cites, word, "*"), new PageFix(page, FixKind.OpensNote, doubt.Where, "*")]
                 : [new PageFix(book.Ids[Looking(check)], FixKind.Cites, word, doubt.Subject)],

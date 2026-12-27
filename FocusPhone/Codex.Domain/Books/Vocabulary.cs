@@ -8,11 +8,15 @@ public sealed class Vocabulary
 {
     private readonly Dictionary<string, int> uses = new(StringComparer.OrdinalIgnoreCase);
 
-    public Vocabulary(IEnumerable<LabelledLine> lines)
+    public Vocabulary(IEnumerable<LabelledLine> lines) : this(lines.Select(line => line.Placed.Line))
+    {
+    }
+
+    public Vocabulary(IEnumerable<ReadLine> lines)
     {
         foreach (var line in lines)
         {
-            var words = line.Placed.Line.Words;
+            var words = line.Words;
             for (var i = 0; i < words.Count; i++)
             {
                 var word = Bare(words[i].Text);

@@ -16,18 +16,42 @@ internal sealed class Typesetter
 
     private readonly List<ReadLine> lines = [];
     private readonly List<Box> pictures = [];
+    private readonly List<PageRule> rules = [];
     private double foot = 130;
 
-    public double Left { get; init; } = 120;
+    public double Left { get; set; } = 120;
 
-    public double Right { get; init; } = 880;
+    public double Right { get; set; } = 880;
 
     /// <summary>How far each line slides to the right of the one above, as on a page photographed at a slant.</summary>
     public double Slant { get; init; }
 
     public static double LetterWidth(double size) => size * 0.62;
 
-    public ReadPage Page() => new(Width, Height, lines, pictures);
+    public ReadPage Page() => new(Width, Height, lines, pictures) { Rules = rules };
+
+    /// <summary>Goes on in a column with these edges, from this far down.</summary>
+    public Typesetter Column(double left, double right, double top)
+    {
+        (Left, Right, foot) = (left, right, top);
+        return this;
+    }
+
+    /// <summary>A line ruled across the whole page.</summary>
+    public Typesetter Rule(double height)
+    {
+        rules.Add(new PageRule(60, height, 940, height));
+        return this;
+    }
+
+    /// <summary>A Bible chapter's opening: its number two lines tall, with the text set round it.</summary>
+    public Typesetter Chapter(int number, string text, double size)
+    {
+        var tall = size * 2.4;
+        var wide = WidthOf($"{number}", tall);
+        Put($"{number}", Left, foot + size * Leading * 2, tall);
+        return Paragraph(text, wide + size * 0.5, size, lines: 2);
+    }
 
     public Typesetter Sink(double by)
     {
@@ -73,21 +97,21 @@ internal sealed class Typesetter
     /// A paragraph set to the measure. <c>^12^</c> raises a mark, <c>~</c> marks a place a word may be broken, and
     /// <c>¿word</c> is a word the phone wasn't sure of.
     /// </summary>
-    public Typesetter Paragraph(string text, double indent = 30, double size = Body, double inset = 0)
+    public Typesetter Paragraph(string text, double indent = 30, double size = Body, double inset = 0, int lines = 1)
     {
         var measure = Right - Left - inset * 2;
         var line = "";
-        var first = true;
+        var set = 0;
         void Send(string words)
         {
             foot += size * Leading;
-            Put(words, Left + inset + (first ? indent : 0), foot, size);
-            first = false;
+            Put(words, Left + inset + (set < lines ? indent : 0), foot, size);
+            set++;
         }
 
         foreach (var word in text.Split(' '))
         {
-            var room = measure - (first ? indent : 0);
+            var room = measure - (set < lines ? indent : 0);
             var whole = word.Replace("~", "");
             if (WidthOf(line.Length == 0 ? whole : $"{line} {whole}", size) <= room)
             {

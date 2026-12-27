@@ -17,9 +17,16 @@ internal sealed class FlowWord(ReadWord read)
     /// <summary>Set when nobody could read it, so the page's own picture of it stands in its place.</summary>
     public bool Cut { get; set; }
 
+    /// <summary>The verse this word begins.</summary>
+    public int? Verse { get; set; }
+
     /// <summary>More white after it than between the line's other words, as where a tiny figure stands that nobody read.</summary>
     public bool Loose { get; init; }
 }
+
+/// <param name="Starts">Whether a new paragraph or stanza starts here.</param>
+/// <param name="GoesOn">Whether it is the end of the poem's line above, which didn't fit the column.</param>
+internal sealed record LineShape(BlockKind Kind, bool Starts, bool GoesOn = false);
 
 /// <summary>A line of the main text on its way into paragraphs.</summary>
 internal sealed class FlowLine(PlacedLine placed, int page, double leading)
@@ -31,6 +38,9 @@ internal sealed class FlowLine(PlacedLine placed, int page, double leading)
     public double Leading { get; } = leading;
 
     public List<FlowWord> Words { get; } = WordsOf(placed.Line);
+
+    /// <summary>What the line is in its paragraph, where that is known already and isn't to be worked out again.</summary>
+    public LineShape? Shape { get; set; }
 
     public string Text => string.Join(' ', Words.Select(word => word.Text));
 

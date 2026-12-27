@@ -19,6 +19,9 @@ public enum FixKind
 
     /// <summary>The page is right as it is about this doubt, so it isn't asked again; the value is the doubt's kind.</summary>
     LetBe,
+
+    /// <summary>A verse of the Bible opens with this word; the value is its number.</summary>
+    OpensVerse,
 }
 
 /// <summary>
@@ -61,13 +64,17 @@ public static class PageFixes
         {
             FixKind.Word => word with { Text = fix.Value, Sure = 1 },
             FixKind.Cites => word with { Trail = fix.Value },
-            FixKind.OpensNote => word with { Lead = fix.Value },
+            FixKind.OpensNote or FixKind.OpensVerse => word with { Lead = fix.Value },
             _ => word with { Lead = "", Trail = "" },
         };
         if (fix.Kind == FixKind.OpensNote)
         {
             // Whatever the figure in front of it was read as goes.
             words.RemoveRange(0, at);
+        }
+        else if (fix.Kind == FixKind.OpensVerse && at > 0 && Math.Abs(words[at - 1].Text.Length - fix.Value.Length) <= 1 && words[at - 1].Text.All(char.IsAsciiDigit))
+        {
+            words.RemoveAt(at - 1);
         }
         words = words.Where(held => held.Text.Length > 0 || held.Lead.Length + held.Trail.Length > 0).ToList();
         return words.Count == 0 ? null : line with { Words = words };

@@ -19,16 +19,24 @@ public sealed record PlacedLine(ReadLine Line, double Margin, double Edge, doubl
 public sealed record PageLayout(IReadOnlyList<PlacedLine> Lines, double Leading)
 {
     private const double WideGap = 2.2;
+    private const int ColumnsBeside = 4;
 
     public static PageLayout Of(ReadPage page)
     {
-        var lines = page.Lines.SelectMany(line => SplitAtGaps(line, page)).OrderBy(line => line.Box.Top).ToList();
+        return InOrder(page.Lines.SelectMany(line => SplitAtGaps(line, page)), page.Width);
+    }
+
+    /// <summary>Lines already cut where their columns part, put in the order they are read.</summary>
+    /// <param name="beside">How many lines must stand beside others for the page to be set in two columns.</param>
+    internal static PageLayout InOrder(IEnumerable<ReadLine> cut, double width, int beside = ColumnsBeside)
+    {
+        var lines = cut.OrderBy(line => line.Box.Top).ToList();
         if (lines.Count == 0)
         {
             return new PageLayout([], 0);
         }
 
-        var gutter = Gutter(lines, page.Width);
+        var gutter = Gutter(lines, width, beside);
         var ordered = new List<(ReadLine Line, int Column)>();
         var band = new List<ReadLine>();
         void Close()
@@ -110,7 +118,7 @@ public sealed record PageLayout(IReadOnlyList<PlacedLine> Lines, double Leading)
     private static bool Crosses(ReadLine line, double at) => line.Box.Left < at - line.Size && line.Box.Right > at + line.Size;
 
     // The white down the middle of a page set in two columns, or null when it is set in one.
-    private static double? Gutter(List<ReadLine> lines, double width)
+    internal static double? Gutter(List<ReadLine> lines, double width, int least = ColumnsBeside)
     {
         var best = (At: 0.0, Crossing: int.MaxValue);
         for (var share = 0.38; share <= 0.62; share += 0.01)
@@ -126,7 +134,7 @@ public sealed record PageLayout(IReadOnlyList<PlacedLine> Lines, double Leading)
         var left = lines.Where(line => line.Box.Right <= best.At + line.Size).ToList();
         var right = lines.Where(line => line.Box.Left >= best.At - line.Size).ToList();
         var beside = left.Count(line => right.Any(other => Math.Abs(other.Foot - line.Foot) < line.Size));
-        return beside >= 4 && best.Crossing <= lines.Count * 0.35 ? best.At : null;
+        return beside >= least && best.Crossing <= lines.Count * 0.35 ? best.At : null;
     }
 }
 
