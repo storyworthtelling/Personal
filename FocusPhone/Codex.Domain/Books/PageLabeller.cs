@@ -312,7 +312,7 @@ public static partial class PageLabeller
             : LineRole.Body;
     }
 
-    private static bool Unfinished(string text) => text.TrimEnd('”', '’', '"', '\'', ')')[^1..] is not ("." or "!" or "?" or ":" or ";" or ",");
+    private static bool Unfinished(string text) => text.TrimEnd('”', '’', '"', '\'', ')') is not [.., '.' or '!' or '?' or ':' or ';' or ','];
 
     // The small type at the foot of each column, cut into its notes. Small type with no mark that carries nothing on from
     // the page before is a quotation or a caption, and stays in the text.
