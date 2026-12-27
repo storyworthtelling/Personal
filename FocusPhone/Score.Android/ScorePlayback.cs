@@ -1,6 +1,7 @@
 using Android.Content;
 using AndroidX.Media3.Common;
 using AndroidX.Media3.Session;
+using Codex.Ui;
 using MediaController = AndroidX.Media3.Session.MediaController;
 
 namespace Score;
@@ -489,9 +490,21 @@ public sealed class ScorePlayback(Activity host)
         }
     }
 
-    public void SkipBack() => Controller?.SeekTo(Math.Max(0, (Controller?.CurrentPosition ?? 0) - SkipMs));
+    public void SkipBack() => SkipBy(-SkipMs);
 
-    public void SkipForward() => Controller?.SeekTo((Controller?.CurrentPosition ?? 0) + SkipMs);
+    public void SkipForward() => SkipBy(SkipMs);
+
+    private void SkipBy(long milliseconds)
+    {
+        if (Controller is not { } controller)
+        {
+            return;
+        }
+
+        controller.SeekTo(Math.Max(0, controller.CurrentPosition + milliseconds));
+        // The bar shows no position, so nothing on the screen says the skip was taken.
+        TapWatch.Status();
+    }
 
     // Skip-silence lives in the Drive session's ExoPlayer audio processor — a streaming
     // player has no such setting, so this only ever needs to reach the Drive
