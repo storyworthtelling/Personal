@@ -1,3 +1,4 @@
+using Storyworthtelling.Diagnostics;
 using Android.App.Admin;
 using Android.Content;
 using Android.Util;
@@ -89,7 +90,7 @@ public static class ScoreUpdateService
         catch (HttpRequestException e)
         {
             HeadLog.Warn(Tag, $"Release fetch failed: {e.Message}");
-            return UpdateRunResult.FetchFailed(e.Message);
+            return UpdateRunResult.FetchFailed(PlainError.Describe(e, "GitHub"));
         }
 
         var results = new List<AppInstallResult>();
@@ -105,7 +106,7 @@ public static class ScoreUpdateService
             var path = System.IO.Path.Combine(context.CacheDir!.AbsolutePath!, $"score-update-{asset.Id}.apk");
             try
             {
-                await DownloadAsync(http, asset, token, path);
+                await DownloadAsync(asset, token, path);
                 if (ApkArchive.Read(context, path) is not { } read)
                 {
                     results.Add(new AppInstallResult(asset.Name, 0, InstallOutcome.Unreadable));
@@ -138,8 +139,8 @@ public static class ScoreUpdateService
             {
                 // Left unprocessed on purpose so the next run retries — the confirmed
                 // installer's commonest failure is nobody being near the phone.
-                HeadLog.Warn(Tag, $"{asset.Name}: {e.Message}");
-                results.Add(new AppInstallResult(asset.Name, 0, InstallOutcome.Failed, e.Message));
+                HeadLog.Warn(Tag, $"{asset.Name}: {PlainError.Describe(e, "GitHub")} ({ExceptionShape.TypeChain(e)})");
+                results.Add(new AppInstallResult(asset.Name, 0, InstallOutcome.Failed, PlainError.Describe(e, "GitHub")));
             }
             finally
             {
@@ -156,13 +157,13 @@ public static class ScoreUpdateService
     // Android, and neither is worth it for three short methods with no decisions in them.
     // Reading what an APK is does decide something (its form), so that one is shared:
     // ApkArchive, in the kit.
-    private static async Task DownloadAsync(HttpClient http, ReleaseAsset asset, string token, string path)
+    private static async Task DownloadAsync(ReleaseAsset asset, string token, string path)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, asset.DownloadUrl);
         request.Headers.Authorization = new("Bearer", token);
         request.Headers.Accept.ParseAdd("application/octet-stream");
 
-        using var response = await http.SendAsync(request);
+        using var response = await HeadHttp.WithTimeout(ApkDownload.Timeout).SendAsync(request);
         if (!response.IsSuccessStatusCode)
         {
             // Named rather than bare: there is no adb here, so this message is the
