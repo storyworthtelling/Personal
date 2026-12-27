@@ -115,6 +115,24 @@ public class WeekPlanHouseholdTests
         Assert.Equal(["New line"], Assert.Single(Plans(partner).Plans).Plan.ExtraLines);
     }
 
+    // One count was shared by every reader, so a reader that found nothing wrong made the next one say it all again.
+    [Fact]
+    public async Task AnUnreadableRecordIsSaidOnceHoweverManyReadersTakeTurns()
+    {
+        var damaged = WithField(Put(Plan()), "weekStart", "not a date");
+        using var owner = await OwnerAsync();
+        owner.Drive.Content = owner.SealedFile(damaged);
+        await owner.Service.SyncAsync(CancellationToken.None);
+
+        for (var turn = 0; turn < 3; turn++)
+        {
+            Assert.Single(Plans(owner).Skipped);
+            owner.Box.Read();
+        }
+
+        Assert.Single(owner.Log.Lines, line => line == "1 records unreadable");
+    }
+
     [Fact]
     public async Task AFileThatWillNotOpenIsNeverWrittenOver()
     {

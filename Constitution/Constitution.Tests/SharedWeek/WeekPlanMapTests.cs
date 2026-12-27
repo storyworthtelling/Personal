@@ -2,6 +2,7 @@ using Constitution.Domain.Household;
 using Constitution.Domain.Household.Records;
 using Constitution.Domain.Meals;
 using Constitution.Domain.Meals.Pipeline;
+using Constitution.Domain.Meals.Templates;
 using Storyworthtelling.Household;
 using static Constitution.Tests.SharedWeek.SharedWeekData;
 
@@ -44,6 +45,21 @@ public class WeekPlanMapTests
             Assert.DoesNotContain("token", name, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("key", name, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    // Templates, where one was printed and the meal answers are kept under the same kind on purpose. Each was counted as a week
+    // plan nobody could read, so the log warned of the same six records at every launch.
+    [Fact]
+    public void AnotherRecordOfTheSameKindIsNeitherAPlanNorUnreadable()
+    {
+        var document = Put(Plan());
+        document = HouseholdRecords.Put(document, TemplateMaps.Template, new MealTemplate("tpl-weekend-lunch-soup", MealTemplateSlot.WeekendLunch, "soup"), At(11), OwnerPhone);
+        document = HouseholdRecords.Put(document, TemplateMaps.Print, new TemplatePrint(new DateOnly(2026, 10, 25), "weekend-lunch-yes", "tpl-weekend-lunch-soup"), At(12), OwnerPhone);
+
+        var read = WeekPlanMaps.Read(document);
+
+        Assert.Single(read.Plans);
+        Assert.Empty(read.Skipped);
     }
 
     [Fact]
