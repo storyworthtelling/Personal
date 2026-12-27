@@ -61,6 +61,30 @@ public static partial class CommentaryCut
         return [.. named.Where(book => book.Value >= 3 && book.Value * 5 >= most).Select(book => book.Key).Order()];
     }
 
+    /// <summary>The verse a block of a section is about, by the headings and the verse numbers before it, or null where none said.</summary>
+    /// <param name="section">As <see cref="Together"/> made it.</param>
+    /// <param name="block">Counted from 0, or -1 for the section's own title.</param>
+    public static int? VerseAt(BookChapter section, int block, int book, int chapter)
+    {
+        int? Heading(string text) => HeadingReference.Find(text, book, out _) is { } span && span.Book == book && span.FromChapter <= chapter && span.ToChapter >= chapter
+            ? span.FromChapter == chapter ? span.FromVerse : 1 : null;
+        var verse = Heading(section.Title);
+        foreach (var before in section.Blocks.Take(block + 1))
+        {
+            if (before.Kind == BlockKind.Section)
+            {
+                verse = Heading(before.Text) ?? verse;
+            }
+            else if (Opening().Match(before.Text) is { Success: true } match && int.Parse(match.Groups["v"].Value, CultureInfo.InvariantCulture) is var opened
+                && opened > (verse ?? 0) && opened <= BibleCanon.Books[book].Verses[chapter - 1]
+                && (!match.Groups["c"].Success || int.Parse(match.Groups["c"].Value, CultureInfo.InvariantCulture) == chapter))
+            {
+                verse = opened;
+            }
+        }
+        return verse;
+    }
+
     /// <summary>The chapter that holds most of a section's verses, the earlier when two hold as many.</summary>
     internal static int MostOf(VerseSpan span) => Enumerable.Range(span.FromChapter, span.ToChapter - span.FromChapter + 1).MaxBy(chapter =>
     {

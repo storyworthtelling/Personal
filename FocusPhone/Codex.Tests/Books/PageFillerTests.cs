@@ -73,6 +73,16 @@ public sealed class PageFillerTests
     }
 
     [Fact]
+    public void WhatIsDrawnIsNeverPartedHoweverTall()
+    {
+        var page = PageFiller.Fill(Lines(30, (1, Note("a", 30) with { Whole = true })), 0, Page);
+        Assert.Equal((30, NoteGoesOn.Nowhere), (page.Notes[0].Shown, page.Notes[0].GoesOn));
+
+        // With no room left under its line, the line and it go over together.
+        Assert.Equal(12, PageFiller.Fill(Lines(30, (12, Note("a", 30) with { Whole = true })), 0, Page).Tops.Count);
+    }
+
+    [Fact]
     public void AHeadingIsNeverTheLastOnItsPage()
     {
         var rows = Lines(30);

@@ -261,7 +261,7 @@ public static class BookDocument
     {
         foreach (var page in PagesOf(chapter, at))
         {
-            pages.Draw(at, chapter.Name, page);
+            pages.Draw(at, chapter.Name, page.Draw);
         }
     }
 
@@ -271,13 +271,15 @@ public static class BookDocument
     /// </summary>
     /// <param name="from">Tells these chapters' links from those of others in the document; each takes the next number.</param>
     /// <param name="mark">What verse and note numbers and their leaders are drawn in.</param>
-    public static IReadOnlyList<Action<SKCanvas>> SetPages(IEnumerable<BookChapter> chapters, BookPictures pictures, int from, SKColor mark)
+    /// <param name="ink">What was written on each chapter before, by its place among them; it prints again where it was.</param>
+    public static IReadOnlyList<SetPage> SetPages(IEnumerable<BookChapter> chapters, BookPictures pictures, int from, SKColor mark, Func<int, IReadOnlyList<OldInk>>? ink = null)
     {
         var lettering = new BookLettering(pictures.Cut);
-        return [.. chapters.Where(BookOutline.Shows).SelectMany((chapter, i) => PagesOf(new ChapterSetter(lettering, pictures, from + i, mark).Set(chapter), from + i))];
+        return [.. chapters.Where(BookOutline.Shows).SelectMany((chapter, i) => PagesOf(new ChapterSetter(lettering, pictures, from + i, mark, ink?.Invoke(i)).Set(chapter), from + i)
+            .Select(page => page with { Chapter = i }))];
     }
 
-    private static IEnumerable<Action<SKCanvas>> PagesOf(SetChapter chapter, int at)
+    private static IEnumerable<SetPage> PagesOf(SetChapter chapter, int at)
     {
         var measures = new PageMeasures(Column, chapter.NoteLine, chapter.FootLine);
         // What didn't fit beside its line is set after the last one, and that can only be known page by page.
@@ -289,7 +291,8 @@ public static class BookDocument
             {
                 var filled = PageFiller.Fill(rows, from, measures);
                 var (first, opens) = (from, from == 0 && pass == 0);
-                yield return canvas =>
+                var lines = filled.Tops.Select((top, i) => ((PageRow)rows[first + i]).Spot with { Top = Top + (float)top, Height = (float)rows[first + i].Height }).ToList();
+                yield return new SetPage(canvas =>
                 {
                     if (opens)
                     {
@@ -297,11 +300,22 @@ public static class BookDocument
                     }
                     for (var i = 0; i < filled.Tops.Count; i++)
                     {
-                        ((PageRow)rows[first + i]).Draw(canvas, Top + (float)filled.Tops[i]);
+                        var row = (PageRow)rows[first + i];
+                        var top = Top + (float)filled.Tops[i];
+                        row.Draw(canvas, top);
+                        foreach (var old in row.Marks)
+                        {
+                            // Where the words have moved within their line, the mark goes with the first of them.
+                            var word = row.Spot.Words.FirstOrDefault(word => word.At == old.At) ?? row.Spot.Words[0];
+                            foreach (var stroke in old.Strokes)
+                            {
+                                Draw(canvas, stroke, word.Left, top + row.Spot.Baseline, 1);
+                            }
+                        }
                     }
                     chapter.DrawNotes(canvas, filled, rows, first);
-                };
-                owed.AddRange(filled.Notes.Where(note => note.GoesOn == NoteGoesOn.AtTheEnd).Select(note => ((SetNote)note.Note, note.Shown)));
+                }, 0, lines);
+                owed.AddRange(filled.Notes.Where(note => note.GoesOn == NoteGoesOn.AtTheEnd && note.Note is SetNote).Select(note => ((SetNote)note.Note, note.Shown)));
                 from += filled.Tops.Count;
             }
             if (owed.Count == 0)
@@ -309,6 +323,34 @@ public static class BookDocument
                 break;
             }
         }
+    }
+
+    /// <summary>How much smaller what was written in the margin prints the next time, so there is room beside it for more.</summary>
+    internal const float Smaller = 0.7f;
+
+    private const byte HighlighterStrength = 102;
+
+    internal static void Draw(SKCanvas canvas, InkLine stroke, float left, float top, float scale)
+    {
+        using var paint = new SKPaint
+        {
+            Color = stroke.IsHighlighter ? stroke.Color.WithAlpha(HighlighterStrength) : stroke.Color, IsStroke = true, IsAntialias = true,
+            StrokeWidth = Math.Max(0.5f, stroke.Width * scale), StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round,
+        };
+        using var way = new SKPath();
+        for (var i = 0; i < stroke.Points.Count; i++)
+        {
+            var point = new SKPoint(left + stroke.Points[i].X * scale, top + stroke.Points[i].Y * scale);
+            if (i == 0)
+            {
+                way.MoveTo(point);
+            }
+            if (i > 0 || stroke.Points.Count == 1)
+            {
+                way.LineTo(point);
+            }
+        }
+        canvas.DrawPath(way, paint);
     }
 
     internal static void Say(SKCanvas canvas, string text, float x, float baseline, SKFont font, SKColor color)

@@ -16,7 +16,11 @@ public enum NoteGoesOn
 /// <summary>A note measured for the margin.</summary>
 /// <param name="Lines">How many lines it takes there.</param>
 /// <param name="After">How many lines, set across the whole page, what follows this many of its margin lines takes.</param>
-public record MarginNote(string Id, int Lines, Func<int, int> After);
+public record MarginNote(string Id, int Lines, Func<int, int> After)
+{
+    /// <summary>Whether it is never parted, whatever its length: something drawn, which has no lines to go on at.</summary>
+    public bool Whole { get; init; }
+}
 
 /// <summary>Something set whole: a line of the text, a heading, a picture.</summary>
 /// <param name="Before">The space over it, which it doesn't need at the top of a page.</param>
@@ -124,7 +128,7 @@ public static class PageFiller
     private static (NotePlaced, Going) Usual(MarginNote note, int row, double anchor, Going going, PageMeasures page)
     {
         var top = Math.Max(anchor, going.Cursor);
-        if (note.Lines <= MostLines)
+        if (note.Whole || note.Lines <= MostLines)
         {
             return (new NotePlaced(note, row, top, note.Lines, NoteGoesOn.Nowhere), going with { Cursor = top + note.Lines * page.NoteLine + NoteGap });
         }

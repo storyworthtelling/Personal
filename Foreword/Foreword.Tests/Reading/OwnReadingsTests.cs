@@ -250,7 +250,7 @@ public sealed class OwnReadingsTests : IDisposable
     {
         Everything();
         var own = await Reader().ForAsync(Day, default);
-        using var pdf = PdfDocument.Open(new PrayerPages().Compose(new PrayerDocument { Date = Day, Reading = ReadingPagesTests.Sample(), Own = own }));
+        using var pdf = PdfDocument.Open(new PrayerPages().Compose(new PrayerDocument { Date = Day, Reading = ReadingPagesTests.Sample(), Own = own }).Pdf);
         string Text(int page) => string.Join(' ', pdf.GetPage(page).GetWords().Select(word => word.Text));
 
         var title = Text(1);
@@ -268,7 +268,7 @@ public sealed class OwnReadingsTests : IDisposable
         Assert.Contains("Older on two.", string.Join(' ', Enumerable.Range(chapter, pdf.NumberOfPages - chapter).Select(Text)));
 
         // A morning with no plan still has a title page.
-        using var alone = PdfDocument.Open(new PrayerPages().Compose(new PrayerDocument { Date = Day, Own = own }));
+        using var alone = PdfDocument.Open(new PrayerPages().Compose(new PrayerDocument { Date = Day, Own = own }).Pdf);
         Assert.Equal(5 + 4, alone.GetPage(1).GetAnnotations().Count(a => a.Action is not null));
     }
 

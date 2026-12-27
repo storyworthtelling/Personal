@@ -2,6 +2,7 @@ using SkiaSharp;
 using Foreword.Domain.Document;
 using Foreword.Domain.Interfaces;
 using Foreword.Domain.Prayer;
+using Foreword.Domain.Reading;
 using Storyworthtelling.Paper;
 using Storyworthtelling.Paper.Binder;
 
@@ -29,25 +30,27 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
     /// The list and the journal; on a morning with Bible readings, a title page and the readings ahead of them. The title
     /// page names pages that come after it, so such a document is drawn twice and the second drawing is the one kept.
     /// </summary>
-    public byte[] Compose(PrayerDocument document)
+    public PrayerSheets Compose(PrayerDocument document)
     {
         if (document.Reading is null && document.Own is null)
         {
-            return Draw(document, [1]).Pdf;
+            return new PrayerSheets(Draw(document, [1]).Pdf, null);
         }
 
-        return Draw(document, Draw(document, [.. Enumerable.Repeat(1, 2 + (document.Own?.Sections.Count ?? 0))]).Starts).Pdf;
+        var (pdf, starts, places) = Draw(document, Draw(document, [.. Enumerable.Repeat(1, 2 + (document.Own?.Sections.Count ?? 0))]).Starts);
+        return new PrayerSheets(pdf, new PrintedReading(document.Date, starts[^1] + 1, places));
     }
 
     // Photos of maps and pictures out of a scanned book would make the document too big for the tablet written whole.
     private const int PhotoQuality = 80;
 
     /// <param name="starts">The page each line of the contents starts on, the list last.</param>
-    private (byte[] Pdf, IReadOnlyList<int> Starts) Draw(PrayerDocument document, IReadOnlyList<int> starts)
+    private (byte[] Pdf, IReadOnlyList<int> Starts, IReadOnlyList<PrintedPage> Places) Draw(PrayerDocument document, IReadOnlyList<int> starts)
     {
         using var layout = document.Own is null ? new SkiaPageLayout() : new SkiaPageLayout(imageQuality: PhotoQuality);
         var page = 1;
         var opened = new List<int>();
+        var places = new List<PrintedPage>();
         if (document.Reading is not null || document.Own is not null)
         {
             var tabs = TabsOf(document);
@@ -65,7 +68,7 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
             if (document.Reading is { } reading)
             {
                 opened.Add(page);
-                page = ReadingPages.Draw(layout, document.Date, reading, tabs, active: 0, page) + 1;
+                page = ReadingPages.Draw(layout, document.Date, reading, tabs, active: 0, page, places) + 1;
                 layout.NewPage();
             }
 
@@ -74,7 +77,7 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
             {
                 var active = opened.Count;
                 opened.Add(page);
-                page = ReadingPages.DrawOwn(layout, section, tabs, active, page, from) + 1;
+                page = ReadingPages.DrawOwn(layout, section, document.Own!.Place, document.Notes, tabs, active, page, from, places) + 1;
                 from += section.Chapters.Count;
                 layout.NewPage();
             }
@@ -89,7 +92,7 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
         layout.Footer = Folio("Prayer · journal", page + 1);
         DrawJournal(layout, document);
 
-        return (layout.ToPdf(), opened);
+        return (layout.ToPdf(), opened, places);
     }
 
     private void DrawList(SkiaPageLayout layout, PrayerDocument document)

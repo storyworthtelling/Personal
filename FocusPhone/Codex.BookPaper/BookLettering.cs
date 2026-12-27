@@ -207,11 +207,32 @@ internal sealed class BookLettering(Func<PagePlace, byte[]?> picture)
     /// <summary>How wide a line comes out.</summary>
     public float WidthOf(IReadOnlyList<Word> words, Line line, SKFont font) => Placed(words, line, font).Sum(run => run.Gap + run.Run.Width);
 
+    /// <summary>Where each word of a line stands: its place among the paragraph's words, its left and its right, from the line's own left.</summary>
+    public IReadOnlyList<(int Word, float Left, float Right)> Places(IReadOnlyList<Word> words, Line line, SKFont font)
+    {
+        var places = new List<(int Word, float Left, float Right)>();
+        var x = line.Indent;
+        foreach (var (run, gap, word) in Placed(words, line, font))
+        {
+            x += gap;
+            if (places.Count > 0 && places[^1].Word == word)
+            {
+                places[^1] = places[^1] with { Right = x + run.Width };
+            }
+            else
+            {
+                places.Add((word, x, x + run.Width));
+            }
+            x += run.Width;
+        }
+        return places;
+    }
+
     /// <summary>Where each note cited on a line has its mark: its left and right, from the line's own left.</summary>
     public IEnumerable<(string Note, float Left, float Right)> Cites(IReadOnlyList<Word> words, Line line, SKFont font)
     {
         var x = line.Indent;
-        foreach (var (run, gap) in Placed(words, line, font))
+        foreach (var (run, gap, _) in Placed(words, line, font))
         {
             x += gap;
             if (run.Cite is { } note)
@@ -240,7 +261,7 @@ internal sealed class BookLettering(Func<PagePlace, byte[]?> picture)
         }
 
         // What is in one hand goes down as one string, so it is found again as it reads.
-        foreach (var (run, gap) in Placed(words, line, font))
+        foreach (var (run, gap, _) in Placed(words, line, font))
         {
             var same = hand is not null && run.Picture is null && ReferenceEquals(run.Font, hand.Font) && run.Color == hand.Color && run.Rise == hand.Rise;
             if (!same)
@@ -271,7 +292,7 @@ internal sealed class BookLettering(Func<PagePlace, byte[]?> picture)
     }
 
     // Hebrew words standing together read from the right.
-    private IEnumerable<(Run Run, float Gap)> Placed(IReadOnlyList<Word> words, Line line, SKFont font)
+    private IEnumerable<(Run Run, float Gap, int Word)> Placed(IReadOnlyList<Word> words, Line line, SKFont font)
     {
         var space = Space(font);
         for (var i = line.From; i < line.To;)
@@ -287,7 +308,7 @@ internal sealed class BookLettering(Func<PagePlace, byte[]?> picture)
                 var gap = i + j > line.From && words[i + j].Spaced ? space : 0;
                 foreach (var run in word.Runs)
                 {
-                    yield return (run, gap);
+                    yield return (run, gap, i + together - 1 - j);
                     gap = 0;
                 }
             }

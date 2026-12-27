@@ -84,10 +84,10 @@ public class PrayerDeliveryServiceTests
     {
         public PrayerDocument? Composed { get; private set; }
 
-        public byte[] Compose(PrayerDocument document)
+        public PrayerSheets Compose(PrayerDocument document)
         {
             Composed = document;
-            return [37, 80, 68, 70];
+            return new PrayerSheets([37, 80, 68, 70], null);
         }
     }
 
@@ -388,6 +388,58 @@ public class PrayerDeliveryServiceTests
         await service.Deliver(Today);
 
         Assert.Equal([PrayerTitles.Document(Today)], remarkable.Uploaded);
+    }
+
+    private sealed class FakePenNotes(bool fails) : IPenNotes
+    {
+        public List<Foreword.Domain.Reading.PenNote> Added { get; } = [];
+
+        public Task<PenNotesRead> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(new PenNotesRead(PrayerArchiveStatus.Loaded, []));
+
+        public Task AddAsync(IReadOnlyList<Foreword.Domain.Reading.PenNote> notes, CancellationToken cancellationToken)
+        {
+            if (fails)
+            {
+                throw new IOException("no");
+            }
+
+            Added.AddRange(notes);
+            return Task.CompletedTask;
+        }
+
+        public Task RemoveAsync(IReadOnlyList<string> ids, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class PrintedYesterday : IPrintedReadings
+    {
+        public void Shown(Foreword.Domain.Reading.PrintedReading reading)
+        {
+        }
+
+        public Foreword.Domain.Reading.PrintedReading? ShownOn(DateOnly date) => date != Today.AddDays(-1) ? null : new(date, 5,
+            [new(2, Foreword.Domain.Reading.PenKind.Bible, "Sample Bible", [new(80, 17, 12, 230, 7, 2, 0, new(4, 0), "Ruth 2:4", [new(40, 80, 4, 0)])])]);
+    }
+
+    /// <summary>What was written on the readings is in today's pages at once, and yesterday's sheet goes only once it is in Drive too.</summary>
+    [Theory]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    public async Task YesterdaysSheetStaysUntilThePensNotesAreKept(bool fails, bool journalRead, bool trashed)
+    {
+        var yesterday = YesterdaysSheet();
+        var written = new Storyworthtelling.Remarkable.Ink.InkStroke([new(100, 260), new(130, 300), new(160, 260)], 4, new(0, 0, 0), false);
+        var remarkable = new FakeRemarkable { Yesterday = new RemarkableDoc { Id = yesterday.Id, Title = yesterday.Title, PdfBytes = yesterday.PdfBytes, Written = [new(2, new([written], []))] } };
+        var (pages, notes) = (new FakePages(), new FakePenNotes(fails));
+        var service = new PrayerDeliveryService(new FakeArchive(), new FakeTranscriber(journalRead ? Wrote("") : JournalRead.Nothing), new FakePastoral(), pages,
+            remarkable, new PaperDelivery(remarkable), () => Passphrase, NullLogger<PrayerDeliveryService>.Instance,
+            pen: new Foreword.Infrastructure.Reading.ReadingPen(notes, new PrintedYesterday(), NullLogger<Foreword.Infrastructure.Reading.ReadingPen>.Instance));
+
+        await service.Deliver(Today);
+
+        Assert.Equal("Ruth 2:4", Assert.Single(pages.Composed!.Notes).Place);
+        Assert.Equal(fails ? 0 : 1, notes.Added.Count);
+        Assert.Equal(trashed ? 1 : 0, remarkable.Trashed.Count);
     }
 
     private sealed class FakeReadings(Func<Foreword.Domain.Reading.MorningReading?> reading) : IMorningReadings

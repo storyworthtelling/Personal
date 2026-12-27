@@ -5,7 +5,15 @@ using PdfSharp.Pdf.IO;
 namespace Storyworthtelling.Remarkable.Ink;
 
 /// <summary>A document with its ink drawn on; <paramref name="Unplaced"/> counts the inked pages the document no longer lists.</summary>
-public sealed record InkedPdf(byte[] Pdf, int Marks, int Unplaced);
+public sealed record InkedPdf(byte[] Pdf, int Marks, int Unplaced)
+{
+    /// <summary>The ink itself, by the printed page it is on.</summary>
+    public IReadOnlyList<WrittenPage> Written { get; init; } = [];
+}
+
+/// <summary>What was written on one printed page.</summary>
+/// <param name="Page">Counted from 0, or null for a sheet added on the tablet.</param>
+public sealed record WrittenPage(int? Page, InkPage Ink);
 
 /// <summary>
 /// Draws what was written on the tablet onto the PDF it was written on. The cloud keeps the two apart and never puts them
@@ -20,7 +28,8 @@ public static class InkOnPdf
     /// </summary>
     public const double UnitsPerInch = 227;
 
-    private const double PointsPerUnit = 72 / UnitsPerInch;
+    /// <summary>Points to one of the tablet’s units.</summary>
+    public const double PointsPerUnit = 72 / UnitsPerInch;
 
     // A light pencil tick can be thinner than a reader can see.
     private const double ThinnestLine = 0.6;
@@ -36,6 +45,7 @@ public static class InkOnPdf
         var marks = 0;
         var unplaced = 0;
         var placed = 0;
+        var written = new List<WrittenPage>();
         try
         {
             using var source = new MemoryStream(pdf, writable: false);
@@ -63,6 +73,7 @@ public static class InkOnPdf
                 }
 
                 DrawPage(printed is { } number ? document.Pages[number] : AddSheet(document), ink);
+                written.Add(new WrittenPage(printed, ink));
                 marks += ink.Strokes.Count + ink.Highlights.Count;
             }
 
@@ -73,7 +84,7 @@ public static class InkOnPdf
 
             using var drawn = new MemoryStream();
             document.Save(drawn, false);
-            return new InkedPdf(drawn.ToArray(), marks, unplaced);
+            return new InkedPdf(drawn.ToArray(), marks, unplaced) { Written = written };
         }
         catch (Exception failure) when (failure is not (InkUnreadableException or OutOfMemoryException))
         {

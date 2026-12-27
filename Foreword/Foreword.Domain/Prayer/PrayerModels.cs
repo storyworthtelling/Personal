@@ -78,4 +78,11 @@ public sealed record PrayerDocument
 
     /// <summary>The owner's own chapter and its commentaries, after the plan's readings; null when there is none today.</summary>
     public Foreword.Domain.Reading.OwnReading? Own { get; init; }
+
+    /// <summary>What the owner wrote on these pages before, which prints again beside its verses.</summary>
+    public IReadOnlyList<Foreword.Domain.Reading.PenNote> Notes { get; init; } = [];
 }
+
+/// <summary>The document, and where each line of its Bible readings came out.</summary>
+/// <param name="Readings">Null for a morning with none.</param>
+public sealed record PrayerSheets(byte[] Pdf, Foreword.Domain.Reading.PrintedReading? Readings);

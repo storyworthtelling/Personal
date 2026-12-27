@@ -167,6 +167,9 @@ public sealed record OwnSection(string Key, string Label, string Heading, string
     /// <summary>The key of the chapter itself.</summary>
     public const string Chapter = "chapter"; // not copy: a link name
 
+    /// <summary>The scanned book's own title, which what is written on its pages is kept by: a book scanned again is a new file.</summary>
+    public string Title { get; init; } = "";
+
     /// <summary>Its line in the contents.</summary>
     public string Name => Key == Chapter ? Heading : Label;
 }
