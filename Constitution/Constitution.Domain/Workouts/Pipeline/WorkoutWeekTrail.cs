@@ -48,22 +48,26 @@ public static class WorkoutWeekTrail
             CalendarSource.Children => "children",
             _ => throw new ArgumentOutOfRangeException(nameof(source), source, "This calendar has no trail word; add one here."),
         };
-        var why = cause switch
-        {
-            CalendarCause.NotSet => "not set",
-            CalendarCause.SignInRejected => "sign-in rejected",
-            CalendarCause.AccessRefused => "access refused",
-            CalendarCause.NotFound => "not found",
-            CalendarCause.Gone => "gone",
-            CalendarCause.RateLimited => "rate limited",
-            CalendarCause.Unreachable => "unreachable",
-            CalendarCause.TimedOut => "timed out",
-            CalendarCause.TooManyEvents => "too many events",
-            CalendarCause.Unknown => "reason unknown",
-            _ => throw new ArgumentOutOfRangeException(nameof(cause), cause, "This cause has no trail phrase; add one here."),
-        };
-        return $"workout week {which} calendar unreadable, {why}";
+        return $"workout week {which} calendar unreadable, {Why(cause)}";
     }
+
+    /// <summary>The line for events that could not be written, once for each cause: the count alone read the same for a dropped connection and a refusal.</summary>
+    public static string FailedEventsPhrase(CalendarCause cause) => $"workout week events failed, {Why(cause)}";
+
+    private static string Why(CalendarCause cause) => cause switch
+    {
+        CalendarCause.NotSet => "not set",
+        CalendarCause.SignInRejected => "sign-in rejected",
+        CalendarCause.AccessRefused => "access refused",
+        CalendarCause.NotFound => "not found",
+        CalendarCause.Gone => "gone",
+        CalendarCause.RateLimited => "rate limited",
+        CalendarCause.Unreachable => "unreachable",
+        CalendarCause.TimedOut => "timed out",
+        CalendarCause.TooManyEvents => "too many events",
+        CalendarCause.Unknown => "reason unknown",
+        _ => throw new ArgumentOutOfRangeException(nameof(cause), cause, "This cause has no trail phrase; add one here."),
+    };
 
     /// <summary>The line for one document.</summary>
     public static string LogPhrase(DocumentOutcome outcome)
