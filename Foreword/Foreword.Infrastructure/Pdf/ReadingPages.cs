@@ -1,3 +1,5 @@
+using Codex.BookPaper;
+using Codex.Domain.Books;
 using Foreword.Domain.Document;
 using Foreword.Domain.Prayer;
 using Foreword.Domain.Reading;
@@ -27,15 +29,82 @@ internal static class ReadingPages
     private const double PassageGap = 18;
     private const double BodySpacing = 1.4;
 
+    /// <summary>Where the strip starts: higher up the page when the owner has put every book on one day.</summary>
+    public static float TabsTop(IReadOnlyList<BinderTab> tabs) =>
+        tabs.Count <= BinderStrip.Fits(ForewordSheet.Portrait.DesignHeight, PrayerTabs.FirstTabTop) ? PrayerTabs.FirstTabTop : SheetFrame.Margin;
+
+    // Each section takes a cloth of its own; the chapter is the owner's, so it wears Foreword's.
+    private static readonly ColorRole[] Cloths = [ColorRole.Reference, ColorRole.InProgress, ColorRole.Positive, ColorRole.Problem];
+
+    public static BinderTab Tab(OwnReading own, int section)
+    {
+        var chapter = own.Sections[section].Key == OwnSection.Chapter;
+        var role = Cloths[own.Sections.Take(section).Count(before => before.Key != OwnSection.Chapter) % Cloths.Length];
+        return new BinderTab(
+            SheetFrame.Fit(own.Sections[section].Label, SheetFrame.Sans(PaperTypeScale.Label, bold: true), BinderStrip.TabHeight - 6), Place(own.Sections[section]),
+            chapter ? PageFurniture.Signature.Cloth : Cloth(role), chapter ? PageFurniture.Signature.Deep : TabInk(role));
+    }
+
+    /// <summary>The link name of one of the owner's own sections.</summary>
+    public static string Place(OwnSection section) => $"foreword-own-{section.Key}"; // not copy: a link name
+
+    // How wide a photo of a whole page is, near enough, so a small picture isn't blown up to the page's width.
+    private const double PagePhotoWidth = 1600;
+
+    /// <summary>One section of the owner's own reading, set as Plate sets a scanned book, starting on the page just opened.</summary>
+    /// <param name="from">Tells its notes' links from the other sections'.</param>
+    /// <returns>The number of the last page it took.</returns>
+    public static int DrawOwn(SkiaPageLayout layout, OwnSection section, IReadOnlyList<BinderTab> tabs, int active, int page, int from)
+    {
+        var pages = SetPages(section, from);
+        for (var i = 0; i < pages.Count; i++)
+        {
+            if (i > 0)
+            {
+                layout.NewPage();
+            }
+
+            layout.Footer = PageFurniture.Folio(pages.Count == 1 ? section.Folio : $"{section.Folio} · {Number(i + 1)} of {Number(pages.Count)}", Number(page + i));
+            PageFurniture.DrawHeader(layout, section.Heading);
+            PageFurniture.DrawBinder(layout, tabs, active, TabsTop(tabs), anchor: i == 0);
+            // The setter draws in the tablet's own points; the board under it is scaled.
+            layout.Canvas.Save();
+            layout.Canvas.Scale(1 / layout.Sheet.Scale);
+            pages[i](layout.Canvas);
+            layout.Canvas.Restore();
+        }
+
+        return page + pages.Count - 1;
+    }
+
+    /// <summary>How many pages a section takes.</summary>
+    public static int Count(OwnSection section) => SetPages(section, 0).Count;
+
+    private static IReadOnlyList<Action<SKCanvas>> SetPages(OwnSection section, int from) => BookDocument.SetPages(
+        section.Chapters, new BookPictures(place => section.Pictures.GetValueOrDefault(place.Page), picture => WidthOf(section, picture)), from, PageFurniture.Signature.Deep);
+
+    // A picture read out of the epub is one wide, whatever its own dots; what is asked for is its page on that scale.
+    private static double WidthOf(OwnSection section, int picture)
+    {
+        using var stream = new MemoryStream(section.Pictures.GetValueOrDefault(picture) ?? []);
+        using var codec = SKCodec.Create(stream);
+        return codec is null ? 0 : PagePhotoWidth / codec.Info.Width;
+    }
+
     public static BinderTab Tab(MorningReading reading) => new(
         reading.Label, Destination,
-        PaperPalette.ResolveRole(ColorRole.Action, ColorTier.Fill, UiColorProfile.DocumentColor),
-        PaperPalette.ResolveRole(ColorRole.Action, ColorTier.Text, UiColorProfile.DocumentColor));
+        Cloth(ColorRole.Action), TabInk(ColorRole.Action));
+
+    /// <summary>A tab's cloth, light enough that its name reads on it.</summary>
+    public static SKColor Cloth(ColorRole role) => PaperPalette.ResolveRole(role, ColorTier.Fill, UiColorProfile.App);
+
+    /// <summary>The name of the tab that is open, on the page's own ground.</summary>
+    public static SKColor TabInk(ColorRole role) => PaperPalette.ResolveRole(role, ColorTier.Deep, UiColorProfile.App);
 
     /// <summary>The title page: the day, what the document holds and where, and who set it.</summary>
     public static void DrawTitle(SkiaPageLayout layout, DateOnly date, IReadOnlyList<ContentsLine> contents, IReadOnlyList<BinderTab> tabs)
     {
-        PageFurniture.DrawBinder(layout, tabs, active: -1, PrayerTabs.FirstTabTop);
+        PageFurniture.DrawBinder(layout, tabs, active: -1, TabsTop(tabs));
         var width = PageFurniture.ContentWidth(layout);
         var display = SkiaPageLayout.Serif(PaperTypeScale.Display, black: true);
         var heading = SkiaPageLayout.Serif(PaperTypeScale.Heading);
@@ -136,7 +205,7 @@ internal static class ReadingPages
         {
             layout.Footer = PageFurniture.Folio(label, Number(Page));
             PageFurniture.DrawHeader(layout, title);
-            PageFurniture.DrawBinder(layout, tabs, active, PrayerTabs.FirstTabTop, anchor);
+            PageFurniture.DrawBinder(layout, tabs, active, TabsTop(tabs), anchor);
             layout.Advance(ParagraphGap);
         }
 

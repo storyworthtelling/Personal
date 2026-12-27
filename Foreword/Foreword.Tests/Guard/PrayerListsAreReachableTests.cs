@@ -4,20 +4,24 @@ namespace Foreword.Tests.Guard;
 
 /// <summary>
 /// The rotations editor is the only way a standing list reaches the prayer page, and it was reachable only inside
-/// Settings' folded Prayer group. Today opens it in one tap from its bar (the wall calendar's approved mock-up);
-/// this fails if that button or its wiring goes.
+/// Settings' folded Prayer group. Today's bar opens Reading, which holds it (the reading plan's approved mock-up);
+/// this fails if either button or its wiring goes.
 /// </summary>
 public class PrayerListsAreReachableTests
 {
     [Fact]
-    public void TodayHasAButtonThatOpensThePrayerLists()
+    public void TodayOpensReadingAndReadingOpensThePrayerLists()
     {
         var pages = Path.Combine(RepoRoot(), "Foreword", "Foreword.Android", "Pages");
         var code = File.ReadAllText(Path.Combine(pages, "MainPage.xaml.cs"));
 
-        Assert.Contains("prayerLists.Clicked += OnPrayerListsClicked;", code, StringComparison.Ordinal);
-        Assert.Contains("SetBar(prayerLists, deliverNow);", code, StringComparison.Ordinal);
-        Assert.Matches(@"OnPrayerListsClicked\(object sender, EventArgs e\)\s*=>\s*await Navigation\.PushAsync\(\s*IPlatformApplication\.Current!\.Services\.GetRequiredService<RotationsPage>\(\)\)", code);
+        Assert.Contains("reading.Clicked += OnReadingClicked;", code, StringComparison.Ordinal);
+        Assert.Contains("SetBar(reading, deliverNow);", code, StringComparison.Ordinal);
+        Assert.Contains("OnReadingClicked(object sender, EventArgs e) => await Navigation.PushAsync(new ReadingPage());", code, StringComparison.Ordinal);
+
+        var reading = File.ReadAllText(Path.Combine(pages, "ReadingPage.cs"));
+        Assert.Contains("Row(\"Prayer lists\", \"\", Act(\"Open\", \"QuietButton\", OpenListsAsync))", reading, StringComparison.Ordinal);
+        Assert.Matches(@"OpenListsAsync\(\)\s*=>\s*await Navigation\.PushAsync\(IPlatformApplication\.Current!\.Services\.GetRequiredService<RotationsPage>\(\)\)", reading);
     }
 
     private static string RepoRoot()

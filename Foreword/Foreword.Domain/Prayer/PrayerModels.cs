@@ -75,4 +75,7 @@ public sealed record PrayerDocument
 
     /// <summary>The Bible reading plan's day, bound ahead of the list with a title page; null when there is no plan.</summary>
     public Foreword.Domain.Reading.MorningReading? Reading { get; init; }
+
+    /// <summary>The owner's own chapter and its commentaries, after the plan's readings; null when there is none today.</summary>
+    public Foreword.Domain.Reading.OwnReading? Own { get; init; }
 }

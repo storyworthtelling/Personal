@@ -19,3 +19,16 @@ public interface IMorningReadings
 {
     Task<MorningReading?> ForAsync(DateOnly date, CancellationToken cancellationToken);
 }
+
+/// <summary>The owner's own reading: a chapter over two days, with the commentaries scanned for it.</summary>
+public interface IOwnReadings
+{
+    /// <summary>Today's, or null when there is none or nothing is scanned for the chapter.</summary>
+    Task<OwnReading?> ForAsync(DateOnly date, CancellationToken cancellationToken);
+
+    /// <summary>It is on the tablet, so its Read Bible box counts from here.</summary>
+    void Landed(OwnReading reading, DateOnly date);
+
+    /// <summary>The Read Bible box was checked on that day's page.</summary>
+    void Checked(DateOnly page);
+}

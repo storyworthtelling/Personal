@@ -85,6 +85,7 @@ public sealed class VaultSync
         {
             CalendarMappingJson = CredentialStore.CalendarMappingJson,
             WorkScheduleJson = CredentialStore.WorkScheduleJson,
+            OwnReadingJson = CredentialStore.OwnReadingJson.Length > 0 ? CredentialStore.OwnReadingJson : v.OwnReadingJson,
         }, cancellationToken);
 
     // Fills in any credential this install is missing from the vault. Existing local values win — restore
@@ -98,6 +99,7 @@ public sealed class VaultSync
         {
             FillIfEmpty(CredentialStore.CalendarMappingJson, mine.Vault.CalendarMappingJson, v => CredentialStore.CalendarMappingJson = v);
             FillIfEmpty(CredentialStore.WorkScheduleJson, mine.Vault.WorkScheduleJson, v => CredentialStore.WorkScheduleJson = v);
+            FillIfEmpty(CredentialStore.OwnReadingJson, mine.Vault.OwnReadingJson, v => CredentialStore.OwnReadingJson = v);
         }
 
         var result = await vault.LoadAsync(cancellationToken);

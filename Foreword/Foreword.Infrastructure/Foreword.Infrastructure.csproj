@@ -15,6 +15,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Plate's page setting for a scanned book, which the morning's own chapter and commentaries are set with. -->
+    <Compile Include="..\..\FocusPhone\Codex.BookPaper\*.cs" LinkBase="BookPaper" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Foreword.Domain\Foreword.Domain.csproj" />
     <!-- Shared credential-health seam (ICredentialHealthSink) reported by the NYT/reMarkable/Anthropic clients. -->
     <ProjectReference Include="..\..\Storyworthtelling.Voice\Storyworthtelling.Voice.csproj" />

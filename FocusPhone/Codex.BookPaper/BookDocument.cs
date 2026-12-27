@@ -74,7 +74,7 @@ public static class BookDocument
             {
                 Opening(pages, outline.Entries, at);
             }
-            Chapter(pages, new ChapterSetter(lettering, pictures, at).Set(chapter), at);
+            Chapter(pages, new ChapterSetter(lettering, pictures, at, Mark).Set(chapter), at);
             at++;
         }
         sink.Finish();
@@ -259,6 +259,26 @@ public static class BookDocument
 
     private static void Chapter(Pages pages, SetChapter chapter, int at)
     {
+        foreach (var page in PagesOf(chapter, at))
+        {
+            pages.Draw(at, chapter.Name, page);
+        }
+    }
+
+    /// <summary>
+    /// Chapters set on pages of another document that wears the same frame, such as Foreword's morning reading: what each page
+    /// draws between the frame's header and its folio, in the tablet's own points. Every chapter opens a page.
+    /// </summary>
+    /// <param name="from">Tells these chapters' links from those of others in the document; each takes the next number.</param>
+    /// <param name="mark">What verse and note numbers and their leaders are drawn in.</param>
+    public static IReadOnlyList<Action<SKCanvas>> SetPages(IEnumerable<BookChapter> chapters, BookPictures pictures, int from, SKColor mark)
+    {
+        var lettering = new BookLettering(pictures.Cut);
+        return [.. chapters.Where(BookOutline.Shows).SelectMany((chapter, i) => PagesOf(new ChapterSetter(lettering, pictures, from + i, mark).Set(chapter), from + i))];
+    }
+
+    private static IEnumerable<Action<SKCanvas>> PagesOf(SetChapter chapter, int at)
+    {
         var measures = new PageMeasures(Column, chapter.NoteLine, chapter.FootLine);
         // What didn't fit beside its line is set after the last one, and that can only be known page by page.
         var owed = new List<(SetNote, int)>();
@@ -269,7 +289,7 @@ public static class BookDocument
             {
                 var filled = PageFiller.Fill(rows, from, measures);
                 var (first, opens) = (from, from == 0 && pass == 0);
-                pages.Draw(at, chapter.Name, canvas =>
+                yield return canvas =>
                 {
                     if (opens)
                     {
@@ -280,7 +300,7 @@ public static class BookDocument
                         ((PageRow)rows[first + i]).Draw(canvas, Top + (float)filled.Tops[i]);
                     }
                     chapter.DrawNotes(canvas, filled, rows, first);
-                });
+                };
                 owed.AddRange(filled.Notes.Where(note => note.GoesOn == NoteGoesOn.AtTheEnd).Select(note => ((SetNote)note.Note, note.Shown)));
                 from += filled.Tops.Count;
             }

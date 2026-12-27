@@ -80,7 +80,10 @@ public class DailyDeliveryServiceTests
             checklistShown: checklistShown,
             tickReader: tickReader,
             comingUp: comingUp,
-            readingPlan: readingPlan);
+            readingPlan: readingPlan,
+            ownReadings: ownReadings);
+
+    private Foreword.Domain.Interfaces.IOwnReadings? ownReadings;
 
     private Foreword.Domain.Interfaces.IComingUpLines? comingUp;
 
@@ -280,6 +283,27 @@ public class DailyDeliveryServiceTests
         readingPlan = new FakePlan(() => throw new IOException("no plan"));
         Assert.True((await CreateService().DeliverDailyDocuments(Date)).Uploaded);
         Assert.DoesNotContain(composed!.Tasks, task => task.Task.Id == Foreword.Domain.Reading.ReadBible.Id);
+    }
+
+    [Fact]
+    public async Task ACheckedReadBibleMovesTheOwnersReadingOn()
+    {
+        var own = new Foreword.Tests.Reading.FakeOwnReadings();
+        ownReadings = own;
+        DayDocument? composed = null;
+        dayComposer.Setup(c => c.Compose(It.IsAny<DayDocument>())).Callback<DayDocument>(d => composed = d).Returns([1]);
+        var shown = new FakeShownBook();
+        checklistShown = shown;
+        await CreateService().DeliverDailyDocuments(Date.AddDays(-1));
+
+        Assert.Equal("Ruth 2, day one", Assert.Single(composed!.Tasks).Note);
+        Assert.Empty(own.CheckedOn);
+
+        tickReader = new FakeTickReader("""{"checked":[1]}""");
+        SetupYesterdayDoc("The Day 2026-06-01", "day-y", []);
+        await CreateService().DeliverDailyDocuments(Date);
+
+        Assert.Equal([Date.AddDays(-1)], own.CheckedOn);
     }
 
     [Fact]

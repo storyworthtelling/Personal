@@ -9,8 +9,8 @@
     <ProjectReference Include="..\..\Storyworthtelling.CallSheet\Storyworthtelling.CallSheet.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The Bible's books and how long each chapter is: Plate's scanner keeps the one copy. -->
-    <Compile Include="..\..\FocusPhone\Codex.Domain\Books\BibleCanon.cs" Link="Reading\BibleCanon.cs" />
+    <!-- Plate's scanned books, which Foreword reads out of the Library: the scanner keeps the one copy. -->
+    <Compile Include="..\..\FocusPhone\Codex.Domain\Books\*.cs" LinkBase="Books" />
   </ItemGroup>
 
 </Project>

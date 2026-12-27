@@ -416,6 +416,26 @@ public class PrayerDeliveryServiceTests
         }
     }
 
+    [Theory]
+    [InlineData(PrayerArchiveStatus.Loaded, false)]
+    [InlineData(PrayerArchiveStatus.WrongPassphrase, false)]
+    [InlineData(PrayerArchiveStatus.Loaded, true)]
+    [InlineData(PrayerArchiveStatus.WrongPassphrase, true)]
+    public async Task TheOwnersReadingCountsOnlyOnceItIsOnTheTablet(PrayerArchiveStatus status, bool fails)
+    {
+        var own = new Foreword.Tests.Reading.FakeOwnReadings();
+        var pages = new FakePages();
+        var remarkable = new FakeRemarkable { UploadFails = fails };
+        var service = new PrayerDeliveryService(
+            new FakeArchive { Status = status }, new FakeTranscriber(JournalRead.Nothing), new FakePastoral(), pages,
+            remarkable, new PaperDelivery(remarkable), () => Passphrase, NullLogger<PrayerDeliveryService>.Instance, ownReadings: own);
+
+        await Record.ExceptionAsync(() => service.Deliver(Today));
+
+        Assert.Same(own.Today, pages.Composed!.Own);
+        Assert.Equal(fails ? [] : [Today], own.LandedOn);
+    }
+
     [Fact]
     public async Task ALockedArchiveSaysSoOnThePageRatherThanSendingItBlank()
     {

@@ -202,6 +202,13 @@
                     <Button x:Name="ReadingPlanButton" Grid.Column="1" Text="Change" Style="{StaticResource QuietButton}"
                             Clicked="OnReadingPlanClicked" />
                 </Grid>
+                <Grid Padding="16,12" ColumnDefinitions="*,Auto">
+                    <VerticalStackLayout Grid.Column="0">
+                        <Label Text="Your own reading" Style="{StaticResource CardRowTitle}" />
+                        <Label Text="A chapter every two days" Style="{StaticResource CardRowDescription}" />
+                    </VerticalStackLayout>
+                    <ContentView x:Name="OwnReadingSwitch" Grid.Column="1" VerticalOptions="Center" />
+                </Grid>
             </kit:SettingsGroup>
 
             <!-- ==== Weather & drives =================================================

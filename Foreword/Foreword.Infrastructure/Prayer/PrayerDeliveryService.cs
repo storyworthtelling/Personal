@@ -30,13 +30,16 @@ public sealed class PrayerDeliveryService(
     IPaperDelivery delivery,
     Func<string> passphrase,
     ILogger<PrayerDeliveryService> logger,
-    IMorningReadings? readings = null)
+    IMorningReadings? readings = null,
+    IOwnReadings? ownReadings = null)
 {
     public async Task Deliver(DateOnly date)
     {
         var key = passphrase();
 
-        var reading = await Reading(date);
+        var reading = new Readings(
+            readings is null ? null : await Left(() => readings.ForAsync(date, CancellationToken.None), "the plan’s"),
+            ownReadings is null ? null : await Left(() => ownReadings.ForAsync(date, CancellationToken.None), "the owner’s own"));
         var opened = await archive.LoadAsync(key, CancellationToken.None);
         if (opened.Status is PrayerArchiveStatus.WrongPassphrase or PrayerArchiveStatus.Corrupt)
         {
@@ -47,7 +50,11 @@ public sealed class PrayerDeliveryService(
                 "The prayer archive couldn’t be opened ({Status}); delivering a page with nothing "
                 + "on it and leaving yesterday’s sheet alone", opened.Status);
 
-            await Upload(date, Compose(date, new PrayerArchive(), PrayerText.Empty, opened.Status, key, reading).Document);
+            if (await Upload(date, Compose(date, new PrayerArchive(), PrayerText.Empty, opened.Status, key, reading).Document))
+            {
+                Landed(reading, date);
+            }
+
             return;
         }
 
@@ -68,6 +75,8 @@ public sealed class PrayerDeliveryService(
                 "Prayer upload failed for {Date}; keeping yesterday’s sheet and saving nothing", date);
             return;
         }
+
+        Landed(reading, date);
 
         // The strike-through is earned by being printed, so it is marked after the page exists.
         var settled = MarkStrikes(stored, composed.StrikesShown);
@@ -137,7 +146,7 @@ public sealed class PrayerDeliveryService(
     }
 
     private (byte[] Document, IReadOnlyList<string> StrikesShown) Compose(
-        DateOnly date, PrayerArchive stored, PrayerText lead, PrayerArchiveStatus status, string passphrase, MorningReading? reading)
+        DateOnly date, PrayerArchive stored, PrayerText lead, PrayerArchiveStatus status, string passphrase, Readings reading)
     {
         var printed = PrayerPrinting.ForToday(stored.Requests, date);
 
@@ -149,27 +158,34 @@ public sealed class PrayerDeliveryService(
             Rotations = RotationPick.ForAll(stored.Rotations, date),
             FromBefore = Resurfacing.From(stored.Journal, date),
         };
-        document = document with { Notice = PrayerPageNotice.For(status, !string.IsNullOrEmpty(passphrase), document), Reading = reading };
+        document = document with { Notice = PrayerPageNotice.For(status, !string.IsNullOrEmpty(passphrase), document), Reading = reading.Plan, Own = reading.Own };
 
         return (pages.Compose(document), printed.StrikesShown);
     }
 
-    /// <summary>The day's Bible readings, or none: they never cost the morning its prayer pages.</summary>
-    private async Task<MorningReading?> Reading(DateOnly date)
-    {
-        if (readings is null)
-        {
-            return null;
-        }
+    private sealed record Readings(MorningReading? Plan, OwnReading? Own);
 
+    /// <summary>The day's Bible readings, or none: they never cost the morning its prayer pages.</summary>
+    private async Task<T?> Left<T>(Func<Task<T?>> read, string whose)
+        where T : class
+    {
         try
         {
-            return await readings.ForAsync(date, CancellationToken.None);
+            return await read();
         }
         catch (Exception ex)
         {
-            logger.LogWarning("The Bible readings were left off ({Kind})", ex.GetType().Name);
+            logger.LogWarning("The Bible readings were left off: {Whose} ({Kind})", whose, ex.GetType().Name);
             return null;
+        }
+    }
+
+    // Only a page that is on the tablet has a Read Bible box to check.
+    private void Landed(Readings reading, DateOnly date)
+    {
+        if (reading.Own is { } own)
+        {
+            ownReadings?.Landed(own, date);
         }
     }
 

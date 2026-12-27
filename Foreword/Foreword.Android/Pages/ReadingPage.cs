@@ -1,0 +1,158 @@
+using System.Globalization;
+using Codex.Domain.Books;
+using Foreword.Domain.Interfaces;
+using Foreword.Domain.Reading;
+using Foreword.Infrastructure.Reading;
+using Microsoft.Extensions.Logging;
+using Storyworthtelling.Diagnostics;
+using Storyworthtelling.Maui;
+using Storyworthtelling.Maui.Diagnostics;
+using Storyworthtelling.Time;
+using static Foreword.Android.Pages.ReadingParts;
+
+namespace Foreword.Android.Pages;
+
+/// <summary>
+/// Where the owner is in their own reading and what comes next (the approved board 8). Nothing here is dated or behind:
+/// the place moves on when a page's Read Bible box is checked.
+/// </summary>
+public sealed class ReadingPage : BinderPage
+{
+    private readonly OwnReadings own = IPlatformApplication.Current!.Services.GetRequiredService<OwnReadings>();
+    private readonly PrayerSettings prayer = IPlatformApplication.Current!.Services.GetRequiredService<PrayerSettings>();
+    private readonly Label status = Words("", "StatusLine");
+    private readonly VerticalStackLayout place = new();
+    private readonly VerticalStackLayout tomorrow = new();
+    private readonly VerticalStackLayout then = new();
+    private readonly Label lists = Words("", "CardRowDescription");
+
+    public ReadingPage()
+    {
+        var kept = Row("Prayer lists", "", Act("Open", "QuietButton", OpenListsAsync));
+        ((VerticalStackLayout)kept.Children[0]).Add(lists);
+        Content = new ScrollView
+        {
+            Content = new VerticalStackLayout
+            {
+                Padding = PaperResources.Token<Thickness>("ScreenPadding"),
+                Children = { status, place, tomorrow, then, Words("Kept", "GroupLabel"), Card(kept) },
+            },
+        };
+        Wrap(ForewordArea.Today, "Reading");
+    }
+
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        ShowBar();
+        await Task.WhenAll(ShowAsync(), ShowListsAsync());
+    }
+
+    private void ShowBar()
+    {
+        var here = own.State.Place;
+        var change = Act(here is null ? "Choose a place" : "Change place", "", async () => await Navigation.PushAsync(new ReadingPlacePage(Moved)));
+        if (here is null)
+        {
+            SetBar(change);
+            return;
+        }
+
+        SetBar(Act("Commentaries", "SecondaryButton", async () => await Navigation.PushAsync(new CommentariesPage(here))), change);
+    }
+
+    private void Moved(OwnReadingState before) => OfferUndo("Changed your place", () =>
+    {
+        own.Change(now => now with { Place = before.Place, Off = before.Off, Printed = before.Printed });
+        ShowBar();
+        _ = ShowAsync();
+    });
+
+    private async Task ShowAsync()
+    {
+        var day = DateOnly.FromDateTime(DateTime.Today).AddDays(1);
+        var state = own.State;
+        status.Text = state switch
+        {
+            { Place: null } => "Choose the chapter you’re on, and it’s bound into your prayer pages with whatever is scanned for it.",
+            { Off: true } => "Your own reading is off. Turn it on in Settings.",
+            _ => "In your own time",
+        };
+
+        place.Clear();
+        tomorrow.Clear();
+        then.Clear();
+        var rows = new List<View>();
+        try
+        {
+            if (state.Reading is { } here)
+            {
+                // Said at once; what is scanned for it can take a moment the first time.
+                place.Add(Card(Row(here.Name, "Looking in your Library…")));
+                var plan = await own.PlanAsync(here, CancellationToken.None);
+                if (own.State.Reading != here)
+                {
+                    return;
+                }
+
+                place.Clear();
+                var books = ReadingWords.Day(plan, here.Day);
+                place.Add(Card(Row(here.Name, ReadingWords.Where(plan) + (books.Length > 0 ? "\n" + books : ""))));
+                if (here.Day == 1 && plan.HasDay(1) && plan.HasDay(2))
+                {
+                    rows.Add(Row("Day two, once day one is checked", ReadingWords.Day(plan, 2)));
+                }
+
+                then.Clear();
+                then.Add(Words("Then", "GroupLabel"));
+                then.Add(Card(Row(here.NextChapter().Name, "Two days, whenever you get there")));
+            }
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            Say("Your own reading couldn’t be looked at", failure, "Google Drive");
+        }
+
+        try
+        {
+            if (await IPlatformApplication.Current!.Services.GetRequiredService<IReadingPlan>().ForAsync(day, CancellationToken.None) is { } planned)
+            {
+                rows.Insert(0, Row($"{planned.Label}, {day.ToString("MMMM d", CultureInfo.InvariantCulture)}", planned.Line));
+            }
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            Say("The reading plan couldn’t be read", failure, "Google Drive");
+        }
+
+        tomorrow.Clear();
+        if (rows.Count > 0)
+        {
+            tomorrow.Add(Words("Tomorrow", "GroupLabel"));
+            tomorrow.Add(Card(rows));
+        }
+    }
+
+    private async Task ShowListsAsync()
+    {
+        try
+        {
+            await prayer.Load();
+            var going = prayer.Rotations.Count(rotation => !rotation.Paused);
+            lists.Text = going == 0 ? prayer.Rotations.Count == 0 ? prayer.Sentence() : "All paused" : $"{Quantities.Count(going, "list")}, one name from each a day";
+        }
+        catch (Exception failure) when (failure is not OperationCanceledException)
+        {
+            lists.Text = PlainError.Describe(failure, "Google Drive");
+        }
+    }
+
+    private async Task OpenListsAsync() =>
+        await Navigation.PushAsync(IPlatformApplication.Current!.Services.GetRequiredService<RotationsPage>());
+
+    private void Say(string what, Exception failure, string service)
+    {
+        MauiLog.Current?.Write("Reading", LogLevel.Warning, what, failure);
+        status.Text = $"{what}: {PlainError.Describe(failure, service)}";
+    }
+}

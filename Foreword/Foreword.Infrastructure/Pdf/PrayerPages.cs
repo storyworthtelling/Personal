@@ -29,26 +29,58 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
     /// The list and the journal; on a morning with Bible readings, a title page and the readings ahead of them. The title
     /// page names pages that come after it, so such a document is drawn twice and the second drawing is the one kept.
     /// </summary>
-    public byte[] Compose(PrayerDocument document) =>
-        document.Reading is null ? Draw(document, 1).Pdf : Draw(document, Draw(document, 1).ListPage).Pdf;
-
-    private (byte[] Pdf, int ListPage) Draw(PrayerDocument document, int listPage)
+    public byte[] Compose(PrayerDocument document)
     {
-        using var layout = new SkiaPageLayout();
-        var page = 1;
-        if (document.Reading is { } reading)
+        if (document.Reading is null && document.Own is null)
         {
-            var tabs = TabsOf(document);
-            ReadingPages.DrawTitle(layout, document.Date,
-            [
-                new ContentsLine(reading.Label, reading.Line, ReadingPages.Destination, 2),
-                new ContentsLine("Prayer", "The list and the journal", PrayerTabs.Destination(PrayerSection.List), listPage),
-            ], tabs);
-            layout.NewPage();
-            page = ReadingPages.Draw(layout, document.Date, reading, tabs, active: 0, page: 2) + 1;
-            layout.NewPage();
+            return Draw(document, [1]).Pdf;
         }
 
+        return Draw(document, Draw(document, [.. Enumerable.Repeat(1, 2 + (document.Own?.Sections.Count ?? 0))]).Starts).Pdf;
+    }
+
+    // Photos of maps and pictures out of a scanned book would make the document too big for the tablet written whole.
+    private const int PhotoQuality = 80;
+
+    /// <param name="starts">The page each line of the contents starts on, the list last.</param>
+    private (byte[] Pdf, IReadOnlyList<int> Starts) Draw(PrayerDocument document, IReadOnlyList<int> starts)
+    {
+        using var layout = document.Own is null ? new SkiaPageLayout() : new SkiaPageLayout(imageQuality: PhotoQuality);
+        var page = 1;
+        var opened = new List<int>();
+        if (document.Reading is not null || document.Own is not null)
+        {
+            var tabs = TabsOf(document);
+            var contents = new List<(string Name, string About, string Destination)>();
+            if (document.Reading is { } named)
+            {
+                contents.Add((named.Label, named.Line, ReadingPages.Destination));
+            }
+
+            contents.AddRange((document.Own?.Sections ?? []).Select(section => (section.Name, section.About, ReadingPages.Place(section))));
+            contents.Add(("Prayer", "The list and the journal", PrayerTabs.Destination(PrayerSection.List)));
+            ReadingPages.DrawTitle(layout, document.Date, [.. contents.Select((line, i) => new ContentsLine(line.Name, line.About, line.Destination, starts[i]))], tabs);
+            layout.NewPage();
+            page = 2;
+            if (document.Reading is { } reading)
+            {
+                opened.Add(page);
+                page = ReadingPages.Draw(layout, document.Date, reading, tabs, active: 0, page) + 1;
+                layout.NewPage();
+            }
+
+            var from = 0;
+            foreach (var section in document.Own?.Sections ?? [])
+            {
+                var active = opened.Count;
+                opened.Add(page);
+                page = ReadingPages.DrawOwn(layout, section, tabs, active, page, from) + 1;
+                from += section.Chapters.Count;
+                layout.NewPage();
+            }
+        }
+
+        opened.Add(page);
         layout.Footer = Folio("Prayer · the list", page);
         DrawList(layout, document);
 
@@ -57,7 +89,7 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
         layout.Footer = Folio("Prayer · journal", page + 1);
         DrawJournal(layout, document);
 
-        return (layout.ToPdf(), page);
+        return (layout.ToPdf(), opened);
     }
 
     private void DrawList(SkiaPageLayout layout, PrayerDocument document)
@@ -309,14 +341,25 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
     /// same grammar as The Day's four, through the same arithmetic.
     /// </summary>
     private static void DrawTabs(SkiaPageLayout layout, PrayerDocument document, PrayerSection active) =>
-        PageFurniture.DrawBinder(layout, TabsOf(document), (document.Reading is null ? 0 : 1) + (int)active, PrayerTabs.FirstTabTop);
+        PageFurniture.DrawBinder(layout, TabsOf(document), TabsOf(document).Count - Tabs.Count + (int)active, ReadingPages.TabsTop(TabsOf(document)));
 
     private static IReadOnlyList<BinderTab> TabsOf(PrayerDocument document) =>
-        document.Reading is { } reading ? [ReadingPages.Tab(reading), .. Tabs] : Tabs;
+    [
+        .. document.Reading is { } reading ? [ReadingPages.Tab(reading)] : Array.Empty<BinderTab>(),
+        .. (document.Own?.Sections ?? []).Select((_, i) => ReadingPages.Tab(document.Own!, i)),
+        .. document.Own is null ? Tabs : BesideAChapter,
+    ];
 
     private static readonly IReadOnlyList<BinderTab> Tabs = Enum.GetValues<PrayerSection>()
         .Select(section => new BinderTab(PrayerTabs.Label(section), PrayerTabs.Destination(section), Cloth(section), Ink(section)))
         .ToList();
+
+    // The owner's own chapter wears Foreword's cloth, so beside one the list takes another.
+    private static readonly IReadOnlyList<BinderTab> BesideAChapter =
+    [
+        Tabs[0] with { Cloth = ReadingPages.Cloth(ColorRole.Caution), ActiveInk = ReadingPages.TabInk(ColorRole.Caution) },
+        .. Tabs.Skip(1),
+    ];
 
     /// <summary>
     /// The list takes the identity, because it is the document's own page; the journal takes the
@@ -326,13 +369,13 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
     private static SKColor Cloth(PrayerSection section) => section switch
     {
         PrayerSection.List => AppIdentityTokens.ForewordGround,
-        _ => PaperPalette.ResolveRole(ColorRole.Resolved, ColorTier.Fill, UiColorProfile.DocumentColor),
+        _ => ReadingPages.Cloth(ColorRole.Resolved),
     };
 
     private static SKColor Ink(PrayerSection section) => section switch
     {
         PrayerSection.List => AppIdentityTokens.ForewordDeep,
-        _ => PaperPalette.ResolveRole(ColorRole.Resolved, ColorTier.Text, UiColorProfile.DocumentColor),
+        _ => ReadingPages.TabInk(ColorRole.Resolved),
     };
 
     private static Action<SkiaPageLayout> Folio(string name, int number) =>

@@ -37,7 +37,7 @@ internal sealed class SkiaPageLayout : IDisposable
     // next to each other.
     public static readonly SKColor Ground = SheetFrame.Ground;
 
-    private readonly VectorPdfSink sink = new();
+    private readonly VectorPdfSink sink;
 
     private readonly TabletSheet sheet;
 
@@ -58,8 +58,10 @@ internal sealed class SkiaPageLayout : IDisposable
     public PageFrame Frame { get; }
     public double Y { get; private set; }
 
-    public SkiaPageLayout(bool landscape = false, PageFrame? frame = null)
+    /// <param name="imageQuality">For a document with photos in it: how they are written (<see cref="VectorPdfSink"/>).</param>
+    public SkiaPageLayout(bool landscape = false, PageFrame? frame = null, int imageQuality = VectorPdfSink.Lossless)
     {
+        sink = new VectorPdfSink(imageQuality);
         Frame = frame ?? PageFrame.Standard;
         // Letter's points, on the tablet's own page: the board is at least Letter and the PDF is 445 × 594 (ForewordSheet).
         sheet = landscape ? ForewordSheet.Landscape : ForewordSheet.Portrait;

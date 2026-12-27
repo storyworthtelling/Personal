@@ -101,6 +101,19 @@ public static class CredentialStore
         set => Preferences.Set(PreferenceKeys.ReadingPlanJson, value);
     }
 
+    // Where the owner is in their own reading (OwnReadingState).
+    public static string OwnReadingJson
+    {
+        get => Preferences.Get(PreferenceKeys.OwnReadingJson, string.Empty);
+        set => Preferences.Set(PreferenceKeys.OwnReadingJson, value);
+    }
+
+    public static Foreword.Domain.Reading.OwnReadingState OwnReading
+    {
+        get => Foreword.Domain.Reading.OwnReadingState.Read(OwnReadingJson);
+        set => OwnReadingJson = value.Write();
+    }
+
     // The house. As text for the router, which takes an address, and as a point for the forecast,
     // which takes coordinates.
     public static string HomeAddress
