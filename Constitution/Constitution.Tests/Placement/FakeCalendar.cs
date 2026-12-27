@@ -23,6 +23,9 @@ internal sealed class FakeCalendar : ICalendarWriter
     /// <summary>People for whom creating an event fails.</summary>
     public HashSet<string> FailingPeople { get; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The sentence a failed create gives; null gives one of the fake's own.</summary>
+    public string? FailsBecause { get; set; }
+
     public IReadOnlyList<Stored> All => events;
 
     public IReadOnlyList<Stored> Of(string person) => events.Where(item => SamePerson(item.Person, person)).ToList();
@@ -78,7 +81,7 @@ internal sealed class FakeCalendar : ICalendarWriter
         CreateCalls++;
         if (FailingPeople.Contains(placed.Person))
         {
-            return Task.FromResult(CalendarCreate.Failed($"{placed.Person}’s calendar refused the write."));
+            return Task.FromResult(CalendarCreate.Failed(FailsBecause ?? $"{placed.Person}’s calendar refused the write."));
         }
 
         var id = $"event-{nextId++}";

@@ -50,7 +50,8 @@ public static class CalendarErrors
                     ? Reason(HttpStatusCode.TooManyRequests)
                     : Reason(google.HttpStatusCode);
                 return true;
-            case HttpRequestException:
+            // Android throws a WebException over the platform’s own IOException when a connection drops part-way.
+            case HttpRequestException or WebException or IOException:
                 reason = "A calendar couldn’t be reached.";
                 return true;
             case TaskCanceledException when !cancellation.IsCancellationRequested:

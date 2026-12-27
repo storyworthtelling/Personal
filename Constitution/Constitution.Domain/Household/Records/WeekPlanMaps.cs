@@ -206,14 +206,15 @@ public static class WeekPlanMaps
 
     /// <summary>
     /// Every live week-plan record, read. One in a newer format, or one that cannot be read, is reported in <see cref="WeekPlanSet.Skipped"/> with its typed reason and never
-    /// guessed at; it does not stop the others. A deleted record is not here.
+    /// guessed at; it does not stop the others. A deleted record is not here, nor is a record that shares the kind and is something else (a template,
+    /// where one was printed, a meal answer): each has a reader of its own.
     /// </summary>
     public static WeekPlanSet Read(HouseholdDocument document)
     {
         ArgumentNullException.ThrowIfNull(document);
         var plans = new List<HeldWeekPlan>();
         var skipped = new List<WeekPlanSkipped>();
-        foreach (var record in document.LiveRecords.Where(item => item.Key.Kind == ConstitutionKinds.WeekPlan))
+        foreach (var record in document.LiveRecords.Where(item => item.Key.Kind == ConstitutionKinds.WeekPlan && !IsAnother(item.Key)))
         {
             if (record.Fields.TryGetValue("format", out var format) && format != FormatWord)
             {
@@ -234,4 +235,7 @@ public static class WeekPlanMaps
 
         return new WeekPlanSet(plans.OrderBy(item => item.Plan.WeekStart).ToList(), skipped);
     }
+
+    // Named one by one, so a key nobody knows is still reported.
+    private static bool IsAnother(RecordKey key) => TemplateKeys.IsTemplate(key) || TemplateKeys.IsPrint(key) || MealAnswerKeys.IsAnswer(key);
 }

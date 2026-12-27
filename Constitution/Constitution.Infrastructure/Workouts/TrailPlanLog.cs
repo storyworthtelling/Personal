@@ -4,7 +4,7 @@ using Constitution.Domain.Workouts.Pipeline;
 namespace Constitution.Infrastructure.Workouts;
 
 /// <summary>
-/// Sends the planner's origin line ("workout plan: rules only (not configured)", from <see cref="PlanDiagnostics"/>, which
+/// Sends the planner's origin line ("workout plan: rules only (no author yet)", from <see cref="PlanDiagnostics"/>, which
 /// is already a fixed vocabulary) into the weekly run's trail. The line is lower-cased because the export's filter reads a
 /// capital as a possible name.
 /// </summary>

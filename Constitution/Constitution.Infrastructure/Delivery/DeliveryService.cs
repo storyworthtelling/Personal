@@ -1,3 +1,4 @@
+using System.Net;
 using Constitution.Domain.Credentials;
 using Constitution.Domain.Delivery;
 using Constitution.Domain.Notices;
@@ -106,7 +107,7 @@ public sealed class DeliveryService(IPaperDelivery delivery, INoticeBoardAccess 
         {
             return refused;
         }
-        catch (HttpRequestException refused)
+        catch (Exception refused) when (refused is HttpRequestException or WebException)
         {
             return refused;
         }

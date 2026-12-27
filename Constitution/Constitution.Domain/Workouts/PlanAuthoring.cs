@@ -8,7 +8,7 @@ namespace Constitution.Domain.Workouts;
 /// </summary>
 public enum AuthorUnavailable
 {
-    /// <summary>No author is set up (no key, or not built yet).</summary>
+    /// <summary>No author is set up (no key).</summary>
     NotConfigured,
 
     /// <summary>The service could not be reached.</summary>
@@ -25,6 +25,9 @@ public enum AuthorUnavailable
 
     /// <summary>It answered with a plan that broke the rules (<see cref="PlanRules"/>).</summary>
     BrokeTheRules,
+
+    /// <summary>No assistant writes this plan yet, so the rules are the plan. Not a missing setup: <see cref="NotConfigured"/> is that.</summary>
+    NoAuthorYet,
 }
 
 /// <summary>What an author hands back: a plan, or the plain fact that it has none.</summary>
@@ -49,7 +52,7 @@ public interface IPlanAuthor
 public sealed class NoPlanAuthor : IPlanAuthor
 {
     public Task<PlanAuthorResult> AuthorAsync(WorkoutPlanRequest request, CancellationToken cancellation) =>
-        Task.FromResult<PlanAuthorResult>(new PlanAuthorResult.Unavailable(AuthorUnavailable.NotConfigured));
+        Task.FromResult<PlanAuthorResult>(new PlanAuthorResult.Unavailable(AuthorUnavailable.NoAuthorYet));
 }
 
 /// <summary>Where a plan came from. Kept on the outcome and in Diagnostics, never on the plan the page is made from.</summary>
@@ -260,6 +263,7 @@ public static class PlanDiagnostics
         AuthorUnavailable.KeyRejected => "key rejected",
         AuthorUnavailable.ReplyUnusable => "reply unusable",
         AuthorUnavailable.BrokeTheRules => "broke the rules",
+        AuthorUnavailable.NoAuthorYet => "no author yet",
         _ => throw new ArgumentOutOfRangeException(nameof(reason), reason, "There is no such reason."),
     };
 }

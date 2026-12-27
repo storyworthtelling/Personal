@@ -1,4 +1,7 @@
 using Constitution.Domain.Diagnostics;
+using Constitution.Domain.Meals;
+using Constitution.Domain.Meals.Pipeline;
+using Constitution.Domain.Workouts;
 
 namespace Constitution.Tests.Diagnostics;
 
@@ -42,6 +45,19 @@ public class TrailLevelTests
     [InlineData("body read: 2 not granted, 5 read")]
     [InlineData("10 events failed")]
     public void AFailureIsAProblem(string phrase) => Assert.True(TrailLevel.IsProblem(phrase), phrase);
+
+    // No assistant writes the plans yet, so every week is the rules week on purpose: that is not a missing key, and warned at every plan.
+    [Fact]
+    public async Task AWeekPlannedByTheRulesBecauseNoAuthorIsBuiltIsNotAProblem()
+    {
+        var workouts = Assert.IsType<PlanAuthorResult.Unavailable>(await new NoPlanAuthor().AuthorAsync(null!, CancellationToken.None));
+        var meals = Assert.IsType<MealAuthorResult.Unavailable>(await new NoMealAuthor().AuthorAsync(null!, CancellationToken.None));
+
+        Assert.Equal("workout plan: rules only (no author yet)", PlanDiagnostics.Line(PlanOrigin.RulesOnly, workouts.Reason).ToLowerInvariant());
+        Assert.False(TrailLevel.IsProblem(PlanDiagnostics.Line(PlanOrigin.RulesOnly, workouts.Reason)));
+        Assert.False(TrailLevel.IsProblem(MealWeekTrail.LogPhrase(PlanOrigin.RulesOnly, meals.Reason)));
+        Assert.True(TrailLevel.IsProblem(PlanDiagnostics.Line(PlanOrigin.RulesOnly, AuthorUnavailable.NotConfigured)));
+    }
 
     [Theory]
     [InlineData("sync ok")]

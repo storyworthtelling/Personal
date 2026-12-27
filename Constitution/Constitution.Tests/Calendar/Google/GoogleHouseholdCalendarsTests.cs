@@ -147,6 +147,16 @@ public class GoogleHouseholdCalendarsTests
     }
 
     [Fact]
+    public async Task ACalendarWhoseConnectionDropsIsUnreadable()
+    {
+        http.Throws = new System.Net.WebException("The platform’s text, which may name a host.", new IOException());
+
+        var snapshot = await ReadAsync();
+
+        Assert.Equal("A calendar couldn’t be reached.", snapshot.OwnCalendar(Sam, From, To).UnreadableBecause);
+    }
+
+    [Fact]
     public async Task ACalendarThatCannotBeReachedIsUnreadable()
     {
         http.Throws = new HttpRequestException("The platform’s text, which may name a host.");

@@ -36,7 +36,7 @@ public sealed class HouseholdTemplateLibrary(HouseholdFileService service) : ITe
         }
 
         var set = TemplateRecords.Read(document);
-        service.NoteUnreadable(set.Unreadable.Count);
+        service.NoteUnreadable(nameof(HouseholdTemplateLibrary), set.Unreadable.Count);
         var standing = service.Standing;
         var unmet = standing.State is HouseholdFileState.NotCompared or HouseholdFileState.LocalOnly or HouseholdFileState.WaitingForShare;
         if (document.Records.Count == 0 && unmet)

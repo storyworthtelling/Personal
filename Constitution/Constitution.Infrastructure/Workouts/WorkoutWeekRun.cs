@@ -269,6 +269,14 @@ public sealed class WorkoutWeekRun(WorkoutWeekSeams seams)
             }
         }
 
+        if (outcome is WorkoutWeekOutcome.Planned planned)
+        {
+            foreach (var cause in planned.Report.Placement.Failed.Select(failure => CalendarCauses.Of(failure.Reason)).Distinct())
+            {
+                seams.Log.Outcome(WorkoutWeekTrail.FailedEventsPhrase(cause));
+            }
+        }
+
         return outcome;
     }
 

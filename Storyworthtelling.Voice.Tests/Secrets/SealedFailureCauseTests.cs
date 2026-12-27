@@ -65,6 +65,7 @@ public class SealedFailureCauseTests
 
         Assert.Equal(SealedWriteOutcome.Unverified, written.Outcome);
         Assert.Contains("TaskCanceledException", written.Detail);
+        Assert.IsType<TaskCanceledException>(written.Error?.InnerException);
         Assert.DoesNotContain("invented timeout", written.Detail);
     }
 }

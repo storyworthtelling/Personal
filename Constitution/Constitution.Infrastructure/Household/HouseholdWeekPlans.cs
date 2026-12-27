@@ -30,7 +30,7 @@ public sealed class HouseholdWeekPlans(HouseholdFileService service) : IWeekPlan
         }
 
         var set = WeekPlanMaps.Read(document);
-        service.NoteUnreadable(set.Skipped.Count);
+        service.NoteUnreadable(nameof(HouseholdWeekPlans), set.Skipped.Count);
         return new WeekPlansRead.Held(set, service.InstallId);
     }
 }

@@ -208,7 +208,7 @@ public class FallbackPlanTests
         var outcome = await new PlanWithFallback(new NoPlanAuthor(), log).PlanAsync(Request(Calendars()), CancellationToken.None);
 
         Assert.Equal(PlanOrigin.RulesOnly, outcome.Origin);
-        Assert.Equal(AuthorUnavailable.NotConfigured, outcome.Reason);
+        Assert.Equal(AuthorUnavailable.NoAuthorYet, outcome.Reason);
     }
 
     [Fact]

@@ -32,7 +32,7 @@ public sealed class HouseholdRecipeBox(HouseholdFileService service) : IRecipeBo
         }
 
         var cards = HouseholdRecords.Read(document, RecipeMaps.Recipe);
-        service.NoteUnreadable(cards.Unreadable.Count);
+        service.NoteUnreadable(nameof(HouseholdRecipeBox), cards.Unreadable.Count);
         var standing = service.Standing;
         var unmet = standing.State is HouseholdFileState.NotCompared or HouseholdFileState.LocalOnly or HouseholdFileState.WaitingForShare;
         if (cards.Items.Count == 0 && unmet)

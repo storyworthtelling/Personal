@@ -63,6 +63,21 @@ public class DigestStampsTests : IDisposable
 /// <summary>The trail names each outcome in words and carries nothing of the page.</summary>
 public class DigestTrailTests
 {
+    // A digest that failed because the phone had no network was logged as the tablet refusing it.
+    [Fact]
+    public void OnlyARefusalIsCalledOne()
+    {
+        static string Of(Exception failure) => DigestTrail.LogPhrase(new DigestOutcome.NotDelivered("n", failure));
+
+        Assert.Equal("digest not sent, tablet refused", Of(new HttpRequestException("x", null, System.Net.HttpStatusCode.Unauthorized)));
+        Assert.Equal("digest not sent, tablet refused", Of(new Storyworthtelling.Remarkable.RemarkableRefusedException(Storyworthtelling.Remarkable.RemarkableRefusal.OutOfMemory, 1)));
+        Assert.Equal("digest not sent, tablet unreachable", Of(new HttpRequestException("x")));
+        Assert.Equal("digest not sent, tablet unreachable", Of(new System.Net.WebException("x")));
+        Assert.Equal("digest not delivered, timed out", Of(new TaskCanceledException("x", new TimeoutException())));
+        Assert.All(new Exception[] { new HttpRequestException("x"), new TaskCanceledException("x", new TimeoutException()) },
+            failure => Assert.True(Constitution.Domain.Diagnostics.TrailLevel.IsProblem(Of(failure))));
+    }
+
     [Fact]
     public void EveryOutcomeHasValueFreeWords()
     {

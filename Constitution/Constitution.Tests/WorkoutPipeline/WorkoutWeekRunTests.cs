@@ -583,6 +583,19 @@ public sealed class WorkoutWeekRunTests : IDisposable
         Assert.Equal(report.Documents.Count, rig.Expected.Outstanding().Count);
     }
 
+    // "1 events failed" said nothing of why, so a dropped connection and a refused calendar read alike.
+    [Fact]
+    public async Task AnEventThatCouldNotBeWrittenLeavesItsCause()
+    {
+        rig.BothAreEstablished();
+        rig.Writer.FailingPeople.Add("Sam");
+        rig.Writer.FailsBecause = "A calendar couldn’t be reached.";
+
+        await rig.PlannedAsync();
+
+        Assert.Single(rig.Log.Phrases, phrase => phrase == "workout week events failed, unreachable");
+    }
+
     [Fact]
     public async Task TheLogTellsTheRunInWordsAndCounts()
     {
@@ -592,6 +605,6 @@ public sealed class WorkoutWeekRunTests : IDisposable
 
         Assert.Contains(rig.Log.Phrases, phrase => phrase.StartsWith("workout week planned, ", StringComparison.Ordinal));
         Assert.Equal(report.Documents.Count, rig.Log.Phrases.Count(phrase => phrase.StartsWith("workout document", StringComparison.Ordinal)));
-        Assert.Contains("workout plan: rules only (not configured)", rig.Log.Phrases);
+        Assert.Contains("workout plan: rules only (no author yet)", rig.Log.Phrases);
     }
 }

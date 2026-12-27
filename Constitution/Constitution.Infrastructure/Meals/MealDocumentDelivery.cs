@@ -1,3 +1,4 @@
+using System.Net;
 using Constitution.Domain.Delivery;
 using Constitution.Domain.Workouts.Pipeline;
 using Constitution.Infrastructure.Delivery;
@@ -87,7 +88,7 @@ public sealed class MealDocumentDelivery(DeliveryService delivery, IRemarkableCl
             var recent = await tablet.ListRecent();
             return (recent.Where(item => string.Equals(item.Title, name, StringComparison.OrdinalIgnoreCase)).ToList(), null);
         }
-        catch (HttpRequestException refused)
+        catch (Exception refused) when (refused is HttpRequestException or WebException)
         {
             return (null, refused);
         }
@@ -108,7 +109,7 @@ public sealed class MealDocumentDelivery(DeliveryService delivery, IRemarkableCl
 
             return null;
         }
-        catch (HttpRequestException refused)
+        catch (Exception refused) when (refused is HttpRequestException or WebException)
         {
             return refused;
         }
