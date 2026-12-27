@@ -56,6 +56,10 @@ public class NytRssClient : INytTopStoriesClient
         return string.Join(' ', words);
     }
 
+    /// <summary>A video's page has no article to print, so it is never one of the day's stories.</summary>
+    private static bool IsVideo(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.AbsolutePath.StartsWith("/video/", StringComparison.OrdinalIgnoreCase);
+
     private async Task<IReadOnlyList<TopStory>> Read(string feedUrl)
     {
         using var response = await httpClient.GetAsync(feedUrl);
@@ -84,7 +88,7 @@ public class NytRssClient : INytTopStoriesClient
 
         return document.Descendants("item")
             .Select(item => new { item, link = item.Element("link")?.Value.Trim() ?? string.Empty })
-            .Where(entry => entry.link.Length > 0)
+            .Where(entry => entry.link.Length > 0 && !IsVideo(entry.link))
             .Select(entry => new TopStory
             {
                 Title = entry.item.Element("title")?.Value.Trim() ?? string.Empty,
