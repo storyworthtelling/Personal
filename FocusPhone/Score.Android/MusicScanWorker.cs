@@ -49,7 +49,7 @@ public class MusicScanWorker : Worker
     public const string ProgressDone = "done";
     public const string ProgressTotal = "total";
 
-    // Comfortably under the ~10-minute ceiling a plain (non-expedited, non-foreground)
+    // From the start of the run, the Drive listing included. Comfortably under the ~10-minute ceiling a plain (non-expedited, non-foreground)
     // WorkManager job can generally count on before the system reclaims it, leaving
     // room for the in-flight batch and, on the run that finally drains the backlog,
     // the dedup pass after it.
@@ -155,6 +155,12 @@ public class MusicScanWorker : Worker
             // Stopped before our own budget check caught it (lost network, the system
             // reclaiming the window early). Retry, not Success, for the same reason as
             // above — this run may have made little or no progress.
+            return Result.InvokeRetry();
+        }
+        catch (Exception e) when (ScanBudget.IsWorthRetrying(e))
+        {
+            // The network went part-way, which the constraint can't promise against. What was read is kept.
+            HeadLog.Warn(Tag, $"Library scan stopped, will try again: {Storyworthtelling.Diagnostics.ExceptionShape.TypeChain(e)}");
             return Result.InvokeRetry();
         }
         catch (Exception e)
