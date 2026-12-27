@@ -27,6 +27,7 @@ public static class MusicSettingsStore
     private const string PlayingSideKey = "playingSide";
     private const string ChartPartKey = "chartPart";
     private const string TabletPartsKey = "tabletParts";
+    private const string OtherStreamingKey = "usesOtherStreaming";
 
     private static ISharedPreferences Preferences =>
         global::Android.App.Application.Context.GetSharedPreferences(PreferencesName, FileCreationMode.Private)!;
@@ -35,6 +36,13 @@ public static class MusicSettingsStore
     {
         get => Preferences.GetString(AccountKey, null);
         set => Preferences.Edit()!.PutString(AccountKey, value)!.Apply();
+    }
+
+    /// <summary>Whether streamed songs play with the other service (<see cref="StreamingService.Switch"/>). Off to start.</summary>
+    public static bool UsesOtherStreaming
+    {
+        get => Preferences.GetBoolean(OtherStreamingKey, false);
+        set => Preferences.Edit()!.PutBoolean(OtherStreamingKey, value)!.Apply();
     }
 
     public static string? MusicFolderId

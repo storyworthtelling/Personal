@@ -253,7 +253,7 @@ public sealed class DiscoverArea : ScoreArea
     {
         if (!StreamingService.Current.IsSignedIn(Host))
         {
-            return PaperUi.Secondary(Host, $"Sign in to {StreamingService.Current.Name} in Settings to search the music catalog.");
+            return PaperUi.Secondary(Host, $"{StreamingService.Current.FirstWords} in Settings to search the music catalog.");
         }
 
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };
@@ -649,7 +649,7 @@ public sealed class DiscoverArea : ScoreArea
     {
         if (!StreamingService.Current.IsSignedIn(Host))
         {
-            actionStatus = $"Sign in to {StreamingService.Current.Name} in Settings to add this.";
+            actionStatus = $"{StreamingService.Current.FirstWords} in Settings to add this.";
             Invalidate();
             return null;
         }

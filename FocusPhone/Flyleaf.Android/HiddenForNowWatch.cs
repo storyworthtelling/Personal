@@ -142,7 +142,7 @@ internal static class HiddenForNowWatch
             // The shelf's own arrival may not be in the record yet, so it's added.
             var moments = Moments(context, looked, nowMillis)
                 .Append(new ScreenMoment(ScreenMomentKind.Shown, now, context.PackageName!, ShelfScreen));
-            var closed = QuickClose.Find(moments, PartOf)
+            var closed = QuickClose.Find(moments, PartOf, QuickClose.Borrowed)
                 .Where(quick => HiddenForNow.MayHide(quick.Package, phoneAndText))
                 .ToList();
             if (closed.Count == 0)

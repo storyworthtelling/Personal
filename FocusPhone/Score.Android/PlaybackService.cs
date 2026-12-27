@@ -150,7 +150,17 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         // Best-effort, off the main thread, matching MusicLibrary.RestoreFolderFromVault: with nobody signed in this
         // quietly leaves streamMediaSession null, and the owner's files and podcasts play as they always did.
         browseTree = tree;
+        StreamingService.Changed += ChangeStream;
         EnsureStreamSession();
+    }
+
+    // Settings switched the service: the old one's player goes, and the next streaming start builds the new one's.
+    private void ChangeStream()
+    {
+        activeSessionId = DriveSessionId;
+        streamMediaSession?.Player?.Release();
+        streamMediaSession?.Release();
+        streamMediaSession = null;
     }
 
     /// <summary>
@@ -204,6 +214,11 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
             {
                 try
                 {
+                    if (service != StreamingService.Current)
+                    {
+                        return; // switched while this was building
+                    }
+
                     var sessionPlayer = new StreamSessionPlayer(Looper.MainLooper!, build());
                     streamMediaSession = new MediaLibrarySession.Builder(this, sessionPlayer, new LibraryCallback(tree))
                         .SetId(StreamSessionId)!
@@ -396,6 +411,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
 
     public override void OnDestroy()
     {
+        StreamingService.Changed -= ChangeStream;
         ScorePlayers.Detach(this);
         RecordCurrentPosition();
         if (handler is not null && recorder is not null)

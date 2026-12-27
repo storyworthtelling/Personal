@@ -21,7 +21,9 @@ public sealed class AppleMusicStreaming : StreamingService
 
     public override string SavedSongs => "savedAppleTracks"; // not copy: a preferences file
 
-    public override string? SavedSongsBefore => "savedTidalTracks"; // not copy: a preferences file
+    public override IReadOnlyList<string> SavedElsewhere => [YouTubeMusicStreaming.Saved, "savedTidalTracks"]; // not copy: preferences files
+
+    public override string MoveKey => "became"; // not copy: a preferences key
 
     public override bool IsSignedIn(Context context) => new AppleMusicStore(context).UserToken is not null;
 

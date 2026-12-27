@@ -86,4 +86,18 @@ public class QuickCloseTests
 
     [Fact]
     public void AnAppStillOpenIsNotClosed() => Assert.Empty(Closed((0, Shelf), (1, Bargain)));
+
+    // Score opens YouTube Music for a moment and comes back; twice in a day would otherwise suspend the music.
+    [Fact]
+    public void AnAppBorrowedForAMomentWasNeverClosed()
+    {
+        const string score = "com.storyworthtelling.focusphone.audio";
+        const string music = "com.google.android.apps.youtube.music";
+
+        Assert.Empty(QuickClose.Find([Shown(0, score), Shown(30, music), Shown(34, score)], _ => ScreenPart.Book, QuickClose.Borrowed));
+        Assert.Equal(music, Assert.Single(QuickClose.Find(
+            [Shown(0, Reader), Shown(30, music), Shown(34, Reader)], _ => ScreenPart.Book, QuickClose.Borrowed)).Package);
+    }
+
+    private static ScreenMoment Shown(double second, string package) => new(ScreenMomentKind.Shown, Start.AddSeconds(second), package);
 }

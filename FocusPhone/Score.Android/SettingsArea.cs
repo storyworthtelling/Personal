@@ -59,6 +59,12 @@ public sealed class SettingsArea : ScoreArea
             new(SettingsAnatomy.Connections, null, body =>
             {
                 body.AddView(AccountRow());
+                var (title, note, on) = StreamingService.Switch;
+                body.AddView(TickRow(title, note, on, picked =>
+                {
+                    StreamingService.TurnSwitch(picked);
+                    Invalidate();
+                }));
                 body.AddView(StreamingRow());
                 TabletPairingRows.AddTo(body, ChartSend.Pairing, Invalidate, PaperTheme.Dp(Host, DesignTokens.Space.X3));
             }),
@@ -168,7 +174,7 @@ public sealed class SettingsArea : ScoreArea
         var refused = health.Status == Storyworthtelling.Voice.Health.CredentialStatus.Failing;
         if (service.IsSignedIn(Host) && !refused)
         {
-            return Settled($"Signed in to {service.Name}", "Manage", Open);
+            return Settled(service.ReadyWords, "Manage", Open);
         }
 
         var column = new LinearLayout(Host) { Orientation = Orientation.Vertical };

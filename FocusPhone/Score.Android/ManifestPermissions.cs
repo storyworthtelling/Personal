@@ -25,6 +25,10 @@ using Android.App;
 // it downloads anything.
 [assembly: UsesPermission(Manifest.Permission.RequestInstallPackages)]
 
+// With streamed songs switched to YouTube Music, Score opens that app to start a run, sometimes from behind another screen,
+// and comes back over it. Android allows both only to an app that may display over others; Score draws nothing there.
+[assembly: UsesPermission(Manifest.Permission.SystemAlertWindow)]
+
 // Needed to launch / hand off to the YouTube Music app under Android 11+
 // package-visibility filtering. Sideloaded app, so QUERY_ALL_PACKAGES is fine.
 [assembly: UsesPermission(Manifest.Permission.QueryAllPackages)]

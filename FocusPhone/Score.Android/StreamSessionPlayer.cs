@@ -58,6 +58,7 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
 
     private readonly IStreamEngine engine;
     private IList<MediaItem> items = [];
+    private IReadOnlyList<StreamSong> songs = [];
     private int current;
     private bool playWhenReady;
     private bool ended;
@@ -86,6 +87,7 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
         engine.StateChanged += () => events.Post(InvalidateState);
         engine.PlaybackError += (failure, code) => events.Post(() => OnPlaybackError(failure, code));
         engine.PlayingChanged += playing => events.Post(() => OnPlayingChanged(playing));
+        engine.Moved += index => events.Post(() => OnMoved(index));
         Rehearse();
     }
 
@@ -230,6 +232,7 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
     {
         // Copied out of Java's list, which is only lent for this call.
         items = [.. mediaItems];
+        songs = [.. items.Select(item => new StreamSong(ProductId(item), item.MediaMetadata?.Title?.ToString() ?? string.Empty))];
         current = items.Count > 0 ? Math.Clamp(startIndex, 0, items.Count - 1) : 0;
         ended = false;
         playerError = null;
@@ -280,6 +283,7 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
     {
         playerError = null;
         loadedProductId = ProductId(activeItem);
+        engine.Queue(songs, current);
         engine.Load(loadedProductId);
     }
 
@@ -295,6 +299,21 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
             engine.Play();
             Watch();
         }
+    }
+
+    // The player is already on the next song: only Score's place in the queue has to follow.
+    private void OnMoved(int index)
+    {
+        if (index < 0 || index >= items.Count)
+        {
+            return;
+        }
+
+        current = index;
+        ended = false;
+        loadedProductId = ProductId(items[index]);
+        StopWatching();
+        InvalidateState();
     }
 
     private void OnTrackEnded(string? productId)
@@ -355,6 +374,7 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
             case StreamStartVerdict.NeverStarted:
                 HeadLog.Warn(LogTag, StreamStartLine.NeverStarted(engine.Service, engine.StateName));
                 watch = null;
+                engine.Pause(); // one that starts after all would play under the notice
                 Fail(StreamFailure.NeverStarted);
                 break;
             default:
