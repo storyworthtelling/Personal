@@ -83,26 +83,20 @@ internal static class Filing
     /// is already gone, or is on its way to being — so it goes back into the live cache as
     /// itself, and its tombstone is withdrawn so reconcile stops suppressing it.
     /// </summary>
-    public static TimelineItem? Unfile(Context context, string sourceId)
+    public static TimelineItem? Unfile(Context context, string sourceId) => Unfile(context, [sourceId]).FirstOrDefault();
+
+    /// <summary>The same for a whole correspondence, in one go: the undo's tap waits for it.</summary>
+    public static IReadOnlyList<TimelineItem> Unfile(Context context, IReadOnlyList<string> sourceIds)
     {
         using var database = TimelineDatabase.Open(context);
 
-        var archive = database.Filing.LoadArchive();
-        var item = archive.Unfile(sourceId);
-        if (item is null)
+        var items = database.Filing.Unfile(sourceIds, DateTimeOffset.UtcNow);
+        database.Cache.Upsert(items);
+        foreach (var item in items)
         {
-            return null;
+            database.Hidden.Unhide(item.Kind, item.SourceId);
+            MessagesDeleteBook.Withdraw(context, item.SourceId);
         }
-
-        database.Filing.RemoveGhost(sourceId, DateTimeOffset.UtcNow);
-
-        var tombstones = database.Filing.LoadTombstones();
-        tombstones.SourceConfirmed(sourceId);
-        database.Filing.SaveTombstones(tombstones);
-
-        database.Cache.Upsert([item]);
-        database.Hidden.Unhide(item.Kind, sourceId);
-        MessagesDeleteBook.Withdraw(context, sourceId);
-        return item;
+        return items;
     }
 }

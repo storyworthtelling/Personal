@@ -13,6 +13,15 @@ public interface ITouchSink
 {
 }
 
+/// <summary>
+/// A view that says what the tap log calls it, because its own words may hold a person's name or number: the dog-ear, whose
+/// words are its message, and a card's row for a contact. Null leaves it named as any other control.
+/// </summary>
+public interface ITapNamed
+{
+    string? TapName { get; }
+}
+
 /// <summary>A frame that is a touch sink: the action card's haze, whose own click dismisses the card.</summary>
 public sealed class TouchSinkFrame(Context context) : FrameLayout(context), ITouchSink;
 

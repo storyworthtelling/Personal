@@ -217,8 +217,7 @@ public static class PostSync
             return;
         }
 
-        var archive = database.Filing.LoadArchive();
-        var byId = archive.All.ToDictionary(ghost => ghost.Item.SourceId, ghost => ghost.Item);
+        var byId = database.Filing.LoadGhosts(owed).ToDictionary(ghost => ghost.Item.SourceId, ghost => ghost.Item);
 
         foreach (var sourceId in owed)
         {

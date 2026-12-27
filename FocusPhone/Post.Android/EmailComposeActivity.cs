@@ -298,7 +298,7 @@ public class EmailComposeActivity : Activity
             return false;
         }
         ActionCard.Show(this, host, NewLetter.Whom, null,
-            [.. matches.Select(match => new CardAction($"{match.Name} · {match.Email}", () => Take(match.Email)))]);
+            [.. matches.Select(match => new CardAction($"{match.Name} · {match.Email}", () => Take(match.Email), Personal: true))]);
         return true;
     }
 
