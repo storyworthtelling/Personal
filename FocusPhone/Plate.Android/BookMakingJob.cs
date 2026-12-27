@@ -34,11 +34,12 @@ internal static class BookMakingJob
     private const int AskQuality = 85;
     private const int BookQuality = 82;
     private const int CoverSide = 1400;
+    private static readonly TimeSpan WorthSaying = TimeSpan.FromSeconds(3);
 
     private static readonly SemaphoreSlim One = new(1, 1);
     private static readonly System.Threading.Lock Gate = new();
     private static readonly Dictionary<string, MakingNews> Latest = [];
-    private static (string Book, IReadOnlyList<HeldPage> Of, IReadOnlyList<ReadPage> Pages)? read;
+    private static (string Book, BookMemory Memory)? last;
 
     /// <summary>Something has changed. Told off the UI thread.</summary>
     public static Action<MakingNews>? News { get; set; }
@@ -73,33 +74,44 @@ internal static class BookMakingJob
     }
 
     /// <summary>The book as its pages stand, put together. Slow, so never on the UI thread.</summary>
-    public static BookDraft? Draft(string book, bool asItIs = false) =>
-        BookStore.Shared.Find(book) is { } held ? BookDraft.Of([.. held.Pages.Select(page => page.Id)], Pages(held), BookStore.Shared.Making(book), asItIs) : null;
+    public static BookDraft? Draft(string book)
+    {
+        if (BookStore.Shared.Find(book) is not { } held)
+        {
+            return null;
+        }
+        var took = Stopwatch.StartNew();
+        var draft = BookDraft.Of([.. held.Pages.Select(page => page.Id)], Pages(held), BookStore.Shared.Making(book), MemoryOf(book));
+        if (took.Elapsed > WorthSaying)
+        {
+            HeadLog.Info("Plate", PlateLogLines.BookTogether(draft.Pages.Count, draft.Doubts.Count, System.Environment.WorkingSet, took.Elapsed));
+        }
+        return draft;
+    }
 
-    private static IReadOnlyList<ReadPage> Pages(HeldBook book)
+    // A whole Bible is too much to hold, so a page is read from its file each time it is wanted.
+    private static PagesAsAsked Pages(HeldBook book) => new(book.Pages.Count, at =>
+    {
+        var file = BookStore.Reading(book.Id, book.Pages[at].Id);
+        if (File.Exists(file) && HeldBookCodec.ReadPage(File.ReadAllText(file)) is { } reading)
+        {
+            return reading;
+        }
+        HeadLog.Warn("Plate", "BOOK a page’s reading is lost; it is asked about like a page with nothing on it");
+        return new ReadPage(1, 1, []);
+    });
+
+    // Only the last book's is kept.
+    private static BookMemory MemoryOf(string book)
     {
         lock (Gate)
         {
-            if (read is { } held && held.Book == book.Id && ReferenceEquals(held.Of, book.Pages))
+            if (last is not { } held || held.Book != book)
             {
-                return held.Pages;
+                last = held = (book, new BookMemory());
             }
+            return held.Memory;
         }
-        var pages = book.Pages.Select(page =>
-        {
-            var file = BookStore.Reading(book.Id, page.Id);
-            if (File.Exists(file) && HeldBookCodec.ReadPage(File.ReadAllText(file)) is { } reading)
-            {
-                return reading;
-            }
-            HeadLog.Warn("Plate", "BOOK a page’s reading is lost; it is asked about like a page with nothing on it");
-            return new ReadPage(1, 1, []);
-        }).ToList();
-        lock (Gate)
-        {
-            read = (book.Id, book.Pages, pages);
-        }
-        return pages;
     }
 
     /// <summary>Makes the book, or goes on from wherever it stopped.</summary>
@@ -163,7 +175,7 @@ internal static class BookMakingJob
             var settler = new BookSettler(HeadHttp.WithTimeout(TimeSpan.FromMinutes(4)), options, HeadCredentialHealth.Store(), said => HeadLog.Warn("Plate", said));
             var run = await settler.RunAsync(draft.Ids, Pages(BookStore.Shared.Find(book)!), BookStore.Shared.Making(book),
                 place => Cut(BookStore.Photo(book, draft.Ids[place.Page]), place.Strip, LongSide, AskQuality) ?? throw new IOException("A page’s photo can’t be opened."),
-                making => BookStore.Shared.ChangeMaking(book, held => held with { Fixes = making.Fixes, Asked = making.Asked }), CancellationToken.None);
+                making => BookStore.Shared.ChangeMaking(book, held => held with { Fixes = making.Fixes, Asked = making.Asked }), CancellationToken.None, MemoryOf(book));
             outcome = run.Outcome;
             HeadLog.Info("Plate", PlateLogLines.BookSettled($"{run.Outcome}", run.Doubts, run.Left, run.Requests, run.TokensRead, run.TokensWritten, took.Elapsed));
             draft = Draft(book);
@@ -188,22 +200,24 @@ internal static class BookMakingJob
     {
         var took = Stopwatch.StartNew();
         var held = BookStore.Shared.Find(book) ?? throw new IOException("The book is gone.");
-        var draft = Draft(book, asItIs: true)!;
+        var draft = Draft(book) ?? throw new IOException("The book is gone.");
         var card = held.Card;
         var cover = File.Exists(BookStore.Cover(book)) ? Cut(BookStore.Cover(book), null, CoverSide, BookQuality) : null;
         var pictures = 0;
-        var epub = EpubWriter.Write(draft.Book,
-            new EpubDetails(EpubDetails.IdOf(book), card.Title.Length > 0 ? card.Title : "A scanned book", card.Author, new DateTimeOffset(held.StartedAt), "en",
-                card.Series.Length > 0 ? card.Series : null, card.Volume, cover),
-            place =>
-            {
-                pictures++;
-                return Cut(BookStore.Photo(book, draft.Ids[place.Page]), place.Box, LongSide, BookQuality);
-            });
         var fresh = BookStore.Epub(book) + ".new";
-        File.WriteAllBytes(fresh, epub);
+        using (var to = File.Create(fresh))
+        {
+            EpubWriter.Write(to, draft.Chapters(asItIs: true), new EpubDetails(EpubDetails.IdOf(book), card.Title.Length > 0 ? card.Title : "A scanned book", card.Author, new DateTimeOffset(held.StartedAt), "en",
+                    card.Series.Length > 0 ? card.Series : null, card.Volume, cover),
+                place =>
+                {
+                    pictures++;
+                    return Cut(BookStore.Photo(book, draft.Ids[place.Page]), place.Box, LongSide, BookQuality);
+                });
+        }
+        var bytes = new FileInfo(fresh).Length;
         File.Move(fresh, BookStore.Epub(book), overwrite: true);
-        HeadLog.Info("Plate", PlateLogLines.BookMade(draft.Pages.Count, draft.Book.Chapters.Count, draft.Book.Chapters.Sum(chapter => chapter.Notes.Count), pictures, draft.ToCheck.Count, epub.Length, took.Elapsed));
+        HeadLog.Info("Plate", PlateLogLines.BookMade(draft.Pages.Count, draft.Contents.Chapters, draft.Contents.Footnotes + draft.Contents.Endnotes, pictures, draft.ToCheck.Count, bytes, took.Elapsed));
     }
 
     private static async Task SendAsync(string book, VoiceGoogleAccount account)
@@ -262,7 +276,7 @@ internal static class BookMakingJob
         }
         lock (Gate)
         {
-            read = null;
+            last = null;
         }
         HeadLog.Info("Plate", "BOOK in the Library; its page photos are gone");
         Tell(new MakingNews(book, null, Landed: new LandedBook(id, held.Card, held.Pages.Count, epub, cover, DateTime.Now, shelves)));

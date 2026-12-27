@@ -18,8 +18,8 @@ public sealed class BookDraftTests
         return [.. pages.Select(page => page.Page()), plain.Folio(90).Page(), plain.Folio(91).Page()];
     }
 
-    private static BookDraft Draft(List<ReadPage> pages, BookMaking? making = null, bool asItIs = false) =>
-        BookDraft.Of([.. pages.Select((_, i) => $"p{i}")], pages, making ?? BookMaking.Fresh, asItIs);
+    private static BookDraft Draft(List<ReadPage> pages, BookMaking? making = null, BookMemory? memory = null) =>
+        BookDraft.Of([.. pages.Select((_, i) => $"p{i}")], pages, making ?? BookMaking.Fresh, memory);
 
     // Asks about everything in doubt, with this one reply.
     private static BookDraft Answered(List<ReadPage> pages, string reply, bool last = true)
@@ -29,7 +29,7 @@ public sealed class BookDraftTests
         return Draft(pages, BookMaking.Fresh.With(BookAsks.Read(reply, ask, draft.Ids, draft.Pages, last)!));
     }
 
-    private static string TextOf(BookDraft draft) => string.Join('\n', draft.Book.Chapters.SelectMany(chapter => chapter.Blocks).Select(block => block.Text));
+    private static string TextOf(BookDraft draft) => string.Join('\n', draft.Chapters(asItIs: false).SelectMany(chapter => chapter.Blocks).Select(block => block.Text));
 
     [Fact]
     public void AWordClaudeReadsGoesIntoTheText()
@@ -88,7 +88,7 @@ public sealed class BookDraftTests
         var draft = Answered(pages, """{"answers": [{"n": 1, "after": "of the net loft,", "mark": "1"}]}""");
 
         Assert.Empty(draft.Doubts);
-        var chapter = draft.Book.Chapters[0];
+        var chapter = draft.Chapters(asItIs: false).First();
         var cited = chapter.Blocks.Single(block => block.Pieces.Any(piece => piece.Kind == PieceOfText.Note));
         Assert.EndsWith("of the net loft,", cited.Pieces[0].Value);
         Assert.Equal("The log of the harbor master gives the third of January.", Assert.Single(chapter.Notes).Text);
@@ -128,7 +128,7 @@ public sealed class BookDraftTests
     {
         var pages = Among(Headed().Paragraph(Harbor.Replace("own ideas", "¿owm ¿idcas"), 0).Paragraph(Boats), new Typesetter());
 
-        var blocks = Draft(pages, asItIs: true).Book.Chapters[0].Blocks;
+        var blocks = Draft(pages).Chapters(asItIs: true).First().Blocks;
 
         var cut = Assert.Single(blocks[0].Pieces, piece => piece.Kind == PieceOfText.Cut);
         Assert.Equal(("owm idcas.", 0), (cut.Value, cut.Place!.Value.Page));
@@ -158,6 +158,22 @@ public sealed class BookDraftTests
         Assert.Equal(making.Fixes, read.Fixes);
         Assert.Equal((2, true), (read.Asked["p1/x"], read.Made));
         Assert.Empty(BookMaking.Read("{ not json").Fixes);
+    }
+
+    [Fact]
+    public void ABookPutTogetherAgainSaysWhatItWouldHaveSaidAfresh()
+    {
+        var pages = Among(Headed().Paragraph(Harbor.Replace("ideas", "¿idcas").Replace("year", "¿ycat"), 0).Paragraph(Boats));
+        var memory = new BookMemory();
+        var before = Draft(pages, memory: memory);
+        var making = BookMaking.Fresh.With([new PageFix("p0", FixKind.Word, before.Doubts[0].Where, "year")]);
+
+        var (again, afresh) = (Draft(pages, making, memory), Draft(pages, making));
+
+        Assert.Equal((2, 1), (before.Doubts.Count, again.Doubts.Count));
+        Assert.Equal(afresh.Doubts.Select(afresh.KeyOf), again.Doubts.Select(again.KeyOf));
+        Assert.Equal(afresh.Contents, again.Contents);
+        Assert.Equal(TextOf(afresh), TextOf(again));
     }
 
     [Fact]

@@ -197,7 +197,7 @@ internal sealed partial record BibleZones(
             return (lines, []);
         }
         var middle = (lines.Min(line => line.Foot) + lines.Max(line => line.Foot)) / 2;
-        var words = lines.SelectMany((line, i) => line.Words.Select(word => (Line: i, word.Box, Up: line.Foot - middle))).ToList();
+        var words = lines.SelectMany((line, i) => line.Words.Select(word => (Line: i, word.Box, Up: line.Foot - middle))).ToArray();
         var (least, most) = (words.Min(word => word.Box.Left), words.Max(word => word.Box.Right));
         (int Score, double At, double Lean, bool After)? best = null;
         foreach (var after in new[] { false, true })
@@ -207,8 +207,16 @@ internal sealed partial record BibleZones(
                 for (var into = width * 0.03; into < width * ReferenceWidth; into += body * 0.25)
                 {
                     var at = after ? most - into : least + into;
-                    var crossing = words.Count(word => word.Box.Left < at + lean * word.Up - body * 0.1 && word.Box.Right > at + lean * word.Up + body * 0.1);
                     // Most places cut through the text, which is quickly seen.
+                    var crossing = 0;
+                    foreach (ref readonly var word in words.AsSpan())
+                    {
+                        var here = at + lean * word.Up;
+                        if (word.Box.Left < here - body * 0.1 && word.Box.Right > here + body * 0.1 && ++crossing > lines.Count * MayCross)
+                        {
+                            break;
+                        }
+                    }
                     if (crossing > lines.Count * MayCross)
                     {
                         continue;

@@ -36,11 +36,13 @@ public sealed class BookSettler(HttpClient httpClient, IOptions<VoiceOptions> op
 
     /// <param name="read">The pages as the phone read them.</param>
     /// <param name="picture">Cuts what a request needs to see out of a page, as a JPEG.</param>
+    /// <param name="memory">What earlier drafts of this book found.</param>
     /// <param name="keep">Keeps the answers so far, so a run cut short is never paid for twice.</param>
     public async Task<SettleRun> RunAsync(
-        IReadOnlyList<string> ids, IReadOnlyList<ReadPage> read, BookMaking making, Func<AskPicture, byte[]> picture, Action<BookMaking> keep, CancellationToken cancellationToken)
+        IReadOnlyList<string> ids, IReadOnlyList<ReadPage> read, BookMaking making, Func<AskPicture, byte[]> picture, Action<BookMaking> keep, CancellationToken cancellationToken, BookMemory? memory = null)
     {
-        var draft = BookDraft.Of(ids, read, making);
+        memory ??= new BookMemory();
+        var draft = BookDraft.Of(ids, read, making, memory);
         var doubts = draft.Doubts.Count;
         if (draft.NotAsked(BookAsks.Models).Count == 0)
         {
@@ -86,7 +88,7 @@ public sealed class BookSettler(HttpClient httpClient, IOptions<VoiceOptions> op
                     log?.Invoke(ClaudeCallLine.Failed("book-doubts", e));
                 }
             });
-            draft = BookDraft.Of(ids, read, making);
+            draft = BookDraft.Of(ids, read, making, memory);
         }
         return new SettleRun(outcome, doubts, draft.Doubts.Count, requests, tokensRead, tokensWritten);
     }

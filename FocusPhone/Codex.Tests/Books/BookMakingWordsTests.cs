@@ -8,7 +8,7 @@ public sealed class BookMakingWordsTests
     private static readonly Box Somewhere = new(100, 200, 180, 220);
 
     private static BookDraft Draft(int pages, params PageDoubt[] doubts) => new([.. Enumerable.Range(0, pages).Select(i => $"p{i}")],
-        [.. Enumerable.Range(0, pages).Select(_ => new ReadPage(1000, 1500, []))], new ScannedBook([], doubts), BookMaking.Fresh);
+        [.. Enumerable.Range(0, pages).Select(_ => new ReadPage(1000, 1500, []))], new BookContents(), doubts, BookMaking.Fresh);
 
     private static PageDoubt Word(int page) => new(page, DoubtKind.Word, "idcas.", "had his own idcas.", Somewhere, [page]);
 
@@ -45,9 +45,9 @@ public sealed class BookMakingWordsTests
         var picture = new BookBlock(BlockKind.Picture, [], 0, Somewhere);
         var book = new ScannedBook([new BookChapter("1", "The Long Freeze", [picture], [note, note with { Id = "n2" }]), new BookChapter("2", "The Thaw", [picture], [])], []);
 
-        Assert.Equal(["2 chapters", "2 footnotes, no endnotes", "2 pictures"], BookMakingWords.Contents(book));
+        Assert.Equal(["2 chapters", "2 footnotes, no endnotes", "2 pictures"], BookMakingWords.Contents(BookContents.Of(book)));
         var bible = new BookChapter("", "Amos 1", [], [note with { Id = "b0n1" }]) { Scripture = new ScriptureChapter(29, 1, [], [new StudyNote("1:3", 3, []), new StudyNote("1:4", 4, [])], []) };
-        Assert.Equal(["1 chapter", "1 footnote, no endnotes", "2 study notes"], BookMakingWords.Contents(new ScannedBook([bible with { Blocks = [picture with { Kind = BlockKind.Paragraph }] }], [])));
-        Assert.Equal(["No notes"], BookMakingWords.Contents(new ScannedBook([], [])));
+        Assert.Equal(["1 chapter", "1 footnote, no endnotes", "2 study notes"], BookMakingWords.Contents(BookContents.Of(new ScannedBook([bible with { Blocks = [picture with { Kind = BlockKind.Paragraph }] }], []))));
+        Assert.Equal(["No notes"], BookMakingWords.Contents(BookContents.Of(new ScannedBook([], []))));
     }
 }

@@ -29,14 +29,22 @@ public static class EpubWriter
     public static byte[] Write(ScannedBook book, EpubDetails details, Func<PagePlace, byte[]?>? picture = null)
     {
         using var stream = new MemoryStream();
-        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        Write(stream, book.Chapters, details, picture);
+        return stream.ToArray();
+    }
+
+    /// <summary>Binds a book as its chapters come, holding one at a time.</summary>
+    /// <param name="to">Somewhere that can be written out of order, such as a file. It is left open.</param>
+    public static void Write(Stream to, IEnumerable<BookChapter> book, EpubDetails details, Func<PagePlace, byte[]?>? picture = null)
+    {
+        using (var zip = new ZipArchive(to, ZipArchiveMode.Create, leaveOpen: true))
         {
             void Add(string name, byte[] content, CompressionLevel level = CompressionLevel.Optimal)
             {
                 var entry = zip.CreateEntry(name, level);
                 entry.LastWriteTime = Stamp;
-                using var to = entry.Open();
-                to.Write(content);
+                using var inside = entry.Open();
+                inside.Write(content);
             }
             void AddText(string name, string content) => Add(name, Encoding.UTF8.GetBytes(content));
 
@@ -48,11 +56,12 @@ public static class EpubWriter
                 """);
             AddText($"{Folder}style.css", Style);
 
-            var chapters = Files(book.Chapters.Where(chapter => chapter.Name.Length > 0 || chapter.Blocks.Count > 0))
-                .Select(held => (held.Chapter, held.File, Name: held.Chapter.Name.Length > 0 ? held.Chapter.Name : details.Title)).ToList();
+            var chapters = new List<(string Group, string File, string Name)>();
             var images = new List<string>();
-            foreach (var (chapter, file, name) in chapters)
+            foreach (var (chapter, file) in Files(book.Where(chapter => chapter.Name.Length > 0 || chapter.Blocks.Count > 0)))
             {
+                var name = chapter.Name.Length > 0 ? chapter.Name : details.Title;
+                chapters.Add((chapter.Group, file, name));
                 var body = new ChapterPage(chapter, place =>
                 {
                     if (picture?.Invoke(place) is not { Length: > 0 } content)
@@ -79,7 +88,6 @@ public static class EpubWriter
             AddText($"{Folder}toc.ncx", Ncx(details, entries));
             AddText($"{Folder}content.opf", Package(details, chapters.Select(chapter => chapter.File).ToList(), images));
         }
-        return stream.ToArray();
     }
 
     // A chapter of the Bible is always in a file of the same name, so a link from outside still finds it when the book is
@@ -101,13 +109,13 @@ public static class EpubWriter
     /// <param name="Within">The chapters of a book of the Bible, under its name.</param>
     private sealed record Entry(string File, string Name, IReadOnlyList<Entry> Within);
 
-    private static List<Entry> Contents(IReadOnlyList<(BookChapter Chapter, string File, string Name)> chapters)
+    private static List<Entry> Contents(IReadOnlyList<(string Group, string File, string Name)> chapters)
     {
         var entries = new List<Entry>();
         for (var i = 0; i < chapters.Count;)
         {
-            var group = chapters[i].Chapter.Group;
-            var held = chapters.Skip(i).TakeWhile((chapter, at) => at == 0 || (group.Length > 0 && chapter.Chapter.Group == group)).Select(chapter => new Entry(chapter.File, chapter.Name, [])).ToList();
+            var group = chapters[i].Group;
+            var held = chapters.Skip(i).TakeWhile((chapter, at) => at == 0 || (group.Length > 0 && chapter.Group == group)).Select(chapter => new Entry(chapter.File, chapter.Name, [])).ToList();
             entries.Add(group.Length > 0 ? new Entry(held[0].File, group, held) : held[0]);
             i += held.Count;
         }

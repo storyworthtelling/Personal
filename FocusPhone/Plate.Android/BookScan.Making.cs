@@ -201,7 +201,7 @@ internal sealed partial class BookScan
         var words = new LinearLayout(host) { Orientation = Orientation.Vertical };
         words.AddView(PaperUi.Heading(host, book.Card.Title.Length > 0 ? book.Card.Title : "A new book"));
         words.AddView(PaperUi.Secondary(host, $"{Quantities.Count(book.Pages.Count, "page")}, read on this phone"));
-        foreach (var said in draft is null ? [] : BookMakingWords.Contents(draft.Book))
+        foreach (var said in draft is null ? [] : BookMakingWords.Contents(draft.Contents))
         {
             words.AddView(PaperUi.Body(host, said));
         }

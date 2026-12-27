@@ -187,6 +187,40 @@ public sealed class BibleMakerTests
         Assert.Equal(["2", "3", "4", "5"], Verses(book.Chapters[3]));
     }
 
+    private static ReadPage Amos(int from)
+    {
+        var page = Page($"AMOS 1:{from}");
+        Left(page).Paragraph($"^{from}^So he went down to the shore and spoke there. ^{from + 1}^And they heard him there, and some of them wrote ¿zzq down. ^{from + 2}^Nobody else came.", 24, Body);
+        return page.Page();
+    }
+
+    [Fact]
+    public void OnlyTheBookThatWasPutRightIsMadeAgain()
+    {
+        ReadPage[] pages = [Lamps(), Shore(), Shore(14), Amos(3), Amos(6)];
+        var asked = new List<int>();
+        var read = new PagesAsAsked(pages.Length, i => { asked.Add(i); return pages[i]; });
+        string[] ids = ["a", "b", "c", "d", "e"];
+        var memory = new BookMemory();
+        var before = BookDraft.Of(ids, read, BookMaking.Fresh, memory);
+        Assert.Equal([3, 4], before.Doubts.Select(doubt => doubt.Page));
+
+        asked.Clear();
+        var again = BookDraft.Of(ids, read, BookMaking.Fresh.With([new PageFix("d", FixKind.Word, before.Doubts[0].Where, "it")]), memory);
+
+        Assert.Equal([4], again.Doubts.Select(doubt => doubt.Page));
+        Assert.Equal([3, 3, 4], asked);
+        asked.Clear();
+        Assert.Equal("1 Kings 17", again.Chapters(asItIs: false).First().Name);
+        Assert.Equal([0, 1, 2], asked);
+        Assert.Equal(["1 Kings 17", "1 Kings 18", "Amos 1"], again.Chapters(asItIs: false).Select(chapter => chapter.Name));
+
+        // One the owner let be changes nothing in the text.
+        asked.Clear();
+        Assert.Empty(BookDraft.Of(ids, read, again.Making.With([new PageFix("e", FixKind.LetBe, again.Doubts[0].Where, $"{DoubtKind.Word}")]), memory).Doubts);
+        Assert.Empty(asked);
+    }
+
     [Fact]
     public void ACommentaryIsNotTakenForABible()
     {

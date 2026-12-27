@@ -17,28 +17,32 @@ public readonly record struct BibleHead(int Book, int? Chapter, int? Verse)
         {
             return null;
         }
+        var folded = words.Select(Phrase.Folded).ToList();
+        var introduces = false;
         for (var at = 0; at < words.Count; at++)
         {
-            for (var book = 0; book < BibleCanon.Books.Count; book++)
+            foreach (var (book, parts) in Names)
             {
-                if (NameLength(words, at, book) is not { } length)
+                if (IsAt(words, folded, at, parts))
                 {
-                    continue;
+                    return Placed(book, words.Skip(at + parts.Length).ToList(), introduces);
                 }
-                // Only a page number, or a word saying what it introduces, stands before a book's name.
-                var before = words.Take(at).ToList();
-                if (before.Any(word => Number(word) is null && !IsLeading(word)))
+            }
+            // Only a page number, or a word saying what it introduces, stands before a book's name.
+            if (Number(words[at]) is null)
+            {
+                if (!IsLeading(folded[at]))
                 {
                     return null;
                 }
-                return Placed(book, words.Skip(at + length).ToList(), before.Exists(word => Number(word) is null));
+                introduces = true;
             }
         }
         return null;
     }
 
-    private static bool IsLeading(string word) =>
-        Phrase.Folded(word) is "introduction" or "intro" or "to" or "the" or "book" or "of" or "" or "gospel" or "according" or "letter" or "epistle"; // not copy: words read off a page
+    private static bool IsLeading(string folded) =>
+        folded is "introduction" or "intro" or "to" or "the" or "book" or "of" or "" or "gospel" or "according" or "letter" or "epistle"; // not copy: words read off a page
 
     private static BibleHead? Placed(int book, List<string> after, bool introduces)
     {
@@ -66,46 +70,34 @@ public readonly record struct BibleHead(int Book, int? Chapter, int? Verse)
         return BibleCanon.Has(book, first, second ?? 1) ? new BibleHead(book, first, second) : null;
     }
 
-    // How many words the book's name takes up here, or null when it isn't here.
-    private static int? NameLength(List<string> words, int at, int book)
-    {
-        foreach (var name in Names(BibleCanon.Books[book].Name))
-        {
-            var parts = name.Split(' ');
-            if (at + parts.Length > words.Count)
-            {
-                continue;
-            }
-            var same = true;
-            for (var i = 0; same && i < parts.Length; i++)
-            {
-                same = char.IsDigit(parts[i][0]) ? Number(words[at + i]) == parts[i][0] - '0' || words[at + i] == new string('I', parts[i][0] - '0') : Alike(words[at + i], parts[i]);
-            }
-            if (same)
-            {
-                return parts.Length;
-            }
-        }
-        return null;
-    }
-
-    private static IEnumerable<string> Names(string name) => name switch
+    // Every name a book goes by, in the order of the books, word by word and folded.
+    private static readonly List<(int Book, string[] Parts)> Names = BibleCanon.Books.SelectMany((book, i) => (book.Name switch
     {
         "Psalms" => ["Psalms", "Psalm"], // not copy: names read off a page
         "Song of Solomon" => ["Song of Solomon", "Song of Songs"], // not copy: names read off a page
-        _ => [name],
-    };
+        var name => (string[])[name],
+    }).Select(name => (i, name.Split(' ').Select(Phrase.Folded).ToArray()))).ToList();
+
+    private static bool IsAt(List<string> words, List<string> folded, int at, string[] name)
+    {
+        if (at + name.Length > words.Count)
+        {
+            return false;
+        }
+        for (var i = 0; i < name.Length; i++)
+        {
+            var part = name[i];
+            if (!(char.IsDigit(part[0]) ? Number(words[at + i]) == part[0] - '0' || words[at + i] == new string('I', part[0] - '0') : Alike(folded[at + i], part)))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 
     // A long name can lose a letter in the reading; a short one is too easily another.
-    private static bool Alike(string word, string name)
-    {
-        var (read, wanted) = (Phrase.Folded(word), Phrase.Folded(name));
-        if (read == wanted)
-        {
-            return true;
-        }
-        return wanted.Length >= LongEnoughToMisread && Math.Abs(read.Length - wanted.Length) <= 1 && BookAsks.Apart(read, wanted) <= 1;
-    }
+    private static bool Alike(string read, string wanted) =>
+        read == wanted || (wanted.Length >= LongEnoughToMisread && Math.Abs(read.Length - wanted.Length) <= 1 && BookAsks.Apart(read, wanted) <= 1);
 
     /// <summary>A number as the reader may give it, with an l or an I for a 1 and an O for a 0.</summary>
     internal static int? Number(string text)
