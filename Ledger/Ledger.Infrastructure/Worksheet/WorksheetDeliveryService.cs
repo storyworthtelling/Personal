@@ -24,6 +24,11 @@ namespace Index.Infrastructure.Worksheet;
 /// </summary>
 public sealed class WorksheetDeliveryService
 {
+    // One cycle at a time in the process, whoever built the service. Android can stop a run and start another while the
+    // first goes on; without this both find the month owed and both send the sheet. The second waits, then asks again
+    // what is due.
+    private static readonly SemaphoreSlim OneAtATime = new(1, 1);
+
     private readonly BudgetService budget;
     private readonly WorksheetPlanBuilder planBuilder;
     private readonly WorksheetReadBackService readBack;
@@ -70,6 +75,19 @@ public sealed class WorksheetDeliveryService
     /// the morning of the read.</para>
     /// </summary>
     public async Task<WorksheetDeliveryResult> RunCycleAsync(CancellationToken cancellationToken)
+    {
+        await OneAtATime.WaitAsync(cancellationToken);
+        try
+        {
+            return await RunAsync(cancellationToken);
+        }
+        finally
+        {
+            OneAtATime.Release();
+        }
+    }
+
+    private async Task<WorksheetDeliveryResult> RunAsync(CancellationToken cancellationToken)
     {
         await RunFollowUpCycleAsync(cancellationToken);
 
