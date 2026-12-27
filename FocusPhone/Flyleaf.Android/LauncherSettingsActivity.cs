@@ -482,12 +482,11 @@ public class LauncherSettingsActivity : Activity
     private void RenderUpdates()
     {
         var card = StartGroup();
-        // The row itself changes label and stops accepting taps while a check is running — the caption
-        // below updates too, but that alone read as "nothing happening" since it's easy to miss below
-        // an unchanged-looking button.
+        // While a check is running the row is a status line, not a row that leads somewhere: no chevron and no tap. The
+        // caption below updates too, but that alone read as "nothing happening" below an unchanged-looking button.
         if (checkingGitHub)
         {
-            AddNavRow(card, "Checking…", null, () => { });
+            BeginRow(card).AddView(PaperUi.StatusLine(this, "Checking…"), MatchWrap());
         }
         else
         {
