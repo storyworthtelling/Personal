@@ -14,6 +14,22 @@ public class FridayPicksScheduleTests
         Assert.False(FridayPicksSchedule.IsDue(Day(4), lastGenerated: null)); // Monday
     }
 
+    // The phone was offline on Friday evening, and the pile was never asked for again until the next one.
+    [Theory]
+    [InlineData(9)]  // Saturday
+    [InlineData(10)] // Sunday
+    [InlineData(11)] // Monday
+    [InlineData(14)] // Thursday
+    public void AMissedFriday_IsStillOwedAfterwards(int day) =>
+        Assert.True(FridayPicksSchedule.IsDue(Day(day), lastGenerated: Day(1)));
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(4)]
+    [InlineData(7)]
+    public void AFridayThatLanded_OwesNothingUntilTheNext(int day) =>
+        Assert.False(FridayPicksSchedule.IsDue(Day(day), lastGenerated: Day(1)));
+
     [Fact]
     public void Friday_NeverGenerated_IsDue()
     {
