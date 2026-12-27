@@ -22,6 +22,7 @@ public class FridayPicksStore
     private const string VetoedKey = "vetoed";
     private const string HistoryKey = "history";
     private const string HeldKey = "held";
+    private const string AnsweredKey = "answeredUtc";
 
     private static readonly JsonSerializerOptions SerializerOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -37,6 +38,20 @@ public class FridayPicksStore
             var ticks = preferences.GetLong(GeneratedKey, 0);
             return ticks == 0 ? null : new DateTimeOffset(ticks, TimeSpan.Zero);
         }
+    }
+
+    /// <summary>
+    /// When the week was last settled: a crate saved, or an answer with nothing new in it, which leaves the old crate up. A
+    /// week that was answered isn't owed (<see cref="FridayPicksSchedule"/>), or an empty one would be asked for every day.
+    /// </summary>
+    public DateTimeOffset? AnsweredUtc
+    {
+        get
+        {
+            var ticks = Math.Max(preferences.GetLong(AnsweredKey, 0), preferences.GetLong(GeneratedKey, 0));
+            return ticks == 0 ? null : new DateTimeOffset(ticks, TimeSpan.Zero);
+        }
+        set => preferences.Edit()!.PutLong(AnsweredKey, value?.UtcTicks ?? 0)!.Apply();
     }
 
     /// <summary>

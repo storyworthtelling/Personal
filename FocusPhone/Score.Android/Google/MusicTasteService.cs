@@ -137,9 +137,10 @@ public sealed class MusicTasteService
 
     /// <summary>
     /// The week's crate: records the owner does <b>not</b> have, named, for the worker
-    /// to persist. <paramref name="owned"/> is taste evidence and an exclusion list.
+    /// to persist. <paramref name="owned"/> is taste evidence and an exclusion list. Null when it couldn't be asked,
+    /// which is worth another try; empty when there was nothing to recommend, which isn't.
     /// </summary>
-    public async Task<IReadOnlyList<Recommendation>> WeeklyDiscoveriesAsync(
+    public async Task<IReadOnlyList<Recommendation>?> WeeklyDiscoveriesAsync(
         IReadOnlyList<Track> owned, int music, int podcasts, string? note,
         IReadOnlyList<string> subscribedShows, CrateHistory recent, DateOnly today, CancellationToken cancellationToken)
     {
@@ -159,7 +160,7 @@ public sealed class MusicTasteService
         {
             // One line per failed call, so "no taste learned yet" and "the key was refused" read apart (audit 08 §12).
             AudioDiagnostics.LogWarning("Taste", ClaudeCallLine.Failed("weekly-discoveries", e));
-            return [];
+            return null;
         }
     }
 }

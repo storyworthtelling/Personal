@@ -10,7 +10,7 @@ namespace Score;
 
 /// <summary>
 /// The weekly "New for you" trigger. Runs on WorkManager's daily schedule but only acts on Fridays, at most
-/// once per ISO week (<see cref="FridayPicksSchedule"/> decides). When due it asks the Discovery engine for
+/// once per ISO week, and on the days after a Friday that was missed (<see cref="FridayPicksSchedule"/> decides). When due it asks the Discovery engine for
 /// a small set from the owner's own library and stashes the raw selection for the quiet shelf to show —
 /// never a push or a badge. Best-effort: no account, no taste yet, or any failure just leaves last week's
 /// shelf (or none) in place. Device-gated; the schedule/plan logic it leans on is unit-tested.
@@ -19,6 +19,9 @@ namespace Score;
 public class FridayPicksWorker : Worker
 {
     private const string WorkName = "focusphone-audio-friday-picks";
+
+    // WorkManager waits longer before each retry (30 s, 1 min, 2 …), so these span about an hour.
+    private const int MaxTries = 7;
 
     public FridayPicksWorker(Context context, WorkerParameters parameters)
         : base(context, parameters)
@@ -42,7 +45,7 @@ public class FridayPicksWorker : Worker
         }
 
         var store = new FridayPicksStore(context);
-        if (!FridayPicksSchedule.IsDue(DateTimeOffset.Now, store.GeneratedUtc))
+        if (!FridayPicksSchedule.IsDue(DateTimeOffset.Now, store.AnsweredUtc?.ToLocalTime()))
         {
             return Result.InvokeSuccess();
         }
@@ -65,10 +68,9 @@ public class FridayPicksWorker : Worker
         // cycle, rather than the moment it is tapped.
         taste.FoldVetoesAsync(VetoedPicks(store), CancellationToken.None).GetAwaiter().GetResult();
 
-        // What the workout ran short of, if anything. Read once and cleared, so a
-        // tempo the owner tried twice does not stack up into a demand.
+        // What the workout ran short of, if anything. Read once and cleared once the answer is in, so a
+        // tempo the owner tried twice does not stack up into a demand and a failed ask does not lose it.
         var gap = MusicSettingsStore.TempoGap;
-        MusicSettingsStore.TempoGap = null;
 
         // Followed shows are the podcast side's own exclusion list, the same role the track
         // catalog plays for songs and albums — without it a podcast pick could only ever
@@ -99,13 +101,22 @@ public class FridayPicksWorker : Worker
         if (store.GeneratedUtc is { } generated)
         {
             history = history.Remember(store.LoadPicks(), DateOnly.FromDateTime(generated.LocalDateTime));
-            store.History = history;
         }
 
         var picks = taste.WeeklyDiscoveriesAsync(
             catalog, music, podcasts, gap, subscribedShows, history, DateOnly.FromDateTime(now.LocalDateTime),
             CancellationToken.None)
             .GetAwaiter().GetResult();
+        if (picks is null)
+        {
+            // It couldn't be asked. Try again soon, a few times; after that the week is still owed, so tomorrow's run asks.
+            return RunAttemptCount < MaxTries ? Result.InvokeRetry() : Result.InvokeSuccess();
+        }
+
+        MusicSettingsStore.TempoGap = null;
+        store.AnsweredUtc = now;
+        store.History = history;
+
         // What the owner's artists released that week opens the pile (the Score card's board 2). Best-effort: a
         // catalogue that won't answer leaves the week's finds as they were.
         var fromYourArtists = NewFromYourArtists(catalog, history, DateOnly.FromDateTime(now.LocalDateTime));
