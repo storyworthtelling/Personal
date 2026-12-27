@@ -39,6 +39,7 @@ public sealed class PodcastsArea : ScoreArea
     private PlaybackSettingsSnapshot settings = PlaybackSettingsSnapshot.Empty();
     private SubscriptionList subscriptions = new();
     private List<Episode> episodes = [];
+    private EpisodeIndex byId = EpisodeIndex.Empty;
     private Dictionary<string, string> feedTitles = [];
 
     // Each feed's validators and when it was last asked (efficiency audit §9).
@@ -137,12 +138,12 @@ public sealed class PodcastsArea : ScoreArea
             PaperUi.PrimaryButton(Host, $"Add {selection.Count}", () => QueuePicked(next: false)))
         : OnTheShelf
         ? PaperUi.BottomBar(Host,
-            PaperUi.QuietButton(Host, "Queue", () => { showingQueue = true; Invalidate(); }),
+            PaperUi.QuietButton(Host, "Queue", OpenQueue),
             PaperUi.SecondaryButton(Host, "Find a show", () => Host.StartActivity(new Intent(Host, typeof(ManageSubscriptionsActivity)))),
             PlayTheNewestButton())
         : PaperUi.BottomBar(Host,
             PaperUi.SecondaryButton(Host, "Shows", () => { openFeedId = null; showingQueue = false; Invalidate(); }),
-            PaperUi.QuietButton(Host, "Queue", () => { showingQueue = true; Invalidate(); }),
+            PaperUi.QuietButton(Host, "Queue", OpenQueue),
             PaperUi.QuietButton(Host, "Manage", () => Host.StartActivity(new Intent(Host, typeof(ManageSubscriptionsActivity)))));
 
     public override bool ShowsNowPlayingBar => !selection.IsActive;
@@ -612,12 +613,17 @@ public sealed class PodcastsArea : ScoreArea
             [(new DownloadedItem(episode.Id, episode.Title, DownloadKind.Podcast, duration, DateTimeOffset.UtcNow), url)]);
     }
 
+    // The standing rule is applied here, as the page opens, and wherever what it reads changes; never as the page is drawn,
+    // which happens on every refresh and every tick that redraws it.
+    private void OpenQueue()
+    {
+        showingQueue = true;
+        RebuildQueue();
+        Invalidate();
+    }
+
     private View BuildQueuePane()
     {
-        // One authority: the rule decides what is in the queue, here as everywhere
-        // else. This used to prune inline, which meant two places could disagree.
-        RebuildQueue();
-
         var container = new LinearLayout(Host) { Orientation = Orientation.Vertical };
 
         var head = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
@@ -632,51 +638,99 @@ public sealed class PodcastsArea : ScoreArea
         container.AddView(head);
         container.AddView(BuildArrangePicker());
 
-        var queued = queue.Items
-            .Select(id => episodes.First(episode => episode.Id == id))
-            .ToList();
+        var queued = byId.InOrder(queue.Items);
         if (queued.Count == 0)
         {
             container.AddView(PaperUi.EmptyState(Host, "Queue is empty."));
             return container;
         }
 
-        var scroll = new ScrollView(Host);
-        var list = new LinearLayout(Host) { Orientation = Orientation.Vertical };
-        for (var i = 0; i < queued.Count; i++)
-        {
-            list.AddView(BuildQueueRow(queued[i], i, queued.Count));
-        }
-
-        scroll.AddView(list);
-        container.AddView(scroll, new LinearLayout.LayoutParams(
+        // Under a rule the queue is every unplayed episode, so only the rows on the screen are made.
+        var list = new ListView(Host);
+        PaperUi.StylePaperList(Host, list);
+        list.Divider = null;
+        list.ItemsCanFocus = true;
+        list.Adapter = new QueueAdapter(Host, queued, PlayQueue, MoveInQueue);
+        container.AddView(list, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
         return container;
     }
 
-    private View BuildQueueRow(Episode episode, int index, int total)
+    private void MoveInQueue(string id, int by)
     {
-        var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
-        row.SetGravity(GravityFlags.CenterVertical);
-        var vertical = PaperTheme.Dp(Host, DesignTokens.Space.X3);
-        row.SetPadding(0, vertical, 0, vertical);
-
-        var title = PaperUi.Body(Host, episode.Title);
-        title.Clickable = true;
-        title.Click += (_, _) => PlayQueue(episode.Id);
-        row.AddView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
-
-        if (index > 0)
+        var from = queue.Items.ToList().IndexOf(id);
+        if (from < 0)
         {
-            row.AddView(PaperUi.IconButton(Host, "↑", $"Move {episode.Title} up", () => { queue.Move(index, index - 1); SaveQueue(); Invalidate(); }));
+            return;
         }
 
-        if (index < total - 1)
+        queue.Move(from, from + by);
+        if (arrangement == QueueArrangement.Manual)
         {
-            row.AddView(PaperUi.IconButton(Host, "↓", $"Move {episode.Title} down", () => { queue.Move(index, index + 1); SaveQueue(); Invalidate(); }));
+            // By hand, the order is the pins' own, or the next rebuild would put it back.
+            var rest = pinned.Where(pin => !queue.Items.Contains(pin)).ToList();
+            pinned.Clear();
+            pinned.AddRange(queue.Items);
+            pinned.AddRange(rest);
+            SavePinned();
         }
 
-        return row;
+        SaveQueue();
+        Invalidate();
+    }
+
+    /// <summary>The queue's rows: an episode, which a tap plays, and the arrows that move it. Each row view is used again as the list scrolls.</summary>
+    private sealed class QueueAdapter(
+        Context context, IReadOnlyList<Episode> episodes, Action<string> play, Action<string, int> move) : BaseAdapter
+    {
+        public override int Count => episodes.Count;
+
+        public override Java.Lang.Object? GetItem(int position) => null;
+
+        public override long GetItemId(int position) => position;
+
+        public override View GetView(int position, View? convertView, ViewGroup? parent)
+        {
+            var row = convertView as QueueRow ?? new QueueRow(context, play, move);
+            row.Bind(episodes[position], position > 0, position < episodes.Count - 1);
+            return row;
+        }
+    }
+
+    private sealed class QueueRow : LinearLayout
+    {
+        private readonly TextView title;
+        private readonly Button up;
+        private readonly Button down;
+        private string id = string.Empty;
+
+        public QueueRow(Context context, Action<string> play, Action<string, int> move) : base(context)
+        {
+            Orientation = Orientation.Horizontal;
+            SetGravity(GravityFlags.CenterVertical);
+            var vertical = PaperTheme.Dp(context, DesignTokens.Space.X3);
+            SetPadding(0, vertical, 0, vertical);
+
+            title = PaperUi.Body(context, string.Empty);
+            title.Clickable = true;
+            title.Click += (_, _) => play(id);
+            AddView(title, new LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+
+            up = PaperUi.IconButton(context, "↑", "Move up", () => move(id, -1));
+            down = PaperUi.IconButton(context, "↓", "Move down", () => move(id, 1));
+            AddView(up);
+            AddView(down);
+        }
+
+        public void Bind(Episode episode, bool canMoveUp, bool canMoveDown)
+        {
+            id = episode.Id;
+            title.Text = episode.Title;
+            up.ContentDescription = $"Move {episode.Title} up";
+            up.Visibility = canMoveUp ? ViewStates.Visible : ViewStates.Gone;
+            down.ContentDescription = $"Move {episode.Title} down";
+            down.Visibility = canMoveDown ? ViewStates.Visible : ViewStates.Gone;
+        }
     }
 
     private string EpisodeSubtitle(Episode episode, PlaybackProgressBook progress)
@@ -733,19 +787,14 @@ public sealed class PodcastsArea : ScoreArea
             return; // nothing loaded yet to keep in place
         }
 
-        // Everything the edited queue says comes after what's currently playing — or, if the
-        // playing episode was itself removed by the edit (the clear-the-queue case), the whole
-        // of what remains, since none of it can precede an episode no longer in the queue at all.
-        var currentId = playback.CurrentMediaId;
-        var afterCurrent = currentId is not null && queue.Items.Contains(currentId)
-            ? queue.Items.SkipWhile(id => id != currentId).Skip(1)
-            : queue.Items;
-
-        var upcoming = afterCurrent
-            .Select(id => episodes.FirstOrDefault(episode => episode.Id == id))
-            .Where(episode => episode is not null)
-            .Select(episode => BuildItem(episode!))
+        var upcoming = byId.InOrder(QueueTail.After(queue.Items, playback.CurrentMediaId));
+        var held = Enumerable.Range(currentIndex + 1, Math.Max(0, controller.MediaItemCount - currentIndex - 1))
+            .Select(index => controller.GetMediaItemAt(index)?.MediaId ?? string.Empty)
             .ToList();
+        if (!QueueTail.Differs(held, [.. upcoming.Select(episode => episode.Id)]))
+        {
+            return; // what it holds is already right, and handing it over again is not free
+        }
 
         if (currentIndex + 1 < controller.MediaItemCount)
         {
@@ -754,7 +803,7 @@ public sealed class PodcastsArea : ScoreArea
 
         if (upcoming.Count > 0)
         {
-            controller.AddMediaItems(currentIndex + 1, upcoming);
+            controller.AddMediaItems(currentIndex + 1, [.. upcoming.Select(BuildItem)]);
         }
     }
 
@@ -854,7 +903,7 @@ public sealed class PodcastsArea : ScoreArea
     public void ResumeQueue()
     {
         var playable = queue.Items
-            .Where(id => episodes.Any(episode => episode.Id == id && episode.AudioUrl is not null))
+            .Where(byId.IsPlayable)
             .ToList();
         if (QueueResume.Pick(playable, progressStore.Load()) is { } point)
         {
@@ -883,7 +932,7 @@ public sealed class PodcastsArea : ScoreArea
         // survives — in that order, so the index matches the list the player gets.
         var start = QueueStart.Locate(
             queue.Items,
-            id => episodes.Any(episode => episode.Id == id && episode.AudioUrl is not null),
+            byId.IsPlayable,
             startId);
         queue.ReplaceWith(start.Ids);
         SaveQueue();
@@ -892,7 +941,7 @@ public sealed class PodcastsArea : ScoreArea
         {
             // The chosen episode has no playable enclosure (it was pruned above),
             // so it can never start — tell the user which one instead of no-op.
-            var title = episodes.FirstOrDefault(episode => episode.Id == startId)?.Title;
+            var title = byId.Find(startId)?.Title;
             AudioDiagnostics.LogWarning("Playback", $"Episode has no playable audio: id={startId}.");
             Say(PodcastPlaybackDiagnostics.NoPlayableAudio(title));
             playing.Failed("no playable audio");
@@ -901,8 +950,8 @@ public sealed class PodcastsArea : ScoreArea
 
         try
         {
-            var items = start.Ids.Select(id => BuildItem(episodes.First(episode => episode.Id == id))).ToList();
-            var startEpisode = episodes.First(episode => episode.Id == startId);
+            var items = byId.InOrder(start.Ids).Select(BuildItem).ToList();
+            var startEpisode = byId.Find(startId)!; // found above, so it is known
             nowPlaying = startEpisode;
             var showSettings = settings.For(startEpisode.FeedId);
             var now = DateTimeOffset.Now;
@@ -1055,10 +1104,17 @@ public sealed class PodcastsArea : ScoreArea
     private void LoadCachedEpisodes()
     {
         var cache = episodeCache.Load();
-        episodes = [.. cache.Episodes];
+        SetEpisodes(cache.Episodes);
         feedTitles = new Dictionary<string, string>(cache.FeedTitles);
         feedStates = new Dictionary<string, FeedState>(cache.FeedStates);
         RecomputeDoneAndRebuild();
+    }
+
+    // The one place the episodes change, so the index never falls behind them.
+    private void SetEpisodes(IEnumerable<Episode> next)
+    {
+        episodes = [.. next];
+        byId = new EpisodeIndex(episodes);
     }
 
     private sealed record FeedFetchResult(PodcastSubscription Subscription, PodcastFeed? Feed, string? FailedHost, FeedState? State = null);
@@ -1124,19 +1180,20 @@ public sealed class PodcastsArea : ScoreArea
         }
 
         subscriptionStore.Save(subscriptions.Export());
-        episodes = [.. byFeed.Values.SelectMany(feedEpisodes => feedEpisodes)];
+        SetEpisodes(byFeed.Values.SelectMany(feedEpisodes => feedEpisodes));
         feedTitles = titles;
         feedStates = nextStates;
         episodeCache.Save(episodes, titles, nextStates); // persist for the next cold launch
 
         // Failure may speak (DESIGN.md §7), but not once per feed: summarize when several fail.
+        // Set, not said: the one redraw below shows it.
         if (failedHosts.Count == 1)
         {
-            Say($"{failedHosts[0]} didn’t answer. It retries on the next refresh.");
+            status = $"{failedHosts[0]} didn’t answer. It retries on the next refresh.";
         }
         else if (failedHosts.Count > 1)
         {
-            Say($"{failedHosts.Count} shows didn’t answer. They retry on the next refresh.");
+            status = $"{failedHosts.Count} shows didn’t answer. They retry on the next refresh.";
         }
 
         RecomputeDoneAndRebuild();
