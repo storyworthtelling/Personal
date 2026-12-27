@@ -1,3 +1,4 @@
+using Storyworthtelling.Diagnostics;
 using Codex.Domain.Updates;
 using Codex.Domain.Credentials;
 using Android.App;
@@ -165,7 +166,7 @@ public static class UpdateService
         {
             // Transient (network/5xx): report it so the worker retries, without flagging the token.
             HeadLog.Warn(Tag, $"Release fetch failed: {ex.Message}");
-            return UpdateRunResult.FetchFailed(ex.Message);
+            return UpdateRunResult.FetchFailed(PlainError.Describe(ex, "GitHub"));
         }
 
         var processed = new ProcessedAssetsStore(context);
@@ -227,16 +228,25 @@ public static class UpdateService
                 continue;
             }
 
+            // A new Flyleaf that must wait is known by its sidecar, so it isn't fetched only to be put aside. The APK
+            // itself is asked again below, which holds one whose sidecar said something else.
+            if (known is not null && SelfUpdateCoolOff.Decide(
+                    known.Apk.Candidate.Package, PolicyContext.LauncherPackage, asset.CreatedAt, DateTimeOffset.UtcNow) is { Waits: true } early)
+            {
+                results.Add(new AppInstallResult(known.Apk.Candidate.Package, known.Apk.Candidate.VersionCode, InstallOutcome.Held, HeldWords(early)));
+                continue;
+            }
+
             var path = System.IO.Path.Combine(context.CacheDir!.AbsolutePath!, $"update-{asset.Id}.apk");
             try
             {
-                await DownloadAsync(http, asset, token, path);
+                await DownloadAsync(asset, token, path);
             }
             catch (Exception e)
             {
                 // A failed download isn't remembered, so it's retried next cycle.
-                HeadLog.Warn(Tag, $"Downloading {asset.Name} failed: {e.Message}");
-                results.Add(new AppInstallResult(asset.Name, 0, InstallOutcome.Failed, e.Message));
+                HeadLog.Warn(Tag, $"Downloading {asset.Name} failed: {PlainError.Describe(e, "GitHub")} ({ExceptionShape.TypeChain(e)})");
+                results.Add(new AppInstallResult(asset.Name, 0, InstallOutcome.Failed, PlainError.Describe(e, "GitHub")));
                 DeleteQuietly(path);
                 continue;
             }
@@ -277,9 +287,7 @@ public static class UpdateService
                 item.Candidate.Package, PolicyContext.LauncherPackage, item.Asset.CreatedAt, DateTimeOffset.UtcNow);
             if (wait.Waits && item.Candidate.VersionCode > InstalledVersionCodes(context, [item.Candidate.Package]).GetValueOrDefault(item.Candidate.Package))
             {
-                var until = wait.Until is { } u ? $" until {u.ToLocalTime():MMM d}" : string.Empty;
-                HeadLog.Info(Tag, $"A new Flyleaf is held{until}.");
-                results.Add(new AppInstallResult(item.Candidate.Package, item.Candidate.VersionCode, InstallOutcome.Held, $"A new Flyleaf waits{until}."));
+                results.Add(new AppInstallResult(item.Candidate.Package, item.Candidate.VersionCode, InstallOutcome.Held, HeldWords(wait)));
                 DeleteQuietly(item.Path);
                 continue;
             }
@@ -297,6 +305,10 @@ public static class UpdateService
 
         return UpdateRunResult.Ran(results);
     }
+
+    // The run's own line says it in the log too, since a held build is one of its results.
+    private static string HeldWords(CoolOffVerdict wait) =>
+        wait.Until is { } until ? $"A new Flyleaf waits until {until.ToLocalTime():MMM d}." : "A new Flyleaf waits.";
 
     private static async Task<AppInstallResult> InstallOneAsync(
         Context context,
@@ -318,7 +330,7 @@ public static class UpdateService
         catch (Exception e)
         {
             HeadLog.Warn(Tag, $"Installing {item.Candidate.Package} failed: {e.Message}");
-            return new AppInstallResult(item.Candidate.Package, item.Candidate.VersionCode, InstallOutcome.Failed, e.Message);
+            return new AppInstallResult(item.Candidate.Package, item.Candidate.VersionCode, InstallOutcome.Failed, PlainError.Describe(e));
         }
     }
 
@@ -327,14 +339,14 @@ public static class UpdateService
         new(candidate.Package, candidate.VersionCode, settled,
             settled == InstallOutcome.NotForThisDevice ? $"form {ApkForms.Word(candidate.Form)}" : null);
 
-    /// <summary>One release asset to a file, with the update token; the watch half downloads its APKs the same way,
-    /// stopped at its run's deadline.</summary>
-    internal static async Task DownloadAsync(HttpClient http, ReleaseAsset asset, string token, string path, CancellationToken cancellation = default)
+    /// <summary>One release asset to a file, with the update token and an APK's own time limit; the watch half downloads
+    /// its APKs the same way, stopped at its run's deadline.</summary>
+    internal static async Task DownloadAsync(ReleaseAsset asset, string token, string path, CancellationToken cancellation = default)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, asset.DownloadUrl);
         request.Headers.Authorization = new("Bearer", token);
         request.Headers.Accept.ParseAdd("application/octet-stream");
-        using var response = await http.SendAsync(request, cancellation);
+        using var response = await HeadHttp.WithTimeout(ApkDownload.Timeout).SendAsync(request, cancellation);
         if (!response.IsSuccessStatusCode)
         {
             throw new HttpRequestException(

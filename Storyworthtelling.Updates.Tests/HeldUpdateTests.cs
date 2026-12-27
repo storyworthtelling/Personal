@@ -62,6 +62,19 @@ public class HeldUpdateTests
         Assert.DoesNotContain("InstallOutcome.Failed", branch);
     }
 
+    // Flyleaf was downloaded whole 43 times in a week only to be told to wait. Its sidecar names it and its version, so the
+    // wait is known before a byte is fetched; the check on the APK itself stays, as the last word.
+    [Fact]
+    public void AFlyleafThatMustWaitIsNotDownloaded()
+    {
+        var source = File.ReadAllText(Path.Combine(RepoRoot(), "FocusPhone", "Flyleaf.Android", "UpdateService.cs"));
+        var first = source.IndexOf("SelfUpdateCoolOff.Decide(", StringComparison.Ordinal);
+        var download = source.IndexOf("await DownloadAsync(", StringComparison.Ordinal);
+
+        Assert.True(first >= 0 && first < download, "The wait is asked about only after the APK is downloaded.");
+        Assert.True(source.LastIndexOf("SelfUpdateCoolOff.Decide(", StringComparison.Ordinal) > download, "The APK itself is no longer asked.");
+    }
+
     private static string RepoRoot()
     {
         var root = AppContext.BaseDirectory;

@@ -243,7 +243,7 @@ internal static class WatchUpdates
         using var cancel = new CancellationTokenSource(deadline.Left(DateTimeOffset.UtcNow));
         try
         {
-            await UpdateService.DownloadAsync(http, asset, token, path, cancel.Token);
+            await UpdateService.DownloadAsync(asset, token, path, cancel.Token);
 
             // The APK's own reading must be the sidecar's, or the watch is sent nothing it would have to refuse.
             if (ApkArchive.Read(context, path) is not { } read || read.Form != ApkForm.Watch
