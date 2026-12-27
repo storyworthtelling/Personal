@@ -24,6 +24,7 @@ public static class KeyConsoles
         Entry("youtube", "Get a YouTube Data key from Google Cloud", GoogleCloudCredentials),
         Entry(GoogleOAuthClient, "Open Google Cloud credentials", GoogleCloudCredentials),
         Entry("nyt-api-key", "Get a key from NYT Developers", "https://developer.nytimes.com/my-apps"),
+        Entry("api-bible", "Get a free key from API.Bible", "https://api.bible/sign-up"),
         Entry("plaid", "Get keys from the Plaid Dashboard", "https://dashboard.plaid.com/developers/keys"),
         Entry("streaming-availability", "Get a key from Movie of the Night", "https://developers.movieofthenight.com/"),
         Entry(SharedCredentialIds.GitHubUpdateToken, "Make a token on GitHub", "https://github.com/settings/personal-access-tokens/new"),

@@ -1,0 +1,242 @@
+using Foreword.Domain.Document;
+using Foreword.Domain.Prayer;
+using Foreword.Domain.Reading;
+using SkiaSharp;
+using Storyworthtelling.Paper;
+using Storyworthtelling.Paper.Binder;
+
+namespace Foreword.Infrastructure.Pdf;
+
+/// <summary>One line of a title page's contents, a link to where it starts.</summary>
+internal sealed record ContentsLine(string Name, string About, string Destination, int Page);
+
+/// <summary>
+/// The Bible reading pages bound ahead of the prayer list: a title page with the contents, then the plan's passages in
+/// full, the day's primary first.
+/// </summary>
+internal static class ReadingPages
+{
+    /// <summary>The readings' own link name, apart from the prayer pages' and The Day's.</summary>
+    public const string Destination = "foreword-reading-plan"; // not copy: a link name
+
+    private const double RowPadding = 7;
+    private const double MarkSize = 30;
+    private const double VerseRise = 2;
+    private const double PoemIndent = 14;
+    private const double ParagraphGap = 6;
+    private const double PassageGap = 18;
+    private const double BodySpacing = 1.4;
+
+    public static BinderTab Tab(MorningReading reading) => new(
+        reading.Label, Destination,
+        PaperPalette.ResolveRole(ColorRole.Action, ColorTier.Fill, UiColorProfile.DocumentColor),
+        PaperPalette.ResolveRole(ColorRole.Action, ColorTier.Text, UiColorProfile.DocumentColor));
+
+    /// <summary>The title page: the day, what the document holds and where, and who set it.</summary>
+    public static void DrawTitle(SkiaPageLayout layout, DateOnly date, IReadOnlyList<ContentsLine> contents, IReadOnlyList<BinderTab> tabs)
+    {
+        PageFurniture.DrawBinder(layout, tabs, active: -1, PrayerTabs.FirstTabTop);
+        var width = PageFurniture.ContentWidth(layout);
+        var display = SkiaPageLayout.Serif(PaperTypeScale.Display, black: true);
+        var heading = SkiaPageLayout.Serif(PaperTypeScale.Heading);
+
+        layout.MoveTo(layout.PageHeight * 0.17);
+        layout.DrawText(DayTitles.PageHeading(date), display, SkiaPageLayout.Margin, layout.Y, width, SkiaPageLayout.LineHeight(display), TextAlign.TopLeft);
+        layout.Advance(SkiaPageLayout.LineHeight(display));
+        layout.DrawText("Reading and prayer", heading, SkiaPageLayout.Margin, layout.Y, width, SkiaPageLayout.LineHeight(heading), TextAlign.TopLeft, SkiaPageLayout.InkSoft);
+        layout.Advance(SkiaPageLayout.LineHeight(heading) + PassageGap);
+
+        var name = SkiaPageLayout.Sans(PaperTypeScale.Body, bold: true);
+        var about = SkiaPageLayout.Sans(PaperTypeScale.Body);
+        var line = SkiaPageLayout.LineHeight(about, 1.2);
+        var aboutLeft = SkiaPageLayout.Margin + width * 0.28;
+        var aboutWidth = width * 0.64;
+        Rule(layout, width);
+        foreach (var row in contents)
+        {
+            var top = layout.Y;
+            var y = top + RowPadding;
+            layout.DrawText(row.Name, name, SkiaPageLayout.Margin, y, width, line, TextAlign.TopLeft);
+            layout.DrawText(Number(row.Page), about, SkiaPageLayout.Margin, y, width, line, TextAlign.TopRight, SkiaPageLayout.InkSoft);
+            var lines = SkiaText.Wrap(about, row.About, (float)aboutWidth);
+            for (var i = 0; i < lines.Count; i++)
+            {
+                layout.DrawText(lines[i], about, aboutLeft, y + i * line, aboutWidth, line, TextAlign.TopLeft, SkiaPageLayout.InkSoft);
+            }
+
+            layout.MoveTo(y + lines.Count * line + RowPadding);
+            layout.LinkTo(SkiaPageLayout.Margin, top, width, layout.Y - top, row.Destination);
+            Rule(layout, width);
+        }
+
+        var label = SkiaPageLayout.Sans(PaperTypeScale.Label);
+        var markTop = layout.BottomY - MarkSize;
+        SheetFrame.Mark(layout.Canvas, (float)SkiaPageLayout.Margin, (float)markTop, (float)MarkSize);
+        layout.DrawText($"Set and delivered by {PageFurniture.Signature.Name}", label, SkiaPageLayout.Margin + MarkSize + 8,
+            markTop + (MarkSize - SkiaPageLayout.LineHeight(label)) / 2, width, SkiaPageLayout.LineHeight(label), TextAlign.TopLeft, SkiaPageLayout.InkSoft);
+    }
+
+    /// <summary>The plan's passages, starting on the page just opened. Returns the number of the last page they took.</summary>
+    public static int Draw(SkiaPageLayout layout, DateOnly date, MorningReading reading, IReadOnlyList<BinderTab> tabs, int active, int page)
+    {
+        var writer = new Writer(layout, DayTitles.PageHeading(date), reading.Label, tabs, active, page);
+        writer.OpenPage(anchor: true);
+
+        writer.Line(reading.Label, SkiaPageLayout.Serif(PaperTypeScale.Title), SkiaPageLayout.Ink);
+        if (reading.Note.Length > 0)
+        {
+            writer.Paragraph(reading.Note, SkiaPageLayout.Sans(PaperTypeScale.Secondary), SkiaPageLayout.InkSoft);
+        }
+
+        layout.Advance(ParagraphGap);
+        Rule(layout, PageFurniture.ContentWidth(layout));
+        if (reading.Notice.Length > 0)
+        {
+            layout.Advance(ParagraphGap);
+            writer.Paragraph(reading.Notice, SkiaPageLayout.Sans(PaperTypeScale.Body), SkiaPageLayout.InkSoft);
+        }
+
+        foreach (var passage in reading.Passages)
+        {
+            writer.Passage(passage);
+        }
+
+        if (reading.NamedLine.Length > 0)
+        {
+            layout.Advance(PassageGap);
+            writer.Paragraph(reading.NamedLine, SkiaPageLayout.Sans(PaperTypeScale.Body), SkiaPageLayout.Ink);
+        }
+
+        if (reading.Copyright.Length > 0)
+        {
+            layout.Advance(PassageGap);
+            writer.Paragraph(reading.Copyright, SkiaPageLayout.Sans(PaperTypeScale.Label), SkiaPageLayout.InkSoft);
+        }
+
+        return writer.Page;
+    }
+
+    private static void Rule(SkiaPageLayout layout, double width) =>
+        layout.DrawLine(SkiaPageLayout.Margin, layout.Y, SkiaPageLayout.Margin + width, layout.Y, SkiaPageLayout.Hairline, 0.7f);
+
+    private static string Number(int page) => page.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Flowed text over as many framed pages as it needs.</summary>
+    private sealed class Writer(SkiaPageLayout layout, string title, string label, IReadOnlyList<BinderTab> tabs, int active, int page)
+    {
+        private static readonly SKFont Body = new(EmbeddedTypefaces.SerifRegular, PaperTypeScale.Body) { Edging = SKFontEdging.Antialias, Subpixel = true };
+        private static readonly SKFont VerseNumber = SkiaPageLayout.Sans(PaperTypeScale.Label, bold: true);
+
+        private readonly double width = PageFurniture.ContentWidth(layout);
+
+        public int Page { get; private set; } = page;
+
+        /// <summary>The frame of the page that is open: only the first of the section is where its tab leads.</summary>
+        public void OpenPage(bool anchor)
+        {
+            layout.Footer = PageFurniture.Folio(label, Number(Page));
+            PageFurniture.DrawHeader(layout, title);
+            PageFurniture.DrawBinder(layout, tabs, active, PrayerTabs.FirstTabTop, anchor);
+            layout.Advance(ParagraphGap);
+        }
+
+        public void Line(string text, SKFont font, SKColor ink)
+        {
+            var height = SkiaPageLayout.LineHeight(font, 1.2);
+            Need(height);
+            layout.DrawText(text, font, SkiaPageLayout.Margin, layout.Y, width, height, TextAlign.TopLeft, ink);
+            layout.Advance(height);
+        }
+
+        public void Paragraph(string text, SKFont font, SKColor ink)
+        {
+            foreach (var line in SkiaText.Wrap(font, text, (float)width))
+            {
+                Line(line, font, ink);
+            }
+        }
+
+        public void Passage(PrintedPassage passage)
+        {
+            var heading = SkiaPageLayout.Serif(PaperTypeScale.Heading);
+            var line = SkiaPageLayout.LineHeight(Body, BodySpacing);
+            layout.Advance(PassageGap);
+            // A passage's name never stands alone at the foot of a page.
+            Need(SkiaPageLayout.LineHeight(heading, 1.2) + (passage.Paragraphs.Count > 0 ? 3 * line : 0));
+            if (passage.IsPrimary)
+            {
+                var tag = SkiaPageLayout.Sans(PaperTypeScale.Label, bold: true);
+                var drop = SkiaPageLayout.LineHeight(heading) - SkiaPageLayout.LineHeight(tag) - 2;
+                layout.DrawText("Today’s primary reading", tag, SkiaPageLayout.Margin + layout.MeasureText(passage.Name, heading) + 12, layout.Y + drop, width,
+                    SkiaPageLayout.LineHeight(tag), TextAlign.TopLeft, PageFurniture.Signature.Deep);
+            }
+
+            Line(passage.Name, heading, SkiaPageLayout.Ink);
+            for (var i = 0; i < passage.Paragraphs.Count; i++)
+            {
+                var paragraph = passage.Paragraphs[i];
+                if (paragraph.Spaced || (i > 0 && !(IsPoetry(paragraph) && IsPoetry(passage.Paragraphs[i - 1]))))
+                {
+                    layout.Advance(ParagraphGap);
+                }
+
+                Set(paragraph, line);
+            }
+        }
+
+        private static bool IsPoetry(ScriptureParagraph paragraph) => paragraph.Style is ScriptureStyle.Poetry or ScriptureStyle.PoetryInner;
+
+        // A verse's number travels with its first word, and a word split between two runs of a verse is still one word.
+        private void Set(ScriptureParagraph paragraph, double line)
+        {
+            var font = paragraph.Style == ScriptureStyle.Heading ? SkiaPageLayout.Sans(PaperTypeScale.Secondary) : Body;
+            var ink = paragraph.Style == ScriptureStyle.Heading ? SkiaPageLayout.InkSoft : SkiaPageLayout.Ink;
+            var indent = paragraph.Style switch { ScriptureStyle.Poetry => PoemIndent, ScriptureStyle.PoetryInner => 2 * PoemIndent, _ => 0 };
+            // A line of a poem that turns over hangs further in than any line starts.
+            var turned = indent > 0 ? 3 * PoemIndent : 0;
+            var space = font.MeasureText(" ");
+            var x = indent;
+            var started = false;
+            Need(line);
+            foreach (var piece in paragraph.Pieces)
+            {
+                var number = piece.Number;
+                foreach (var word in piece.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var numberWidth = number is null ? 0 : VerseNumber.MeasureText(number) + 2;
+                    var wide = numberWidth + font.MeasureText(word);
+                    if (started && x + wide > width)
+                    {
+                        layout.Advance(line);
+                        Need(line);
+                        x = turned;
+                    }
+
+                    if (number is not null)
+                    {
+                        layout.DrawText(number, VerseNumber, SkiaPageLayout.Margin + x, layout.Y - VerseRise, numberWidth, line, TextAlign.TopLeft, PageFurniture.Signature.Deep);
+                    }
+
+                    layout.DrawText(word, font, SkiaPageLayout.Margin + x + numberWidth, layout.Y, wide, line, TextAlign.TopLeft, ink);
+                    x += wide + space;
+                    number = null;
+                    started = true;
+                }
+            }
+
+            layout.Advance(line);
+        }
+
+        private void Need(double height)
+        {
+            if (layout.Y + height <= layout.BottomY)
+            {
+                return;
+            }
+
+            layout.NewPage();
+            Page++;
+            OpenPage(anchor: false);
+        }
+    }
+}

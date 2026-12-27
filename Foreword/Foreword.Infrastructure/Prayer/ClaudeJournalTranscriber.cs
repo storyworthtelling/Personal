@@ -63,7 +63,7 @@ public sealed class ClaudeJournalTranscriber : IJournalTranscriber, IPrayerReade
         try
         {
             var text = await reader.ReadAsync(
-                annotatedPdf, Instruction(), "Transcribe the hand-written ink.", 2048, CancellationToken.None);
+                JournalPage.Of(annotatedPdf), Instruction(), "Transcribe the hand-written ink.", 2048, CancellationToken.None);
             return Parse(text, date);
         }
         catch (Exception ex)

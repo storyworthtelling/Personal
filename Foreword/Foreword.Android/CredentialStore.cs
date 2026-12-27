@@ -87,6 +87,20 @@ public static class CredentialStore
         set => Preferences.Set(PreferenceKeys.MapsApiKey, value);
     }
 
+    // API.Bible, for the words of the reading plan's passages.
+    public static string ApiBibleKey
+    {
+        get => Preferences.Get(PreferenceKeys.ApiBibleKey, string.Empty);
+        set => Preferences.Set(PreferenceKeys.ApiBibleKey, value);
+    }
+
+    // Which sheet is the reading plan, or that it is off (PlanChoice).
+    public static string ReadingPlanJson
+    {
+        get => Preferences.Get(PreferenceKeys.ReadingPlanJson, string.Empty);
+        set => Preferences.Set(PreferenceKeys.ReadingPlanJson, value);
+    }
+
     // The house. As text for the router, which takes an address, and as a point for the forecast,
     // which takes coordinates.
     public static string HomeAddress

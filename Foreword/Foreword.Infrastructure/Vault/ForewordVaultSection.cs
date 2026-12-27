@@ -15,6 +15,7 @@ public static class ForewordVaultSection
     public const string Remarkable = "remarkable";
     public const string Anthropic = "anthropic";
     public const string MapsKey = "maps-key";
+    public const string BibleKey = "api-bible";
 
     /// <summary>The household's address and point, changed together.</summary>
     public const string Home = "home";
@@ -28,7 +29,8 @@ public static class ForewordVaultSection
         string MapsApiKey,
         string HomeAddress,
         double HomeLatitude,
-        double HomeLongitude);
+        double HomeLongitude,
+        string ApiBibleKey = "");
 
     public static SecretsVault Merge(
         SecretsVault vault, Local local, IReadOnlyCollection<string> changed, IReadOnlyDictionary<string, string> capturedFileIds)
@@ -48,6 +50,7 @@ public static class ForewordVaultSection
             Foreword = vault.Foreword with
             {
                 AnthropicApiKey = VaultMerge.Pick(local.AnthropicApiKey, vault.Foreword.AnthropicApiKey, changed.Contains(Anthropic)),
+                ApiBibleKey = VaultMerge.Pick(local.ApiBibleKey, vault.Foreword.ApiBibleKey, changed.Contains(BibleKey)),
             },
             // The Maps key is shared rather than Foreword's own: it bills a project, and the house beside it is
             // the household's address, not this app's setting.

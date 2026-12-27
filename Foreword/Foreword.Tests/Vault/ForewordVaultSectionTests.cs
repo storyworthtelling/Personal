@@ -42,6 +42,16 @@ public class ForewordVaultSectionTests
     }
 
     [Fact]
+    public void TheBibleKeyIsKeptAndOnlyReplacedWhenChangedHere()
+    {
+        var held = Published with { Foreword = Published.Foreword with { ApiBibleKey = "in-vault" } };
+        var local = Blank with { ApiBibleKey = "typed" };
+
+        Assert.Equal("in-vault", ForewordVaultSection.Merge(held, local, [], new Dictionary<string, string>()).Foreword.ApiBibleKey);
+        Assert.Equal("typed", ForewordVaultSection.Merge(held, local, [ForewordVaultSection.BibleKey], new Dictionary<string, string>()).Foreword.ApiBibleKey);
+    }
+
+    [Fact]
     public void WhatWasJustChangedHereReplacesTheVaultsAndNothingElseDoes()
     {
         var local = new ForewordVaultSection.Local("cookie-new", "nyt-key-stale", "rm-new", "anthropic-stale", "maps-stale", "2 Example Road", 40.1, -88.2);

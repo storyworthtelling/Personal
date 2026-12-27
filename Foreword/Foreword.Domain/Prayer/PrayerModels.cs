@@ -72,4 +72,7 @@ public sealed record PrayerDocument
     /// a page with a list on it.
     /// </summary>
     public string Notice { get; init; } = string.Empty;
+
+    /// <summary>The Bible reading plan's day, bound ahead of the list with a title page; null when there is no plan.</summary>
+    public Foreword.Domain.Reading.MorningReading? Reading { get; init; }
 }

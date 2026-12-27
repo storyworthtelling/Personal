@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Foreword.Domain.Interfaces;
 using Foreword.Domain.Prayer;
+using Foreword.Domain.Reading;
 using Storyworthtelling.Paper;
 using Storyworthtelling.Remarkable;
 
@@ -28,12 +29,14 @@ public sealed class PrayerDeliveryService(
     IRemarkableClient remarkable,
     IPaperDelivery delivery,
     Func<string> passphrase,
-    ILogger<PrayerDeliveryService> logger)
+    ILogger<PrayerDeliveryService> logger,
+    IMorningReadings? readings = null)
 {
     public async Task Deliver(DateOnly date)
     {
         var key = passphrase();
 
+        var reading = await Reading(date);
         var opened = await archive.LoadAsync(key, CancellationToken.None);
         if (opened.Status is PrayerArchiveStatus.WrongPassphrase or PrayerArchiveStatus.Corrupt)
         {
@@ -44,7 +47,7 @@ public sealed class PrayerDeliveryService(
                 "The prayer archive couldn’t be opened ({Status}); delivering a page with nothing "
                 + "on it and leaving yesterday’s sheet alone", opened.Status);
 
-            await Upload(date, Compose(date, new PrayerArchive(), PrayerText.Empty, opened.Status, key).Document);
+            await Upload(date, Compose(date, new PrayerArchive(), PrayerText.Empty, opened.Status, key, reading).Document);
             return;
         }
 
@@ -56,7 +59,7 @@ public sealed class PrayerDeliveryService(
             stored = Fold(stored, read, date);
         }
 
-        var composed = Compose(date, stored, await PastoralLine(stored, read, date), opened.Status, key);
+        var composed = Compose(date, stored, await PastoralLine(stored, read, date), opened.Status, key, reading);
 
         if (!await Upload(date, composed.Document))
         {
@@ -134,7 +137,7 @@ public sealed class PrayerDeliveryService(
     }
 
     private (byte[] Document, IReadOnlyList<string> StrikesShown) Compose(
-        DateOnly date, PrayerArchive stored, PrayerText lead, PrayerArchiveStatus status, string passphrase)
+        DateOnly date, PrayerArchive stored, PrayerText lead, PrayerArchiveStatus status, string passphrase, MorningReading? reading)
     {
         var printed = PrayerPrinting.ForToday(stored.Requests, date);
 
@@ -146,9 +149,28 @@ public sealed class PrayerDeliveryService(
             Rotations = RotationPick.ForAll(stored.Rotations, date),
             FromBefore = Resurfacing.From(stored.Journal, date),
         };
-        document = document with { Notice = PrayerPageNotice.For(status, !string.IsNullOrEmpty(passphrase), document) };
+        document = document with { Notice = PrayerPageNotice.For(status, !string.IsNullOrEmpty(passphrase), document), Reading = reading };
 
         return (pages.Compose(document), printed.StrikesShown);
+    }
+
+    /// <summary>The day's Bible readings, or none: they never cost the morning its prayer pages.</summary>
+    private async Task<MorningReading?> Reading(DateOnly date)
+    {
+        if (readings is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await readings.ForAsync(date, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning("The Bible readings were left off ({Kind})", ex.GetType().Name);
+            return null;
+        }
     }
 
     private Task<PrayerText> PastoralLine(PrayerArchive stored, JournalRead read, DateOnly date)

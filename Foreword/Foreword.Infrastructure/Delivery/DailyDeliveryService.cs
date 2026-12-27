@@ -42,7 +42,8 @@ public class DailyDeliveryService(
     IChecklistShownBook? checklistShown = null,
     IChecklistTickReader? tickReader = null,
     PutOffBlocks? putOffs = null,
-    IComingUpLines? comingUp = null)
+    IComingUpLines? comingUp = null,
+    IReadingPlan? readingPlan = null)
 {
     /// <summary>The most the week-ahead page lists; the rest wait for the next morning rather than being cut.</summary>
     public const int MostPostLines = 10;
@@ -69,7 +70,7 @@ public class DailyDeliveryService(
         agenda.Travel = await MeasureTravel(agenda);
         var outlook = await BuildOutlook(date);
         var weather = await ReadWeather(date);
-        var tasks = await PlaceTasks(date, weather);
+        IReadOnlyList<PrintedTask> tasks = [.. await ReadBibleLine(date), .. await PlaceTasks(date, weather)];
         var shared = await SharedChoreLines(date);
         var added = WaitingFromPost();
         var coming = ComingUp(date, report.Lines().Count + carryovers.Count + agenda.HeldCalendars.Count);
@@ -212,6 +213,22 @@ public class DailyDeliveryService(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "The shared chores were left off The Day for {Date}", date);
+            return [];
+        }
+    }
+
+    // One line a day while there is a reading plan. A plan that can't be read costs only its line.
+    private async Task<IReadOnlyList<PrintedTask>> ReadBibleLine(DateOnly date)
+    {
+        if (readingPlan is null)
+            return [];
+        try
+        {
+            return await readingPlan.ForAsync(date, CancellationToken.None) is { } day ? [Foreword.Domain.Reading.ReadBible.Line(day)] : [];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("The Read Bible line was left off The Day ({Kind})", ex.GetType().Name);
             return [];
         }
     }

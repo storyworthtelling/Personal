@@ -394,6 +394,27 @@ public static class MauiProgram
             new DrivePrayerArchive(new DriveTextFile(
                 VoiceDriveFactory(sp), DrivePrayerArchive.FileName,
                 sp.GetRequiredService<InMemoryDriveFileIdStore>(), readCache: DriveReadCache.Shared)));
+        // The Bible reading plan: its sheet in Drive, the passages' words from API.Bible, and both put together for the page.
+        builder.Services.AddSingleton<Foreword.Infrastructure.Reading.IPlanSheets>(sp =>
+            new Foreword.Infrastructure.Reading.DrivePlanSheets(VoiceDriveFactory(sp)));
+        // One instance, so The Day and the prayer document read one morning's plan once. Only the owner's phone looks for a plan.
+        builder.Services.AddSingleton<IReadingPlan>(sp => new Foreword.Infrastructure.Reading.ReadingPlans(
+            sp.GetRequiredService<Foreword.Infrastructure.Reading.IPlanSheets>(),
+            () => Foreword.Infrastructure.Reading.PlanChoice.Read(CredentialStore.ReadingPlanJson),
+            choice => CredentialStore.ReadingPlanJson = choice.Write(),
+            () => ForewordHousehold.Role == Storyworthtelling.Household.HouseholdFileRole.Owner,
+            Path.Combine(FileSystem.AppDataDirectory, Foreword.Infrastructure.Reading.ReadingPlans.FileName),
+            sp.GetRequiredService<ILogger<Foreword.Infrastructure.Reading.ReadingPlans>>()));
+        builder.Services.AddHttpClient(nameof(Foreword.Infrastructure.Reading.ApiBibleClient), client => client.Timeout = TimeSpan.FromSeconds(40))
+            .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
+        builder.Services.AddTransient<IScriptureText>(sp => new Foreword.Infrastructure.Reading.ApiBibleClient(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(Foreword.Infrastructure.Reading.ApiBibleClient)),
+            () => CredentialStore.ApiBibleKey,
+            Path.Combine(FileSystem.AppDataDirectory, Foreword.Infrastructure.Reading.ApiBibleClient.CacheFileName),
+            () => DateTimeOffset.UtcNow,
+            sp.GetRequiredService<ILogger<Foreword.Infrastructure.Reading.ApiBibleClient>>(),
+            sp.GetService<ICredentialHealthSink>()));
+        builder.Services.AddTransient<IMorningReadings, Foreword.Infrastructure.Reading.MorningReadings>();
         builder.Services.AddTransient<PrayerSettings>();
         builder.Services.AddTransient<PrayerDeliveryService>(sp => new PrayerDeliveryService(
             sp.GetRequiredService<IPrayerArchive>(),
@@ -403,7 +424,8 @@ public static class MauiProgram
             sp.GetRequiredService<IRemarkableClient>(),
             sp.GetRequiredService<IPaperDelivery>(),
             () => CredentialStore.VaultPassphrase,
-            sp.GetRequiredService<ILogger<PrayerDeliveryService>>()));
+            sp.GetRequiredService<ILogger<PrayerDeliveryService>>(),
+            sp.GetRequiredService<IMorningReadings>()));
         builder.Services.AddSingleton<IVoiceConfigStore>(sp =>
             new VaultVoiceConfigStore(sp.GetRequiredService<ISecretsVaultStore>(), () => CredentialStore.VaultPassphrase));
         builder.Services.AddSingleton<DriveVoiceOptions>();

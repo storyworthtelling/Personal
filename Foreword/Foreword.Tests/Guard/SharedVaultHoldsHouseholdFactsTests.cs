@@ -31,7 +31,7 @@ public class SharedVaultHoldsHouseholdFactsTests
             .OrderBy(name => name)
             .ToArray();
 
-        Assert.Equal(["AnthropicApiKey", "CalendarMappingJson"], fields);
+        Assert.Equal(["AnthropicApiKey", "ApiBibleKey", "CalendarMappingJson"], fields);
     }
 
     /// <summary>
