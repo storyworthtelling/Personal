@@ -5,7 +5,7 @@ using Constitution.Domain.Workouts.Pipeline;
 
 namespace Constitution.Infrastructure.Meals;
 
-/// <summary>Sends the meal author's origin line ("meal plan: rules only (not configured)", a fixed vocabulary) into the weekly run's trail.</summary>
+/// <summary>Sends the meal author's origin line ("meal plan: rules only (no author yet)", a fixed vocabulary) into the weekly run's trail.</summary>
 public sealed class TrailMealLog(IWorkoutWeekLog log) : IMealLog
 {
     private readonly IWorkoutWeekLog log = log ?? throw new ArgumentNullException(nameof(log));

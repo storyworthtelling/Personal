@@ -124,6 +124,8 @@ public static class MealWeekTrail
                 return "key rejected";
             case AuthorUnavailable.ReplyUnusable:
                 return "reply unusable";
+            case AuthorUnavailable.NoAuthorYet:
+                return "no author yet";
             case AuthorUnavailable.BrokeTheRules:
                 return "broke the rules";
             default:

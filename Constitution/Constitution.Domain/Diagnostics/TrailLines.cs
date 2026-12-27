@@ -75,6 +75,7 @@ public static class TrailLines
         "ask",
         "asked",
         "at",
+        "author",
         "authored",
         "back",
         "background",

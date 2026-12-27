@@ -24,7 +24,7 @@ public interface IMealAuthor
 public sealed class NoMealAuthor : IMealAuthor
 {
     public Task<MealAuthorResult> AuthorAsync(MealWeekRequest request, CancellationToken cancellation) =>
-        Task.FromResult<MealAuthorResult>(new MealAuthorResult.Unavailable(AuthorUnavailable.NotConfigured));
+        Task.FromResult<MealAuthorResult>(new MealAuthorResult.Unavailable(AuthorUnavailable.NoAuthorYet));
 }
 
 /// <summary>The one place the origin is written down (Diagnostics). It never reaches a page, a notice or a voiced line.</summary>
