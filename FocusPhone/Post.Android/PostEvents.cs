@@ -23,6 +23,9 @@ internal enum EventsPlaced
     No,
     Asked,
     Settled,
+
+    /// <summary>The calendar didn’t take one of them; what did land is not written twice when the message is read again.</summary>
+    Failed,
 }
 
 internal sealed class PostEvents
@@ -128,7 +131,9 @@ internal sealed class PostEvents
         try
         {
             var words = string.Join(" ", events.Select(item => $"{item.Title} {item.Location} {item.Who}"));
-            return await ApplyAsync(new IncomingMessage(sourceId, "flyer", null, words), events);
+            // A flyer that didn't land is asked about, as one with nowhere to go is; it has no next sync to be read again in.
+            var placed = await ApplyAsync(new IncomingMessage(sourceId, "flyer", null, words), events);
+            return placed == EventsPlaced.Failed ? EventsPlaced.No : placed;
         }
         catch (Exception e)
         {
@@ -144,7 +149,12 @@ internal sealed class PostEvents
             var run = await service.ApplyAsync(book, message, events, household);
             book = run.Book;
             file.Save(book);
-            if (run.Outcomes.Count == 0 || run.Outcomes.Any(outcome => outcome.Result is EventResult.NoCalendar or EventResult.Failed))
+            if (run.Outcomes.Any(outcome => outcome.Result == EventResult.Failed))
+            {
+                return EventsPlaced.Failed;
+            }
+
+            if (run.Outcomes.Count == 0 || run.Outcomes.Any(outcome => outcome.Result == EventResult.NoCalendar))
             {
                 return EventsPlaced.No;
             }

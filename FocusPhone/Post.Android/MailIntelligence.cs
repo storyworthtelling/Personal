@@ -23,8 +23,27 @@ namespace Post;
 /// </summary>
 internal static class MailIntelligence
 {
+    // One pass at a time in the process: the worker, the Mailbox opening and an act's own sync can each start one, and two
+    // together read the same unjudged message, ask Claude twice and each put its event on the calendar. The mail is read
+    // only once a pass has its turn, so the second finds it judged.
+    private static readonly SemaphoreSlim OneAtATime = new(1, 1);
+
     public static async Task RunAsync(
         Context context, TimelineDatabase database, MailReadingClient? reader, DateTimeOffset now, FlyerReadingClient? flyers = null)
+    {
+        await OneAtATime.WaitAsync();
+        try
+        {
+            await SortAsync(context, database, reader, now, flyers);
+        }
+        finally
+        {
+            OneAtATime.Release();
+        }
+    }
+
+    private static async Task SortAsync(
+        Context context, TimelineDatabase database, MailReadingClient? reader, DateTimeOffset now, FlyerReadingClient? flyers)
     {
         var promotions = SenderPromotionStore.Load(context);
         database.Judgements.ForgetBefore(now - MailJudgementStore.Keep);
@@ -68,6 +87,20 @@ internal static class MailIntelligence
                 var placedEvents = byClaude && events is not null && reading.Kind is not MailClass.Marketing && reading.Events.Count > 0
                     ? await events.ApplyAsync(item, reading)
                     : EventsPlaced.No;
+                if (placedEvents == EventsPlaced.Failed)
+                {
+                    if (EventRetryStore.AskAgain(context, item.SourceId))
+                    {
+                        continue; // left unjudged, so the next sync reads it and tries the calendar again
+                    }
+
+                    placedEvents = EventsPlaced.No;
+                }
+                else if (placedEvents != EventsPlaced.No)
+                {
+                    EventRetryStore.Landed(context, item.SourceId);
+                }
+
                 if (placedEvents == EventsPlaced.No)
                 {
                     OfferAnyDetectedDate(context, item, reading.Event, now);

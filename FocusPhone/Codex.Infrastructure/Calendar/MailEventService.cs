@@ -45,7 +45,11 @@ public enum EventResult
     Failed,
 }
 
-public sealed record EventOutcome(EventResult Result, string Title, DateOnly Day, string? CalendarId, string? ChangeId);
+public sealed record EventOutcome(EventResult Result, string Title, DateOnly Day, string? CalendarId, string? ChangeId)
+{
+    /// <summary>Why a write failed, in the calendar adapter's own fixed sentence, which quotes nothing; null when none did.</summary>
+    public string? Cause { get; init; }
+}
 
 public sealed record MailEventRun(PostChangeBook Book, IReadOnlyList<EventOutcome> Outcomes);
 
@@ -95,7 +99,7 @@ public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffse
         trail?.Invoke(
             outcomes.Any(outcome => outcome.Result == EventResult.Failed),
             $"POST EVENTS read: events={events.Count} created={Count(outcomes, EventResult.Created)} updated={Count(outcomes, EventResult.Updated)} " +
-            $"same={Count(outcomes, EventResult.Unchanged)} asked={Count(outcomes, EventResult.NeedsConfirmation)} nowhere={Count(outcomes, EventResult.NoCalendar)} failed={Count(outcomes, EventResult.Failed)} asks={events.Sum(item => item.Asks.Count)}");
+            $"same={Count(outcomes, EventResult.Unchanged)} asked={Count(outcomes, EventResult.NeedsConfirmation)} nowhere={Count(outcomes, EventResult.NoCalendar)} failed={Count(outcomes, EventResult.Failed)} asks={events.Sum(item => item.Asks.Count)}{Causes(outcomes)}");
         return new MailEventRun(book.Prune(now), outcomes);
     }
 
@@ -205,10 +209,9 @@ public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffse
                     return (book, new EventOutcome(EventResult.Unchanged, item.Title, item.StartsOn, calendarId, null));
             }
         }
-        catch (EventCalendarException)
+        catch (EventCalendarException failure)
         {
-            // Said by the count in the log; the sentence is the calendar adapter's own and is not repeated.
-            return (book, new EventOutcome(EventResult.Failed, item.Title, item.StartsOn, calendarId, null));
+            return (book, new EventOutcome(EventResult.Failed, item.Title, item.StartsOn, calendarId, null) { Cause = failure.Message });
         }
     }
 
@@ -243,6 +246,13 @@ public sealed class MailEventService(IEventCalendar calendar, Func<DateTimeOffse
     }
 
     private static int Count(IReadOnlyList<EventOutcome> outcomes, EventResult result) => outcomes.Count(outcome => outcome.Result == result);
+
+    private static string Causes(IReadOnlyList<EventOutcome> outcomes)
+    {
+        var causes = outcomes.Where(outcome => outcome.Cause is not null).GroupBy(outcome => outcome.Cause!, StringComparer.Ordinal)
+            .Select(group => $"{group.Count()}x {group.Key}").ToList();
+        return causes.Count == 0 ? string.Empty : " because " + string.Join(" ", causes);
+    }
 
     private static string NewId() => Guid.NewGuid().ToString("N");
 }
