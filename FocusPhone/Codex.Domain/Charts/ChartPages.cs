@@ -205,8 +205,13 @@ public static class ChartWords
     /// <summary>The row on a song's long press, or null when it can't be played. A streamed song says what it asks
     /// of the owner: it has no file to read, so Score hears it through the microphone.</summary>
     /// <param name="busyWith">The song being charted now, if there is one.</param>
-    public static (string Words, string? Detail)? Row(Track track, bool charted, string? busyWith)
+    /// <param name="published">Whether its published score is already on the phone (board 14).</param>
+    public static (string Words, string? Detail)? Row(Track track, bool charted, string? busyWith, bool published = false)
     {
+        if (published)
+        {
+            return (PublishedWords.OpenScore, null);
+        }
         if (charted)
         {
             return (Open, null);
@@ -214,6 +219,10 @@ public static class ChartWords
         if (!track.IsPlayable)
         {
             return null;
+        }
+        if (WorkName.Of(track) is not null)
+        {
+            return (Make, PublishedWords.RowDetail);
         }
         return (Make, track.Duration > Longest ? TooLong
             : busyWith is not null ? $"Score is still charting {busyWith}"

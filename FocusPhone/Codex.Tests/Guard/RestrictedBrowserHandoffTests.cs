@@ -29,6 +29,7 @@ public class RestrictedBrowserHandoffTests
     [Theory]
     [InlineData("Post.Android", "LinkOpener.cs")]
     [InlineData("Plate.Android", "ScanArea.cs")]
+    [InlineData("Score.Android", "ScoreLinks.cs")]
     public void EverySenderNamesItByTheHandoffConstants(string project, string file)
     {
         var source = File.ReadAllText(Path.Combine(RepoRoot(), "FocusPhone", project, file));

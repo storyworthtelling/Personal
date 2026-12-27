@@ -2,15 +2,14 @@ using Android.Content;
 using Android.Graphics;
 using Android.Views;
 using Codex.Domain.Post;
-using Codex.Ui;
 
-namespace Post;
+namespace Codex.Ui;
 
 /// <summary>
-/// A picture seen full size in Post (Phase 2, release 1): pinch to zoom, drag to look around, double tap to zoom in on
+/// A picture seen full size, in Post's viewer (Phase 2, release 1) and a page of a score in Score: pinch to zoom, drag to look around, double tap to zoom in on
 /// a point or back out. The geometry is <see cref="ZoomFrame"/>'s, tested off the device; this only draws it.
 /// </summary>
-internal sealed class ZoomPictureView : View, IDrawnControls
+public sealed class ZoomPictureView : View, IDrawnControls
 {
     private readonly Bitmap picture;
     private readonly ScaleGestureDetector pinch;

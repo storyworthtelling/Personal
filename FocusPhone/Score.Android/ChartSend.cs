@@ -11,7 +11,7 @@ using Storyworthtelling.Remarkable;
 
 namespace Score;
 
-/// <summary>A chart on its way to the reMarkable, one at a time and kept outside every screen, so leaving doesn't stop it.</summary>
+/// <summary>A chart, or a published score as it is (board 14), on its way to the reMarkable, one at a time and kept outside every screen, so leaving doesn't stop it.</summary>
 internal static class ChartSend
 {
     // The upload's own limit, and time to set the pages first.
@@ -20,7 +20,16 @@ internal static class ChartSend
 
     /// <summary>What was asked for, and how it went: still sending, sent, or why not.</summary>
     internal sealed record State(
-        Track Track, SongChart Chart, Task<Lyrics> Words, IReadOnlyList<TabletPart> Parts, bool Sending = true, bool Sung = false, string? Problem = null);
+        Track Track, SongChart? Chart, Task<Lyrics> Words, IReadOnlyList<TabletPart> Parts, string? Published = null, bool Sending = true, bool Sung = false,
+        string? Problem = null)
+    {
+        /// <summary>The page's line about it: on its way, or where it is now.</summary>
+        public string Said => Sending ? TabletPages.Sending
+            : Chart is { } made ? TabletPages.Sent(Parts, Sung, Sketch.Is(made))
+            : PublishedWords.OnTheTablet;
+
+        public string NotSent => Chart is null ? PublishedWords.NotSent(Track.DisplayTitle) : TabletPages.NotSent(Track.DisplayTitle);
+    }
 
     public static TabletPairing Pairing { get; } =
         new(new DeviceAccountTokenProvider().GetAccessToken, () => !string.IsNullOrEmpty(MusicSettingsStore.GoogleAccountEmail), "Score");
@@ -34,6 +43,9 @@ internal static class ChartSend
     /// <param name="words">The song's words, which may still be on their way.</param>
     public static void Start(Track track, SongChart chart, Task<Lyrics> words, IReadOnlyList<TabletPart> parts) =>
         Again(new State(track, chart, words, parts));
+
+    /// <param name="pages">Where the published score's PDF is.</param>
+    public static void StartPublished(Track track, string pages) => Again(new State(track, null, Task.FromResult(Lyrics.None), [], pages));
 
     public static void Again(State asked)
     {
@@ -51,13 +63,24 @@ internal static class ChartSend
             string? problem = null;
             try
             {
-                var words = await asked.Words;
-                sung = words.Timed;
-                var bound = ChartDocument.Bind(asked.Chart, words, asked.Track.DisplayTitle, asked.Track.DisplayArtist, asked.Parts);
-                using var pdf = new MemoryStream(bound.Pdf);
-                await Pairing.DeliverToRoot(asked.Track.DisplayTitle, pdf, pdf.Length);
+                string done;
+                if (asked.Chart is { } chart)
+                {
+                    var words = await asked.Words;
+                    sung = words.Timed;
+                    var bound = ChartDocument.Bind(chart, words, asked.Track.DisplayTitle, asked.Track.DisplayArtist, asked.Parts);
+                    using var pdf = new MemoryStream(bound.Pdf);
+                    await Pairing.DeliverToRoot(asked.Track.DisplayTitle, pdf, pdf.Length);
+                    done = TabletPages.Log(asked.Parts.Count, bound.Pages, bound.Pdf.Length);
+                }
+                else
+                {
+                    await using var pages = File.OpenRead(asked.Published!);
+                    await Pairing.DeliverToRoot(asked.Track.DisplayTitle, pages, pages.Length);
+                    done = PublishedWords.LogSent(pages.Length);
+                }
                 action.Succeeded();
-                AudioDiagnostics.LogInfo("Chart", TabletPages.Log(asked.Parts.Count, bound.Pages, bound.Pdf.Length));
+                AudioDiagnostics.LogInfo("Chart", done);
             }
             catch (Exception e)
             {

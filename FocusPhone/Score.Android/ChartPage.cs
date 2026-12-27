@@ -19,6 +19,7 @@ namespace Score;
 /// through the microphone first, what Score is doing while the chart is worked out, then the chords for piano, guitar or singing, the bass line, the tune for alto sax and the piano
 /// score, on sheets pasted on the score paper. A piece for one piano opens on its score, and one for many players is a sketch (board 15). A tap on a
 /// chord puts it right, a tap on a section's name renames it, and each change is kept at once and undone from the dog-ear.
+/// A classical piece is looked for among the published scores first (<see cref="PublishedPage"/>, board 14).
 /// </summary>
 public sealed class ChartPage
 {
@@ -34,6 +35,7 @@ public sealed class ChartPage
     private readonly Handler handler = new(Looper.MainLooper!);
     private readonly ChartListening listening;
     private readonly SongClock beat;
+    private readonly PublishedPage published;
 
     private Track? track;
     private SongChart? chart;
@@ -62,6 +64,11 @@ public sealed class ChartPage
         this.playback = playback;
         listening = new ChartListening(host, library, playback);
         beat = new SongClock(playback, FollowSheet);
+        published = new PublishedPage(host, library.Charts, () => Changed?.Invoke())
+        {
+            Send = SendPublished,
+            ChartIt = ChartInstead,
+        };
         listening.Changed += () => Changed?.Invoke();
         listening.Ticked += ShowHeard;
         listening.Ready += (song, heard) => ChartJob.Start(host, library.Charts, song, heard);
@@ -83,17 +90,20 @@ public sealed class ChartPage
 
     private bool IsListening => track is { } song && listening.Song?.Id == song.Id;
 
-    public string Title => IsListening ? ListeningWords.Title : onPianoScore ? ChartPages.PianoScore : track?.DisplayTitle ?? string.Empty;
+    public string Title => published.IsOpen ? track!.DisplayTitle : IsListening ? ListeningWords.Title : onPianoScore ? ChartPages.PianoScore : track?.DisplayTitle ?? string.Empty;
 
     /// <summary>What the header's way back is named for, or null while it listens, when the way out is to stop.</summary>
     public string? HeaderBack => IsListening && listening.Now == ChartListening.Phase.Hearing ? null : BackTo;
 
     /// <summary>What back is named for.</summary>
-    private string BackTo => onPianoScore ? ChartPages.TheChart : from;
+    private string BackTo => published.IsOpen ? published.BackTo ?? from : onPianoScore ? ChartPages.TheChart : fromPublished ? PublishedWords.TheScore : from;
 
     private string from = string.Empty;
 
-    public string? HeaderLine => chart is { } made
+    // The chart was asked for on the published score's page, so back goes there.
+    private bool fromPublished;
+
+    public string? HeaderLine => published.IsOpen ? published.HeaderLine : chart is { } made
         ? onPianoScore ? ChartPages.PianoScoreLine(track!.DisplayTitle) : ChartPages.Line(Written(made), PartOf(made))
         : IsListening ? listening.Now switch
         {
@@ -126,6 +136,24 @@ public sealed class ChartPage
         problem = null;
         words = Lyrics.None;
         keepPlace = false;
+        fromPublished = false;
+        published.Close();
+
+        // A score already found is the first thing to open. One being charted, or charted before, isn't looked for again.
+        if (WorkName.Of(song) is { } work && ChartJob.Current?.Track.Id != song.Id && (library.Charts.Scores.Has(song.Id) || !library.Charts.Has(song.Id)))
+        {
+            published.Open(song, work);
+        }
+        else
+        {
+            OpenChart(song);
+        }
+        TurnToPlaying?.Invoke();
+        Changed?.Invoke();
+    }
+
+    private void OpenChart(Track song)
+    {
         if (library.Charts.Has(song.Id))
         {
             Load(song);
@@ -142,7 +170,27 @@ public sealed class ChartPage
         {
             Make(song);
         }
-        TurnToPlaying?.Invoke();
+    }
+
+    /// <summary>From the published score's page: the chart, or what makes one.</summary>
+    private void ChartInstead()
+    {
+        fromPublished = published.HasScore;
+        published.Close();
+        OpenChart(track!);
+        Changed?.Invoke();
+    }
+
+    private void BackToPublished(Track song)
+    {
+        listening.PutAway();
+        if (ChartJob.Current is { Problem: not null })
+        {
+            ChartJob.Stop();
+        }
+        passage++;
+        (chart, problem, fromPublished) = (null, null, false);
+        published.Open(song, WorkName.Of(song)!);
         Changed?.Invoke();
     }
 
@@ -169,10 +217,21 @@ public sealed class ChartPage
             return false;
         }
 
+        if (published.IsOpen && published.GoBack())
+        {
+            return true;
+        }
+
         if (onPianoScore)
         {
             onPianoScore = false;
             Changed?.Invoke();
+            return true;
+        }
+
+        if (fromPublished)
+        {
+            BackToPublished(track!);
             return true;
         }
 
@@ -186,6 +245,8 @@ public sealed class ChartPage
     {
         passage++;
         listening.PutAway();
+        published.Close();
+        fromPublished = false;
         if (ChartJob.Current is { Problem: not null })
         {
             ChartJob.Stop();
@@ -226,7 +287,7 @@ public sealed class ChartPage
         if (ChartJob.Finished is { } done)
         {
             ChartJob.Finished = null;
-            if (track?.Id == done.Id)
+            if (track?.Id == done.Id && !published.IsOpen)
             {
                 Load(done);
             }
@@ -237,11 +298,15 @@ public sealed class ChartPage
                 {
                     DogEar.SetNotice(host, overlay, ReadyKey, null);
                     Open(done, "Playing", () => Changed?.Invoke());
+                    if (published.IsOpen)
+                    {
+                        ChartInstead();
+                    }
                 }));
             }
         }
 
-        if (IsOpen && chart is null)
+        if (IsOpen && chart is null && !published.IsOpen)
         {
             Changed?.Invoke();
         }
@@ -304,6 +369,11 @@ public sealed class ChartPage
     {
         (overlay, tab, drawnPlaying) = (page, area, IsPlayingHere);
         followed.Clear();
+        if (published.IsOpen)
+        {
+            return published.BuildView(tab);
+        }
+
         var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
         var gap = PaperTheme.Dp(host, DesignTokens.Space.X1);
         column.SetPadding(gap, 0, gap, PaperTheme.Dp(host, DesignTokens.Space.X6));
@@ -521,6 +591,12 @@ public sealed class ChartPage
 
     public View? BuildBottomBar()
     {
+        if (published.IsOpen)
+        {
+            var sent = SentNow;
+            return published.BuildBottomBar(sent is { Sending: true }) is { } acts ? Said(sent, acts) : null;
+        }
+
         if (chart is { } made)
         {
             return ChartBar(made);
@@ -563,7 +639,7 @@ public sealed class ChartPage
     // The send, and what became of the last one over it.
     private View ChartBar(SongChart made)
     {
-        var sent = ChartSend.Current is { } last && last.Track.Id == track!.Id ? last : null;
+        var sent = SentNow;
         var send = PaperUi.SecondaryButton(host, TabletPages.Send, AskWhichParts);
         send.Enabled = sent is not { Sending: true };
         var engraved = IsEngraved(made);
@@ -575,13 +651,20 @@ public sealed class ChartPage
             })
             : engraved && drawnPlaying ? PaperUi.PrimaryButton(host, "Pause", () => playback.Controller?.Pause())
             : PaperUi.PrimaryButton(host, ChartPages.FollowAlong, StartFollowing));
+        return Said(sent, bar);
+    }
+
+    private ChartSend.State? SentNow => ChartSend.Current is { } last && last.Track.Id == track!.Id ? last : null;
+
+    private View Said(ChartSend.State? sent, View bar)
+    {
         if (sent is null)
         {
             return bar;
         }
 
         var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
-        var said = PaperUi.StatusLine(host, sent.Sending ? TabletPages.Sending : TabletPages.Sent(sent.Parts, sent.Sung, Sketch.Is(sent.Chart)));
+        var said = PaperUi.StatusLine(host, sent.Said);
         var edge = PaperTheme.Dp(host, DesignTokens.Shape.ScreenEdgeDp);
         said.SetPadding(edge, PaperTheme.Dp(host, DesignTokens.Space.X2), edge, 0);
         column.AddView(said);
@@ -591,12 +674,30 @@ public sealed class ChartPage
 
     // ---- To the reMarkable (board 13) ----
 
-    private void AskWhichParts()
+    private bool IsPaired()
     {
         if (!TabletPairing.IsPaired)
         {
             ActionCard.Show(host, overlay, TabletPages.NotPairedTitle, TabletPages.NotPaired,
                 new CardAction("Open Settings", () => TurnToSettings?.Invoke(), Lead: true));
+            return false;
+        }
+        return true;
+    }
+
+    // As it is: no parts to choose from.
+    private void SendPublished(string pages)
+    {
+        if (IsPaired())
+        {
+            ChartSend.StartPublished(track!, pages);
+        }
+    }
+
+    private void AskWhichParts()
+    {
+        if (!IsPaired())
+        {
             return;
         }
 
@@ -622,13 +723,13 @@ public sealed class ChartPage
         {
             ChartSend.PutAway();
             DogEar.SetNotice(host, overlay, NotSentKey, new DogEar.Notice(
-                TabletPages.NotSent(failed.Track.DisplayTitle), said, DogEar.Hues.Problem, "Try again", () =>
+                failed.NotSent, said, DogEar.Hues.Problem, "Try again", () =>
                 {
                     DogEar.SetNotice(host, overlay, NotSentKey, null);
                     ChartSend.Again(failed);
                 }));
         }
-        if (IsOpen && chart is not null)
+        if (IsOpen && (chart is not null || published.IsOpen))
         {
             keepPlace = true;
             Changed?.Invoke();

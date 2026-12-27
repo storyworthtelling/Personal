@@ -17,7 +17,7 @@ public static class TabletPages
     public const string Which = "Each part gets a tab of its own.";
     public const string Sending = "Sending to the reMarkable";
     public const string NotPairedTitle = "The reMarkable isn’t paired with this phone.";
-    public const string NotPaired = "Pair it once under Connections in Settings, then send the chart again.";
+    public const string NotPaired = "Pair it once under Connections in Settings, then send it again.";
 
     /// <summary>The parts a chart has: a line only where one was heard.</summary>
     public static IReadOnlyList<TabletPart> Parts(SongChart chart) =>
