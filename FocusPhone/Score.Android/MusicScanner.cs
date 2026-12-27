@@ -62,6 +62,10 @@ public sealed class MusicScanner
         string folderId, MusicCatalogCache cache, Action<int, int> onProgress, CancellationToken cancellationToken,
         TimeSpan? timeBudget = null)
     {
+        // Counted from here: listing a large library over Drive is minutes of the run by itself.
+        var clock = Stopwatch.StartNew();
+        var budget = timeBudget is { } allowed ? new ScanBudget(allowed, () => clock.Elapsed) : null;
+
         // A Drive file can sit in two folders under the music folder, and is then listed once
         // per folder; read it once (a repeated id would also throw building the lookup below).
         var files = (await driveClient.ListAudioRecursiveAsync(folderId, cancellationToken))
@@ -104,8 +108,8 @@ public sealed class MusicScanner
         }
 
         var http = HeadHttp.Shared;
-        var elapsed = timeBudget is null ? null : Stopwatch.StartNew();
         var done = 0;
+        var batches = 0;
         var added = 0;
         var changed = 0;
         var fullyDrained = true;
@@ -114,7 +118,7 @@ public sealed class MusicScanner
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (elapsed is not null && elapsed.Elapsed >= timeBudget!.Value)
+            if (budget?.IsSpent(batches) == true)
             {
                 // Out of time for this run, not out of files. Everything up to here is
                 // already committed; stop short of the system doing it for us.
@@ -123,8 +127,26 @@ public sealed class MusicScanner
             }
 
             // Read this batch's tags (and, for a long track, run the hidden-track pass) concurrently...
-            var reads = batch.Select(file => ReadFileAsync(file, http, cancellationToken)).ToList();
-            var results = await Task.WhenAll(reads);
+            // A long track is decoded from Drive, so a batch is waited for only as long as the run has left. One cut
+            // off is not a failure of its files: nothing of it is written, and the next run reads it.
+            using var batchEnds = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (budget is not null)
+            {
+                batchEnds.CancelAfter(budget.ForNextBatch(batches));
+            }
+
+            (IReadOnlyList<Track> Tracks, MusicFileVersion Version, ReadFailure? Failure)[] results;
+            try
+            {
+                results = await Task.WhenAll(batch.Select(file => ReadFileAsync(file, http, batchEnds.Token))).WaitAsync(batchEnds.Token);
+            }
+            catch (System.OperationCanceledException) when (batchEnds.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                fullyDrained = false;
+                break;
+            }
+
+            batches++;
 
             // A file being re-read here may have split differently than last time (or
             // not at all any more) — clear its old row(s), split or not, before

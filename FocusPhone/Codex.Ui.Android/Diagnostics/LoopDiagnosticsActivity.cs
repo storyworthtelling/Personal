@@ -132,6 +132,8 @@ public class LoopDiagnosticsActivity : Activity
             clipboard.PrimaryClip = ClipData.NewPlainText("Diagnostics", HeadDiagnostics.Current?.BuildExport() ?? string.Empty);
             // Success is the button saying so (§5), not a toast.
             copyButton!.Text = "Copied";
+            // The button shares the bar's width, so its new word is a redraw and no layout pass; the watch is told.
+            TapWatch.Status();
         }
     }
 
