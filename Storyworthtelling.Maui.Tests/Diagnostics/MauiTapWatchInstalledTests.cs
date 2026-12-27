@@ -102,6 +102,20 @@ public partial class MauiTapWatchInstalledTests
     public void TheKitChecksForANoReturnOnEveryResume() =>
         Assert.Contains("DeviceAccountTrail.CheckPending()", File.ReadAllText(Path.Combine(RepoRoot(), "Storyworthtelling.Maui", "Diagnostics", "MauiTapWatch.cs")), StringComparison.Ordinal);
 
+    // MAUI lays a full-window overlay over every page. The watch has to step over it, or every tap is one on the
+    // overlay, and what it then finds is named by its words only when it is a button.
+    [Fact]
+    public void TheWatchStepsOverMauisOwnOverlayAndNamesOnlyButtons()
+    {
+        var watch = File.ReadAllText(Path.Combine(RepoRoot(), "Storyworthtelling.Maui", "Diagnostics", "MauiTapWatch.cs"));
+
+        Assert.Contains("TapTarget.Deepest(", watch, StringComparison.Ordinal);
+        Assert.Contains("view is not ViewGroup && !view.Clickable", watch, StringComparison.Ordinal);
+        Assert.Contains("TapTarget.Label(", watch, StringComparison.Ordinal);
+        Assert.DoesNotContain("ContentDescription", watch, StringComparison.Ordinal);
+        Assert.DoesNotContain("AutomationProperties", watch, StringComparison.Ordinal);
+    }
+
     // Score's ANRs came back with no frames and no word why: the MAUI heads' exit reader says which (none kept, unreadable,
     // no main thread) through the same excerpt as the native heads.
     [Fact]
