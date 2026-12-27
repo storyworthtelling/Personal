@@ -71,7 +71,7 @@ internal sealed class ArtistPhotoFiles(Context context) : IArtistPhotoShelf
             });
             if (kept)
             {
-                ArtistPhotoSync.Request(context);
+                ArtistPhotoSync.Request();
             }
 
             return kept;
@@ -106,7 +106,7 @@ internal sealed class ArtistPhotoFiles(Context context) : IArtistPhotoShelf
                 HeadLog.Info("Music", (kept ? "ARTIST PHOTO found" : "ARTIST PHOTO none") + " (" + string.Join(", ", search.Steps) + ")");
                 if (kept)
                 {
-                    ArtistPhotoSync.Request(context);
+                    ArtistPhotoSync.Request();
                 }
 
                 return kept;

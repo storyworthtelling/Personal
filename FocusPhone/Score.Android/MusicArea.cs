@@ -56,7 +56,7 @@ public sealed class MusicArea : ScoreArea
         library.Changed += Invalidate;
         photosRestored = () => Host.RunOnUiThread(Invalidate);
         ArtistPhotoSync.Watch(photosRestored);
-        ArtistPhotoSync.OnOpen(host);
+        ArtistPhotoSync.OnOpen();
     }
 
     /// <summary>Opens a song's chart, or starts making it.</summary>

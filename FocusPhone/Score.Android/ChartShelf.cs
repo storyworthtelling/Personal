@@ -27,6 +27,7 @@ public sealed class ChartShelf
                 AudioDiagnostics.LogWarning("Chart", "Counting the charts failed", e);
             }
         });
+        ChartSync.OnOpen(this);
     }
 
     /// <summary>The published scores found for songs that have one (board 14).</summary>
@@ -49,19 +50,22 @@ public sealed class ChartShelf
         return database.Catalog.Charts.Load(id) is { } chart ? ChartMaker.Renewed(chart) : null;
     }
 
-    /// <summary>One write at a time, so quick changes land in the order they were made.</summary>
-    public void Save(string id, SongChart chart)
+    /// <summary>One write at a time, so quick changes land in the order they were made. Each goes to Drive a little after.</summary>
+    public void Save(Track song, SongChart chart)
     {
         lock (writing)
         {
             using var database = MusicDatabase.Open(context);
-            database.Catalog.Charts.Save(id, chart);
+            database.Catalog.Charts.Save(song.Id, chart, $"{song.DisplayTitle} · {song.DisplayArtist}", DateTimeOffset.UtcNow);
             made = database.Catalog.Charts.Ids();
             Interlocked.Increment(ref version);
         }
+
+        ChartSync.Request();
     }
 
-    private void Recount()
+    /// <summary>Reads again which songs have one.</summary>
+    internal void Recount()
     {
         lock (writing)
         {

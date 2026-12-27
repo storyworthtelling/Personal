@@ -89,7 +89,7 @@ internal static class ChartJob
             }
 
             chart = chart with { Piece = PieceFinder.Of(track, chart, sung) };
-            shelf.Save(track.Id, chart);
+            shelf.Save(track, chart);
             AudioDiagnostics.LogInfo("Chart", ChartWords.Log(chart, TimeSpan.FromSeconds((double)sound.Length / NoteFinder.SampleRate), took.Elapsed, sung.Timed));
             Main.Post(() =>
             {

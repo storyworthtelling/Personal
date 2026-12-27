@@ -57,6 +57,10 @@ public static class SongChartCodec
         }
     }
 
+    /// <summary>Whether the owner has put a chord right in it, told from the text alone.</summary>
+    public static bool IsCorrected(string text) =>
+        text.Contains("\"yours\":true", StringComparison.Ordinal) || text.Contains("\"wordsLater\":", StringComparison.Ordinal);
+
     private static SongChart Chart(Kept kept) => new(
         kept.Maker,
         new MusicKey(kept.Key[0], kept.Key[1] == 1),
