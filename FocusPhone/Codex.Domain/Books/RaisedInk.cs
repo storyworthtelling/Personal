@@ -4,6 +4,105 @@ namespace Codex.Domain.Books;
 public sealed record GreyPhoto(byte[] Dots, int Width, int Height)
 {
     public byte this[int x, int y] => Dots[y * Width + x];
+
+    /// <summary>The shade at a place between dots; past an edge, the edge's own.</summary>
+    public byte At(double x, double y)
+    {
+        var (left, top) = (Math.Clamp(x, 0, Width - 1.001), Math.Clamp(y, 0, Height - 1.001));
+        var (column, row) = ((int)left, (int)top);
+        var (over, down) = (left - column, top - row);
+        var at = row * Width + column;
+        return (byte)((Dots[at] * (1 - over) + Dots[at + 1] * over) * (1 - down) + (Dots[at + Width] * (1 - over) + Dots[at + Width + 1] * over) * down + 0.5);
+    }
+
+    /// <summary>
+    /// The same page as if evenly lit on white paper: each dot against the paper round it, so the shadow by the spine and a
+    /// tinted panel are gone, and print showing faintly through from the other side fades out.
+    /// </summary>
+    /// <param name="reach">How far round a dot to look for paper: more than a letter's height.</param>
+    public GreyPhoto Even(int reach)
+    {
+        var shrink = Math.Max(1, reach / 6);
+        var small = Shrunk(shrink);
+        var paper = small.Reach(Math.Max(1, reach / shrink), lightest: true).Reach(Math.Max(1, reach / shrink), lightest: false);
+        var dots = new byte[Dots.Length];
+        Parallel.For(0, Height, y =>
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                var share = this[x, y] / Math.Max(1.0, paper.At((x + 0.5) / shrink - 0.5, (y + 0.5) / shrink - 0.5));
+                dots[y * Width + x] = (byte)(255 * Math.Clamp((share - Black) / (White - Black), 0, 1));
+            }
+        });
+        return new GreyPhoto(dots, Width, Height);
+    }
+
+    // Ink is under a third as light as its paper; the back of the page, showing through, is hardly darker than it.
+    private const double Black = 0.25;
+    private const double White = 0.88;
+
+    /// <summary>The same photo with each square of dots this wide made one, at their average.</summary>
+    public GreyPhoto Shrunk(int by)
+    {
+        if (by <= 1)
+        {
+            return this;
+        }
+        var (width, height) = (Width / by, Height / by);
+        var dots = new byte[width * height];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var sum = 0;
+                for (var down = 0; down < by; down++)
+                {
+                    for (var over = 0; over < by; over++)
+                    {
+                        sum += this[x * by + over, y * by + down];
+                    }
+                }
+                dots[y * width + x] = (byte)(sum / (by * by));
+            }
+        }
+        return new GreyPhoto(dots, width, height);
+    }
+
+    /// <summary>
+    /// Each dot as the lightest (or darkest) of those within reach. The lightest paints print out of a page; the darkest,
+    /// done after, puts the page's edge back where it was.
+    /// </summary>
+    public GreyPhoto Reach(int reach, bool lightest)
+    {
+        byte Best(byte a, byte b) => lightest ? Math.Max(a, b) : Math.Min(a, b);
+        var across = new byte[Dots.Length];
+        for (var y = 0; y < Height; y++)
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                var best = this[x, y];
+                for (var at = Math.Max(0, x - reach); at <= Math.Min(Width - 1, x + reach); at++)
+                {
+                    best = Best(best, this[at, y]);
+                }
+                across[y * Width + x] = best;
+            }
+        }
+        var both = new byte[Dots.Length];
+        for (var y = 0; y < Height; y++)
+        {
+            for (var x = 0; x < Width; x++)
+            {
+                var best = across[y * Width + x];
+                for (var at = Math.Max(0, y - reach); at <= Math.Min(Height - 1, y + reach); at++)
+                {
+                    best = Best(best, across[at * Width + x]);
+                }
+                both[y * Width + x] = best;
+            }
+        }
+        return new GreyPhoto(both, Width, Height);
+    }
 }
 
 /// <summary>What the ink beside a word shows, whatever the reader made of it.</summary>
