@@ -25,12 +25,17 @@ public sealed class FakeSyncCloud : HttpMessageHandler
 
     public void AddDocument(
         string id, string title, string parent = "", string type = "DocumentType", byte[]? pdf = null,
-        string? content = null, IReadOnlyDictionary<string, byte[]>? ink = null, string lastModified = "1")
+        string? content = null, IReadOnlyDictionary<string, byte[]>? ink = null, string lastModified = "1",
+        bool withMetadata = true, string? metadata = null)
     {
         var files = new List<(string Hash, string Name, long Size)>();
         void Add(byte[] bytes, string name) => files.Add((Put(Sha(bytes), bytes, name), name, bytes.Length));
 
-        Add(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { visibleName = title, parent, type, deleted = false, lastModified, version = 3 })), id + ".metadata");
+        if (withMetadata)
+        {
+            Add(Encoding.UTF8.GetBytes(metadata ?? JsonSerializer.Serialize(new { visibleName = title, parent, type, deleted = false, lastModified, version = 3 })), id + ".metadata");
+        }
+
         Add(pdf ?? Encoding.UTF8.GetBytes("%PDF-fake " + title), id + ".pdf");
         if (content is not null)
         {
