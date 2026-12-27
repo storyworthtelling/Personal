@@ -1,0 +1,382 @@
+using System.Text.RegularExpressions;
+
+namespace Codex.Domain.Books;
+
+/// <summary>
+/// Turns the pages of a printed book back into its text, on the phone and at no cost (owner's ruling, Dec 2026): chapters,
+/// paragraphs, and every note tied to the mark that cites it. What it can't settle it lists, and only that goes further.
+/// </summary>
+public static partial class BookMaker
+{
+    private const double UnsureWord = 0.5;
+    private const int AroundWord = 4;
+    private const int PagesAtOnce = 40;
+    private const string Raised = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+
+    public static ScannedBook Make(IReadOnlyList<ReadPage> pages) => Make(PageLabeller.Label(pages));
+
+    public static ScannedBook Make(LabelledBook book)
+    {
+        var vocabulary = new Vocabulary(book.Pages.SelectMany(page => page.Lines));
+        var builder = new ParagraphBuilder(vocabulary, book.BodySize);
+        var chapters = Gather(book);
+        var endnotes = TakeEndnotes(chapters);
+        var footnotes = Footnotes(chapters);
+
+        var placeless = new List<HeldNote>();
+        foreach (var run in footnotes.GroupBy(note => note.Page / PagesAtOnce))
+        {
+            var (first, last) = (run.First().Page - 1, run.Last().Page);
+            var words = chapters.SelectMany(chapter => chapter.Text).Where(line => line.Page >= first && line.Page <= last)
+                .SelectMany(line => line.Words.Select(word => (Word: word, line.Page))).ToList();
+            placeless.AddRange(NoteMatcher.Match(words.Select(word => word.Word).ToList(), run.ToList(), words.Select(word => word.Page).ToList()));
+        }
+        placeless.AddRange(MatchEndnotes(chapters, endnotes));
+
+        var doubts = placeless.Select(note => new PageDoubt(note.Page, DoubtKind.NoteWithoutPlace, note.Mark, note.Opening)).ToList();
+        var notes = footnotes.Concat(endnotes.Select(note => note.Note)).ToDictionary(note => note.Id);
+        var made = new List<BookChapter>();
+        foreach (var chapter in chapters)
+        {
+            doubts.AddRange(LooseMarks(chapter, footnotes.Count + endnotes.Count > 0));
+            doubts.AddRange(UnsureWords(chapter, vocabulary));
+            var blocks = Blocks(chapter, builder);
+            var cited = blocks.SelectMany(block => block.Pieces).Where(piece => piece.Kind == PieceOfText.Note)
+                .Select(piece => notes[piece.Value]).Select(note => new BookNote(note.Id, note.Mark, builder.Build(note.Lines), note.Page)).ToList();
+            var (number, title) = NameOf(chapter.Heading);
+            made.Add(new BookChapter(number, title, blocks, cited));
+        }
+
+        // A note nobody can place stays at the back of the book, where it can still be read.
+        if (placeless.Count > 0)
+        {
+            made.Add(new BookChapter("", "Notes", placeless.SelectMany(note => WithMark(note, builder.Build(note.Lines))).ToList(), []));
+        }
+
+        doubts.AddRange(book.Pages.Where(page => page.Pictures.Count == 0 && page.Lines.Sum(line => line.Text.Length) < 3)
+            .Select(page => new PageDoubt(page.Index, DoubtKind.Blank, "", "")));
+        return new ScannedBook(made, doubts.OrderBy(doubt => doubt.Page).ToList());
+    }
+
+    private sealed record FlowItem(LineRole Role, int Page, FlowLine? Line, string Mark = "", Box? Picture = null);
+
+    private sealed class HeldChapter
+    {
+        public List<string> Heading { get; } = [];
+
+        public List<FlowItem> Items { get; } = [];
+
+        public IEnumerable<FlowLine> Text => Items.Where(item => item.Role is LineRole.Body or LineRole.Section && item.Line is not null).Select(item => item.Line!);
+    }
+
+    /// <param name="Chapter">The chapter its heading names, or null when nothing does.</param>
+    /// <param name="Set">Which run of numbers it is in, counting from 0 each time they start again.</param>
+    private sealed record Endnote(HeldNote Note, HeldChapter? Chapter, int Set);
+
+    private static List<HeldChapter> Gather(LabelledBook book)
+    {
+        var chapters = new List<HeldChapter> { new() };
+        var naming = false;
+        foreach (var page in book.Pages)
+        {
+            var pictures = new Queue<Box>(page.Pictures.OrderBy(picture => picture.Top));
+            foreach (var line in page.Lines.Where(line => line.Role is not (LineRole.Furniture or LineRole.Contents)))
+            {
+                if (line.Role == LineRole.Chapter)
+                {
+                    if (!naming)
+                    {
+                        chapters.Add(new HeldChapter());
+                    }
+                    chapters[^1].Heading.Add(line.Text);
+                    naming = true;
+                    continue;
+                }
+
+                naming = false;
+                while (line.Role != LineRole.Note && pictures.TryPeek(out var next) && next.Top < line.Placed.Line.Box.Top)
+                {
+                    chapters[^1].Items.Add(new FlowItem(LineRole.Body, page.Index, null, "", pictures.Dequeue()));
+                }
+                chapters[^1].Items.Add(new FlowItem(line.Role, page.Index, new FlowLine(WithoutFalseMarks(line, book.BodySize), page.Index, page.Leading), line.Mark));
+            }
+            chapters[^1].Items.AddRange(pictures.Select(picture => new FlowItem(LineRole.Body, page.Index, null, "", picture)));
+        }
+        return chapters.Where(chapter => chapter.Heading.Count > 0 || chapter.Items.Count > 0).ToList();
+    }
+
+    // A line read far larger than the text around it was read badly, and what it takes for raised marks aren't. And a mark
+    // that opens a paragraph cites nothing: it is the quotation mark the reader left out.
+    private static PlacedLine WithoutFalseMarks(LabelledLine line, double body)
+    {
+        var (placed, words) = (line.Placed, line.Placed.Line.Words);
+        if (line.Role != LineRole.Body)
+        {
+            return placed;
+        }
+        if (placed.Line.Size >= body * 1.25)
+        {
+            return placed with { Line = placed.Line with { Words = words.Select(word => word with { Lead = Unread(word.Lead), Trail = Unread(word.Trail) }).ToList() } };
+        }
+        if (words[0].Lead == $"{LineReader.Unread}" && placed.Indent > placed.Line.Size * 1.1)
+        {
+            var opening = words[0].Text.StartsWith('“') ? "" : "“";
+            return placed with { Line = placed.Line with { Words = [words[0] with { Lead = "", Text = opening + words[0].Text }, .. words.Skip(1)] } };
+        }
+        return placed;
+    }
+
+    private static string Unread(string mark) => mark == $"{LineReader.Unread}" ? "" : mark;
+
+    private static List<HeldNote> Footnotes(List<HeldChapter> chapters)
+    {
+        var sets = new List<List<HeldNote>>();
+        var count = 0;
+        foreach (var chapter in chapters)
+        {
+            var notes = new List<HeldNote>();
+            foreach (var item in chapter.Items.Where(item => item.Role == LineRole.Note))
+            {
+                // A chapter's first note with no mark read is still a note, unless it goes on from the last chapter's.
+                var goesOn = notes.Count > 0 || (sets.Count > 0 && !ParagraphBuilder.Finished(sets[^1][^1].Lines[^1].Text));
+                if (item.Mark.Length > 0 || !goesOn)
+                {
+                    notes.Add(new HeldNote($"n{++count}", item.Mark.Length > 0 ? item.Mark : $"{LineReader.Unread}", item.Page, []));
+                }
+                (notes.Count > 0 ? notes : sets[^1])[^1].Lines.Add(item.Line!);
+            }
+            if (notes.Count > 0)
+            {
+                sets.Add(notes);
+            }
+        }
+
+        // Whether the numbers start again with each chapter, going by the chapters whose numbers could be read.
+        var firsts = sets.Skip(1).Select(set => set.FindIndex(note => int.TryParse(note.Mark, out _)) is var at and >= 0 ? int.Parse(set[at].Mark) - at : 0).Where(first => first != 0).ToList();
+        var again = firsts.Count(first => first <= 1) * 2 >= firsts.Count;
+        var numbered = new List<HeldNote>();
+        foreach (var set in sets)
+        {
+            numbered.AddRange(NoteMatcher.Numbered(set, numbered.Count > 0 && int.TryParse(numbered[^1].Mark, out var last) ? last : 0, again));
+        }
+        return numbered;
+    }
+
+    // The notes printed at the back, each under the heading of the chapter it belongs to where the book gives one.
+    private static List<Endnote> TakeEndnotes(List<HeldChapter> chapters)
+    {
+        var notes = new List<Endnote>();
+        for (var i = 1; i < chapters.Count; i++)
+        {
+            if (!NotesTitle().IsMatch(string.Join(' ', chapters[i].Heading)))
+            {
+                continue;
+            }
+
+            HeldChapter? about = null;
+            var (last, set) = ("", 0);
+            while (i < chapters.Count)
+            {
+                var taken = chapters[i];
+                if (!NotesTitle().IsMatch(string.Join(' ', taken.Heading)))
+                {
+                    about = Named(chapters, i, string.Join(' ', taken.Heading));
+                    if (about is null)
+                    {
+                        break;
+                    }
+                    last = "";
+                }
+                foreach (var item in taken.Items.Where(item => item.Line is not null))
+                {
+                    var line = item.Line!;
+                    // "1. The Long Freeze" over the notes looks just like note 1.
+                    if (Named(chapters, i, $"{item.Mark} {line.Text}".Trim()) is { } named)
+                    {
+                        (about, last) = (named, "");
+                        continue;
+                    }
+
+                    (string Mark, ReadLine Line)? read = item.Mark.Length > 0 ? (item.Mark, line.Placed.Line)
+                        : item.Role == LineRole.Note ? null : NoteMark.Read(line.Placed.Line, last);
+                    if (read is { } opened)
+                    {
+                        set += notes.Count > 0 && int.TryParse(opened.Mark, out var number) && int.TryParse(last.Length > 0 ? last : "9999", out var before) && number < before ? 1 : 0;
+                        last = opened.Mark;
+                        notes.Add(new Endnote(new HeldNote($"e{notes.Count + 1}", opened.Mark, item.Page, []), about, set));
+                        line = new FlowLine(line.Placed with { Line = opened.Line }, line.Page, line.Leading);
+                    }
+                    if (notes.Count > 0)
+                    {
+                        notes[^1].Note.Lines.Add(line);
+                    }
+                }
+                chapters.RemoveAt(i);
+            }
+        }
+        // Each chapter's notes are counted on their own, or one that starts again at 1 would look like a slip.
+        return notes.GroupBy(note => (note.Chapter, note.Set)).SelectMany(run =>
+            NoteMatcher.Numbered(run.Select(note => note.Note).ToList()).Zip(run, (counted, note) => note with { Note = counted })).ToList();
+    }
+
+    // The chapter a line of the notes names, by its number or its title.
+    private static HeldChapter? Named(List<HeldChapter> chapters, int before, string text)
+    {
+        var folded = Folded(text);
+        if (folded.Length == 0)
+        {
+            return null;
+        }
+        return chapters.Take(before).FirstOrDefault(chapter =>
+        {
+            var (number, title) = NameOf(chapter.Heading);
+            var names = new[] { number, title, $"{number} {title}", $"chapter {number}", $"chapter {number} {title}" };
+            return chapter.Heading.Count > 0 && names.Any(name => Folded(name) is { Length: > 0 } held && held == folded && (held.Any(char.IsLetter) || !int.TryParse(text, out _)));
+        });
+    }
+
+    private static List<HeldNote> MatchEndnotes(List<HeldChapter> chapters, List<Endnote> endnotes)
+    {
+        var placeless = new List<HeldNote>();
+        List<FlowWord> WordsOf(IEnumerable<HeldChapter> held) => held.SelectMany(chapter => chapter.Text).SelectMany(line => line.Words).ToList();
+        foreach (var chapter in endnotes.Where(note => note.Chapter is not null).GroupBy(note => note.Chapter!))
+        {
+            placeless.AddRange(NoteMatcher.Match(WordsOf([chapter.Key]), chapter.Select(note => note.Note).ToList()));
+        }
+
+        // With no headings, a run of numbers that starts again belongs to the next chapter that has any marks.
+        var sets = endnotes.Where(note => note.Chapter is null).GroupBy(note => note.Set).Select(set => set.Select(note => note.Note).ToList()).ToList();
+        if (sets.Count == 1)
+        {
+            placeless.AddRange(NoteMatcher.Match(WordsOf(chapters), sets[0]));
+        }
+        else
+        {
+            var marked = chapters.Where(chapter => WordsOf([chapter]).Any(word => word.NoteId is null && NoteMatcher.MarkOf(word).Length > 0)).ToList();
+            for (var i = 0; i < sets.Count; i++)
+            {
+                placeless.AddRange(i < marked.Count ? NoteMatcher.Match(WordsOf([marked[i]]), sets[i]) : sets[i]);
+            }
+        }
+        return placeless;
+    }
+
+    // Marks left standing with no note: in a book with notes each is a doubt, and it stays in the text as the book prints it.
+    private static List<PageDoubt> LooseMarks(HeldChapter chapter, bool hasNotes)
+    {
+        var doubts = new List<PageDoubt>();
+        foreach (var line in chapter.Text)
+        {
+            for (var i = 0; i < line.Words.Count; i++)
+            {
+                var word = line.Words[i];
+                var mark = NoteMatcher.MarkOf(word);
+                if (mark.Length > 0 && hasNotes && !mark.Any(char.IsLetter))
+                {
+                    doubts.Add(new PageDoubt(line.Page, DoubtKind.PlaceWithoutNote, mark, Around(line, i)));
+                }
+                word.Text = Shown(word.Lead, mark) + word.Text + Shown(word.Trail, mark);
+                (word.Lead, word.Trail) = ("", "");
+            }
+        }
+        return doubts;
+    }
+
+    private static string Shown(string mark, string cites) =>
+        cites.Length == 0 ? mark : string.Concat(mark.Select(letter => char.IsAsciiDigit(letter) ? Raised[letter - '0'] : letter));
+
+    private static IEnumerable<PageDoubt> UnsureWords(HeldChapter chapter, Vocabulary vocabulary) =>
+        from line in chapter.Items.Where(item => item.Line is not null).Select(item => item.Line!)
+        from i in Enumerable.Range(0, line.Words.Count)
+        let word = line.Words[i]
+        where word.Read.Sure < UnsureWord && word.Text.Any(char.IsLetter) && vocabulary.Uses(word.Text) < 2
+        select new PageDoubt(line.Page, DoubtKind.Word, word.Text, Around(line, i));
+
+    private static string Around(FlowLine line, int at) =>
+        string.Join(' ', line.Words.Skip(Math.Max(0, at - AroundWord)).Take(AroundWord * 2 + 1).Select(word => word.Text));
+
+    private static List<BookBlock> Blocks(HeldChapter chapter, ParagraphBuilder builder)
+    {
+        var blocks = new List<BookBlock>();
+        var lines = new List<FlowLine>();
+        void Close()
+        {
+            blocks.AddRange(builder.Build(lines));
+            lines.Clear();
+        }
+
+        // A picture stands between two paragraphs: one that fell in the middle of a sentence waits until it ends.
+        var pictures = new List<BookBlock>();
+        foreach (var item in chapter.Items.Where(item => item.Role != LineRole.Note))
+        {
+            if (item.Picture is not null)
+            {
+                pictures.Add(new BookBlock(BlockKind.Picture, [], item.Page, item.Picture));
+            }
+            if (pictures.Count > 0 && (item.Role != LineRole.Body || lines.Count == 0 || ParagraphBuilder.Finished(lines[^1].Text)))
+            {
+                Close();
+                blocks.AddRange(pictures);
+                pictures.Clear();
+            }
+            if (item.Picture is not null)
+            {
+                continue;
+            }
+            if (item.Role == LineRole.Body)
+            {
+                lines.Add(item.Line!);
+                continue;
+            }
+
+            Close();
+            blocks.Add(new BookBlock(item.Role == LineRole.Break ? BlockKind.Break : BlockKind.Section,
+                item.Role == LineRole.Break ? [] : builder.Heading(item.Line!), item.Page));
+        }
+        Close();
+        blocks.AddRange(pictures);
+        return blocks;
+    }
+
+    private static List<BookBlock> WithMark(HeldNote note, List<BookBlock> blocks)
+    {
+        if (blocks.Count > 0)
+        {
+            blocks[0] = blocks[0] with { Pieces = [new TextPiece(PieceOfText.Words, $"{note.Mark} "), .. blocks[0].Pieces] };
+        }
+        return blocks;
+    }
+
+    // "7" over "The Long Freeze", "Chapter 7: The Long Freeze" on one line, or a title over two lines.
+    // The number is what stands on a line of its own, or what a full stop or a dash cuts off: "Six Weeks" is all title.
+    private static (string Number, string Title) NameOf(IReadOnlyList<string> heading)
+    {
+        if (heading.Count == 0)
+        {
+            return ("", "");
+        }
+        if (ChapterNumber().IsMatch(heading[0]))
+        {
+            return (heading[0].TrimEnd('.', ':', ' '), string.Join(' ', heading.Skip(1)));
+        }
+        var text = string.Join(' ', heading);
+        return NumberedTitle().Match(text) is { Success: true } numbered
+            ? (numbered.Groups[1].Success ? numbered.Groups[1].Value : numbered.Groups[2].Value, numbered.Groups[3].Value.Trim())
+            : ("", text);
+    }
+
+    private static string Folded(string text) => string.Concat(text.Where(char.IsLetterOrDigit)).ToLowerInvariant();
+
+    [GeneratedRegex(@"^(end)?notes(\s+to\b.*)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex NotesTitle();
+
+    private const string Counting = @"\d{1,3}|[ivxlc]{1,7}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:twenty|thirty|forty)(?:-\w+)?";
+
+    private const string Division = "(?:chapter|part|book|act|letter)";
+
+    [GeneratedRegex($@"^(?:{Division}\s+)?(?:{Counting})[.:]?$", RegexOptions.IgnoreCase)]
+    private static partial Regex ChapterNumber();
+
+    [GeneratedRegex($@"^(?:({Division}\s+(?:{Counting}))\b(?!['’])\s*[.:—–-]?|({Counting})\s*[.:—–-](?!\w)|(?<2>\d{{1,3}})\s)\s*(.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex NumberedTitle();
+}
