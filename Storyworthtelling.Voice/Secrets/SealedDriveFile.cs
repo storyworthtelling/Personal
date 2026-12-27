@@ -184,7 +184,7 @@ public sealed class SealedDriveFile
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return new SealedWriteResult(SealedWriteOutcome.Unverified, Describe("The file was written but couldn’t be read back", ex));
+            return new SealedWriteResult(SealedWriteOutcome.Unverified, Describe("The file was written but couldn’t be read back", ex)) { Error = ex };
         }
 
         var opened = Open(readBack, key, null);
@@ -208,7 +208,7 @@ public sealed class SealedDriveFile
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             return new SealedWriteResult(SealedWriteOutcome.Failed,
-                Describe("The file didn’t read back, and the previous file couldn’t be put back", ex));
+                Describe("The file didn’t read back, and the previous file couldn’t be put back", ex)) { Error = ex };
         }
 
         return new SealedWriteResult(SealedWriteOutcome.Unconfirmed, "The file didn’t read back as written, so the previous file was put back.");
