@@ -47,8 +47,17 @@ public static class QuickClose
 {
     public static readonly TimeSpan Within = TimeSpan.FromSeconds(10);
 
+    /// <summary>Score opens YouTube Music for a moment to start each run of songs, then takes the screen back.</summary>
+    public static bool Borrowed(string opener, string opened) =>
+        opener == Policy.PolicyContext.AudioPackage && opened == YouTubeMusicPackage;
+
+    private const string YouTubeMusicPackage = "com.google.android.apps.youtube.music";
+
     /// <summary>The quick closes among <paramref name="moments"/>, which must begin with the shelf in front, oldest first.</summary>
-    public static IReadOnlyList<QuickClosed> Find(IEnumerable<ScreenMoment> moments, Func<ScreenMoment, ScreenPart> partOf)
+    /// <param name="borrows">Whether the first app opens the second only to hand it work and comes back by itself
+    /// (<see cref="Borrowed"/>), so the visit was never the person's to close.</param>
+    public static IReadOnlyList<QuickClosed> Find(
+        IEnumerable<ScreenMoment> moments, Func<ScreenMoment, ScreenPart> partOf, Func<string, string, bool>? borrows = null)
     {
         ArgumentNullException.ThrowIfNull(moments);
         ArgumentNullException.ThrowIfNull(partOf);
@@ -84,7 +93,7 @@ public static class QuickClose
                     recentsAt = null;
                     break;
                 default:
-                    ShowBook(open, moment, recentsAt, found);
+                    ShowBook(open, moment, recentsAt, found, borrows);
                     recentsAt = null;
                     break;
             }
@@ -93,7 +102,8 @@ public static class QuickClose
         return found;
     }
 
-    private static void ShowBook(List<Visit> open, ScreenMoment moment, DateTimeOffset? recentsAt, List<QuickClosed> found)
+    private static void ShowBook(List<Visit> open, ScreenMoment moment, DateTimeOffset? recentsAt, List<QuickClosed> found,
+        Func<string, string, bool>? borrows)
     {
         if (open.Count > 0 && open[^1].Package == moment.Package)
         {
@@ -114,7 +124,8 @@ public static class QuickClose
             return;
         }
 
-        open.Add(new Visit(moment.Package, moment.At));
+        var borrowed = open.Count > 0 && borrows?.Invoke(open[^1].Package, moment.Package) == true;
+        open.Add(new Visit(moment.Package, moment.At, Interrupted: borrowed));
     }
 
     private static void Close(List<Visit> open, DateTimeOffset at, List<QuickClosed> found)

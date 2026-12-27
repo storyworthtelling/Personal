@@ -6,24 +6,26 @@ using Codex.Ui;
 namespace Score;
 
 /// <summary>
-/// The streamed half of the library: the songs saved from the service Score uses now, and those saved from the one before
-/// that haven't been found again yet. A song still waiting is shown and can't be played, so nothing the owner saved
-/// goes missing without a word; the old service's own file is only ever read.
+/// The streamed half of the library: the songs saved from the service Score uses now, and those saved from the others that
+/// haven't been found again here yet. A song still waiting is shown and can't be played, so nothing the owner saved
+/// goes missing without a word; the other services' own files are only ever read.
 /// </summary>
 public sealed class SavedStreams(Context context)
 {
     private const string MovePreferences = "streamMove"; // not copy: a preferences file
-    private const string MoveKey = "became";
 
     private readonly SavedStreamTracksStore saved = new(context, StreamingService.Current.SavedSongs);
-    private readonly SavedStreamTracksStore? before = StreamingService.Current.SavedSongsBefore is { } name ? new(context, name) : null;
+    private readonly IReadOnlyList<SavedStreamTracksStore> elsewhere =
+        [.. StreamingService.Current.SavedElsewhere.Select(name => new SavedStreamTracksStore(context, name))];
+    private readonly string moveKey = StreamingService.Current.MoveKey;
+    private readonly int searchesADay = StreamingService.Current.SearchesADay;
 
     private ISharedPreferences Prefs => context.GetSharedPreferences(MovePreferences, FileCreationMode.Private)!;
 
     private StreamMove Move
     {
-        get => StreamMove.Read(Prefs.GetString(MoveKey, null));
-        set => Prefs.Edit()!.PutString(MoveKey, value.Write())!.Apply();
+        get => StreamMove.Read(Prefs.GetString(moveKey, null));
+        set => Prefs.Edit()!.PutString(moveKey, value.Write())!.Apply();
     }
 
     public DateTimeOffset? LastValidatedUtc
@@ -43,9 +45,9 @@ public sealed class SavedStreams(Context context)
 
     public void Add(Track track)
     {
-        if (IsFromBefore(track.Id))
+        if (IsFromElsewhere(track.Id))
         {
-            Move = Move.TakeBack(track.Id);
+            Move = SameElsewhere(track.Id).Aggregate(Move, (move, id) => move.TakeBack(id));
             return;
         }
 
@@ -56,9 +58,9 @@ public sealed class SavedStreams(Context context)
 
     public void Remove(string trackId)
     {
-        if (IsFromBefore(trackId))
+        if (IsFromElsewhere(trackId))
         {
-            Move = Move.LetGo(trackId);
+            Move = SameElsewhere(trackId).Aggregate(Move, (move, id) => move.LetGo(id));
             return;
         }
 
@@ -73,9 +75,10 @@ public sealed class SavedStreams(Context context)
     /// </summary>
     public async Task<StreamMove?> FindAgainAsync(IStreamingCatalog catalog, CancellationToken cancellationToken)
     {
+        var known = SettleKnown() is not null;
         var waiting = Waiting();
         var found = 0;
-        foreach (var track in waiting)
+        foreach (var track in waiting.Take(searchesADay))
         {
             var match = StreamMove.Match(track, await catalog.SearchAsync($"{track.ArtistName} {track.Title}", cancellationToken));
             // Read again each time: the owner may have removed a song, or saved this one, while the search was out.
@@ -89,25 +92,66 @@ public sealed class SavedStreams(Context context)
             found++;
         }
 
+        // The same song may have waited under more than one service's id.
+        if (found > 0)
+        {
+            SettleKnown();
+        }
+
         if (waiting.Count > 0)
         {
             HeadLog.Info("Music", $"SAVED SONGS {found} of {waiting.Count} found on {StreamingService.Current.Name}"); // not copy: a log line
         }
 
-        return found > 0 ? Move : null;
+        return found > 0 || known ? Move : null;
     }
 
-    private IReadOnlyList<Track> Waiting()
+    /// <summary>
+    /// Pairs each waiting song with the one already saved here, which costs no search: going back to a service finds the
+    /// songs left there. Returns what the ids became, or null when none was paired.
+    /// </summary>
+    public StreamMove? SettleKnown()
     {
-        if (before is null)
+        var here = saved.Load();
+        var before = Move;
+        var pairs = AllElsewhere().Where(track => before.Waits(track.Id))
+            .Select(track => (Old: track.Id, New: StreamMove.Match(track, here)?.Id))
+            .Where(pair => pair.New is not null)
+            .ToList();
+        if (pairs.Count == 0)
         {
-            return [];
+            return null;
         }
 
-        var move = Move;
-        return [.. before.Load().Where(track => move.Waits(track.Id))];
+        return Move = pairs.Aggregate(before, (move, pair) => move.Found(pair.Old, pair.New!));
     }
 
-    private bool IsFromBefore(string trackId) =>
-        !StreamingService.Current.Owns(trackId) && before?.Contains(trackId) == true;
+    // One saved on two services waits once, or the library would show it twice.
+    private IReadOnlyList<Track> Waiting()
+    {
+        var move = Move;
+        var waiting = new List<Track>();
+        foreach (var track in AllElsewhere().Where(track => move.Waits(track.Id)))
+        {
+            if (StreamMove.Match(track, waiting) is null)
+            {
+                waiting.Add(track);
+            }
+        }
+
+        return waiting;
+    }
+
+    private IEnumerable<Track> AllElsewhere() => elsewhere.SelectMany(store => store.Load());
+
+    private IReadOnlyList<string> SameElsewhere(string trackId)
+    {
+        var all = AllElsewhere().ToList();
+        return all.Find(track => track.Id == trackId) is { } track
+            ? [.. all.Where(other => other.Id == trackId || StreamMove.Match(track, [other]) is not null).Select(other => other.Id)]
+            : [trackId];
+    }
+
+    private bool IsFromElsewhere(string trackId) =>
+        !saved.Contains(trackId) && elsewhere.Any(store => store.Contains(trackId));
 }

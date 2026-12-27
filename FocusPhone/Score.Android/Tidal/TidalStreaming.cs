@@ -26,6 +26,10 @@ public sealed class TidalStreaming : StreamingService
 
     public override bool CanPlay => !TidalPlayerFactory.GaveUp;
 
+    public override IReadOnlyList<string> SavedElsewhere => [YouTubeMusicStreaming.Saved];
+
+    public override string MoveKey => "becameTidal"; // not copy: a preferences key
+
     public override bool IsSignedIn(Context context) => new TidalAccountStore(context).Load() is not null;
 
     public override string SignInWords(Context context) => "Sign in to TIDAL";

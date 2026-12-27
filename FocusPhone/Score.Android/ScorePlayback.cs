@@ -185,6 +185,20 @@ public sealed class ScorePlayback(Activity host)
         }), executor);
     }
 
+    /// <summary>Score streams from another service now: what was playing on the last one is let go.</summary>
+    public void ChangeStream()
+    {
+        if (IsStream)
+        {
+            active = null;
+            Kind = MediaKind.None;
+        }
+
+        pendingOnStream.Clear();
+        streamController?.Release();
+        streamController = null;
+    }
+
     private void RetryStream(Exception refusal)
     {
         if (pendingOnStream.Count == 0)

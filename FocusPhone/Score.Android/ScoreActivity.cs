@@ -141,7 +141,7 @@ public class ScoreActivity : Activity
             ? null
             : new DogEar.Notice(
                 $"{StreamingService.Current.Name} didn’t start.",
-                $"Score couldn’t reach {StreamingService.Current.Name} to play that. Check you’re online and signed in to it in Settings, then try again.",
+                $"Score couldn’t reach {StreamingService.Current.Name} to play that. Check you’re online and that it’s set up in Settings, then try again.",
                 DogEar.Hues.Problem));
         playback.StreamFailed += failure =>
         {
@@ -149,6 +149,7 @@ public class ScoreActivity : Activity
             DogEar.SetNotice(this, pageOverlay, StreamNoticeKey, new DogEar.Notice(title, body, DogEar.Hues.Problem));
         };
         StreamSessionPlayer.PreviewPlayed += SayPreview;
+        StreamingService.Changed += ChangeStream;
         playback.Connect();
         ShowGreetingAsync();
         musicLibrary.RestoreFolderFromVault();
@@ -354,8 +355,21 @@ public class ScoreActivity : Activity
         }
 
         StreamSessionPlayer.PreviewPlayed -= SayPreview;
+        StreamingService.Changed -= ChangeStream;
         playback.Release();
         base.OnDestroy();
+    }
+
+    // Settings switched the streaming service.
+    private void ChangeStream()
+    {
+        DogEar.SetNotice(this, pageOverlay, StreamNoticeKey, null);
+        playback.ChangeStream();
+        if (radioLibrary is { } library)
+        {
+            library.ChangeStream();
+            _ = CatchUpOnStreamingAsync(library);
+        }
     }
 
     // The sign-in from this person's own vault, only when this phone has none (one that is signed in is already right,

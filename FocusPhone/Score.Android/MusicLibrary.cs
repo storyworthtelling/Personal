@@ -36,7 +36,7 @@ public sealed class MusicLibrary(
     private static readonly TimeSpan RevalidateInterval = TimeSpan.FromDays(1);
 
     private readonly DriveMusicClient driveClient = new(tokens);
-    private readonly SavedStreams savedStreams = new(host);
+    private SavedStreams savedStreams = new(host);
 
     // Music had no queue at all: it played by pushing items straight into the
     // player's timeline, which died with the process and could not be looked at.
@@ -321,6 +321,20 @@ public sealed class MusicLibrary(
         {
             AudioDiagnostics.LogWarning("MusicLibrary", $"CatchUpOnSavedTracksAsync threw: {e}");
         }
+    }
+
+    /// <summary>Score streams from another service now: its saved songs come in, and the ones it holds already take the
+    /// places of the last service's in playlists and the queue.</summary>
+    public void ChangeStream()
+    {
+        savedStreams = new SavedStreams(host);
+        if (savedStreams.SettleKnown() is { } moved)
+        {
+            Rename(moved);
+        }
+
+        Remerge();
+        Changed?.Invoke();
     }
 
     // Puts each found song under its new id wherever the owner had put the old one: their playlists and the music queue.
