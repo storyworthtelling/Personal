@@ -90,6 +90,26 @@ public sealed class EpubWriterTests
     }
 
     [Fact]
+    public void AChapterIsWrittenBeforeTheNextIsMade()
+    {
+        using var to = new MemoryStream();
+        var written = new List<long>();
+        IEnumerable<BookChapter> Coming()
+        {
+            foreach (var chapter in Book.Chapters)
+            {
+                written.Add(to.Length);
+                yield return chapter;
+            }
+        }
+
+        EpubWriter.Write(to, Coming(), Details);
+
+        Assert.Equal(EpubWriter.Write(Book, Details), to.ToArray());
+        Assert.True(written.Count > 1 && written.Zip(written.Skip(1), (one, next) => next > one).All(more => more));
+    }
+
+    [Fact]
     public void AWordNobodyCouldReadIsAPictureWithTheBestGuessBehindIt()
     {
         var place = new PagePlace(3, new Box(1, 2, 3, 4));

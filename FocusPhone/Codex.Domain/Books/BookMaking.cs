@@ -55,23 +55,43 @@ public sealed record BookMaking(IReadOnlyList<PageFix> Fixes, IReadOnlyDictionar
 /// <param name="Page">The page, by its place among the pages taken.</param>
 public sealed record BookCheck(int Page, PageDoubt? Doubt, PageFix? Fix);
 
-/// <summary>A book's pages with what has been put right, and what that makes of it.</summary>
+/// <summary>A book's pages with what has been put right, and what that makes of it. Its text is made only when it is asked for.</summary>
 /// <param name="Ids">Each page's id, in order.</param>
-public sealed record BookDraft(IReadOnlyList<string> Ids, IReadOnlyList<ReadPage> Pages, ScannedBook Book, BookMaking Making)
+/// <param name="Found">Everything in doubt, what the owner has let be among it.</param>
+public sealed record BookDraft(IReadOnlyList<string> Ids, IReadOnlyList<ReadPage> Pages, BookContents Contents, IReadOnlyList<PageDoubt> Found, BookMaking Making)
 {
+    private BookParts? parts;
+
     /// <param name="read">The pages as the phone read them.</param>
-    /// <param name="asItIs">Whether this is the last word: what is still in doubt goes in as a picture of itself.</param>
-    public static BookDraft Of(IReadOnlyList<string> ids, IReadOnlyList<ReadPage> read, BookMaking making, bool asItIs = false)
+    /// <param name="memory">What the last draft of this book found, when there was one.</param>
+    public static BookDraft Of(IReadOnlyList<string> ids, IReadOnlyList<ReadPage> read, BookMaking making, BookMemory? memory = null)
     {
-        var fixes = making.Fixes.ToLookup(fix => fix.Page);
-        var pages = ids.Zip(read, (id, page) => PageFixes.Apply(page, fixes[id])).ToList();
-        return new BookDraft(ids, pages, BookMaker.Make(pages, asItIs), making);
+        // One the owner let be changes nothing on its page.
+        var fixes = making.Fixes.Where(fix => fix.Kind != FixKind.LetBe).ToLookup(fix => fix.Page);
+        var pages = new PagesAsAsked(ids.Count, i => PageFixes.Apply(read[i], fixes[ids[i]]));
+        string As(int page) => fixes.Contains(ids[page]) ? $"{ids[page]} {string.Join(' ', fixes[ids[page]].Select(fix => $"{fix.Kind} {fix.Where} “{fix.Value}”"))}" : ids[page];
+        var (parts, contents, doubts) = (memory ?? new BookMemory()).Look(pages, As);
+        return new BookDraft(ids, pages, contents, doubts, making) { parts = parts };
+    }
+
+    /// <summary>The book itself, made a part at a time as it is read.</summary>
+    /// <param name="asItIs">Whether this is the last word: what is still in doubt goes in as a picture of itself.</param>
+    public IEnumerable<BookChapter> Chapters(bool asItIs)
+    {
+        var cut = parts ?? BookParts.Of(Pages);
+        for (var i = 0; i < cut.Count; i++)
+        {
+            foreach (var chapter in cut.Make(i, asItIs).Chapters)
+            {
+                yield return chapter;
+            }
+        }
     }
 
     public string KeyOf(PageDoubt doubt) => BookMaking.Key(Ids[doubt.Page], doubt);
 
     /// <summary>What nobody has settled.</summary>
-    public IReadOnlyList<PageDoubt> Doubts { get; } = Book.Doubts.Where(doubt =>
+    public IReadOnlyList<PageDoubt> Doubts { get; } = Found.Where(doubt =>
         !Making.Fixes.Any(fix => fix.Kind == FixKind.LetBe && fix.Page == Ids[doubt.Page] && fix.Value == $"{doubt.Kind}" && PageFixes.Same(fix.Where, doubt.Where))).ToList();
 
     /// <summary>The doubts fewer than this many of Claude's models have been asked about.</summary>

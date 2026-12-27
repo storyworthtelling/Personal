@@ -12,6 +12,9 @@ public static partial class BibleMaker
 {
     private const int EnoughMarks = 3;
     private const int ManyMarks = 7;
+    private const double LikelyVerse = 1.5;
+    private const double TitleSize = 1.4;
+    private const int MostInTitle = 6;
     private const double HeadHeight = 0.16;
     private const int MostMissing = 12;
     private const double Indented = 0.6;
@@ -19,70 +22,101 @@ public static partial class BibleMaker
     private const double UsualIndent = 1.5;
     private const double WidestIndent = 2.4;
 
-    private sealed record Seen(int Index, BibleHead? Head, bool Scripture, bool Marked);
+    /// <param name="Glance">What the page says about itself.</param>
+    internal sealed record Seen(int Index, BibleHead? Head, bool Scripture, PageGlance Glance);
+
+    /// <summary>
+    /// What a page says about itself before it is read closely. Small enough to keep one for every page of a Bible, when the
+    /// pages themselves are too much for a phone.
+    /// </summary>
+    /// <param name="Marks">How much on it may be a verse's number.</param>
+    /// <param name="Verses">The height of the type of each line with a likely verse number, once for every such line.</param>
+    /// <param name="VerseCount">How many of those numbers there are.</param>
+    /// <param name="Names">The books of the Bible named alone on a line, each with the height of its type.</param>
+    /// <param name="Numbers">The numbers standing where a page number might.</param>
+    internal sealed record PageGlance(BibleHead? Head, int Marks, int VerseCount, IReadOnlyList<double> Verses, IReadOnlyList<(double Size, int Book)> Names, IReadOnlyList<int> Numbers)
+    {
+        public static PageGlance At(ReadPage page)
+        {
+            var (marks, count, verses, names) = (0, 0, new List<double>(), new List<(double, int)>());
+            foreach (var line in page.Lines)
+            {
+                var likely = 0;
+                foreach (var mark in VerseMarks.Of(line, 0))
+                {
+                    marks += mark.Skipped >= 1 ? 1 : 0;
+                    likely += mark.Skipped >= LikelyVerse ? 1 : 0;
+                }
+                count += likely;
+                if (likely > 0)
+                {
+                    verses.Add(line.Size);
+                }
+                if (line.Words.Count <= MostInTitle && BibleHead.Read(line.Text) is { Chapter: null } named)
+                {
+                    names.Add((line.Size, named.Book));
+                }
+            }
+            return new PageGlance(HeadOf(page), marks, count, verses, names, PageLabeller.NumbersSeen(page));
+        }
+    }
 
     /// <summary>Whether these pages are a Bible's: heads that name chapter and verse, over text with its verses numbered.</summary>
-    public static bool IsBible(IReadOnlyList<ReadPage> pages)
+    public static bool IsBible(IReadOnlyList<ReadPage> pages) => IsBible(pages.Select(PageGlance.At).ToList());
+
+    internal static bool IsBible(IReadOnlyList<PageGlance> pages)
     {
         // A commentary's heads name chapter and verse too, but the text under them isn't numbered.
-        var seen = Look(pages, null);
-        var headed = seen.Count(page => page.Head?.Verse is not null);
-        return headed >= 2 && headed * 5 >= pages.Count && seen.Count(page => page.Head?.Verse is not null && page.Marked) * 2 >= headed;
+        var headed = pages.Count(page => page.Head?.Verse is not null);
+        return headed >= 2 && headed * 5 >= pages.Count && pages.Count(page => page.Head?.Verse is not null && page.Marks >= EnoughMarks) * 2 >= headed;
     }
 
-    public static ScannedBook Make(IReadOnlyList<ReadPage> pages, bool asItIs = false)
+    /// <summary>A Bible cut into the parts it is made in, going by a glance at each page.</summary>
+    internal sealed class Plan
     {
-        var numbers = PageNumbers.Of(pages.Select(PageLabeller.NumbersSeen).ToList()).Numbers;
-        var seen = Look(pages, numbers);
-        var body = BodyOf(pages, seen);
+        private readonly List<Seen> seen;
+        private readonly IReadOnlyList<int?> numbers;
+        private readonly double body;
 
-        var chapters = new List<BookChapter>();
-        var doubts = new List<PageDoubt>();
-        var parts = Parts(pages, seen, numbers, body);
-        for (var i = 0; i < parts.Count; i++)
+        public Plan(IReadOnlyList<PageGlance> glances)
         {
-            var part = parts[i];
+            seen = Look(glances);
+            numbers = PageNumbers.Of(glances.Select(glance => glance.Numbers).ToList()).Numbers;
+            // One word put right shifts it by a hair, and no other part is to be made again for that.
+            body = Math.Round(LineReader.Median(seen.Where(page => page.Scripture).SelectMany(page => page.Glance.Verses)), 1);
+            Parts = Cut(seen, body);
+        }
+
+        public IReadOnlyList<Part> Parts { get; }
+
+        /// <summary>Everything a part's making turns on besides what its pages say, which <paramref name="page"/> tells for each.</summary>
+        public string Key(Part part, Func<int, string> page) => FormattableString.Invariant($"{part.Book}|{part.Introduces}|{body}|")
+            + string.Join('|', part.Pages.Select(at => $"{at} {numbers[at]} {seen[at].Scripture} {seen[at].Head} {page(at)}"));
+
+        public ScannedBook Make(int at, IReadOnlyList<ReadPage> pages, bool asItIs)
+        {
+            var part = Parts[at];
             if (part.Book is { } book)
             {
-                var made = new BookPass(book, pages, part.Pages, seen, numbers, body, asItIs, $"b{i}").Make();
-                chapters.AddRange(made.Chapters);
-                doubts.AddRange(made.Doubts);
-                continue;
+                return new BookPass(book, pages, part.Pages, seen, numbers, body, asItIs, $"b{at}").Make();
             }
-            var plain = Plain(pages, part.Pages, numbers, asItIs, $"p{i}");
-            doubts.AddRange(plain.Doubts);
-            if (part.Introduces is { } introduced)
-            {
-                chapters.Add(Introduction(introduced, plain.Chapters));
-            }
-            else
-            {
-                chapters.AddRange(plain.Chapters);
-            }
+            var plain = Plain(pages, part.Pages, numbers, asItIs, $"p{at}");
+            return part.Introduces is { } introduced ? plain with { Chapters = [Introduction(introduced, plain.Chapters)] } : plain;
         }
-        return new ScannedBook(chapters, doubts.OrderBy(doubt => doubt.Page).ToList());
     }
 
-    // The first look at every page: what its head says, and whether verses are numbered on it.
-    private static List<Seen> Look(IReadOnlyList<ReadPage> pages, IReadOnlyList<int?>? numbers)
+    // Which pages are the Bible's text, going by their heads and by each other.
+    private static List<Seen> Look(IReadOnlyList<PageGlance> glances)
     {
-        var seen = new List<Seen>();
-        for (var i = 0; i < pages.Count; i++)
-        {
-            var page = pages[i];
-            var head = HeadOf(page);
-            var marks = page.Lines.Sum(line => VerseMarks.Of(line, 0).Count(mark => mark.Skipped >= 1));
-            var chapterOnly = head is { Verse: null, Chapter: not null };
-            var scripture = head?.Verse is not null || (chapterOnly && marks >= EnoughMarks);
-            seen.Add(new Seen(i, head, scripture, marks >= EnoughMarks));
-        }
+        var seen = glances.Select((glance, i) => new Seen(i, glance.Head,
+            glance.Head?.Verse is not null || (glance.Head is { Chapter: not null } && glance.Marks >= EnoughMarks), glance)).ToList();
         // A page whose head can't be read is still text when it is full of verse numbers and its neighbors are of one book.
         for (var i = 0; i < seen.Count; i++)
         {
-            if (seen[i].Head is null && VerseCount(pages[i]) >= ManyMarks)
+            if (seen[i].Head is null && seen[i].Glance.VerseCount >= ManyMarks)
             {
-                var before = seen.Take(i).LastOrDefault(page => page.Scripture)?.Head;
-                var after = seen.Skip(i + 1).FirstOrDefault(page => page.Scripture)?.Head;
+                var before = seen.FindLastIndex(i, page => page.Scripture) is >= 0 and var last ? seen[last].Head : null;
+                var after = seen.FindIndex(i, page => page.Scripture) is >= 0 and var next ? seen[next].Head : null;
                 if ((before ?? after) is { } near && (before is null || after is null || before.Value.Book == after.Value.Book))
                 {
                     seen[i] = seen[i] with { Scripture = true, Head = new BibleHead(near.Book, null, null) };
@@ -91,8 +125,6 @@ public static partial class BibleMaker
         }
         return seen;
     }
-
-    private static int VerseCount(ReadPage page) => page.Lines.Sum(line => VerseMarks.Of(line, 0).Count(mark => mark.Skipped >= 1.5));
 
     private static BibleHead? HeadOf(ReadPage page)
     {
@@ -121,16 +153,12 @@ public static partial class BibleMaker
         return page with { Lines = page.Lines.Where(line => !IsHead(line)).ToList() };
     }
 
-    // The height of the scripture's type: that of the lines that have verses in them.
-    private static double BodyOf(IReadOnlyList<ReadPage> pages, List<Seen> seen) =>
-        LineReader.Median(seen.Where(page => page.Scripture).SelectMany(page => pages[page.Index].Lines.Where(line => VerseMarks.Of(line, 0).Any(mark => mark.Skipped >= 1.5)).Select(line => line.Size)));
-
     /// <param name="Book">The book of the Bible these pages are of, or null for pages that aren't its text.</param>
     /// <param name="Introduces">The book such pages introduce.</param>
-    private sealed record Part(int? Book, IReadOnlyList<int> Pages, int? Introduces = null);
+    internal sealed record Part(int? Book, IReadOnlyList<int> Pages, int? Introduces = null);
 
     // The pages cut into the Bible's books, each with whatever broke into it, and what stands before, between and after.
-    private static List<Part> Parts(IReadOnlyList<ReadPage> pages, List<Seen> seen, IReadOnlyList<int?> numbers, double body)
+    private static List<Part> Cut(List<Seen> seen, double body)
     {
         var parts = new List<Part>();
         var other = new List<int>();
@@ -149,7 +177,7 @@ public static partial class BibleMaker
                 other.Clear();
                 continue;
             }
-            var opens = other.FindIndex(page => Introduces(pages[page], seen[page], book, body));
+            var opens = other.FindIndex(page => Introduces(seen[page], book, body));
             // A head that says so runs over every page but the first, which has the title.
             if (opens > 0 && seen[other[opens]].Head is not null && seen[other[opens - 1]].Head is null)
             {
@@ -191,9 +219,8 @@ public static partial class BibleMaker
     }
 
     // Whether a page opens a book's introduction: its head says so, or the book's name stands on it in big type.
-    private static bool Introduces(ReadPage page, Seen seen, int book, double body) =>
-        seen.Head is { Chapter: null } head && head.Book == book
-        || page.Lines.Any(line => line.Size > body * 1.4 && line.Words.Count <= 6 && BibleHead.Read(line.Text) is { Chapter: null } named && named.Book == book);
+    private static bool Introduces(Seen page, int book, double body) =>
+        page.Head is { Chapter: null } head && head.Book == book || page.Glance.Names.Any(name => name.Book == book && name.Size > body * TitleSize);
 
     /// <summary>Pages that aren't the Bible's text, made as any other book's are.</summary>
     private static ScannedBook Plain(IReadOnlyList<ReadPage> pages, IReadOnlyList<int> of, IReadOnlyList<int?> numbers, bool asItIs, string name)
@@ -374,7 +401,7 @@ public static partial class BibleMaker
         }
 
         // The book's own name in big type over its first chapter.
-        private bool IsTitle(ReadLine line) => line.Size > body * 1.4 && line.Words.Count <= 6 && BibleHead.Read(line.Text) is { Chapter: null } named && named.Book == book;
+        private bool IsTitle(ReadLine line) => line.Size > body * TitleSize && line.Words.Count <= MostInTitle && BibleHead.Read(line.Text) is { Chapter: null } named && named.Book == book;
 
         private void NumberVerses()
         {

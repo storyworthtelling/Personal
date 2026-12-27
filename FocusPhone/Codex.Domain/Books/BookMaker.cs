@@ -20,11 +20,13 @@ public static partial class BookMaker
 
     /// <param name="asItIs">Whether this is the last word: what is still in doubt goes in as a picture of itself.</param>
     public static ScannedBook Make(IReadOnlyList<ReadPage> pages, bool asItIs = false) =>
-        BibleMaker.IsBible(pages) ? BibleMaker.Make(pages, asItIs) : Ordinary(pages, asItIs);
+        BookParts.Of(pages).Whole(asItIs);
 
     /// <summary>A book that isn't a Bible, or the pages of one that aren't its text.</summary>
     internal static ScannedBook Ordinary(IReadOnlyList<ReadPage> pages, bool asItIs)
     {
+        // Every rule looks at the whole book at once, so pages that are read as they are asked for are read once here.
+        pages = pages.ToList();
         var book = PageLabeller.Label(pages);
         var blank = Blank(book);
         if (asItIs)

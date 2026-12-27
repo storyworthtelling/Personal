@@ -55,12 +55,15 @@ public static class VerseRun
         var best = new double[verses.Count + 1];
         Array.Fill(best, double.PositiveInfinity, 1, verses.Count);
         var steps = new Step?[verses.Count + 1];
+        var highest = verses.Max(verse => Math.Max(verse.Chapter, verse.Verse));
+        var readings = marks.Select(mark => mark.Figures).Distinct().ToDictionary(figures => figures, figures => Enumerable.Range(0, highest + 1).Select(number => Reading(figures, number)).ToArray());
         for (var m = 0; m < marks.Count; m++)
         {
             var head = heads[m] is { Chapter: { } chapter } said && places.TryGetValue((chapter, said.Verse ?? 1), out var place) ? place : (int?)null;
             var (goingOn, goingOnFrom) = (double.PositiveInfinity, 0);
             var (leaping, leapingFrom) = (double.PositiveInfinity, 0);
             var none = best[0];
+            var reads = readings[marks[m].Figures];
             var found = new List<(int Place, double Cost, int From)>();
             for (var at = 0; at < verses.Count; at++)
             {
@@ -72,7 +75,7 @@ public static class VerseRun
                 {
                     (leaping, leapingFrom) = (best[at], at);
                 }
-                if (Reading(marks[m], verses[at].Chapter, verses[at].Verse) is not { } reading)
+                if (Reading(marks[m], reads, verses[at].Chapter, verses[at].Verse) is not { } reading)
                 {
                     continue;
                 }
@@ -105,9 +108,8 @@ public static class VerseRun
     }
 
     // What it costs to take a mark for this verse, or null when it can't be. A verse's number can measure as big as a chapter's.
-    private static double? Reading(VerseMark mark, int chapter, int verse) =>
-        mark.IsChapter ? verse == 1 ? Reading(mark.Figures, chapter) : mark.Figures == $"{verse}" ? NotAChapter : null
-        : Reading(mark.Figures, verse) + mark.Taken;
+    private static double? Reading(VerseMark mark, double?[] reads, int chapter, int verse) =>
+        mark.IsChapter ? verse == 1 ? reads[chapter] : reads[verse] is 0 ? NotAChapter : null : reads[verse] + mark.Taken;
 
     private static double? Reading(string figures, int number)
     {

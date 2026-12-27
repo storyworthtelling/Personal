@@ -19,26 +19,22 @@ public static class BookMakingWords
     public const string AsItIs = "Tap one to put it right, or make the book as it is: a word nobody could read goes in as a small picture of itself.";
 
     /// <summary>What was found in the book, a line each: chapters, notes, pictures.</summary>
-    public static IReadOnlyList<string> Contents(ScannedBook book)
+    public static IReadOnlyList<string> Contents(BookContents book)
     {
-        var chapters = book.Chapters.Count(chapter => chapter.Name.Length > 0 && chapter.Blocks.Count > 0 && !(chapter == book.Chapters[^1] && chapter.Title == BookMaker.NotesAtBack));
-        var notes = book.Chapters.SelectMany(chapter => chapter.Notes).ToList();
-        var foot = notes.Count(note => note.Id.TrimEnd([.. "0123456789"]).EndsWith('n'));
-        var pictures = book.Chapters.SelectMany(chapter => chapter.Blocks).Count(block => block.Kind == BlockKind.Picture);
         static string Some(int count, string one) => count == 0 ? $"no {one}s" : Quantities.Count(count, one);
         var lines = new List<string>();
-        if (chapters > 0)
+        if (book.Chapters > 0)
         {
-            lines.Add(Quantities.Count(chapters, "chapter"));
+            lines.Add(Quantities.Count(book.Chapters, "chapter"));
         }
-        lines.Add(notes.Count == 0 ? "No notes" : $"{Capital(Some(foot, "footnote"))}, {Some(notes.Count - foot, "endnote")}");
-        if (book.Chapters.Sum(chapter => chapter.Scripture?.Study.Count ?? 0) is > 0 and var study)
+        lines.Add(book.Footnotes + book.Endnotes == 0 ? "No notes" : $"{Capital(Some(book.Footnotes, "footnote"))}, {Some(book.Endnotes, "endnote")}");
+        if (book.StudyNotes > 0)
         {
-            lines.Add(Quantities.Count(study, "study note"));
+            lines.Add(Quantities.Count(book.StudyNotes, "study note"));
         }
-        if (pictures > 0)
+        if (book.Pictures > 0)
         {
-            lines.Add(Quantities.Count(pictures, "picture"));
+            lines.Add(Quantities.Count(book.Pictures, "picture"));
         }
         return lines;
     }
