@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Codex.Domain.Plate;
 
@@ -16,7 +17,12 @@ public sealed record OwedScan(
     DateTime NextTryAt,
     ScanSendProblem? Problem,
     string? Reason,
-    bool LetGo);
+    bool LetGo)
+{
+    /// <summary>Whether it is a scanned book's tablet copy, which waits in Plate's own files rather than under Documents.</summary>
+    [JsonIgnore]
+    public bool IsBook => Id.StartsWith(ScanErrands.BookPrefix, StringComparison.Ordinal);
+}
 
 /// <summary>
 /// What every filed scan is still owed (Phase 2, release 1). A send to the reMarkable that didn't land used to be one
@@ -28,6 +34,8 @@ public sealed record OwedScan(
 /// </summary>
 public sealed record ScanErrands(IReadOnlyList<OwedScan> Owed)
 {
+    internal const string BookPrefix = "book-"; // not copy: part of an id
+
     /// <summary>How long a place is tried before Plate stops and says so.</summary>
     public static readonly TimeSpan GiveUpAfter = TimeSpan.FromDays(7);
 
@@ -52,6 +60,18 @@ public sealed record ScanErrands(IReadOnlyList<OwedScan> Owed)
     /// <summary>Owes a newly filed scan each of its places, due at once.</summary>
     public ScanErrands Owe(string id, string document, string title, IEnumerable<ScanLeg> legs, DateTime now) =>
         new([.. Owed, .. legs.Select(leg => new OwedScan(id, document, title, leg, now, 0, now, null, null, false))]);
+
+    /// <summary>What a scanned book is owed under.</summary>
+    public static string BookId(string book) => BookPrefix + book;
+
+    /// <summary>Owes a scanned book's tablet copy to the reMarkable, in place of an older copy of the same book.</summary>
+    public ScanErrands OweBook(string book, string document, string title, DateTime now) =>
+        WithoutBook(book).Owe(BookId(book), document, title, [ScanLeg.Remarkable], now);
+
+    public ScanErrands WithoutBook(string book) => new([.. Owed.Where(o => o.Id != BookId(book))]);
+
+    /// <summary>Whether a scanned book's tablet copy hasn't landed yet.</summary>
+    public bool OwesBook(string book) => Owed.Any(o => o.Id == BookId(book));
 
     /// <summary>What to try now, oldest first, in the order each scan's places were given.</summary>
     public IReadOnlyList<OwedScan> Due(DateTime now) =>

@@ -61,9 +61,9 @@ public static class ScanSendWords
         if (errands.LetGoes is { Count: > 0 } letGo)
         {
             var first = letGo[0];
-            var saved = letGo.All(o => o.Problem == ScanSendProblem.Gone) ? "" : "It’s saved in Documents. ";
+            var saved = letGo.All(o => o.Problem == ScanSendProblem.Gone) ? "" : $"{Saved(first)}. ";
             return new ScanNotice(
-                Headline(letGo, "A scan didn’t reach {0}", "{0} didn’t reach {1}", "{0} didn’t arrive"),
+                Headline(letGo, "{0} didn’t reach {1}", "{0} didn’t reach {1}", "{0} didn’t arrive"),
                 $"{saved}Plate stopped trying: {Why(first)}.",
                 ScanNoticeAction.Dismiss);
         }
@@ -75,8 +75,8 @@ public static class ScanSendWords
         }
 
         return new ScanNotice(
-            Headline(failing, "A scan hasn’t reached {0} yet", "{0} haven’t reached {1} yet", "{0} haven’t arrived yet"),
-            $"It’s saved in Documents, and Plate tries again each time it opens: {Why(failing[0])}.",
+            Headline(failing, "{0} hasn’t reached {1} yet", "{0} haven’t reached {1} yet", "{0} haven’t arrived yet"),
+            $"{Saved(failing[0])}, and Plate tries again each time it opens: {Why(failing[0])}.",
             ScanNoticeAction.TryAgain);
     }
 
@@ -86,11 +86,14 @@ public static class ScanSendWords
         var places = owed.Select(o => o.Leg).Distinct().ToList();
         if (scans == 1 && places.Count == 1)
         {
-            return string.Format(one, Place(places[0]));
+            return string.Format(one, owed[0].IsBook ? "A book" : "A scan", Place(places[0]));
         }
-        var count = Quantities.Count(scans, "scan");
+        var count = Quantities.Count(scans, owed.All(o => o.IsBook) ? "book" : "scan");
         return places.Count == 1 ? string.Format(manyOnePlace, count, Place(places[0])) : string.Format(manyPlaces, count);
     }
+
+    // A book is owed to the tablet only once the Library has it.
+    private static string Saved(OwedScan owed) => owed.IsBook ? "It’s in your Library" : "It’s saved in Documents";
 
     private static string Place(ScanLeg leg) => leg == ScanLeg.Remarkable ? "the reMarkable" : "Drive";
 
@@ -101,6 +104,7 @@ public static class ScanSendWords
         ScanSendProblem.TabletRefused => $"the reMarkable didn’t take it ({owed.Reason ?? "no reason given"})",
         ScanSendProblem.NotPaired => "the reMarkable isn’t paired — pair it in Settings",
         ScanSendProblem.NotSignedIn => "Plate isn’t signed in to Google — sign in from Settings",
+        ScanSendProblem.Gone when owed.IsBook => "its tablet copy is no longer on this phone",
         ScanSendProblem.Gone => "it’s no longer in Documents",
         _ when owed.LetGo => "it didn’t go through in a week of trying",
         _ => "it didn’t go through",

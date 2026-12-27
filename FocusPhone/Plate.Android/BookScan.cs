@@ -10,6 +10,7 @@ using Codex.Domain.Design;
 using Codex.Domain.Diagnostics;
 using Codex.Domain.Plate;
 using Codex.Infrastructure.Plate;
+using Codex.Tablet;
 using Codex.Ui;
 using Codex.Ui.Http;
 using Codex.Ui.Voice;
@@ -61,10 +62,19 @@ internal sealed partial class BookScan
     private KeyAction? shot;
 
     /// <param name="changed">Asks for the tab to be drawn again.</param>
-    public BookScan(PlateActivity host, Func<FrameLayout> overlay, Action changed)
+    /// <param name="tabletTried">A book's copy for the reMarkable has been tried, and may still be owed.</param>
+    public BookScan(PlateActivity host, Func<FrameLayout> overlay, Action changed, Action tabletTried)
     {
         (this.host, this.overlay, this.changed) = (host, overlay, changed);
         BookReading.Read = read => host.RunOnUiThread(() => PagesRead(read));
+        BookMakingJob.OnTablet = () => host.RunOnUiThread(() =>
+        {
+            tabletTried();
+            if (step == Step.Landed)
+            {
+                changed();
+            }
+        });
         BookMakingJob.News = news => host.RunOnUiThread(() => Heard(news));
     }
 
@@ -359,11 +369,19 @@ internal sealed partial class BookScan
         column.AddView(Field("Genre", card.Genre, () => Ask("Genre", card.Genre, text => card with { Genre = text })));
         column.AddView(Field("Shelf", card.Author.Length == 0 && !card.OnSeriesShelf ? "" : BookWords.Shelf(card), ChooseShelf));
         column.AddView(Field("Last page", card.LastPage?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", AskLastPage));
+        column.AddView(TabletTick(card));
 
         var scroll = new ScrollView(host);
         scroll.AddView(column);
         return scroll;
     }
+
+    private View TabletTick(BookCard card) => PostSendCards.TickRow(host, "Send it to the reMarkable too", TabletPairing.IsPaired ? null : BookMakingWords.NotPaired, card.ToTablet, on =>
+    {
+        Change(held => held with { ToTablet = on });
+        // One already made was made the other way.
+        store.ChangeMaking(open!, making => making with { Made = false });
+    });
 
     private View Field(string name, string value, Action change)
     {

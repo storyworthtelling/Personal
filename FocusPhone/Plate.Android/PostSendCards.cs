@@ -145,7 +145,11 @@ internal static class PostSendCards
         return faces;
     }
 
-    private static View KeepCopyRow(Context context, bool keepCopy, Action<bool> changed)
+    private static View KeepCopyRow(Context context, bool keepCopy, Action<bool> changed) =>
+        TickRow(context, SendWords.KeepCopy, SendWords.KeepCopyDetail, keepCopy, changed);
+
+    /// <summary>A tick with its words beside it, the whole row a target.</summary>
+    internal static View TickRow(Context context, string said, string? detail, bool ticked, Action<bool> changed)
     {
         var row = new LinearLayout(context) { Orientation = Orientation.Horizontal };
         row.SetGravity(GravityFlags.CenterVertical);
@@ -155,18 +159,21 @@ internal static class PostSendCards
 
         var size = PaperTheme.Dp(context, DesignTokens.Shape.CheckboxDp);
         var tick = new Checkbox(context);
-        tick.SetPicked(keepCopy);
+        tick.SetPicked(ticked);
         row.AddView(tick, new LinearLayout.LayoutParams(size, size)
         {
             MarginEnd = PaperTheme.Dp(context, DesignTokens.Space.X3),
         });
 
         var words = new LinearLayout(context) { Orientation = Orientation.Vertical };
-        words.AddView(PaperUi.Body(context, SendWords.KeepCopy));
-        words.AddView(PaperUi.Secondary(context, SendWords.KeepCopyDetail));
+        words.AddView(PaperUi.Body(context, said));
+        if (detail is not null)
+        {
+            words.AddView(PaperUi.Secondary(context, detail));
+        }
         row.AddView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
 
-        var on = keepCopy;
+        var on = ticked;
         row.Clickable = true;
         row.Click += (_, _) =>
         {

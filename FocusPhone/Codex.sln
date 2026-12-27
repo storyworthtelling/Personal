@@ -25,6 +25,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Codex.Tidal.Binding", "Code
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Codex.ChartPaper", "Codex.ChartPaper\Codex.ChartPaper.csproj", "{8575BE92-E9F4-40A3-A392-7250FEE69686}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Codex.BookPaper", "Codex.BookPaper\Codex.BookPaper.csproj", "{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Codex.Tablet.Android", "Codex.Tablet.Android\Codex.Tablet.Android.csproj", "{59A30F5E-4F2A-486D-AE42-2386CF3125F0}"
 EndProject
 Global
@@ -49,6 +51,18 @@ Global
 		{8575BE92-E9F4-40A3-A392-7250FEE69686}.Release|x64.Build.0 = Release|Any CPU
 		{8575BE92-E9F4-40A3-A392-7250FEE69686}.Release|x86.ActiveCfg = Release|Any CPU
 		{8575BE92-E9F4-40A3-A392-7250FEE69686}.Release|x86.Build.0 = Release|Any CPU
+		{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}.Debug|x64.Build.0 = Debug|Any CPU
+		{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}.Debug|x86.Build.0 = Debug|Any CPU
+		{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}.Release|x64.ActiveCfg = Release|Any CPU
+		{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}.Release|x64.Build.0 = Release|Any CPU
+		{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}.Release|x86.ActiveCfg = Release|Any CPU
+		{6B1F0C52-3D74-4E0B-9C1A-5E2D7A90F3B4}.Release|x86.Build.0 = Release|Any CPU
 		{59A30F5E-4F2A-486D-AE42-2386CF3125F0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{59A30F5E-4F2A-486D-AE42-2386CF3125F0}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{59A30F5E-4F2A-486D-AE42-2386CF3125F0}.Debug|x64.ActiveCfg = Debug|Any CPU

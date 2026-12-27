@@ -10,6 +10,7 @@ on:
       - 'FocusPhone/Codex.Tablet.Android/**'
       # Codex.Tests builds from it.
       - 'FocusPhone/Codex.ChartPaper/**'
+      - 'FocusPhone/Codex.BookPaper/**'
       - 'FocusPhone/Codex.Domain/**'
       - 'FocusPhone/Codex.Infrastructure/**'
       - 'FocusPhone/Codex.Tests/**'

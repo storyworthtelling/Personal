@@ -80,6 +80,10 @@ public static class PlateLogLines
     public static string BookMade(int pages, int chapters, int notes, int pictures, int left, long bytes, TimeSpan took) =>
         string.Create(CultureInfo.InvariantCulture, $"BOOK made: {pages} pages, {chapters} chapters, {notes} notes, {pictures} pictures, {left} left as they are, {bytes / 1024} KB, {took.TotalSeconds:0} s");
 
+    /// <summary>A scanned book set as pages for the reMarkable.</summary>
+    public static string BookSet(int pages, long bytes, TimeSpan took) =>
+        string.Create(CultureInfo.InvariantCulture, $"BOOK set for the reMarkable: {pages} pages, {bytes / 1024} KB, {took.TotalSeconds:0} s");
+
     public static string Errand(string action, bool returned) =>
         returned ? $"ERRAND {action}: returned a result" : $"ERRAND {action}: cancelled";  // not copy: a stage, id or wire word
 }

@@ -28,6 +28,7 @@ public class PlateLogLinesTests
         Assert.Equal("BOOK settled 21 of 25 doubts (Done): 6 requests, 9000 tokens in, 800 out, 14 s", PlateLogLines.BookSettled("Done", 25, 4, 6, 9000, 800, TimeSpan.FromSeconds(14)));
         Assert.Equal("BOOK together: 1500 pages, 306 doubts, 240 MB held, 95 s", PlateLogLines.BookTogether(1500, 306, 240L * 1024 * 1024, TimeSpan.FromSeconds(95)));
         Assert.Equal("BOOK made: 312 pages, 24 chapters, 118 notes, 7 pictures, 1 left as they are, 2048 KB, 9 s", PlateLogLines.BookMade(312, 24, 118, 7, 1, 2048 * 1024, TimeSpan.FromSeconds(9)));
+        Assert.Equal("BOOK set for the reMarkable: 408 pages, 3072 KB, 6 s", PlateLogLines.BookSet(408, 3072 * 1024, TimeSpan.FromSeconds(6)));
     }
 
     [Theory]

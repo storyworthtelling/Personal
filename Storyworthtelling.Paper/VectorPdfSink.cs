@@ -26,7 +26,7 @@ public sealed class VectorPdfSink : IDisposable
     /// <summary>Skia's value for "write pictures losslessly", and the default.</summary>
     public const int Lossless = 101;
 
-    private readonly MemoryStream stream = new();
+    private readonly MemoryStream? stream;
     private readonly SKDocument document;
     private int pagesBegun;
     private bool closed;
@@ -44,14 +44,30 @@ public sealed class VectorPdfSink : IDisposable
     /// layer stays the document's reading order.
     /// </param>
     public VectorPdfSink(int imageQuality = Lossless, string? title = null)
+        : this(new MemoryStream(), imageQuality, title, held: true)
     {
+    }
+
+    /// <summary>
+    /// Writes the document to a file as its pages end, for one too long to hold (a whole Bible). Finish it with
+    /// <see cref="Finish"/>; the stream is the caller's to close.
+    /// </summary>
+    public VectorPdfSink(Stream to, int imageQuality = Lossless, string? title = null)
+        : this(to, imageQuality, title, held: false)
+    {
+    }
+
+    private VectorPdfSink(Stream to, int imageQuality, string? title, bool held)
+    {
+        // Only a stream of the sink's own is its to read back and close.
+        stream = held ? (MemoryStream)to : null;
         var metadata = new SKDocumentPdfMetadata { EncodingQuality = imageQuality, Creator = "Storyworthtelling" };
         if (!string.IsNullOrWhiteSpace(title))
         {
             metadata.Title = title;
         }
 
-        document = SKDocument.CreatePdf(stream, metadata)
+        document = SKDocument.CreatePdf(to, metadata)
             ?? throw new InvalidOperationException(
                 "Skia wouldn’t create a PDF document. The native library is probably missing — a "
                 + "head needs SkiaSharp.NativeAssets for its platform.");
@@ -97,6 +113,13 @@ public sealed class VectorPdfSink : IDisposable
     /// </summary>
     public byte[] Close()
     {
+        Finish();
+        return stream?.ToArray() ?? throw new InvalidOperationException("This document went to a file; read it there.");
+    }
+
+    /// <summary>Finishes a document whose stream the caller holds. Once only, as with <see cref="Close"/>.</summary>
+    public void Finish()
+    {
         ThrowIfClosed();
 
         if (pagesBegun == 0)
@@ -108,13 +131,12 @@ public sealed class VectorPdfSink : IDisposable
 
         closed = true;
         document.Close();
-        return stream.ToArray();
     }
 
     public void Dispose()
     {
         document.Dispose();
-        stream.Dispose();
+        stream?.Dispose();
     }
 
     private void ThrowIfClosed()

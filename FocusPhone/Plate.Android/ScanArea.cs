@@ -46,7 +46,7 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
     private BookScan? books;
 
     // A book has the whole tab while it is open.
-    private BookScan Books => books ??= new BookScan(shell, () => Overlay, Invalidate);
+    private BookScan Books => books ??= new BookScan(shell, () => Overlay, Invalidate, ShowOwedNotice);
 
     public override string Title => Books.IsOpen ? Books.Title : base.Title;
 

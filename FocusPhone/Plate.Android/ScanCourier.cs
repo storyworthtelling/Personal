@@ -46,6 +46,39 @@ public static class ScanCourier
         }
     }
 
+    // A scanned book's tablet copy waits here once its own folder is gone.
+    private static string Books => Path.Combine(Folder, "tablet-books");
+
+    /// <summary>Takes over a scanned book's tablet copy and owes it to the reMarkable.</summary>
+    public static void OweBook(string book, string pdf, string title)
+    {
+        // Under the one lock, so no run finds the file before it is owed and clears it away.
+        lock (BookLock)
+        {
+            Directory.CreateDirectory(Books);
+            var kept = Path.Combine(Books, $"{book}.pdf");
+            File.Move(pdf, kept, overwrite: true);
+            Update(errands => errands.OweBook(book, Android.Net.Uri.FromFile(new Java.IO.File(kept))!.ToString()!, title, DateTime.Now));
+        }
+    }
+
+    // A copy that landed, or that the owner has let go of, is no use to anyone.
+    private static void ClearBooks()
+    {
+        lock (BookLock)
+        {
+            if (!Directory.Exists(Books))
+            {
+                return;
+            }
+            var owed = Load().Owed.Select(o => Android.Net.Uri.Parse(o.Document)?.Path).ToHashSet();
+            foreach (var file in Directory.GetFiles(Books).Where(file => !owed.Contains(file)))
+            {
+                File.Delete(file);
+            }
+        }
+    }
+
     /// <summary>Changes the book and writes it whole, through a temporary file so a cut write leaves the old one.</summary>
     public static ScanErrands Update(Func<ScanErrands, ScanErrands> change)
     {
@@ -111,6 +144,7 @@ public static class ScanCourier
                 }
             }
 
+            ClearBooks();
             if (landed.Count + notYet + letGo > 0)
             {
                 HeadLog.Info("Plate", PlateLogLines.Errands(landed.Count, notYet, letGo, Load().Waiting.Count));
@@ -187,6 +221,10 @@ public static class ScanCourier
     // The scan's size from MediaStore, or null when it is no longer there.
     private static long? SizeOf(Android.Net.Uri document)
     {
+        if (document is { Scheme: "file", Path: { } path })
+        {
+            return File.Exists(path) ? new FileInfo(path).Length : null;
+        }
         try
         {
             using var cursor = Application.Context.ContentResolver!.Query(document, [SizeColumn], null, null, null);

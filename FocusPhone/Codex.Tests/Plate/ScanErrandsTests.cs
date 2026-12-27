@@ -90,6 +90,19 @@ public class ScanErrandsTests
     }
 
     [Fact]
+    public void ABookMadeAgainTakesThePlaceOfItsOlderCopy()
+    {
+        var errands = OneScan().OweBook("b1", "file:///one.pdf", "The Harbor Winter", Now).OweBook("b1", "file:///two.pdf", "The Harbor Winter", Now.AddHours(1));
+
+        var book = Assert.Single(errands.Owed, owed => owed.IsBook);
+        Assert.Equal(("file:///two.pdf", ScanLeg.Remarkable), (book.Document, book.Leg));
+        Assert.True(errands.OwesBook("b1"));
+        Assert.False(errands.Settle(book.Id, ScanLeg.Remarkable, Now, problem: null).OwesBook("b1"));
+        Assert.Equal(2, errands.WithoutBook("b1").Owed.Count);
+        Assert.True(ScanErrandsCodec.Read(ScanErrandsCodec.Write(errands))!.OwesBook("b1"));
+    }
+
+    [Fact]
     public void SettlingSomethingNoLongerOwedChangesNothing()
     {
         var errands = OneScan();
