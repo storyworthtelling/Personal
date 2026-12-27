@@ -16,14 +16,17 @@ public sealed class FakeRemarkableClient : IRemarkableClient
     public bool ThrowOnDownload { get; set; }
     public Exception? DownloadFailure { get; set; }
 
-    public Task Upload(string title, byte[] pdfBytes, string? parentFolderId, CancellationToken cancellationToken)
+    /// <summary>An upload that has started waits for this, so a second cycle can start while the first is still sending.</summary>
+    public Task HoldUpload { get; set; } = Task.CompletedTask;
+
+    public async Task Upload(string title, byte[] pdfBytes, string? parentFolderId, CancellationToken cancellationToken)
     {
+        await HoldUpload;
         if (ThrowOnUpload)
         {
             throw new InvalidOperationException("upload failed");
         }
         Uploads.Add(new UploadCall(title, pdfBytes, parentFolderId));
-        return Task.CompletedTask;
     }
 
     public Task<string> EnsureFolder(string name, CancellationToken cancellationToken) => Task.FromResult($"folder:{name}");

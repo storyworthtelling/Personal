@@ -106,6 +106,27 @@ public class WorksheetDeliveryServiceTests
         Assert.Equal("2026-10", result.TargetYearMonth);
     }
 
+    // Android stopped a worksheet run and started another a tenth of a second later while the first went on: both read
+    // the tablet, and on the last day of a month both would have found the sheet owed and sent it.
+    [Fact]
+    public async Task ACycleStartedWhileAnotherRuns_DoesNotSendTheSheetTwice()
+    {
+        using var db = new TestDatabase();
+        var sending = new TaskCompletionSource();
+        var remarkable = new FakeRemarkableClient { HoldUpload = sending.Task };
+        var lastDay = new DateTimeOffset(2026, 9, 30, 9, 0, 0, TimeSpan.Zero);
+        var income = new IncomeEstimate(9_350m, true, null, []);
+
+        var first = Task.Run(() => Create(lastDay, db, remarkable, income).RunCycleAsync(default));
+        var second = Task.Run(() => Create(lastDay, db, remarkable, income).RunCycleAsync(default));
+        await Task.Delay(1500);
+        sending.SetResult();
+        var results = await Task.WhenAll(first, second);
+
+        Assert.Single(remarkable.Uploads);
+        Assert.Single(results, result => result.Ran);
+    }
+
     private static async Task MarkDeliveredAsync(TestDatabase db, string yearMonth)
     {
         var budget = new BudgetService(db, new FakeClock(new DateTimeOffset(2026, 9, 1, 9, 0, 0, TimeSpan.Zero)), new Mock<IPlaidClient>().Object);
