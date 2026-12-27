@@ -430,7 +430,7 @@ public static class MauiProgram
             {
                 CredentialStore.OwnReading = state;
                 // The place outlives the phone, in this account's own vault. Best effort, like the calendar choices beside it.
-                _ = sp.GetRequiredService<VaultSync>().PublishCalendarAsync(CancellationToken.None);
+                _ = sp.GetRequiredService<VaultSync>().PublishReadingAsync(CancellationToken.None);
             },
             sp.GetRequiredService<ILogger<Foreword.Infrastructure.Reading.OwnReadings>>()));
         builder.Services.AddSingleton<IOwnReadings>(sp => sp.GetRequiredService<Foreword.Infrastructure.Reading.OwnReadings>());

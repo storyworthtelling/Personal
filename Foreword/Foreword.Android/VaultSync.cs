@@ -85,8 +85,14 @@ public sealed class VaultSync
         {
             CalendarMappingJson = CredentialStore.CalendarMappingJson,
             WorkScheduleJson = CredentialStore.WorkScheduleJson,
-            OwnReadingJson = CredentialStore.OwnReadingJson.Length > 0 ? CredentialStore.OwnReadingJson : v.OwnReadingJson,
         }, cancellationToken);
+
+    /// <summary>
+    /// Where this account is in its own reading, and nothing else: it is saved from a morning too, when a phone just reset
+    /// may not have its calendar choices back yet.
+    /// </summary>
+    public Task<bool> PublishReadingAsync(CancellationToken cancellationToken) =>
+        personal.PublishAsync(v => v with { OwnReadingJson = CredentialStore.OwnReadingJson }, cancellationToken);
 
     // Fills in any credential this install is missing from the vault. Existing local values win — restore
     // never overwrites something the owner has already entered here.
