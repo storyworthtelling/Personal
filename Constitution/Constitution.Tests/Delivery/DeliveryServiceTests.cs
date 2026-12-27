@@ -82,6 +82,21 @@ public class DeliveryServiceTests
         Assert.Equal(NoticeKind.ReMarkableDelivery, Assert.Single(access.Board.Waiting()).Kind);
     }
 
+    // Android throws a WebException when a connection drops part-way: the page is kept to send again, not lost to a crash.
+    [Fact]
+    public async Task ADroppedConnectionIsKeptToSendAgain()
+    {
+        var (service, client, access) = Make();
+        client.Setup(c => c.Upload(It.IsAny<string>(), It.IsAny<byte[]>(), null, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new WebException("The platform’s text.", new IOException()));
+
+        var result = await service.Deliver(DeliveryKind.Workout, Day, null, Pages);
+
+        Assert.False(result.Delivered);
+        Assert.Equal(1, service.PendingCount);
+        Assert.Single(access.Board.Waiting());
+    }
+
     [Fact]
     public async Task RetriesAfterThePairingIsFixed()
     {

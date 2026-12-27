@@ -95,6 +95,21 @@ public class WorkoutDocumentDeliveryTests
     }
 
     [Fact]
+    public async Task ADroppedConnectionToTheTabletIsReported()
+    {
+        var (delivery, tablet, _) = Make();
+        tablet.ListFails = new System.Net.WebException("The platform’s text.", new IOException());
+
+        Assert.False((await delivery.ReplaceAsync(Day, Sam, Pages)).Delivered);
+
+        tablet.ListFails = null;
+        tablet.Titles["old-1"] = Name;
+        tablet.TrashFails = new System.Net.WebException("The platform’s text.", new IOException());
+
+        Assert.False((await delivery.ReplaceAsync(Day, Sam, Pages)).Delivered);
+    }
+
+    [Fact]
     public async Task ATabletThatCannotBeListedMeansNothingIsSent()
     {
         var (delivery, tablet, _) = Make();

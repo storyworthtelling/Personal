@@ -51,6 +51,16 @@ public class CalendarErrorsTests
         Assert.Equal("A calendar couldn’t be reached.", reason);
     }
 
+    // Android's HTTP stack throws a WebException, not an HttpRequestException, when a connection drops part-way.
+    [Fact]
+    public void AConnectionDroppedPartWayIsDescribed()
+    {
+        Assert.True(CalendarErrors.TryDescribe(new WebException("The text the platform gave.", new IOException()), CancellationToken.None, out var reason));
+        Assert.Equal("A calendar couldn’t be reached.", reason);
+        Assert.True(CalendarErrors.TryDescribe(new IOException("The text the platform gave."), CancellationToken.None, out reason));
+        Assert.Equal("A calendar couldn’t be reached.", reason);
+    }
+
     [Fact]
     public void ATimeoutIsDescribed()
     {

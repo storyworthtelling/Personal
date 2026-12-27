@@ -363,6 +363,17 @@ public class GoogleCalendarWriterTests
     }
 
     [Fact]
+    public async Task AConnectionDroppedOnCreateIsAFailureToRetry()
+    {
+        http.Throws = new System.Net.WebException("The platform’s text.", new IOException());
+
+        var made = await Writer().CreateAsync(ToCreate(), CancellationToken.None);
+
+        Assert.False(made.Succeeded);
+        Assert.Equal("A calendar couldn’t be reached.", made.FailedBecause);
+    }
+
+    [Fact]
     public async Task ANetworkFailureOnCreateIsAFailureToRetry()
     {
         http.Throws = new HttpRequestException("The platform’s text.");
