@@ -160,6 +160,9 @@ public sealed record PersonalVault
 
     public string WorkScheduleJson { get; init; } = string.Empty;
 
+    /// <summary>Where this account is in its own reading of the Bible (Foreword's OwnReadingState).</summary>
+    public string OwnReadingJson { get; init; } = string.Empty;
+
     // Constitution's Health Connect choices: which signals this person agreed to share with the app.
     // A per-install fact, so it is here and never in the shared vault — restored from the first phone
     // onto the second it would hand one adult's choices to the other. Stored as the same JSON the app

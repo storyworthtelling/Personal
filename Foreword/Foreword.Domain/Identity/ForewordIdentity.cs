@@ -159,6 +159,9 @@ public static class PreferenceKeys
     public const string ApiBibleKey = "ApiBibleKey";
     public const string ReadingPlanJson = "ReadingPlanJson";
 
+    /// <summary>Where the owner is in their own reading of the Bible, and which commentary is read on which day.</summary>
+    public const string OwnReadingJson = "OwnReadingJson";
+
     /// <summary>
     /// The nine keys a phone was <b>already storing</b> before the rename. These are what may never
     /// move: the guard freezes this list exactly, in order.
@@ -188,6 +191,6 @@ public static class PreferenceKeys
             FeedsJson, NewsCount, OpinionCount, SeenComic, TasteJson, LastPrayerOutcome,
             HouseholdAccount, UnreadableCalendars, DeliveredToday, GoogleAbsorbed, WallCalendarBusy,
             MonthPicturePainted, MonthPictureTried, MonthPictureProblem,
-            ApiBibleKey, ReadingPlanJson,
+            ApiBibleKey, ReadingPlanJson, OwnReadingJson,
         ];
 }

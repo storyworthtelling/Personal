@@ -174,7 +174,26 @@ public partial class SetupPage : BinderPage
         ReadingPlanLabel.Text = plan.Sheet?.Name.Replace('_', ' ')
             ?? (ReadsAPlan ? "Foreword looks in your Drive for a sheet named a reading plan" : NoPlan);
         ReadingPlanButton.Text = plan.Sheet is null ? "Choose" : "Change";
-        ReadingGroup.Meta = plan.Sheet is null ? null : "On";
+
+        var own = CredentialStore.OwnReading;
+        ReadingGroup.Meta = plan.Sheet is null && own.Reading is null ? null : "On";
+        var choice = new PaperSegmented(["On", "Off"], own.Reading is null ? "Off" : "On");
+        choice.Picked += OnOwnReadingPicked;
+        OwnReadingSwitch.Content = choice;
+    }
+
+    // On with nowhere to start asks where; the row says On once a place is chosen.
+    private async void OnOwnReadingPicked(string picked)
+    {
+        var own = IPlatformApplication.Current!.Services.GetRequiredService<Foreword.Infrastructure.Reading.OwnReadings>();
+        if (picked == "On" && own.State.Place is null)
+        {
+            await Navigation.PushAsync(new ReadingPlacePage());
+            return;
+        }
+
+        own.Change(state => state with { Off = picked == "Off" });
+        ReadingGroup.Meta = ReadingPlan.Sheet is null && own.State.Reading is null ? null : "On";
     }
 
     private async void OnReadingPlanClicked(object sender, EventArgs e)

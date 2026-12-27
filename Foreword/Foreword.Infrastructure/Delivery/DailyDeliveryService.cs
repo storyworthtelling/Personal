@@ -43,12 +43,17 @@ public class DailyDeliveryService(
     IChecklistTickReader? tickReader = null,
     PutOffBlocks? putOffs = null,
     IComingUpLines? comingUp = null,
-    IReadingPlan? readingPlan = null)
+    IReadingPlan? readingPlan = null,
+    IOwnReadings? ownReadings = null)
 {
     /// <summary>The most the week-ahead page lists; the rest wait for the next morning rather than being cut.</summary>
     public const int MostPostLines = 10;
 
     private const int FootLines = 8;
+
+    /// <summary>How long The Day waits for the books to come down from Drive; the prayer document asks again.</summary>
+    private static readonly TimeSpan ReadingPatience = TimeSpan.FromMinutes(3);
+
     private const int MostComingUp = 6;
 
     private const int OutlookDays = 6; // today + 6 = a seven-day window
@@ -217,20 +222,27 @@ public class DailyDeliveryService(
         }
     }
 
-    // One line a day while there is a reading plan. A plan that can't be read costs only its line.
+    // One line a day while there is something to read. What can't be read this morning costs only its part of the line.
     private async Task<IReadOnlyList<PrintedTask>> ReadBibleLine(DateOnly date)
     {
-        if (readingPlan is null)
-            return [];
-        try
+        async Task<T?> Try<T>(Func<CancellationToken, Task<T?>> read)
+            where T : class
         {
-            return await readingPlan.ForAsync(date, CancellationToken.None) is { } day ? [Foreword.Domain.Reading.ReadBible.Line(day)] : [];
+            using var enough = new CancellationTokenSource(ReadingPatience);
+            try
+            {
+                return await read(enough.Token);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning("The Read Bible line couldn’t say all of it ({Kind})", ex.GetType().Name);
+                return null;
+            }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            logger.LogWarning("The Read Bible line was left off The Day ({Kind})", ex.GetType().Name);
-            return [];
-        }
+
+        var day = readingPlan is null ? null : await Try(token => readingPlan.ForAsync(date, token));
+        var own = ownReadings is null ? null : await Try(token => ownReadings.ForAsync(date, token));
+        return Foreword.Domain.Reading.ReadBible.Line(day, own) is { } line ? [line] : [];
     }
 
     // A line in the owner's voice, or nothing (audit W10.4): never a reason The Day does not go.
@@ -405,6 +417,8 @@ public class DailyDeliveryService(
 
     private ReadBackReport TickTask(ChecklistLine line, DateOnly page, ReadBackReport report)
     {
+        if (line.Id == Foreword.Domain.Reading.ReadBible.Id)
+            ownReadings?.Checked(page);
         if (taskStore.All().FirstOrDefault(task => task.Id == line.Id) is { } task && TaskTicks.Close(task, page) is { } done)
             taskStore.Save(done);
         return report.WithTick(line.Title);

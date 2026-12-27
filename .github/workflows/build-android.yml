@@ -35,8 +35,9 @@ on:
       - 'Storyworthtelling.Handwriting/**'
       - 'Storyworthtelling.Paper/**'
       - 'Storyworthtelling.Pipeline/**'
-      # The Bible's books and chapter lengths, compiled into Foreword.Domain from Plate's scanner.
-      - 'FocusPhone/Codex.Domain/Books/BibleCanon.cs'
+      # Plate's scanned books: how one is read and set, compiled into Foreword for the owner's own reading.
+      - 'FocusPhone/Codex.Domain/Books/**'
+      - 'FocusPhone/Codex.BookPaper/**'
       - '.github/actions/dotnet/**'
       - '.github/workflows/build-android.yml'
 

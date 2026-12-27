@@ -35,7 +35,8 @@ internal sealed record SetChapter(string Name, IReadOnlyList<SetRow> Rows, doubl
 
 /// <summary>Sets one chapter: its lines, its headings and pictures, and every note measured for the margin.</summary>
 /// <param name="at">Which chapter it is, for the places its notes lead to and from.</param>
-internal sealed class ChapterSetter(BookLettering lettering, BookPictures pictures, int at)
+/// <param name="mark">What verse and note numbers and their leaders are drawn in.</param>
+internal sealed class ChapterSetter(BookLettering lettering, BookPictures pictures, int at, SKColor mark)
 {
     private const float Raised = 0.68f;
     private const float RaisedBy = 0.36f;
@@ -61,7 +62,6 @@ internal sealed class ChapterSetter(BookLettering lettering, BookPictures pictur
     private static readonly SKFont Heading = SheetFrame.Serif(PaperTypeScale.Heading);
 
     private static readonly Hand Ink = new(Text, SheetFrame.Ink);
-    private static readonly Hand Raise = new(TextMark, BookDocument.Mark, PaperTypeScale.Body * RaisedBy);
     private static readonly Hand StudyInk = new(Study, SheetFrame.Ink);
     private static readonly Hand Beside = new(Note, SheetFrame.InkSoft);
     private static readonly Hand Head = new(Heading, SheetFrame.Ink);
@@ -77,6 +77,7 @@ internal sealed class ChapterSetter(BookLettering lettering, BookPictures pictur
 
     private static float MarginRoom => BookDocument.Right - BookDocument.MarginLeft;
 
+    private readonly Hand raise = new(TextMark, mark, PaperTypeScale.Body * RaisedBy);
     private List<SetRow> rows = [];
     private float over;
     private Dictionary<string, SetNote> notes = [];
@@ -171,11 +172,11 @@ internal sealed class ChapterSetter(BookLettering lettering, BookPictures pictur
         }
     }
 
-    private List<Word> Words(IReadOnlyList<TextPiece> pieces, float room) => lettering.Words(pieces, Ink, room, Raise, note => notes.GetValueOrDefault(note)?.Mark);
+    private List<Word> Words(IReadOnlyList<TextPiece> pieces, float room) => lettering.Words(pieces, Ink, room, raise, note => notes.GetValueOrDefault(note)?.Mark);
 
     private void Lines(IReadOnlyList<TextPiece> pieces, Hand hand, float leading, float room, float before = 0, bool keep = false, bool centered = false, HashSet<string>? set = null)
     {
-        var words = lettering.Words(pieces, hand, room, Raise, note => notes.GetValueOrDefault(note)?.Mark);
+        var words = lettering.Words(pieces, hand, room, raise, note => notes.GetValueOrDefault(note)?.Mark);
         foreach (var line in lettering.Wrap(words, 0, room, hand.Font))
         {
             var x = Left + (centered ? (room - lettering.WidthOf(words, line, hand.Font)) / 2 : 0);
@@ -256,18 +257,18 @@ internal sealed class ChapterSetter(BookLettering lettering, BookPictures pictur
     private SetNote SetNoteOf(BookNote note) => Measured(note.Id, Printed(note), note.Blocks.SelectMany((block, i) =>
         i == 0 ? block.Pieces : block.Pieces.Prepend(new TextPiece(PieceOfText.LineEnd, ""))), leads: true);
 
-    private SetNote Measured(string id, string mark, IEnumerable<TextPiece> pieces, bool leads)
+    private SetNote Measured(string id, string printed, IEnumerable<TextPiece> pieces, bool leads)
     {
-        var words = Marked(mark, pieces, Beside, MarginRoom);
-        return new SetNote(id, mark, words, lettering.Wrap(words, 0, MarginRoom, Note), shown => After(words, shown), leads);
+        var words = Marked(printed, pieces, Beside, MarginRoom);
+        return new SetNote(id, printed, words, lettering.Wrap(words, 0, MarginRoom, Note), shown => After(words, shown), leads);
 
         int After(IReadOnlyList<Word> set, int shown) =>
-            lettering.Wrap(set, shown == 0 ? 0 : lettering.Wrap(set, 0, MarginRoom, Note)[shown - 1].To, BookDocument.Width - ContinuedWidth(mark), Note).Count;
+            lettering.Wrap(set, shown == 0 ? 0 : lettering.Wrap(set, 0, MarginRoom, Note)[shown - 1].To, BookDocument.Width - ContinuedWidth(printed), Note).Count;
     }
 
-    private List<Word> Marked(string mark, IEnumerable<TextPiece> pieces, Hand hand, float room)
+    private List<Word> Marked(string printed, IEnumerable<TextPiece> pieces, Hand hand, float room)
     {
-        var words = lettering.Words([new TextPiece(PieceOfText.Words, mark)], new Hand(NoteBold, BookDocument.Mark), room);
+        var words = lettering.Words([new TextPiece(PieceOfText.Words, printed)], new Hand(NoteBold, mark), room);
         return [.. words, .. Following(words, pieces, hand, room)];
     }
 
@@ -277,9 +278,9 @@ internal sealed class ChapterSetter(BookLettering lettering, BookPictures pictur
         return before.Count > 0 && words is [var first, .. var others] ? [first with { Spaced = true }, .. others] : words;
     }
 
-    private static string Continued(string mark) => $"{mark}, continued";
+    private static string Continued(string printed) => $"{printed}, continued";
 
-    private float ContinuedWidth(string mark) => lettering.Measure(Continued(mark), NoteBold) + 5;
+    private float ContinuedWidth(string printed) => lettering.Measure(Continued(printed), NoteBold) + 5;
 
     // A verse has its references beside the line its number is on, or where that wasn't found, beside the next one that was.
     private void References(Queue<VerseReferences> references, int from)
@@ -316,8 +317,8 @@ internal sealed class ChapterSetter(BookLettering lettering, BookPictures pictur
         over = UnderHeading;
         foreach (var (note, shown) in owed)
         {
-            var mark = shown == 0 ? note.Mark : Continued(note.Mark);
-            var words = lettering.Words([new TextPiece(PieceOfText.Words, mark)], new Hand(StudyBold, BookDocument.Mark), Room);
+            var printed = shown == 0 ? note.Mark : Continued(note.Mark);
+            var words = lettering.Words([new TextPiece(PieceOfText.Words, printed)], new Hand(StudyBold, mark), Room);
             var wide = lettering.WidthOf(words, new Line(0, words.Count, 0), StudyBold);
             // Its own mark is the first of its words. The rest are measured again, in the size a page is read at.
             var others = note.Words.Skip(Math.Max(note.WordAfter(shown), 1)).Select((word, i) => new Word(
@@ -389,7 +390,7 @@ internal sealed class ChapterSetter(BookLettering lettering, BookPictures pictur
             }
             if (placed.GoesOn == NoteGoesOn.Below)
             {
-                BookDocument.Say(canvas, Continued(note.Mark), Left, foot + NoteBaseline, NoteBold, BookDocument.Mark);
+                BookDocument.Say(canvas, Continued(note.Mark), Left, foot + NoteBaseline, NoteBold, mark);
                 var set = ContinuedWidth(note.Mark);
                 foreach (var rest in lettering.Wrap(note.Words, note.WordAfter(placed.Shown), BookDocument.Width - set, Note))
                 {
@@ -406,9 +407,9 @@ internal sealed class ChapterSetter(BookLettering lettering, BookPictures pictur
 
     // Out of the note, down the gutter, back along the white under its line, and up to the foot of its number. Each keeps a
     // way of its own down the gutter, so two that pass can be told apart.
-    private static void Leader(SKCanvas canvas, (float Left, float Right) cite, float baseline, float noteY, int stack, int nth, bool noNote)
+    private void Leader(SKCanvas canvas, (float Left, float Right) cite, float baseline, float noteY, int stack, int nth, bool noNote)
     {
-        using var line = new SKPaint { Color = BookDocument.Mark.WithAlpha(150), IsStroke = true, StrokeWidth = 0.7f, IsAntialias = true };
+        using var line = new SKPaint { Color = mark.WithAlpha(150), IsStroke = true, StrokeWidth = 0.7f, IsAntialias = true };
         var level = baseline + 3.4f + Math.Min(stack, 2) * 1.2f;
         var gutter = BookDocument.MarginLeft - 5 - nth % LeadersApart * LeaderStep;
         using var way = new SKPath();

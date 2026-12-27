@@ -27,7 +27,7 @@ public partial class MainPage : BinderPage
     private readonly Button deliverNow = new() { Text = "Deliver now" };
 
     // The prayer lists, one tap from Today, quiet in the bar beside Deliver now (the approved mock-up).
-    private readonly Button prayerLists = new() { Text = "Prayer lists", Style = Storyworthtelling.Maui.PaperResources.Token<Style>("QuietButton") };
+    private readonly Button reading = new() { Text = "Reading", Style = Storyworthtelling.Maui.PaperResources.Token<Style>("QuietButton") };
 
     private readonly DogEarState dogEarState = new();
     private readonly DogEar dogEar;
@@ -47,8 +47,8 @@ public partial class MainPage : BinderPage
         // and they are the binder's job now.
         Wrap(ForewordArea.Today, "Today");
         deliverNow.Clicked += OnDeliverNowClicked;
-        prayerLists.Clicked += OnPrayerListsClicked;
-        SetBar(prayerLists, deliverNow);
+        reading.Clicked += OnReadingClicked;
+        SetBar(reading, deliverNow);
     }
 
     protected override void OnAppearing()
@@ -353,9 +353,7 @@ public partial class MainPage : BinderPage
         return parts.ToString().Trim();
     }
 
-    private async void OnPrayerListsClicked(object sender, EventArgs e) =>
-        await Navigation.PushAsync(
-            IPlatformApplication.Current!.Services.GetRequiredService<RotationsPage>());
+    private async void OnReadingClicked(object sender, EventArgs e) => await Navigation.PushAsync(new ReadingPage());
 
     private async void OnDeliveryLogClicked(object sender, EventArgs e)
     {

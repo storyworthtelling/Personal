@@ -415,6 +415,25 @@ public static class MauiProgram
             sp.GetRequiredService<ILogger<Foreword.Infrastructure.Reading.ApiBibleClient>>(),
             sp.GetService<ICredentialHealthSink>()));
         builder.Services.AddTransient<IMorningReadings, Foreword.Infrastructure.Reading.MorningReadings>();
+
+        // The owner's own chapter and its commentaries, out of the Library Plate fills in Drive. One instance of each, so The
+        // Day's checklist, the prayer document and the Reading screen set a chapter once.
+        builder.Services.AddSingleton(sp => new Foreword.Infrastructure.Reading.StudyLibrary(
+            new Foreword.Infrastructure.Reading.DriveLibraryBooks(VoiceDriveFactory(sp)),
+            () => CredentialStore.OwnReading,
+            Path.Combine(FileSystem.AppDataDirectory, "library"), // not copy: a folder on the phone
+            sp.GetRequiredService<ILogger<Foreword.Infrastructure.Reading.StudyLibrary>>()));
+        builder.Services.AddSingleton(sp => new Foreword.Infrastructure.Reading.OwnReadings(
+            sp.GetRequiredService<Foreword.Infrastructure.Reading.StudyLibrary>(),
+            () => CredentialStore.OwnReading,
+            state =>
+            {
+                CredentialStore.OwnReading = state;
+                // The place outlives the phone, in this account's own vault. Best effort, like the calendar choices beside it.
+                _ = sp.GetRequiredService<VaultSync>().PublishReadingAsync(CancellationToken.None);
+            },
+            sp.GetRequiredService<ILogger<Foreword.Infrastructure.Reading.OwnReadings>>()));
+        builder.Services.AddSingleton<IOwnReadings>(sp => sp.GetRequiredService<Foreword.Infrastructure.Reading.OwnReadings>());
         builder.Services.AddTransient<PrayerSettings>();
         builder.Services.AddTransient<PrayerDeliveryService>(sp => new PrayerDeliveryService(
             sp.GetRequiredService<IPrayerArchive>(),
@@ -425,7 +444,8 @@ public static class MauiProgram
             sp.GetRequiredService<IPaperDelivery>(),
             () => CredentialStore.VaultPassphrase,
             sp.GetRequiredService<ILogger<PrayerDeliveryService>>(),
-            sp.GetRequiredService<IMorningReadings>()));
+            sp.GetRequiredService<IMorningReadings>(),
+            sp.GetRequiredService<IOwnReadings>()));
         builder.Services.AddSingleton<IVoiceConfigStore>(sp =>
             new VaultVoiceConfigStore(sp.GetRequiredService<ISecretsVaultStore>(), () => CredentialStore.VaultPassphrase));
         builder.Services.AddSingleton<DriveVoiceOptions>();
