@@ -27,6 +27,14 @@ public sealed class BookMakingWordsTests
     public void MoneyIsRoundedAsAPersonWould(double cents, string said) => Assert.Equal(said, BookMakingWords.Cost(cents));
 
     [Fact]
+    public void TheLandedBookSaysWhereItIs()
+    {
+        Assert.Equal("In Drive", BookMakingWords.Where(forTablet: false, owed: false));
+        Assert.Equal("In Drive, and on its way to the reMarkable", BookMakingWords.Where(forTablet: true, owed: true));
+        Assert.Equal("In Drive and on the reMarkable", BookMakingWords.Where(forTablet: true, owed: false));
+    }
+
+    [Fact]
     public void EachCheckSaysWhatIsWrong()
     {
         string Wrong(PageDoubt? doubt, PageFix? fix = null) => BookMakingWords.Check(new BookCheck(0, doubt, fix)).Wrong;

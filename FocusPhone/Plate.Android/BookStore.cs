@@ -224,6 +224,9 @@ internal sealed class BookStore
     /// <summary>The finished epub, until it has reached Drive.</summary>
     public static string Epub(string id) => PathOf(id, "book.epub");
 
+    /// <summary>The copy set for the reMarkable, until the epub has reached Drive. None when it isn't wanted or couldn't be made.</summary>
+    public static string ForTablet(string id) => PathOf(id, "tablet.pdf");
+
     public static string Cover(string id) => PathOf(id, "cover.jpg");
 
     public static string TitlePage(string id) => PathOf(id, "title.jpg");

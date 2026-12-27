@@ -93,4 +93,19 @@ public class ScanSendWordsTests
         Assert.Equal("On the reMarkable", ScanSendWords.Landed(ScanLeg.Remarkable));
         Assert.Equal("In Drive", ScanSendWords.Landed(ScanLeg.Drive));
     }
+
+    [Fact]
+    public void ABookIsInTheLibraryNotUnderDocuments()
+    {
+        var now = new DateTime(2026, 12, 27, 9, 0, 0);
+        var owed = ScanErrands.Empty.OweBook("b1", "file:///b1.pdf", "The Harbor Winter", now);
+
+        var waiting = ScanSendWords.Notice(owed.Settle(ScanErrands.BookId("b1"), ScanLeg.Remarkable, now, ScanSendProblem.NotPaired))!;
+        Assert.Equal("A book hasn’t reached the reMarkable yet", waiting.Headline);
+        Assert.StartsWith("It’s in your Library, and Plate tries again", waiting.Detail);
+
+        var gone = ScanSendWords.Notice(owed.Settle(ScanErrands.BookId("b1"), ScanLeg.Remarkable, now, ScanSendProblem.Gone))!;
+        Assert.Equal("A book didn’t reach the reMarkable", gone.Headline);
+        Assert.Equal("Plate stopped trying: its tablet copy is no longer on this phone.", gone.Detail);
+    }
 }

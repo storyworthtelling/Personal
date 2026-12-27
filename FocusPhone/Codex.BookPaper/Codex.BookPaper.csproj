@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Plate's scanned books as pages for the reMarkable, on the suite's shared paper. Apart from Codex.Infrastructure so that
+       Flyleaf and Post, which reference that, don't ship the drawing library. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Codex.BookPaper</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Codex.Domain\Codex.Domain.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Paper\Storyworthtelling.Paper.csproj" />
+  </ItemGroup>
+
+</Project>

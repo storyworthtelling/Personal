@@ -82,6 +82,15 @@ public static class AppIdentityTokens
     public const string ScoreMarkHex = "#436A61";
     public const string ScoreDeepHex = "#263B36";
 
+    // Plate: magenta. Likewise.
+    public const string PlateGroundHex = "#B69BB6";
+    public const string PlateMarkHex = "#7A4F7B";
+    public const string PlateDeepHex = "#442D44";
+
+    public static SKColor PlateGround { get; } = SKColor.Parse(PlateGroundHex);
+    public static SKColor PlateMark { get; } = SKColor.Parse(PlateMarkHex);
+    public static SKColor PlateDeep { get; } = SKColor.Parse(PlateDeepHex);
+
     public static SKColor ScoreGround { get; } = SKColor.Parse(ScoreGroundHex);
     public static SKColor ScoreMark { get; } = SKColor.Parse(ScoreMarkHex);
     public static SKColor ScoreDeep { get; } = SKColor.Parse(ScoreDeepHex);

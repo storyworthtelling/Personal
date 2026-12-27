@@ -12,6 +12,8 @@ public static class BookMakingWords
 
     public const string Binding = "Making the book…";
 
+    public const string SettingForTablet = "Setting it for the reMarkable…";
+
     public const string Sending = "Sending it to your Library…";
 
     public const string WhatClaudeDoes = "Your phone has read every page. Claude sees only the places it couldn’t settle: a word it wasn’t sure of, or a note that lost its number.";
@@ -113,6 +115,16 @@ public static class BookMakingWords
 
     /// <summary>A made book that hasn't reached Drive.</summary>
     public const string Waiting = "The book is made and waits to reach Drive.";
+
+    /// <summary>Where a book that reached the Library is.</summary>
+    /// <param name="forTablet">Whether a copy was made for the reMarkable.</param>
+    /// <param name="owed">Whether that copy is still on its way.</param>
+    public static string Where(bool forTablet, bool owed) => !forTablet ? "In Drive" : owed ? "In Drive, and on its way to the reMarkable" : "In Drive and on the reMarkable";
+
+    /// <summary>Under the tick, on a phone with no tablet paired.</summary>
+    public const string NotPaired = "Pair it in Settings first, and it goes once it’s paired.";
+
+    public const string NotSet = "The reMarkable copy couldn’t be made. The book itself is in your Library.";
 
     public const string Unreachable = "Claude couldn’t be reached. Try again, or check the pages yourself.";
 

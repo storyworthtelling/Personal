@@ -469,8 +469,12 @@ internal sealed partial class BookScan
         }
         var words = new LinearLayout(host) { Orientation = Orientation.Vertical };
         words.AddView(PaperUi.Heading(host, book.Card.Title.Length > 0 ? book.Card.Title : "A scanned book"));
-        words.AddView(PaperUi.Body(host, "In Drive"));
+        words.AddView(PaperUi.Body(host, BookMakingWords.Where(book.ForTablet, book.ForTablet && ScanCourier.Load().OwesBook(book.Book))));
         words.AddView(PaperUi.Secondary(host, "The page photos are gone"));
+        if (book.Card.ToTablet && !book.ForTablet)
+        {
+            words.AddView(PaperUi.ProblemLine(host, BookMakingWords.NotSet));
+        }
         row.AddView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
         column.AddView(row, Spaced(DesignTokens.Space.X3));
 

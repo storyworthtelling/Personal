@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using Android.App;
 using Android.Graphics;
+using Codex.BookPaper;
 using Codex.Domain.Books;
 using Codex.Domain.Diagnostics;
 using Codex.Infrastructure.Plate;
+using Codex.Tablet;
 using Codex.Ui;
 using Codex.Ui.Http;
 using Codex.Ui.Voice;
@@ -14,8 +16,10 @@ namespace Plate;
 
 /// <summary>A book that has reached the Library.</summary>
 /// <param name="Id">Its file in Drive.</param>
+/// <param name="Book">What it was held under here.</param>
 /// <param name="Epub">A copy on the phone, to open.</param>
-internal sealed record LandedBook(string Id, BookCard Card, int Pages, string Epub, string? Cover, DateTime At, IReadOnlyList<ShelvedBook> Library);
+/// <param name="ForTablet">Whether a copy went on its way to the reMarkable.</param>
+internal sealed record LandedBook(string Id, string Book, BookCard Card, int Pages, string Epub, string? Cover, DateTime At, IReadOnlyList<ShelvedBook> Library, bool ForTablet);
 
 /// <summary>Where making a book has got to.</summary>
 /// <param name="Doing">What is going on now, or null when nothing is.</param>
@@ -34,6 +38,7 @@ internal static class BookMakingJob
     private const int AskQuality = 85;
     private const int BookQuality = 82;
     private const int CoverSide = 1400;
+    private const int TabletSide = 1000;
     private static readonly TimeSpan WorthSaying = TimeSpan.FromSeconds(3);
 
     private static readonly SemaphoreSlim One = new(1, 1);
@@ -43,6 +48,9 @@ internal static class BookMakingJob
 
     /// <summary>Something has changed. Told off the UI thread.</summary>
     public static Action<MakingNews>? News { get; set; }
+
+    /// <summary>A book's copy for the reMarkable has been tried, whether it landed or not. Told off the UI thread.</summary>
+    public static Action? OnTablet { get; set; }
 
     public static MakingNews? For(string book)
     {
@@ -204,10 +212,11 @@ internal static class BookMakingJob
         var card = held.Card;
         var cover = File.Exists(BookStore.Cover(book)) ? Cut(BookStore.Cover(book), null, CoverSide, BookQuality) : null;
         var pictures = 0;
+        var outline = new BookOutline();
         var fresh = BookStore.Epub(book) + ".new";
         using (var to = File.Create(fresh))
         {
-            EpubWriter.Write(to, draft.Chapters(asItIs: true), new EpubDetails(EpubDetails.IdOf(book), card.Title.Length > 0 ? card.Title : "A scanned book", card.Author, new DateTimeOffset(held.StartedAt), "en",
+            EpubWriter.Write(to, outline.Noting(draft.Chapters(asItIs: true)), new EpubDetails(EpubDetails.IdOf(book), NameOf(card), card.Author, new DateTimeOffset(held.StartedAt), "en",
                     card.Series.Length > 0 ? card.Series : null, card.Volume, cover),
                 place =>
                 {
@@ -218,7 +227,40 @@ internal static class BookMakingJob
         var bytes = new FileInfo(fresh).Length;
         File.Move(fresh, BookStore.Epub(book), overwrite: true);
         HeadLog.Info("Plate", PlateLogLines.BookMade(draft.Pages.Count, draft.Contents.Chapters, draft.Contents.Footnotes + draft.Contents.Endnotes, pictures, draft.ToCheck.Count, bytes, took.Elapsed));
+        SetForTablet(held, draft, outline, cover);
     }
+
+    // The epub keeps no margin on the reMarkable, so it has set pages of its own. A book that can't be set is still a book.
+    private static void SetForTablet(HeldBook book, BookDraft draft, BookOutline outline, byte[]? cover)
+    {
+        var pdf = BookStore.ForTablet(book.Id);
+        File.Delete(pdf);
+        if (!book.Card.ToTablet)
+        {
+            return;
+        }
+        Tell(new MakingNews(book.Id, BookMakingWords.SettingForTablet));
+        var took = Stopwatch.StartNew();
+        var fresh = pdf + ".new";
+        try
+        {
+            int pages;
+            using (var to = File.Create(fresh))
+            {
+                pages = BookDocument.Write(to, draft.Chapters(asItIs: true), outline, new TabletBook(NameOf(book.Card), book.Card.Author, cover),
+                    new BookPictures(place => Cut(BookStore.Photo(book.Id, draft.Ids[place.Page]), place.Box, TabletSide, BookQuality), page => draft.Pages[page].Width));
+            }
+            File.Move(fresh, pdf);
+            HeadLog.Info("Plate", PlateLogLines.BookSet(pages, new FileInfo(pdf).Length, took.Elapsed));
+        }
+        catch (Exception e)
+        {
+            HeadLog.Quiet("Plate", "A scanned book couldn’t be set for the reMarkable", e);
+            File.Delete(fresh);
+        }
+    }
+
+    private static string NameOf(BookCard card) => card.Title.Length > 0 ? card.Title : "A scanned book";
 
     private static async Task SendAsync(string book, VoiceGoogleAccount account)
     {
@@ -268,8 +310,15 @@ internal static class BookMakingJob
             File.Copy(BookStore.Cover(book), cover);
         }
 
+        // Owed before the book's folder goes, and taken back if it doesn't.
+        var forTablet = File.Exists(BookStore.ForTablet(book)) && BookStore.Shared.Making(book).Made;
+        if (forTablet)
+        {
+            ScanCourier.OweBook(book, BookStore.ForTablet(book), NameOf(held.Card));
+        }
         if (!BookStore.Shared.Finish(book))
         {
+            ScanCourier.Update(errands => errands.WithoutBook(book));
             // Its pages changed on the way, so the scan stays and the next copy takes this one's place in Drive.
             Tell(new MakingNews(book, null));
             return;
@@ -279,7 +328,12 @@ internal static class BookMakingJob
             last = null;
         }
         HeadLog.Info("Plate", "BOOK in the Library; its page photos are gone");
-        Tell(new MakingNews(book, null, Landed: new LandedBook(id, held.Card, held.Pages.Count, epub, cover, DateTime.Now, shelves)));
+        Tell(new MakingNews(book, null, Landed: new LandedBook(id, book, held.Card, held.Pages.Count, epub, cover, DateTime.Now, shelves, forTablet)));
+        if (forTablet)
+        {
+            await ScanCourier.RunAsync(account, new TabletPairing(account.GetAccessToken, () => VoiceGoogleAccount.IsSignedIn, "Plate"));
+            OnTablet?.Invoke();
+        }
     }
 
     /// <summary>A part of a picture, or the whole of it, no bigger than asked. Null when it can't be opened.</summary>
