@@ -32,7 +32,7 @@ public sealed class HouseholdMealAnswers(HouseholdFileService service) : IMealAn
         }
 
         var set = MealAnswerRecords.Read(document, week);
-        service.NoteUnreadable(set.Unreadable.Count);
+        service.NoteUnreadable(nameof(HouseholdMealAnswers), set.Unreadable.Count);
         var named = RecordIds.Separator + RecordDates.Write(week) + RecordIds.Separator;
         var thisWeeks = set.Unreadable.Count(record => record.Key.Id.Contains(named, StringComparison.Ordinal));
         return new MealAnswersRead.Held(set.Answers, thisWeeks);

@@ -35,7 +35,7 @@ public sealed class HouseholdFileService
     private HouseholdStanding standing = HouseholdStanding.NotCompared;
     private HouseholdDocument? latest;
     private string? installId;
-    private int lastUnreadableCount;
+    private readonly Dictionary<string, int> lastUnreadable = new(StringComparer.Ordinal);
 
     public HouseholdFileService(
         IHouseholdStore local, DriveHouseholdStore shared, IHouseholdInstallStore install, HouseholdFileSeams seams, IConstitutionVaultLog log)
@@ -305,15 +305,22 @@ public sealed class HouseholdFileService
         return true;
     }
 
-    /// <summary>Counts the cards a read could not open once per change, as a count only.</summary>
-    internal void NoteUnreadable(int unreadable)
+    /// <summary>
+    /// Counts the records a read could not open once per change, as a count only. Each <paramref name="reader"/> has its own count: with one between
+    /// them, a reader that found nothing wrong made the next say the same thing again.
+    /// </summary>
+    internal void NoteUnreadable(string reader, int unreadable)
     {
-        if (unreadable == lastUnreadableCount)
+        lock (lastUnreadable)
         {
-            return;
+            if (unreadable == lastUnreadable.GetValueOrDefault(reader))
+            {
+                return;
+            }
+
+            lastUnreadable[reader] = unreadable;
         }
 
-        lastUnreadableCount = unreadable;
         if (unreadable > 0)
         {
             log.Outcome($"{unreadable} records unreadable");
