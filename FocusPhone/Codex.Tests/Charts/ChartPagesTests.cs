@@ -98,6 +98,11 @@ public class ChartPagesTests
         Assert.Equal(ChartWords.TooLong, ChartWords.Row(streamed with { Duration = TimeSpan.FromMinutes(21) }, false, null)!.Value.Detail);
 
         var gone = own with { Availability = TrackAvailability.Unavailable };
+        // A classical piece is looked for before it is listened to, however long it is (board 14).
+        var sonata = streamed with { Title = "Moonlight Sonata", ArtistName = "Beethoven", Duration = TimeSpan.FromMinutes(40) };
+        Assert.Equal(("Chart this song", "Score looks for a published score first"), ChartWords.Row(sonata, false, null));
+        Assert.Equal(("Open the score", (string?)null), ChartWords.Row(sonata, false, null, published: true));
+
         Assert.Null(ChartWords.Row(gone, false, null));
         Assert.NotNull(ChartWords.Row(gone, true, null)); // one already made still opens
     }

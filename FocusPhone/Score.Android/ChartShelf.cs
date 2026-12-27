@@ -1,6 +1,7 @@
 using Android.Content;
 using Codex.Domain.Charts;
 using Codex.Domain.Music;
+using Codex.Infrastructure.Music;
 
 namespace Score;
 
@@ -14,6 +15,7 @@ public sealed class ChartShelf
     public ChartShelf(Context context)
     {
         this.context = context.ApplicationContext!;
+        Scores = new ScoreFiles(Path.Combine(this.context.FilesDir!.AbsolutePath, "published-scores"));
         _ = Task.Run(() =>
         {
             try
@@ -27,6 +29,9 @@ public sealed class ChartShelf
         });
     }
 
+    /// <summary>The published scores found for songs that have one (board 14).</summary>
+    public ScoreFiles Scores { get; }
+
     private int version;
 
     /// <summary>Goes up whenever a chart is made or changed, for a page that has one open.</summary>
@@ -36,7 +41,7 @@ public sealed class ChartShelf
 
     /// <summary>The chart's row on a song's long press, or null when there is none to offer.</summary>
     public (string Words, string? Detail)? Row(Track track) =>
-        ChartWords.Row(track, Has(track.Id), ChartJob.Current is { Problem: null } job ? job.Track.DisplayTitle : null);
+        ChartWords.Row(track, Has(track.Id), ChartJob.Current is { Problem: null } job ? job.Track.DisplayTitle : null, Scores.Has(track.Id));
 
     public SongChart? Load(string id)
     {
