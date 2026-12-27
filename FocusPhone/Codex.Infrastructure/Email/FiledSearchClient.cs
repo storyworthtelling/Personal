@@ -25,7 +25,8 @@ public sealed class FiledSearchException(string message, Exception? inner = null
 public sealed class FiledSearchClient(HttpClient httpClient, IOptions<VoiceOptions> options, ICredentialHealthSink? health = null)
 {
     private readonly ClaudeMessagesClient claude = new(httpClient, () => options.Value.ApiKey, health);
-    private const int MaxTokens = 400;
+    // Five picks are short; the room is for what the model writes before them. Only what is used is billed.
+    private const int MaxTokens = 1500;
 
     public bool HasKey => !string.IsNullOrWhiteSpace(options.Value.ApiKey);
 
