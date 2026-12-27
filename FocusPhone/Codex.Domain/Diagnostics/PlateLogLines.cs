@@ -1,3 +1,4 @@
+using Codex.Domain.Books;
 using System.Globalization;
 using Codex.Domain.Plate;
 
@@ -56,6 +57,15 @@ public static class PlateLogLines
     /// <summary>What the owner kept of a burst.</summary>
     public static string BurstKept(int kept, int dropped) =>
         string.Create(CultureInfo.InvariantCulture, $"BURST KEPT {kept}, {dropped} to go");
+
+    /// <summary>Pages of a book read off one photo: sizes, counts and time only, never a word of the book or its title.</summary>
+    /// <param name="letters">How tall the usual letter is, in dots.</param>
+    public static string BookPages(TakingWay way, int pages, int words, double letters, double crisp, bool numbered, TimeSpan took) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"BOOK {way}: {pages} pages, {words} words, letters {letters:0} dots, crisp {crisp:0.00}, {(numbered ? "numbered" : "no number")}, {took.TotalSeconds:0.0} s");
+
+    /// <summary>A photo of a book that gave no pages.</summary>
+    public static string BookPagesFailed(TakingWay way, string why) => $"BOOK {way}: no pages ({why})";
 
     public static string Errand(string action, bool returned) =>
         returned ? $"ERRAND {action}: returned a result" : $"ERRAND {action}: cancelled";  // not copy: a stage, id or wire word

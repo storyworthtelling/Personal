@@ -1,3 +1,4 @@
+using Codex.Domain.Books;
 using Codex.Domain.Diagnostics;
 using Codex.Domain.Plate;
 using Xunit;
@@ -16,6 +17,14 @@ public class PlateLogLinesTests
         Assert.Equal("SEND 2 to DCIM/Camera · 1 put back in the Darkroom", PlateLogLines.Sent(2, 1));
         Assert.Equal("SEND 2 of 2 through Post to a group · copies to DCIM/Camera", PlateLogLines.ToPost(SendPlace.Group, 2, 2, true));
         Assert.Equal("SEND 0 of 3 through Post to a person", PlateLogLines.ToPost(SendPlace.Person, 0, 3, false));
+    }
+
+    [Fact]
+    public void ABooksPagesAreCountedAndNeverQuoted()
+    {
+        Assert.Equal("BOOK HandsFree: 2 pages, 812 words, letters 31 dots, crisp 0.48, numbered, 2.4 s",
+            PlateLogLines.BookPages(TakingWay.HandsFree, 2, 812, 31.2, 0.481, true, TimeSpan.FromSeconds(2.41)));
+        Assert.Equal("BOOK OnePage: no pages (no paper)", PlateLogLines.BookPagesFailed(TakingWay.OnePage, "no paper"));
     }
 
     [Theory]

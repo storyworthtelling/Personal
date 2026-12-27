@@ -151,6 +151,22 @@ public static partial class PageLabeller
         return layout with { Lines = lines };
     }
 
+    /// <summary>
+    /// The numbers standing on one page where a page number might, likeliest first, for counting pages as they are taken.
+    /// </summary>
+    public static IReadOnlyList<int> NumbersSeen(ReadPage page)
+    {
+        var layout = PageLayout.Of(WithoutScraps(page));
+        // A page number is often tucked by the spine, read as a line of its own a little above or below its heading.
+        var feet = layout.Lines.Select(line => line.Line.Foot).Order().ToList();
+        var edge = feet.Count == 0 ? 0 : (feet[^1] - feet[0]) * EdgeShare;
+        var alone = layout.Lines.Where(line => line.Line.Foot <= feet[0] + edge || line.Line.Foot >= feet[^1] - edge)
+            .Where(line => line.Line.Words.Count == 1).SelectMany(line => NumbersIn(new Row([line], true, 0)));
+        return alone.Concat(EdgeRows(layout).SelectMany(NumbersIn)).Distinct().ToList();
+    }
+
+    private const double EdgeShare = 0.04;
+
     private sealed record Row(IReadOnlyList<PlacedLine> Lines, bool AtTop, double Clear, bool Large = false);
 
     // The topmost and bottommost rows of print, each with the white between it and the rest of the page.
