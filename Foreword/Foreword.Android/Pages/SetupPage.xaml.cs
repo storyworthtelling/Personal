@@ -10,6 +10,7 @@ using Foreword.Domain.Health;
 using Storyworthtelling.Voice.Health;
 using Storyworthtelling.Voice.Secrets;
 using Storyworthtelling.Maui.Views;
+using Foreword.Infrastructure.Reading;
 
 namespace Foreword.Android.Pages;
 
@@ -91,6 +92,7 @@ public partial class SetupPage : BinderPage
         RenderSources();
         RenderInstall();
         RenderPrayer();
+        RenderReading();
         BuildNeedsYou();
     }
 
@@ -155,6 +157,49 @@ public partial class SetupPage : BinderPage
     private async void OnRotationsClicked(object sender, EventArgs e) =>
         await Navigation.PushAsync(
             IPlatformApplication.Current!.Services.GetRequiredService<RotationsPage>());
+
+    // ---- Reading ===========================================================
+
+    private const string NoPlan = "No reading plan";
+
+    private static PlanChoice ReadingPlan => PlanChoice.Read(CredentialStore.ReadingPlanJson);
+
+    /// <summary>Whether this phone has a reading plan or will look for one, so its key is only asked for where it is used.</summary>
+    private static bool ReadsAPlan =>
+        !ReadingPlan.Off && (ReadingPlan.Sheet is not null || ForewordHousehold.Role == Storyworthtelling.Household.HouseholdFileRole.Owner);
+
+    private void RenderReading()
+    {
+        var plan = ReadingPlan;
+        ReadingPlanLabel.Text = plan.Sheet?.Name.Replace('_', ' ')
+            ?? (ReadsAPlan ? "Foreword looks in your Drive for a sheet named a reading plan" : NoPlan);
+        ReadingPlanButton.Text = plan.Sheet is null ? "Choose" : "Change";
+        ReadingGroup.Meta = plan.Sheet is null ? null : "On";
+    }
+
+    private async void OnReadingPlanClicked(object sender, EventArgs e)
+    {
+        ReadingPlanLabel.Text = "Looking in your Drive…";
+        try
+        {
+            var sheets = await IPlatformApplication.Current!.Services.GetRequiredService<IPlanSheets>().ListAsync(CancellationToken.None);
+            var picked = await PaperCards.Choose(
+                this, "Bible reading plan", "Sheets in your Drive with “reading plan” in the name", [.. sheets.Select(sheet => sheet.Name).Distinct(), NoPlan]);
+            if (picked is not null)
+            {
+                CredentialStore.ReadingPlanJson = (picked == NoPlan
+                    ? new PlanChoice(Off: true)
+                    : new PlanChoice(sheets.First(sheet => sheet.Name == picked))).Write();
+            }
+
+            RenderReading();
+            BuildNeedsYou();
+        }
+        catch (Exception ex)
+        {
+            ReadingPlanLabel.Text = Storyworthtelling.Diagnostics.PlainError.Describe(ex, "Google Drive");
+        }
+    }
 
     // ---- Weather & drives ==================================================
 
@@ -385,6 +430,16 @@ public partial class SetupPage : BinderPage
                 () => CredentialStore.NytSessionCookie, v => { CredentialStore.NytSessionCookie = v; MarkChanged(ForewordVaultSection.NytCookie); }),
             // No Claude row: the key is the shared vault's, entered once in Folio, like every other app's.
         };
+        if (ReadsAPlan)
+        {
+            wanted =
+            [
+                .. wanted,
+                (CredentialIds.ApiBible, "API.Bible key",
+                    "For the words of your Bible reading plan. A free plan is enough for personal use: choose the NLT when you sign up, then copy the key from your dashboard.",
+                    () => CredentialStore.ApiBibleKey, v => { CredentialStore.ApiBibleKey = v; MarkChanged(ForewordVaultSection.BibleKey); }),
+            ];
+        }
 
         var shown = 0;
         foreach (var (id, title, hint, read, write) in wanted)

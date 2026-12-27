@@ -59,7 +59,8 @@ public sealed class VaultSync
             CredentialStore.MapsApiKey,
             CredentialStore.HomeAddress,
             CredentialStore.HomeLatitude,
-            CredentialStore.HomeLongitude);
+            CredentialStore.HomeLongitude,
+            CredentialStore.ApiBibleKey);
         var result = await vault.PublishAsync(
             v => ForewordVaultSection.Merge(RememberHousehold(v), local, fields, fileIdStore.Snapshot()), cancellationToken);
         if (result.Succeeded)
@@ -122,6 +123,7 @@ public sealed class VaultSync
         if (IsHouseholdAccount(vaultData))
             FillIfEmpty(CredentialStore.CalendarMappingJson, vaultData.Foreword.CalendarMappingJson, v => CredentialStore.CalendarMappingJson = v);
         FillIfEmpty(CredentialStore.MapsApiKey, vaultData.Maps.ApiKey, v => CredentialStore.MapsApiKey = v);
+        FillIfEmpty(CredentialStore.ApiBibleKey, vaultData.Foreword.ApiBibleKey, v => CredentialStore.ApiBibleKey = v);
         FillIfEmpty(CredentialStore.HomeAddress, vaultData.Maps.HomeAddress, v => CredentialStore.HomeAddress = v);
 
         // The house's point is two numbers, and zero is a real coordinate — it just happens to be in

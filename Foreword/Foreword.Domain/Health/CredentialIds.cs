@@ -18,4 +18,7 @@ public static class CredentialIds
     // air quality are the same credential with different APIs enabled on it, so a rejection from
     // any of them is the same rejection.
     public const string Maps = "maps";
+
+    // The Bible text for the reading plan's passages.
+    public const string ApiBible = "api-bible";
 }

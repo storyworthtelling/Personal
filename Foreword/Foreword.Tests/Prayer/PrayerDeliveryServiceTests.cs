@@ -390,6 +390,32 @@ public class PrayerDeliveryServiceTests
         Assert.Equal([PrayerTitles.Document(Today)], remarkable.Uploaded);
     }
 
+    private sealed class FakeReadings(Func<Foreword.Domain.Reading.MorningReading?> reading) : IMorningReadings
+    {
+        public Task<Foreword.Domain.Reading.MorningReading?> ForAsync(DateOnly date, CancellationToken cancellationToken) => Task.FromResult(reading());
+    }
+
+    [Theory]
+    [InlineData(PrayerArchiveStatus.Loaded)]
+    [InlineData(PrayerArchiveStatus.WrongPassphrase)]
+    public async Task TheReadingsAreBoundInAndAFailureCostsOnlyThem(PrayerArchiveStatus status)
+    {
+        var reading = Foreword.Tests.Reading.ReadingPagesTests.Sample();
+        foreach (var (readings, expected) in new[] { (new FakeReadings(() => reading), reading), (new FakeReadings(() => throw new IOException("no")), null) })
+        {
+            var pages = new FakePages();
+            var remarkable = new FakeRemarkable();
+            var service = new PrayerDeliveryService(
+                new FakeArchive { Status = status }, new FakeTranscriber(JournalRead.Nothing), new FakePastoral(), pages,
+                remarkable, new PaperDelivery(remarkable), () => Passphrase, NullLogger<PrayerDeliveryService>.Instance, readings);
+
+            await service.Deliver(Today);
+
+            Assert.Same(expected, pages.Composed!.Reading);
+            Assert.Single(remarkable.Uploaded);
+        }
+    }
+
     [Fact]
     public async Task ALockedArchiveSaysSoOnThePageRatherThanSendingItBlank()
     {

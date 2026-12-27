@@ -265,9 +265,9 @@ public sealed record RemarkableSecrets(string DeviceToken = "")
     public Dictionary<string, JsonElement>? ExtensionData { get; init; }
 }
 
-// Foreword's handwriting Anthropic key plus the owner-authored calendar mapping JSON (a magic string
+// Foreword's handwriting Anthropic key, the API.Bible key its reading plan's words come through, plus the owner-authored calendar mapping JSON (a magic string
 // that is tedious to reconstruct by hand). Written to Drive under the key "DailyLoader" — see above.
-public sealed record ForewordSecrets(string AnthropicApiKey = "", string CalendarMappingJson = "")
+public sealed record ForewordSecrets(string AnthropicApiKey = "", string CalendarMappingJson = "", string ApiBibleKey = "")
 {
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; init; }

@@ -79,9 +79,17 @@ public class DailyDeliveryServiceTests
             undoRequests: undoRequests,
             checklistShown: checklistShown,
             tickReader: tickReader,
-            comingUp: comingUp);
+            comingUp: comingUp,
+            readingPlan: readingPlan);
 
     private Foreword.Domain.Interfaces.IComingUpLines? comingUp;
+
+    private Foreword.Domain.Interfaces.IReadingPlan? readingPlan;
+
+    private sealed class FakePlan(Func<Foreword.Domain.Reading.PlanDay?> day) : Foreword.Domain.Interfaces.IReadingPlan
+    {
+        public Task<Foreword.Domain.Reading.PlanDay?> ForAsync(DateOnly date, CancellationToken cancellationToken) => Task.FromResult(day());
+    }
 
     private sealed class FakeComingUp : Foreword.Domain.Interfaces.IComingUpLines
     {
@@ -255,6 +263,23 @@ public class DailyDeliveryServiceTests
         remarkable.Setup(r => r.Upload(It.IsAny<string>(), It.IsAny<byte[]>(), null, It.IsAny<CancellationToken>())).ThrowsAsync(new HttpRequestException("down"));
         await CreateService().DeliverDailyDocuments(Date);
         Assert.Equal(1, fake.SaidCount);
+    }
+
+    [Fact]
+    public async Task ThereIsOneReadBibleLineADayAndAPlanThatFailsCostsOnlyIt()
+    {
+        var passage = Foreword.Domain.Reading.BiblePassage.Read("John 1:1–18")![0];
+        readingPlan = new FakePlan(() => new("Wellspring", "", [new(passage.Name, passage, true)]));
+        DayDocument? composed = null;
+        dayComposer.Setup(c => c.Compose(It.IsAny<DayDocument>())).Callback<DayDocument>(d => composed = d).Returns([1]);
+
+        await CreateService().DeliverDailyDocuments(Date);
+        var line = Assert.Single(composed!.Tasks, task => task.Task.Id == Foreword.Domain.Reading.ReadBible.Id);
+        Assert.Equal(("Read Bible", "Wellspring: John 1:1–18"), (line.Task.Title, line.Note));
+
+        readingPlan = new FakePlan(() => throw new IOException("no plan"));
+        Assert.True((await CreateService().DeliverDailyDocuments(Date)).Uploaded);
+        Assert.DoesNotContain(composed!.Tasks, task => task.Task.Id == Foreword.Domain.Reading.ReadBible.Id);
     }
 
     [Fact]

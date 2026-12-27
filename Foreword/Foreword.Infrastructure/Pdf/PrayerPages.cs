@@ -25,25 +25,45 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
     private const double RowHeight = 30;
     private const double PastRowGap = 7;
 
-    public byte[] Compose(PrayerDocument document)
+    /// <summary>
+    /// The list and the journal; on a morning with Bible readings, a title page and the readings ahead of them. The title
+    /// page names pages that come after it, so such a document is drawn twice and the second drawing is the one kept.
+    /// </summary>
+    public byte[] Compose(PrayerDocument document) =>
+        document.Reading is null ? Draw(document, 1).Pdf : Draw(document, Draw(document, 1).ListPage).Pdf;
+
+    private (byte[] Pdf, int ListPage) Draw(PrayerDocument document, int listPage)
     {
         using var layout = new SkiaPageLayout();
+        var page = 1;
+        if (document.Reading is { } reading)
+        {
+            var tabs = TabsOf(document);
+            ReadingPages.DrawTitle(layout, document.Date,
+            [
+                new ContentsLine(reading.Label, reading.Line, ReadingPages.Destination, 2),
+                new ContentsLine("Prayer", "The list and the journal", PrayerTabs.Destination(PrayerSection.List), listPage),
+            ], tabs);
+            layout.NewPage();
+            page = ReadingPages.Draw(layout, document.Date, reading, tabs, active: 0, page: 2) + 1;
+            layout.NewPage();
+        }
 
-        layout.Footer = Folio("Prayer · the list", 1);
+        layout.Footer = Folio("Prayer · the list", page);
         DrawList(layout, document);
 
         layout.NewPage();
 
-        layout.Footer = Folio("Prayer · journal", 2);
-        DrawJournal(layout);
+        layout.Footer = Folio("Prayer · journal", page + 1);
+        DrawJournal(layout, document);
 
-        return layout.ToPdf();
+        return (layout.ToPdf(), page);
     }
 
     private void DrawList(SkiaPageLayout layout, PrayerDocument document)
     {
         PageFurniture.DrawHeader(layout, DayTitles.PageHeading(document.Date));
-        DrawTabs(layout, PrayerSection.List);
+        DrawTabs(layout, document, PrayerSection.List);
 
         DrawNotice(layout, document.Notice);
         DrawLead(layout, document.Lead);
@@ -234,10 +254,10 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
     /// transcription is told them from. That agreement is load-bearing: a line under the strip
     /// becomes a printed request, and the same line two inches higher stays private.</para>
     /// </summary>
-    private void DrawJournal(SkiaPageLayout layout)
+    private void DrawJournal(SkiaPageLayout layout, PrayerDocument document)
     {
         PageFurniture.DrawHeader(layout, PrayerTabs.Label(PrayerSection.Journal));
-        DrawTabs(layout, PrayerSection.Journal);
+        DrawTabs(layout, document, PrayerSection.Journal);
 
         var regions = JournalRegions.For((float)layout.PageWidth, (float)layout.PageHeight);
         var free = regions[0];
@@ -288,8 +308,11 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
     /// Both tabs on both pages, each page anchored, so the two are a tap apart on the tablet — the
     /// same grammar as The Day's four, through the same arithmetic.
     /// </summary>
-    private static void DrawTabs(SkiaPageLayout layout, PrayerSection active) =>
-        PageFurniture.DrawBinder(layout, Tabs, (int)active, PrayerTabs.FirstTabTop);
+    private static void DrawTabs(SkiaPageLayout layout, PrayerDocument document, PrayerSection active) =>
+        PageFurniture.DrawBinder(layout, TabsOf(document), (document.Reading is null ? 0 : 1) + (int)active, PrayerTabs.FirstTabTop);
+
+    private static IReadOnlyList<BinderTab> TabsOf(PrayerDocument document) =>
+        document.Reading is { } reading ? [ReadingPages.Tab(reading), .. Tabs] : Tabs;
 
     private static readonly IReadOnlyList<BinderTab> Tabs = Enum.GetValues<PrayerSection>()
         .Select(section => new BinderTab(PrayerTabs.Label(section), PrayerTabs.Destination(section), Cloth(section), Ink(section)))

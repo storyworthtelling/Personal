@@ -189,6 +189,21 @@
                 </Grid>
             </kit:SettingsGroup>
 
+            <!-- ==== Reading ===========================================================
+                 The Bible reading plan bound ahead of the prayer pages: which sheet in Drive it is. The key its
+                 words come through is asked for under Connections, only while it is needed.
+            -->
+            <kit:SettingsGroup x:Name="ReadingGroup" Title="Reading">
+                <Grid Padding="16,12" ColumnDefinitions="*,Auto">
+                    <VerticalStackLayout Grid.Column="0">
+                        <Label Text="Bible reading plan" Style="{StaticResource CardRowTitle}" />
+                        <Label x:Name="ReadingPlanLabel" Style="{StaticResource CardRowDescription}" />
+                    </VerticalStackLayout>
+                    <Button x:Name="ReadingPlanButton" Grid.Column="1" Text="Change" Style="{StaticResource QuietButton}"
+                            Clicked="OnReadingPlanClicked" />
+                </Grid>
+            </kit:SettingsGroup>
+
             <!-- ==== Weather & drives =================================================
                  One key for the Maps Platform APIs — routes, weather, pollen, air quality, geocoding —
                  because Maps Platform bills a project rather than a product. The house is here
