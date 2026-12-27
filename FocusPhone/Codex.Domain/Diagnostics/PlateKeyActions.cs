@@ -25,9 +25,12 @@ public static class PlateKeyActions
     /// <summary>Scan a book: Take, answered once the pages are read and kept.</summary>
     public const string BookPage = "plate.book-page";
 
+    /// <summary>Scan a book: Make the book, answered once it has reached Drive or has pages for the owner to check.</summary>
+    public const string BookMake = "plate.book-make";
+
     /// <summary>Diagnostics: Send logs now.</summary>
     public const string SendLogsNow = "plate.send-logs-now";
 
     public static IReadOnlyList<string> All { get; } =
-        [Shutter, Send, Scan, Deliver, Recognise, BookPage, SendLogsNow];
+        [Shutter, Send, Scan, Deliver, Recognise, BookPage, BookMake, SendLogsNow];
 }

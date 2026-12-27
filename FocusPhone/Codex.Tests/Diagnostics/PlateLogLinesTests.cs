@@ -25,6 +25,8 @@ public class PlateLogLinesTests
         Assert.Equal("BOOK HandsFree: 2 pages, 812 words, letters 31 dots, crisp 0.48, numbered, 2.4 s",
             PlateLogLines.BookPages(TakingWay.HandsFree, 2, 812, 31.2, 0.481, true, TimeSpan.FromSeconds(2.41)));
         Assert.Equal("BOOK OnePage: no pages (no paper)", PlateLogLines.BookPagesFailed(TakingWay.OnePage, "no paper"));
+        Assert.Equal("BOOK settled 21 of 25 doubts (Done): 6 requests, 9000 tokens in, 800 out, 14 s", PlateLogLines.BookSettled("Done", 25, 4, 6, 9000, 800, TimeSpan.FromSeconds(14)));
+        Assert.Equal("BOOK made: 312 pages, 24 chapters, 118 notes, 7 pictures, 1 left as they are, 2048 KB, 9 s", PlateLogLines.BookMade(312, 24, 118, 7, 1, 2048 * 1024, TimeSpan.FromSeconds(9)));
     }
 
     [Theory]

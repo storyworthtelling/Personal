@@ -88,4 +88,20 @@ public sealed class EpubWriterTests
     {
         Assert.Equal(EpubWriter.Write(Book, Details), EpubWriter.Write(Book, Details));
     }
+
+    [Fact]
+    public void AWordNobodyCouldReadIsAPictureWithTheBestGuessBehindIt()
+    {
+        var place = new PagePlace(3, new Box(1, 2, 3, 4));
+        var book = new ScannedBook([new BookChapter("", "The Thaw", [new BookBlock(BlockKind.Paragraph, [new TextPiece(PieceOfText.Words, "had his own "), new TextPiece(PieceOfText.Cut, "idcas & co", place)], 3)], [])], []);
+        string Page(Func<PagePlace, byte[]?> picture)
+        {
+            using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(EpubWriter.Write(book, new EpubDetails(EpubDetails.IdOf("b"), "T", "A", DateTimeOffset.UnixEpoch), picture)));
+            using var reader = new StreamReader(zip.GetEntry("OEBPS/part001.xhtml")!.Open());
+            return System.Xml.Linq.XDocument.Parse(reader.ReadToEnd()).ToString();
+        }
+
+        Assert.Contains("<img class=\"cut\" src=\"picture001.jpg\" alt=\"idcas &amp; co\"", Page(asked => asked == place ? [1] : null));
+        Assert.Contains("had his own idcas &amp; co", Page(_ => null));
+    }
 }

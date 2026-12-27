@@ -195,6 +195,31 @@ internal sealed class ParagraphBuilder(Vocabulary vocabulary, double body)
             for (var w = 0; w < words.Count; w++)
             {
                 var word = words[w];
+                if (word.Cut)
+                {
+                    // Words side by side that nobody could read are one picture.
+                    var last = w;
+                    while (last + 1 < words.Count && words[last + 1].Cut && words[last].NoteId is null)
+                    {
+                        last++;
+                    }
+                    var run = words.GetRange(w, last - w + 1);
+                    var line = lines[i].Placed.Line.Box;
+                    if (!glued)
+                    {
+                        text.Append(' ');
+                    }
+                    glued = false;
+                    Flush();
+                    pieces.Add(new TextPiece(PieceOfText.Cut, string.Join(' ', run.Select(cut => cut.Text)),
+                        new PagePlace(lines[i].Page, new Box(run[0].Read.Box.Left, line.Top, run[^1].Read.Box.Right, line.Bottom))));
+                    if (words[last].NoteId is { } cited)
+                    {
+                        pieces.Add(new TextPiece(PieceOfText.Note, cited));
+                    }
+                    w = last;
+                    continue;
+                }
                 var value = word.Text;
                 if (!glued)
                 {
@@ -202,7 +227,7 @@ internal sealed class ParagraphBuilder(Vocabulary vocabulary, double body)
                 }
                 glued = false;
 
-                var broken = w == words.Count - 1 && i + 1 < to && !poem && word.NoteId is null && Vocabulary.EndsBroken(value);
+                var broken = w == words.Count - 1 && i + 1 < to && !poem && word.NoteId is null && !lines[i + 1].Words[0].Cut && Vocabulary.EndsBroken(value);
                 if (broken)
                 {
                     var next = lines[i + 1].Words[0];

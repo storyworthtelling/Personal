@@ -6,7 +6,11 @@ namespace Codex.Domain.Books;
 /// <summary>What the epub says about itself.</summary>
 /// <param name="Id">Names this scan for good, so a reading app keeps its place when the book is made again.</param>
 /// <param name="Cover">The cover's photo, a JPEG, or null.</param>
-public sealed record EpubDetails(string Id, string Title, string Author, DateTimeOffset Made, string Language = "en", string? Series = null, int? Volume = null, byte[]? Cover = null);
+public sealed record EpubDetails(string Id, string Title, string Author, DateTimeOffset Made, string Language = "en", string? Series = null, int? Volume = null, byte[]? Cover = null)
+{
+    /// <summary>The same name every time for the same scanned book.</summary>
+    public static string IdOf(string book) => $"urn:uuid:{new Guid(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(book)).AsSpan(0, 16), bigEndian: true)}"; // not copy: an identifier
+}
 
 /// <summary>
 /// Binds a scanned book as an EPUB 3 any reading app opens, with an EPUB 2 contents beside the new one for the older ones.
@@ -21,8 +25,8 @@ public static class EpubWriter
     // The same book bound twice is the same file, byte for byte.
     private static readonly DateTimeOffset Stamp = new(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    /// <param name="picture">Cuts a picture out of its page as a JPEG, or null when it can't.</param>
-    public static byte[] Write(ScannedBook book, EpubDetails details, Func<BookBlock, byte[]?>? picture = null)
+    /// <param name="picture">Cuts a place out of its page as a JPEG, or null when it can't.</param>
+    public static byte[] Write(ScannedBook book, EpubDetails details, Func<PagePlace, byte[]?>? picture = null)
     {
         using var stream = new MemoryStream();
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
@@ -49,9 +53,9 @@ public static class EpubWriter
             var images = new List<string>();
             foreach (var (chapter, file, name) in chapters)
             {
-                var body = new ChapterPage(chapter, block =>
+                var body = new ChapterPage(chapter, place =>
                 {
-                    if (picture?.Invoke(block) is not { Length: > 0 } content)
+                    if (picture?.Invoke(place) is not { Length: > 0 } content)
                     {
                         return null;
                     }
@@ -155,6 +159,7 @@ public static class EpubWriter
         .break { text-align: center; text-indent: 0; margin: 1em 0; }
         .picture { text-align: center; text-indent: 0; margin: 1em 0; page-break-inside: avoid; }
         .picture img, .cover img { max-width: 100%; }
+        .cut { height: 1.3em; max-width: 100%; vertical-align: text-bottom; }
         .cover { text-align: center; }
         .cite, .verse { font-size: 0.7em; line-height: 0; vertical-align: super; }
         .verse { font-weight: bold; padding-right: 0.15em; }
@@ -168,7 +173,7 @@ public static class EpubWriter
         """;
 
     // One chapter's page.
-    private sealed class ChapterPage(BookChapter chapter, Func<BookBlock, string?> picture)
+    private sealed class ChapterPage(BookChapter chapter, Func<PagePlace, string?> picture)
     {
         private readonly Dictionary<string, BookNote> notes = chapter.Notes.ToDictionary(note => note.Id);
         private readonly StringBuilder page = new();
@@ -200,7 +205,7 @@ public static class EpubWriter
                     page.Append("<p class=\"break\">* * *</p>");
                     break;
                 case BlockKind.Picture:
-                    if (picture(block) is { } file)
+                    if (block.Picture is { } box && picture(new PagePlace(block.Page, box)) is { } file)
                     {
                         page.Append($"<p class=\"picture\"><img src=\"{file}\" alt=\"A picture from the book\"/></p>");
                     }
@@ -237,6 +242,8 @@ public static class EpubWriter
         {
             PieceOfText.Words => Escape(piece.Value),
             PieceOfText.LineEnd => "<br/>",
+            PieceOfText.Cut => piece.Place is { } place && picture(place) is { } file
+                ? $"<img class=\"cut\" src=\"{file}\" alt=\"{Escape(piece.Value)}\"/>" : Escape(piece.Value),
             PieceOfText.Verse => $"<span class=\"verse\">{Escape(piece.Value)}</span>",
             _ => notes.TryGetValue(piece.Value, out var note)
                 ? $"<a class=\"cite\" id=\"{note.Id}-cited\" href=\"#{note.Id}\">{Escape(Mark(note))}</a>" : "",

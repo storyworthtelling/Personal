@@ -6,7 +6,8 @@ namespace Plate;
 /// <summary>
 /// Hands Post the pictures of one send (the Plate card's boards 9 to 11): a provider URI grants Post read access to exactly
 /// the copies named, for as long as its send screen lives, where a file path would be refused. Scoped by
-/// <c>outbox_paths.xml</c> to the cache's <c>post-outbox</c> folder, never the Darkroom.
+/// <c>outbox_paths.xml</c> to the cache's <c>post-outbox</c> folder and the last
+/// scanned book made (<c>made-books</c>), never the Darkroom.
 /// </summary>
 [ContentProvider(
     ["${applicationId}.outbox"],
@@ -17,6 +18,7 @@ namespace Plate;
 public class OutboxProvider : AndroidX.Core.Content.FileProvider
 {
     public const string Folder = "post-outbox"; // not copy: a folder name
+    public const string BooksFolder = "made-books"; // not copy: a folder name
 
     public OutboxProvider()
     {

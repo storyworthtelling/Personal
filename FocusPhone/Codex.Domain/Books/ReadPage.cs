@@ -36,6 +36,9 @@ public sealed record ReadLine(IReadOnlyList<ReadWord> Words, double Size, double
 /// <summary>One page of the book as the phone read it: its lines, and where a picture, map or table stands.</summary>
 public sealed record ReadPage(double Width, double Height, IReadOnlyList<ReadLine> Lines, IReadOnlyList<Box> Pictures)
 {
+    /// <summary>Set once somebody has looked and found nothing printed on it.</summary>
+    public bool KnownBlank { get; init; }
+
     public ReadPage(double width, double height, IReadOnlyList<ReadLine> lines) : this(width, height, lines, [])
     {
     }

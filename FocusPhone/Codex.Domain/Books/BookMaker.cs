@@ -11,11 +11,33 @@ public static partial class BookMaker
     private const double UnsureWord = 0.5;
     private const int AroundWord = 4;
     private const int PagesAtOnce = 40;
+    private const int MostToLookOn = 5;
+
+    /// <summary>The chapter of notes nobody could place.</summary>
+    public const string NotesAtBack = "Notes";
+
     private const string Raised = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 
-    public static ScannedBook Make(IReadOnlyList<ReadPage> pages) => Make(PageLabeller.Label(pages));
+    /// <param name="asItIs">Whether this is the last word: what is still in doubt goes in as a picture of itself.</param>
+    public static ScannedBook Make(IReadOnlyList<ReadPage> pages, bool asItIs = false)
+    {
+        var book = PageLabeller.Label(pages);
+        var blank = Blank(book);
+        if (asItIs)
+        {
+            book = book with
+            {
+                Pages = book.Pages.Select(page => blank.Contains(page.Index) ? page with { Pictures = [new Box(0, 0, pages[page.Index].Width, pages[page.Index].Height)] } : page).ToList(),
+            };
+        }
+        return Make(book, blank, asItIs);
+    }
 
-    public static ScannedBook Make(LabelledBook book)
+    // Pages with nothing on them that nobody has said are blank.
+    private static HashSet<int> Blank(LabelledBook book) =>
+        book.Pages.Where(page => !page.KnownBlank && page.Pictures.Count == 0 && page.Lines.Sum(line => line.Text.Length) < 3).Select(page => page.Index).ToHashSet();
+
+    private static ScannedBook Make(LabelledBook book, HashSet<int> blank, bool asItIs)
     {
         var vocabulary = new Vocabulary(book.Pages.SelectMany(page => page.Lines));
         var builder = new ParagraphBuilder(vocabulary, book.BodySize);
@@ -33,13 +55,21 @@ public static partial class BookMaker
         }
         placeless.AddRange(MatchEndnotes(chapters, endnotes));
 
-        var doubts = placeless.Select(note => new PageDoubt(note.Page, DoubtKind.NoteWithoutPlace, note.Mark, note.Opening)).ToList();
+        var cites = chapters.SelectMany(chapter => chapter.Text).SelectMany(line => line.Words.Where(word => word.NoteId is not null).Select(word => (Note: word.NoteId!, line.Page)))
+            .GroupBy(cite => cite.Note).ToDictionary(cite => cite.Key, cite => cite.First().Page);
+        var doubts = placeless.Select(note => new PageDoubt(note.Page, DoubtKind.NoteWithoutPlace, note.Mark, note.Opening, note.Lines[0].Words[0].Read.Box,
+            endnotes.FindIndex(held => held.Note.Id == note.Id) is >= 0 and var at ? EndnotePages(endnotes, at, cites, chapters)
+                : footnotes.First(held => held.Page == note.Page) == note && note.Page > 0 ? [note.Page - 1, note.Page] : [note.Page])).ToList();
         var notes = footnotes.Concat(endnotes.Select(note => note.Note)).ToDictionary(note => note.Id);
         var made = new List<BookChapter>();
         foreach (var chapter in chapters)
         {
             doubts.AddRange(LooseMarks(chapter, footnotes.Count + endnotes.Count > 0));
-            doubts.AddRange(UnsureWords(chapter, vocabulary));
+            foreach (var (word, doubt) in UnsureWords(chapter, vocabulary).ToList())
+            {
+                word.Cut = asItIs;
+                doubts.Add(doubt);
+            }
             var blocks = Blocks(chapter, builder);
             var cited = blocks.SelectMany(block => block.Pieces).Where(piece => piece.Kind == PieceOfText.Note)
                 .Select(piece => notes[piece.Value]).Select(note => new BookNote(note.Id, note.Mark, builder.Build(note.Lines), note.Page)).ToList();
@@ -50,11 +80,10 @@ public static partial class BookMaker
         // A note nobody can place stays at the back of the book, where it can still be read.
         if (placeless.Count > 0)
         {
-            made.Add(new BookChapter("", "Notes", placeless.SelectMany(note => WithMark(note, builder.Build(note.Lines))).ToList(), []));
+            made.Add(new BookChapter("", NotesAtBack, placeless.SelectMany(note => WithMark(note, builder.Build(note.Lines))).ToList(), []));
         }
 
-        doubts.AddRange(book.Pages.Where(page => page.Pictures.Count == 0 && page.Lines.Sum(line => line.Text.Length) < 3)
-            .Select(page => new PageDoubt(page.Index, DoubtKind.Blank, "", "")));
+        doubts.AddRange(blank.Select(page => new PageDoubt(page, DoubtKind.Blank, "", "", default, [page])));
         return new ScannedBook(made, doubts.OrderBy(doubt => doubt.Page).ToList());
     }
 
@@ -261,6 +290,19 @@ public static partial class BookMaker
         return placeless;
     }
 
+    // An endnote is cited somewhere between the notes on either side of it.
+    private static List<int> EndnotePages(List<Endnote> endnotes, int at, Dictionary<string, int> cites, List<HeldChapter> chapters)
+    {
+        var note = endnotes[at];
+        var run = endnotes.Where(held => held.Chapter == note.Chapter && held.Set == note.Set).ToList();
+        var here = run.IndexOf(note);
+        var pages = (note.Chapter is { } chapter ? chapter.Text : chapters.SelectMany(held => held.Text)).Select(line => line.Page).DefaultIfEmpty(0).ToList();
+        int? Cited(IEnumerable<Endnote> held) => held.Select(other => cites.TryGetValue(other.Note.Id, out var page) ? page : (int?)null).FirstOrDefault(page => page is not null);
+        var first = Cited(run.Take(here).Reverse()) ?? pages.Min();
+        var last = Cited(run.Skip(here + 1)) ?? pages.Max();
+        return last >= first && last - first < MostToLookOn ? [.. Enumerable.Range(first, last - first + 1)] : [];
+    }
+
     // Marks left standing with no note: in a book with notes each is a doubt, and it stays in the text as the book prints it.
     private static List<PageDoubt> LooseMarks(HeldChapter chapter, bool hasNotes)
     {
@@ -273,7 +315,7 @@ public static partial class BookMaker
                 var mark = NoteMatcher.MarkOf(word);
                 if (mark.Length > 0 && hasNotes && !mark.Any(char.IsLetter))
                 {
-                    doubts.Add(new PageDoubt(line.Page, DoubtKind.PlaceWithoutNote, mark, Around(line, i)));
+                    doubts.Add(new PageDoubt(line.Page, DoubtKind.PlaceWithoutNote, mark, Around(line, i), word.Read.Box, [line.Page]));
                 }
                 word.Text = Shown(word.Lead, mark) + word.Text + Shown(word.Trail, mark);
                 (word.Lead, word.Trail) = ("", "");
@@ -285,12 +327,12 @@ public static partial class BookMaker
     private static string Shown(string mark, string cites) =>
         cites.Length == 0 ? mark : string.Concat(mark.Select(letter => char.IsAsciiDigit(letter) ? Raised[letter - '0'] : letter));
 
-    private static IEnumerable<PageDoubt> UnsureWords(HeldChapter chapter, Vocabulary vocabulary) =>
+    private static IEnumerable<(FlowWord Word, PageDoubt Doubt)> UnsureWords(HeldChapter chapter, Vocabulary vocabulary) =>
         from line in chapter.Items.Where(item => item.Line is not null).Select(item => item.Line!)
         from i in Enumerable.Range(0, line.Words.Count)
         let word = line.Words[i]
         where word.Read.Sure < UnsureWord && word.Text.Any(char.IsLetter) && vocabulary.Uses(word.Text) < 2
-        select new PageDoubt(line.Page, DoubtKind.Word, word.Text, Around(line, i));
+        select (word, new PageDoubt(line.Page, DoubtKind.Word, word.Text, Around(line, i), word.Read.Box, [line.Page]));
 
     private static string Around(FlowLine line, int at) =>
         string.Join(' ', line.Words.Skip(Math.Max(0, at - AroundWord)).Take(AroundWord * 2 + 1).Select(word => word.Text));
