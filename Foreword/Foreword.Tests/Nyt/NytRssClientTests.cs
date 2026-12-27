@@ -85,6 +85,32 @@ public class NytRssClientTests
         Assert.Equal(["A"], stories.Select(s => s.Title));
     }
 
+    // A video page has no article body, so a video chosen for the brief printed as a bare summary in a story's place.
+    [Fact]
+    public async Task AVideoNeverTakesAStorysPlace()
+    {
+        var client = Client(_ => Rss(
+            ("Watch", "", "https://www.nytimes.com/video/opinion/100000000000001/watch.html", ""),
+            ("Read", "", "https://www.nytimes.com/2026/12/04/opinion/read.html", "")), out _);
+
+        var opinion = await client.GetTopOpinionArticles(1);
+
+        Assert.Equal(["Read"], opinion.Select(s => s.Title));
+    }
+
+    // The home feed's videos carry no date, so an opinion one passed the filter that keeps opinion out of the news.
+    [Fact]
+    public async Task TheNewsHasNoVideos()
+    {
+        var client = Client(_ => Rss(
+            ("Watch", "", "https://www.nytimes.com/video/opinion/100000000000002/watch.html", ""),
+            ("Read", "", "https://www.nytimes.com/2026/12/04/us/read.html", "")), out _);
+
+        var news = await client.GetTopNewsStories(1);
+
+        Assert.Equal(["Read"], news.Select(s => s.Title));
+    }
+
     [Fact]
     public async Task StopsAtTheCount()
     {
