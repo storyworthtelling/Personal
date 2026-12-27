@@ -10,7 +10,8 @@ public sealed record BookMaking(IReadOnlyList<PageFix> Fixes, IReadOnlyDictionar
 {
     public static readonly BookMaking Fresh = new([], new Dictionary<string, int>());
 
-    public static string Key(string page, PageDoubt doubt) => FormattableString.Invariant($"{page}/{doubt.Kind}/{doubt.Where.Right:0.#}/{doubt.Where.Bottom:0.#}");
+    // A verse that wasn't found has no word of its own to be known by.
+    public static string Key(string page, PageDoubt doubt) => doubt.Kind == DoubtKind.VerseWithoutPlace ? $"{page}/{doubt.Kind}/{doubt.Words}" : FormattableString.Invariant($"{page}/{doubt.Kind}/{doubt.Where.Right:0.#}/{doubt.Where.Bottom:0.#}");
 
     public BookMaking With(IEnumerable<PageFix> fixes)
     {

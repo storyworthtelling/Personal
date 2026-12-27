@@ -140,11 +140,12 @@ public class HeldBookTests
         Assert.Equal(book.Retaking, back.Retaking);
         Assert.Equal(book.Count.Missing, back.Count.Missing);
 
-        var page = new ReadPage(900, 1300, [new ReadLine([new ReadWord("harbor", new Box(1, 2, 3, 4), "7", "a", 0.8)], 20, 40, 60, true)], [new Box(5, 6, 7, 8)]);
+        var page = new ReadPage(900, 1300, [new ReadLine([new ReadWord("harbor", new Box(1, 2, 3, 4), "7", "a", 0.8)], 20, 40, 60, true)], [new Box(5, 6, 7, 8)]) { Rules = [new PageRule(10, 700, 890, 704.5)] };
         var read = HeldBookCodec.ReadPage(HeldBookCodec.WritePage(page))!;
         Assert.Equal(page.Lines[0].Words[0], read.Lines[0].Words[0]);
         Assert.Equal((20, 40, 60, true), (read.Lines[0].Size, read.Lines[0].Foot, read.Lines[0].CapitalFoot, read.Lines[0].SizeGuessed));
         Assert.Equal(page.Pictures, read.Pictures);
+        Assert.Equal(page.Rules, read.Rules);
     }
 
     [Theory]

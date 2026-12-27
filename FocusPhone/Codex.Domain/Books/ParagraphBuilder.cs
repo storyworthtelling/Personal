@@ -36,6 +36,10 @@ internal sealed class ParagraphBuilder(Vocabulary vocabulary, double body)
     private bool Starts(IReadOnlyList<FlowLine> lines, BlockKind[] kinds, int at)
     {
         var (before, line) = (lines[at - 1], lines[at]);
+        if (line.Shape is { } shape)
+        {
+            return shape.Starts || kinds[at] != kinds[at - 1];
+        }
         if (kinds[at] != kinds[at - 1])
         {
             return true;
@@ -82,6 +86,10 @@ internal sealed class ParagraphBuilder(Vocabulary vocabulary, double body)
     // looks like a poem, one short indented line after another, but it opens with quotation marks and ends its sentences.
     private BlockKind[] Kinds(IReadOnlyList<FlowLine> lines)
     {
+        if (lines.Count > 0 && lines.All(line => line.Shape is not null))
+        {
+            return lines.Select(line => line.Shape!.Kind).ToArray();
+        }
         var kinds = new BlockKind[lines.Count];
         for (var from = 0; from < lines.Count;)
         {
@@ -195,6 +203,16 @@ internal sealed class ParagraphBuilder(Vocabulary vocabulary, double body)
             for (var w = 0; w < words.Count; w++)
             {
                 var word = words[w];
+                if (word.Verse is { } verse)
+                {
+                    if (!glued)
+                    {
+                        text.Append(' ');
+                    }
+                    glued = true;
+                    Flush();
+                    pieces.Add(new TextPiece(PieceOfText.Verse, $"{verse}"));
+                }
                 if (word.Cut)
                 {
                     // Words side by side that nobody could read are one picture.
@@ -227,7 +245,7 @@ internal sealed class ParagraphBuilder(Vocabulary vocabulary, double body)
                 }
                 glued = false;
 
-                var broken = w == words.Count - 1 && i + 1 < to && !poem && word.NoteId is null && !lines[i + 1].Words[0].Cut && Vocabulary.EndsBroken(value);
+                var broken = w == words.Count - 1 && i + 1 < to && (!poem || lines[i + 1].Shape is { GoesOn: true }) && word.NoteId is null && !lines[i + 1].Words[0].Cut && Vocabulary.EndsBroken(value);
                 if (broken)
                 {
                     var next = lines[i + 1].Words[0];
@@ -242,7 +260,7 @@ internal sealed class ParagraphBuilder(Vocabulary vocabulary, double body)
                     pieces.Add(new TextPiece(PieceOfText.Note, note));
                 }
             }
-            if (poem && i + 1 < to)
+            if (poem && i + 1 < to && lines[i + 1].Shape is not { GoesOn: true })
             {
                 Flush();
                 pieces.Add(new TextPiece(PieceOfText.LineEnd, ""));

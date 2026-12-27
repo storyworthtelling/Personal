@@ -33,6 +33,7 @@ public sealed class BookMakingWordsTests
 
         Assert.Equal("Note 71 has no number in the text", Wrong(new PageDoubt(0, DoubtKind.NoteWithoutPlace, "71", "The lifeboat was the second to…", Somewhere, [0])));
         Assert.Equal("A small mark with no note", Wrong(new PageDoubt(0, DoubtKind.PlaceWithoutNote, "?", "", Somewhere, [0])));
+        Assert.Equal("The number of 1 Kings 18:16 wasn’t made out", Wrong(new PageDoubt(0, DoubtKind.VerseWithoutPlace, "16", "1 Kings 18:16", default, [0])));
         Assert.Equal("A Greek word, read by Claude", Wrong(null, new PageFix("p", FixKind.Word, Somewhere, "ΙΧΘΥΣ", true)));
         Assert.Equal("A Hebrew word, read by Claude", Wrong(null, new PageFix("p", FixKind.Word, Somewhere, "חֶסֶד", true)));
     }
@@ -45,6 +46,8 @@ public sealed class BookMakingWordsTests
         var book = new ScannedBook([new BookChapter("1", "The Long Freeze", [picture], [note, note with { Id = "n2" }]), new BookChapter("2", "The Thaw", [picture], [])], []);
 
         Assert.Equal(["2 chapters", "2 footnotes, no endnotes", "2 pictures"], BookMakingWords.Contents(book));
+        var bible = new BookChapter("", "Amos 1", [], [note with { Id = "b0n1" }]) { Scripture = new ScriptureChapter(29, 1, [], [new StudyNote("1:3", 3, []), new StudyNote("1:4", 4, [])], []) };
+        Assert.Equal(["1 chapter", "1 footnote, no endnotes", "2 study notes"], BookMakingWords.Contents(new ScannedBook([bible with { Blocks = [picture with { Kind = BlockKind.Paragraph }] }], [])));
         Assert.Equal(["No notes"], BookMakingWords.Contents(new ScannedBook([], [])));
     }
 }

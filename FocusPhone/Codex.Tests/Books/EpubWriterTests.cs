@@ -104,4 +104,46 @@ public sealed class EpubWriterTests
         Assert.Contains("<img class=\"cut\" src=\"picture001.jpg\" alt=\"idcas &amp; co\"", Page(asked => asked == place ? [1] : null));
         Assert.Contains("had his own idcas &amp; co", Page(_ => null));
     }
+
+    private static readonly ScannedBook Bible = new(
+    [
+        new BookChapter("", "Introduction to Amos", [Paragraph(Words("It was set down by a herdsman."))], []) { Group = "Amos" },
+        new BookChapter("", "Amos 1",
+        [
+            Paragraph(Words("The words of the herdsman. "), new TextPiece(PieceOfText.Verse, "2"), Words("And he said that the hills would dry.")),
+            Paragraph(new TextPiece(PieceOfText.Verse, "3"), Words("And the men would not hear it.")),
+        ], [])
+        {
+            Group = "Amos",
+            Scripture = new ScriptureChapter(29, 1, [new VerseReferences(1, "ch. 7:14"), new VerseReferences(3, "ver. 6"), new VerseReferences(9, "ver. 3")],
+                [new StudyNote("1:3–2:5", 3, [Paragraph(Words("The men of the hills."))]), new StudyNote("1:9", 9, [Paragraph(Words("The rope."))])],
+                [new BookArticle("The Bells", [Paragraph(Words("Every ford had a bell."))])]),
+        },
+        new BookChapter("", "Amos 2", [Paragraph(Words("And again he said it."))], []) { Group = "Amos", Scripture = new ScriptureChapter(29, 2, [], [], []) },
+        new BookChapter("", "Weights and Measures", [Paragraph(Words("A cask held nine buckets."))], []),
+    ], []);
+
+    [Fact]
+    public void AChapterOfTheBibleHasItsVersesReferencesNotesAndArticlesInThatOrder()
+    {
+        var page = Encoding.UTF8.GetString(Open(EpubWriter.Write(Bible, Details))["OEBPS/scripture-30-001.xhtml"]);
+
+        Assert.Contains("<h1 id=\"v1\">Amos 1</h1><p>The words of the herdsman. <span class=\"verse\" id=\"v2\">2</span>And he said that the hills would dry.</p>"
+            + "<aside class=\"note references\"><p><a href=\"#v1\">1</a> ch. 7:14</p></aside>"
+            + "<p><span class=\"verse\" id=\"v3\">3</span>And the men would not hear it.</p>"
+            + "<aside class=\"note references\"><p><a href=\"#v3\">3</a> ver. 6</p><p>9 ver. 3</p></aside>"
+            + "<section class=\"study\"><h2>Notes on Amos 1</h2><p><span class=\"place\"><a href=\"#v3\">1:3–2:5</a></span> The men of the hills.</p><p><span class=\"place\">1:9</span> The rope.</p></section>"
+            + "<section class=\"article\"><h2>The Bells</h2><p>Every ford had a bell.</p></section></section>", page);
+    }
+
+    [Fact]
+    public void ABiblesChaptersAreListedUnderTheirBook()
+    {
+        var files = Open(EpubWriter.Write(Bible, Details));
+
+        Assert.Contains("<ol><li><a href=\"part001.xhtml\">Amos</a><ol><li><a href=\"part001.xhtml\">Introduction to Amos</a></li><li><a href=\"scripture-30-001.xhtml\">Amos 1</a></li><li><a href=\"scripture-30-002.xhtml\">Amos 2</a></li></ol></li>"
+            + "<li><a href=\"part004.xhtml\">Weights and Measures</a></li></ol>", Encoding.UTF8.GetString(files["OEBPS/nav.xhtml"]));
+        var points = Xml(files, "OEBPS/toc.ncx").Descendants().Where(element => element.Name.LocalName == "navPoint").Select(point => (point.Attribute("id")!.Value, point.Attribute("playOrder")!.Value));
+        Assert.Equal([("point1", "1"), ("point1-1", "1"), ("point1-2", "2"), ("point1-3", "3"), ("point2", "4")], points);
+    }
 }

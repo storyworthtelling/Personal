@@ -52,9 +52,31 @@ public sealed record BookNote(string Id, string Mark, IReadOnlyList<BookBlock> B
     public string Text => string.Join('\n', Blocks.Select(block => block.Text));
 }
 
+/// <summary>One of a study Bible's notes, under the verse it is about.</summary>
+/// <param name="Place">The verse or verses as printed, "17:22" or "1:3–2:5"; empty for one whose opening is on a page not taken.</param>
+/// <param name="Verse">The first of them.</param>
+public sealed record StudyNote(string Place, int Verse, IReadOnlyList<BookBlock> Blocks);
+
+/// <summary>What the reference column gives beside one verse.</summary>
+public sealed record VerseReferences(int Verse, string Text);
+
+/// <summary>An article or a map that broke into the text, kept whole for the end of the chapter it broke into.</summary>
+public sealed record BookArticle(string Title, IReadOnlyList<BookBlock> Blocks);
+
+/// <summary>What a chapter of the Bible has besides its text.</summary>
+/// <param name="Book">The book, by its place in <see cref="BibleCanon.Books"/>.</param>
+/// <param name="Study">The notes, in the order of their verses.</param>
+public sealed record ScriptureChapter(int Book, int Chapter, IReadOnlyList<VerseReferences> References, IReadOnlyList<StudyNote> Study, IReadOnlyList<BookArticle> Articles);
+
 /// <param name="Number">What stands over the title, such as "7" or "Chapter Seven"; empty when there is nothing.</param>
 public sealed record BookChapter(string Number, string Title, IReadOnlyList<BookBlock> Blocks, IReadOnlyList<BookNote> Notes)
 {
+    /// <summary>The book of the Bible it belongs to, or empty.</summary>
+    public string Group { get; init; } = "";
+
+    /// <summary>Set for a chapter of the Bible.</summary>
+    public ScriptureChapter? Scripture { get; init; }
+
     public string Name => Number.Length == 0 ? Title : Title.Length == 0 ? Number : $"{Number}. {Title}";
 }
 
@@ -68,6 +90,9 @@ public enum DoubtKind
 
     /// <summary>A word the phone wasn't sure of, and that the book doesn't use elsewhere.</summary>
     Word,
+
+    /// <summary>A verse whose number wasn't found, by its number.</summary>
+    VerseWithoutPlace,
 
     /// <summary>A page with hardly any words and no picture.</summary>
     Blank,
