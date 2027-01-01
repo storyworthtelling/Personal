@@ -200,11 +200,11 @@ public partial class MainPage : BinderPage
         try
         {
             // The same run the morning makes: only what has not reached the tablet today is sent, so a second press
-            // never puts a second brief on it (audit 11 §7).
+            // never puts a second brief on it (audit 11 §7). Prayer alone is sent again, in place of the one there.
             var outcome = await Task.Run(async () =>
             {
                 using var scope = IPlatformApplication.Current!.Services.CreateScope();
-                return await Morning.Deliver(scope.ServiceProvider, DateOnly.FromDateTime(DateTime.Today));
+                return await Morning.Deliver(scope.ServiceProvider, DateOnly.FromDateTime(DateTime.Today), pressed: true);
             });
 
             if (outcome.AnyFailed)

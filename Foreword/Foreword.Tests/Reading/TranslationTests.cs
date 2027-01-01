@@ -57,6 +57,19 @@ public sealed class TranslationTests
         Assert.Equal([3, 1], verses.Select(verse => verse.Strokes.Count()));
     }
 
+    [Fact]
+    public void ASecondSheetTheSameDayAddsToTheFirst()
+    {
+        var first = new VerseInk(0, 1, 1, Monday, [Line(0, 0, 10.04f, 5)]);
+        var kept = VerseTranslation.With([], [first]);
+
+        // The second sheet has the first's writing printed on it, so only what is new is ink there.
+        var verse = Assert.Single(VerseTranslation.With(kept, [first with { Strokes = [Line(20, 0, 30, 5)] }]));
+        Assert.Equal(2, verse.Strokes.Count());
+        // Drive keeps a tenth of a point, and the same stroke read again is still the same.
+        Assert.Equal(2, VerseTranslation.With([verse], [first with { Strokes = [Line(0, 0, 10, 5)] }])[0].Strokes.Count());
+    }
+
     private static InterlinearChapter Chapter(params int[] verses) => new(0, 1, [.. verses.Select(verse => new InterlinearVerse(verse, [new InterlinearWord("א", "a", "one", "א", "")], []))]);
 
     [Fact]

@@ -48,10 +48,14 @@ public sealed class ReadingSourcesTests : IDisposable
         public Task<IReadOnlyList<PlanSheet>> ListAsync(CancellationToken cancellationToken) =>
             Down ? throw new HttpRequestException("down") : Task.FromResult<IReadOnlyList<PlanSheet>>([.. Held.Keys]);
 
-        public Task<string> ReadAsync(string id, CancellationToken cancellationToken)
+        public PlanCopy? Offered { get; private set; }
+
+        public Task<PlanCopy> ReadAsync(string id, PlanCopy? kept, CancellationToken cancellationToken)
         {
             Reads++;
-            return Down ? throw new HttpRequestException("down") : Task.FromResult(Held.Single(pair => pair.Key.Id == id).Value);
+            Offered = kept;
+            var csv = Held.Single(pair => pair.Key.Id == id).Value;
+            return Down || csv == "broken" ? throw new HttpRequestException("down") : Task.FromResult(new PlanCopy(id, csv, "1:a"));
         }
     }
 
@@ -128,6 +132,28 @@ public sealed class ReadingSourcesTests : IDisposable
         await plans.ForAsync(Day, CancellationToken.None);
 
         Assert.Equal(1, sheets.Reads);
+    }
+
+    [Fact]
+    public async Task APlanThatWontOpenDoesntHideTheNextAndTheLastCopyIsOfferedBack()
+    {
+        var sheets = new FakeSheets { Held = { [new("torn", "Torn.pdf")] = "broken", [new("new", "WELLSPRING-2027.pdf")] = Csv } };
+        await Plans(sheets).ForAsync(Day, CancellationToken.None);
+        Assert.Equal("new", choice.Sheet!.Id);
+
+        Assert.Equal("Wellspring", (await Plans(sheets).ForAsync(Day.AddDays(1), CancellationToken.None))!.Label);
+        Assert.Equal(new PlanCopy("new", Csv, "1:a"), sheets.Offered);
+    }
+
+    [Fact]
+    public async Task APlanWithNoDaysIsNotTakenUp()
+    {
+        var sheets = new FakeSheets { Held = { [new("new", "Reading plan")] = Csv, [new("none", "Meal plan.pdf")] = "" } };
+        var plans = Plans(sheets);
+
+        Assert.True(await plans.ChooseAsync(new("new", "Reading plan"), CancellationToken.None));
+        Assert.False(await plans.ChooseAsync(new("none", "Meal plan.pdf"), CancellationToken.None));
+        Assert.Equal("new", choice.Sheet!.Id);
     }
 
     [Theory]

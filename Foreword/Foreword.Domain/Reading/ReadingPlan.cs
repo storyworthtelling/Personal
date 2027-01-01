@@ -69,10 +69,19 @@ public static partial class ReadingPlanSheet
         return readings.Count == 0 ? null : new PlanDay(LabelOf(sheetName), note, [.. readings.DistinctBy(reading => reading.Name)]);
     }
 
+    /// <summary>Whether the rows have a day in them at all: a date under a column named for it, and a passage.</summary>
+    public static bool HasDays(string csv)
+    {
+        var rows = Rows(csv);
+        var at = rows.Count == 0 ? -1 : rows[0].ToList().FindIndex(name => name.Trim().Equals("Date", StringComparison.OrdinalIgnoreCase)); // not copy: a column name
+        return at >= 0 && rows.Skip(1).Any(row => at < row.Count && row[at].Any(char.IsDigit)
+            && row.Where((_, column) => column != at).Any(cell => BiblePassage.Read(cell) is not null));
+    }
+
     /// <summary>What the plan is called: the first word of its sheet's name, or Reading when that says nothing.</summary>
     public static string LabelOf(string sheetName)
     {
-        var word = Words().Match(sheetName).Value;
+        var word = Words().Match(Path.GetFileNameWithoutExtension(sheetName)).Value;
         return word.Length < 3 || word.Equals("reading", StringComparison.OrdinalIgnoreCase) || word.Equals("bible", StringComparison.OrdinalIgnoreCase)
             ? "Reading"
             : char.ToUpperInvariant(word[0]) + word[1..].ToLowerInvariant();

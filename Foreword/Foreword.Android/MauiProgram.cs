@@ -394,17 +394,18 @@ public static class MauiProgram
             new DrivePrayerArchive(new DriveTextFile(
                 VoiceDriveFactory(sp), DrivePrayerArchive.FileName,
                 sp.GetRequiredService<InMemoryDriveFileIdStore>(), readCache: DriveReadCache.Shared)));
-        // The Bible reading plan: its sheet in Drive, the passages' words from API.Bible, and both put together for the page.
+        // The Bible reading plan: its sheet or PDF in Drive, the passages' words from API.Bible, and both put together for the page.
         builder.Services.AddSingleton<Foreword.Infrastructure.Reading.IPlanSheets>(sp =>
             new Foreword.Infrastructure.Reading.DrivePlanSheets(VoiceDriveFactory(sp)));
         // One instance, so The Day and the prayer document read one morning's plan once. Only the owner's phone looks for a plan.
-        builder.Services.AddSingleton<IReadingPlan>(sp => new Foreword.Infrastructure.Reading.ReadingPlans(
+        builder.Services.AddSingleton(sp => new Foreword.Infrastructure.Reading.ReadingPlans(
             sp.GetRequiredService<Foreword.Infrastructure.Reading.IPlanSheets>(),
             () => Foreword.Infrastructure.Reading.PlanChoice.Read(CredentialStore.ReadingPlanJson),
             choice => CredentialStore.ReadingPlanJson = choice.Write(),
             () => ForewordHousehold.Role == Storyworthtelling.Household.HouseholdFileRole.Owner,
             Path.Combine(FileSystem.AppDataDirectory, Foreword.Infrastructure.Reading.ReadingPlans.FileName),
             sp.GetRequiredService<ILogger<Foreword.Infrastructure.Reading.ReadingPlans>>()));
+        builder.Services.AddSingleton<IReadingPlan>(sp => sp.GetRequiredService<Foreword.Infrastructure.Reading.ReadingPlans>());
         builder.Services.AddHttpClient(nameof(Foreword.Infrastructure.Reading.ApiBibleClient), client => client.Timeout = TimeSpan.FromSeconds(40))
             .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
         builder.Services.AddTransient<IScriptureText>(sp => new Foreword.Infrastructure.Reading.ApiBibleClient(

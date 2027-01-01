@@ -47,6 +47,8 @@
     <PackageReference Include="Microsoft.Extensions.Options" />
     <!-- PDFsharp stays: PdfMerger concatenates the Skia-rendered pages with the external crossword PDF. -->
     <PackageReference Include="PDFsharp" />
+    <!-- PdfPig reads a reading plan published as a PDF (ReadingPlanPdf). -->
+    <PackageReference Include="PdfPig" />
     <PackageReference Include="SkiaSharp" />
     <!-- Hebrew's points and Greek's accents have to be placed by the font's own rules. -->
     <PackageReference Include="SkiaSharp.HarfBuzz" />

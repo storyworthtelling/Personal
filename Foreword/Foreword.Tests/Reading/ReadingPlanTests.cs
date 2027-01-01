@@ -100,6 +100,8 @@ public class ReadingPlanTests
 
     [Theory]
     [InlineData("WELLSPRING_2027_Reading_Plan", "Wellspring")]
+    [InlineData("WELLSPRING-2027.pdf", "Wellspring")]
+    [InlineData("2027.pdf", "Reading")]
     [InlineData("2027 Bible reading plan", "Reading")]
     [InlineData("Reading plan", "Reading")]
     public void ThePlanIsNamedByItsSheet(string sheet, string label) => Assert.Equal(label, ReadingPlanSheet.LabelOf(sheet));

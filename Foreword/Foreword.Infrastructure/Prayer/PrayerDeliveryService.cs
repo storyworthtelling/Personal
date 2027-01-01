@@ -35,7 +35,17 @@ public sealed class PrayerDeliveryService(
     IOwnReadings? ownReadings = null,
     ReadingPen? pen = null)
 {
-    public async Task Deliver(DateOnly date)
+    public Task Deliver(DateOnly date) => DeliverAsync(date, date.AddDays(-1));
+
+    /// <summary>
+    /// Sends today's document a second time, for readings that came too late for the first. What was already written on the
+    /// first is read and kept as yesterday's is each morning, and only then does the new one replace it. Yesterday's is left
+    /// alone: it was this morning's to read, and a second reading would file its words twice.
+    /// </summary>
+    public Task DeliverAgain(DateOnly date) => DeliverAsync(date, date);
+
+    // earlier is the day of the sheet to read back, keep and take off the tablet.
+    private async Task DeliverAsync(DateOnly date, DateOnly earlier)
     {
         var key = passphrase();
 
@@ -51,54 +61,43 @@ public sealed class PrayerDeliveryService(
 
             var reading = await Today(date);
             var locked = Compose(date, new PrayerArchive(), PrayerText.Empty, opened.Status, key, reading, []).Sheets;
-            if (await Upload(date, locked.Pdf))
-            {
-                Landed(reading, locked, date);
-            }
-
+            await Upload(date, locked.Pdf);
+            Landed(reading, locked, date);
             return;
         }
 
         var stored = opened.Archive;
 
-        var (read, yesterdays) = await ReadBackYesterday(date);
+        var (read, sheet) = await ReadBack(earlier);
         if (read.Succeeded)
         {
-            stored = Fold(stored, read, date);
+            stored = Fold(stored, read, earlier, date);
         }
 
-        var written = pen is null ? PenMorning.None : await pen.LookAsync(yesterdays, date.AddDays(-1), CancellationToken.None);
-        // Worked out after yesterday's pages are read: a chapter whose last verse was translated gives way to the next.
+        var written = pen is null ? PenMorning.None : await pen.LookAsync(sheet, earlier, CancellationToken.None);
+        // Worked out after the earlier pages are read: a chapter whose last verse was translated gives way to the next.
         var today = await Today(date);
         var composed = Compose(date, stored, await PastoralLine(stored, read, date), opened.Status, key, today, written.Kept);
 
-        if (!await Upload(date, composed.Sheets.Pdf))
-        {
-            // No new sheet means yesterday's is the only one on the tablet. Keep it.
-            logger.LogWarning(
-                "Prayer upload failed for {Date}; keeping yesterday’s sheet and saving nothing", date);
-            return;
-        }
-
+        // Throws when it doesn't land: the earlier sheet is then the only one on the tablet, so it stays and nothing is saved.
+        await Upload(date, composed.Sheets.Pdf);
         Landed(today, composed.Sheets, date);
 
         // The strike-through is earned by being printed, so it is marked after the page exists.
         var settled = MarkStrikes(stored, composed.StrikesShown);
 
-        // Each is kept whatever became of the other, and yesterday's document goes only once both are.
+        // Each is kept whatever became of the other, and the earlier document goes only once both are.
         var saved = await Save(settled, key, date);
         var kept = pen is null || await pen.KeepAsync(written, CancellationToken.None);
-        if (saved && kept && yesterdays is not null && read.Succeeded)
+        if (saved && kept && sheet is not null && read.Succeeded)
         {
-            await Trash(yesterdays.Id);
+            await Trash(sheet.Id);
         }
     }
 
-    private async Task<(JournalRead Read, RemarkableDoc? Doc)> ReadBackYesterday(DateOnly date)
+    private async Task<(JournalRead Read, RemarkableDoc? Doc)> ReadBack(DateOnly day)
     {
-        var yesterday = date.AddDays(-1);
-
-        foreach (var title in PrayerTitles.ToReadBack(yesterday))
+        foreach (var title in PrayerTitles.ToReadBack(day))
         {
             RemarkableDoc? doc = null;
             try
@@ -109,7 +108,7 @@ public sealed class PrayerDeliveryService(
                     continue;
                 }
 
-                return (await transcriber.Read(doc.PdfBytes, yesterday), doc);
+                return (await transcriber.Read(doc.PdfBytes, day), doc);
             }
             catch (Exception ex)
             {
@@ -130,14 +129,14 @@ public sealed class PrayerDeliveryService(
     /// What the sheet said, folded in: the free space becomes an entry dated to <b>the page's</b>
     /// day, and each line under the strip becomes something held from this morning.
     /// </summary>
-    private static PrayerArchive Fold(PrayerArchive stored, JournalRead read, DateOnly date)
+    private static PrayerArchive Fold(PrayerArchive stored, JournalRead read, DateOnly written, DateOnly date)
     {
         var journal = stored.Journal.ToList();
         if (!read.Journalled.IsEmpty)
         {
             // Dated to the day it was written on, not to today: it is what From before selects on,
             // so dating it wrong files a memory under the wrong morning.
-            journal.Add(new JournalEntry { Date = date.AddDays(-1), Text = read.Journalled });
+            journal.Add(new JournalEntry { Date = written, Text = read.Journalled });
         }
 
         var requests = stored.Requests.ToList();
@@ -247,7 +246,7 @@ public sealed class PrayerDeliveryService(
         };
     }
 
-    private async Task<bool> Upload(DateOnly date, byte[] document)
+    private async Task Upload(DateOnly date, byte[] document)
     {
         var title = PrayerTitles.Document(date);
 
@@ -255,12 +254,11 @@ public sealed class PrayerDeliveryService(
         {
             await delivery.DeliverToRemarkableRoot(title, document);
             logger.LogInformation("Uploaded {Title}", title);
-            return true;
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Prayer upload failed for {Title}", title);
-            return false;
+            logger.LogError(ex, "Prayer upload failed for {Title}; the earlier sheet stays and nothing is saved", title);
+            throw;
         }
     }
 
@@ -290,11 +288,11 @@ public sealed class PrayerDeliveryService(
         try
         {
             await remarkable.MoveToTrash(docId);
-            logger.LogInformation("Moved yesterday’s prayer sheet {Id} to trash", docId);
+            logger.LogInformation("Moved the earlier prayer sheet {Id} to trash", docId);
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Could not trash yesterday’s prayer sheet {Id}", docId);
+            logger.LogWarning(ex, "Could not trash the earlier prayer sheet {Id}", docId);
         }
     }
 }

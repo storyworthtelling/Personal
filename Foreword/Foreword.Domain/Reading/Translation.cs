@@ -1,3 +1,4 @@
+using System.Globalization;
 using Storyworthtelling.Time;
 
 namespace Foreword.Domain.Reading;
@@ -23,7 +24,7 @@ public sealed record VerseTranslation(int Chapter, int Verse, IReadOnlyList<Vers
 
     public override string ToString() => Withheld;
 
-    /// <summary>A book's translations with a page's ink among them. A day that is read again takes its own place.</summary>
+    /// <summary>A book's translations with a page's ink among them. A day can have two sheets, and a sheet can be read twice, so each stroke is added once.</summary>
     public static IReadOnlyList<VerseTranslation> With(IReadOnlyList<VerseTranslation> verses, IEnumerable<VerseInk> ink)
     {
         var held = verses.ToList();
@@ -36,12 +37,18 @@ public sealed record VerseTranslation(int Chapter, int Verse, IReadOnlyList<Vers
             }
             else
             {
-                held[at] = held[at] with { Days = [.. held[at].Days.Where(before => before.Date != day.Date).Append(day).OrderBy(each => each.Date)] };
+                var before = held[at].Days.FirstOrDefault(each => each.Date == day.Date)?.Strokes ?? [];
+                var all = day with { Strokes = [.. before, .. day.Strokes.ExceptBy(before.Select(Shape), Shape)] };
+                held[at] = held[at] with { Days = [.. held[at].Days.Where(each => each.Date != day.Date).Append(all).OrderBy(each => each.Date)] };
             }
         }
 
         return [.. held.OrderBy(verse => verse.Chapter).ThenBy(verse => verse.Verse)];
     }
+
+    // To the tenth of a point Drive keeps.
+    private static string Shape(PenStroke stroke) =>
+        string.Join(' ', stroke.Points.Select(point => string.Create(CultureInfo.InvariantCulture, $"{MathF.Round(point.X / 0.1f):0},{MathF.Round(point.Y / 0.1f):0}")));
 }
 
 /// <summary>A chapter in its own languages with what the owner has translated of it.</summary>
