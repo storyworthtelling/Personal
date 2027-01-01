@@ -65,6 +65,12 @@ public static class PolicyPlanBuilder
         suspended.UnionWith(ownerBlocked);
         // The approved-apps rule (AppAllowlist): an app the owner has not approved is held until Admin mode approves it.
         suspended.UnionWith(context.UnapprovedPackages ?? new HashSet<string>(StringComparer.Ordinal));
+        // An app hidden for now is suspended until it's back (owner's ruling, Dec 2026), so a link, Gemini or the
+        // Play Store can't open it either.
+        var hiddenForNow = (context.HiddenForNowPackages ?? new HashSet<string>(StringComparer.Ordinal))
+            .Where(package => package != context.SystemRecentsPackage)
+            .ToHashSet(StringComparer.Ordinal);
+        suspended.UnionWith(hiddenForNow);
         // A timed release (a title's window, Entertainment block) lifts the hold on its one service for
         // that window only: it leaves the suspend set here, and the release pass un-suspends it.
         suspended.ExceptWith(context.TimedReleasedPackages ?? new HashSet<string>(StringComparer.Ordinal));
@@ -92,6 +98,7 @@ public static class PolicyPlanBuilder
         // ...except one the owner has blocked: the allowlist keeps an app from being quarantined by default,
         // it is not a promise against the owner's own explicit block.
         runnable.ExceptWith(ownerBlocked);
+        runnable.ExceptWith(hiddenForNow);
         // The login browser is NOT part of that always-on allowlist: keeping it runnable for the
         // lifetime of the allowlisted apps let any of them open Chrome for an ordinary in-app link
         // (Maps opening a business's website), not just an OAuth sign-in. It is un-suspended only

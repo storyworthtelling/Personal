@@ -51,26 +51,59 @@ public static class PolicyManager
             return;
         }
 
-        var snapshot = new HardcoverState(context).LockdownCopy ?? LockdownSnapshots.Strictest;
+        var snapshot = LockdownKeeper.Current(context);
         Apply(context, PolicyPlanBuilder.Build(BuildPolicyContext(context, snapshot)), snapshot);
+        // Once Hardcover is the owner it is the only writer of the sealed file (plan §6.3).
+        LockdownKeeper.WriteInBackground(context);
     }
+
+    /// <summary>What the plan would suspend right now, for the locked and timed hand-offs.</summary>
+    internal static IReadOnlySet<string> PlannedSuspendedPackages(Context context)
+    {
+        var snapshot = LockdownKeeper.Current(context);
+        return PolicyPlanBuilder.Build(BuildPolicyContext(context, snapshot)).SuspendedPackages;
+    }
+
+    /// <summary>Whether the owner's Admin session is open now, read live from the persisted machine.</summary>
+    internal static bool AdminModeActive(Context context) =>
+        new UnlockStore(context).LoadMachine(new SystemClockAdapter(), LockdownKeeper.Current(context).UnlockDelay).CurrentState
+            == Hardcover.Domain.Unlock.UnlockState.AdminActive;
 
     private static PolicyContext BuildPolicyContext(Context context, LockdownSnapshot snapshot)
     {
-        var ratings = snapshot.PlayRatings is { } json ? RatingBookCodec.Decode(json.GetRawText()) : RatingBook.Empty;
+        var ratings = Ratings(snapshot);
         var neverVisible = QueryNeverVisiblePackages(context, ratings);
+        var now = DateTimeOffset.UtcNow;
         return new PolicyContext(
             OwnPackages: PolicyContext.FocusPhonePackages,
             BrowserPackages: QueryBrowserPackages(context),
             OtherHomePackages: QueryOtherHomePackages(context),
+            // Locked down always (H45): nothing Hardcover runs ever opens debugging again.
             DebuggingLockedDown: true,
             NeverVisiblePackages: neverVisible,
-            AdminModeActive: false,
+            AdminModeActive: AdminModeActive(context),
             SystemRecentsPackage: QuerySystemRecentsPackage(context),
+            TimedReleasedPackages: TimedReleases.Active(new TimedReleaseStore(context).Load(), now),
             BlockedPackages: snapshot.SuspendedApps.ToHashSet(StringComparer.Ordinal),
-            HotspotOpen: false,
+            // Every pass is a look at the hotspot gate (HotspotWatch keeps its memory between looks).
+            HotspotOpen: HotspotWatch.Observe(context).Open,
             UnapprovedPackages: QueryUnapprovedPackages(context, snapshot),
-            SignInSites: snapshot.SignInSites);
+            SignInSites: snapshot.SignInSites,
+            // What Flyleaf's shelf hid for now; the suspend that goes with it is the lockdown's.
+            HiddenForNowPackages: new HardcoverState(context).HiddenForNow.ActiveAt(now).ToHashSet(StringComparer.Ordinal));
+    }
+
+    internal static RatingBook Ratings(LockdownSnapshot snapshot) =>
+        snapshot.PlayRatings is { } json ? RatingBookCodec.Decode(json.GetRawText()) : RatingBook.Empty;
+
+    /// <summary>Apps from Play waiting for the owner's approval, for Admin mode's card.</summary>
+    internal static IReadOnlyList<string> WaitingForApproval(Context context)
+    {
+        var pm = context.PackageManager!;
+        return QueryUnapprovedPackages(context, LockdownKeeper.Current(context))
+            .Where(package => SourceOf(pm, package) == InstallSource.Play)
+            .Order(StringComparer.Ordinal)
+            .ToList();
     }
 
     // Never seeded here: a list the file did not mark seeded is taken as it is, so nothing is approved just for being
@@ -391,7 +424,7 @@ public static class PolicyManager
         return HardBlock.Detect(installed, ratings);
     }
 
-    private static IReadOnlyList<string> QueryLaunchablePackages(Context context)
+    internal static IReadOnlyList<string> QueryLaunchablePackages(Context context)
     {
         var launcher = new Intent(Intent.ActionMain);
         launcher.AddCategory(Intent.CategoryLauncher);

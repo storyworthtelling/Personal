@@ -47,6 +47,9 @@ internal static class LogLoopHeads
         new("hardcover", "Hardcover/Hardcover.Android", "Hardcover/Hardcover.Domain/Diagnostics/HardcoverKeyActions.cs", "HardcoverKeyActions",
         [
             "hardcover.send-logs-now", "hardcover.sign-in", "hardcover.read-lockdown",
+            "hardcover.admin-unlock", "hardcover.admin-enter", "hardcover.relock", "hardcover.approve-app",
+            "hardcover.unsuspend", "hardcover.sign-in-sites", "hardcover.reset-protection", "hardcover.export-log",
+            "hardcover.install-apk",
         ]),
     ];
 

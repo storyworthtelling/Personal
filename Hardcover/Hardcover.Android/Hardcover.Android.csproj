@@ -28,6 +28,8 @@
     <ProjectReference Include="..\Hardcover.Infrastructure\Hardcover.Infrastructure.csproj" />
     <!-- Flyleaf's look (H28): the Paper & Ink theme, PaperUi, the fonts, the hardened web view (H40) and the log loop. -->
     <ProjectReference Include="..\..\FocusPhone\Codex.Ui.Android\Codex.Ui.Android.csproj" />
+    <!-- The update custodian's GitHub client (release 3); release 4 gives Hardcover its own copy with the rest. -->
+    <ProjectReference Include="..\..\FocusPhone\Codex.Infrastructure\Codex.Infrastructure.csproj" />
     <ProjectReference Include="..\..\Storyworthtelling.Google.Android\Storyworthtelling.Google.Android.csproj" />
     <ProjectReference Include="..\..\Storyworthtelling.Voice\Storyworthtelling.Voice.csproj" />
     <ProjectReference Include="..\..\Storyworthtelling.Updates\Storyworthtelling.Updates.csproj" />
