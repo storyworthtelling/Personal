@@ -39,7 +39,7 @@ namespace Score;
     Exported = true,
     ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
 [IntentFilter(["androidx.media3.session.MediaLibraryService"])]
-public class PlaybackService : MediaLibraryService, IWavePlayer
+public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
 {
     private const long RecordIntervalMs = 10_000;
 
@@ -66,7 +66,6 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
 
     private MediaLibrarySession? driveMediaSession;
     private MediaLibrarySession? streamMediaSession;
-    private MediaBrowseTree? browseTree;
     private Task? streamBuild;
     private IExoPlayer? player;
     private PlaybackProgressStore? progressStore;
@@ -130,11 +129,11 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
             .Build()!;
         // A Drive 401, a codec failure or a dead podcast redirect used to leave no trace at all (audit 08 §13).
         player.AddListener(new PlayerErrorListener(player));
+        player.AddListener(new CarWatch());
         var catalog = LoadCatalog();
         replayGains = GainsOf(catalog);
         tracks = TracksOf(catalog);
-        var tree = new MediaBrowseTree(catalog);
-        driveMediaSession = new MediaLibrarySession.Builder(this, player, new LibraryCallback(tree))
+        driveMediaSession = new MediaLibrarySession.Builder(this, player, new HeadsetCallback())
             .SetId(DriveSessionId)!
             .Build();
 
@@ -148,13 +147,13 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
 
         // Wave on the watch reaches the player through the listener (P14 C2), on this service's own thread.
         ScorePlayers.Attach(this, handler);
+        CarLink.Attach(this);
         deviceAudio = new DeviceAudioWatch(this, equalizerStore, ApplyAudioEffects);
         deviceAudio.Start(handler);
         handler.PostDelayed(recorder, RecordIntervalMs);
 
         // Best-effort, off the main thread, matching MusicLibrary.RestoreFolderFromVault: with nobody signed in this
         // quietly leaves streamMediaSession null, and the owner's files and podcasts play as they always did.
-        browseTree = tree;
         StreamingService.Changed += ChangeStream;
         EnsureStreamSession();
     }
@@ -220,13 +219,13 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
     {
         // A Player that failed to construct fails the same way again in this process (and used to leak
         // its cache's folder lock doing it), so it is not asked for twice.
-        if (streamMediaSession is not null || streamBuild is { IsCompleted: false } || browseTree is not { } tree
+        if (streamMediaSession is not null || streamBuild is { IsCompleted: false }
             || !StreamingService.Current.CanPlay)
         {
             return;
         }
 
-        streamBuild = Task.Run(() => BuildStreamSessionAsync(tree));
+        streamBuild = Task.Run(() => BuildStreamSessionAsync());
     }
 
     /// <summary>
@@ -234,7 +233,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
     /// return) rather than throwing, the same rule every other vault-backed feature in this app follows: a missing account,
     /// an unreachable vault or a refused token are all "not signed in today", not errors.
     /// </summary>
-    private async Task BuildStreamSessionAsync(MediaBrowseTree tree)
+    private async Task BuildStreamSessionAsync()
     {
         const string logTag = "PlaybackService.Stream";
         try
@@ -266,7 +265,8 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
                     }
 
                     var sessionPlayer = Mix(build());
-                    streamMediaSession = new MediaLibrarySession.Builder(this, sessionPlayer, new LibraryCallback(tree))
+                    sessionPlayer.AddListener(new CarWatch());
+                    streamMediaSession = new MediaLibrarySession.Builder(this, sessionPlayer, new HeadsetCallback())
                         .SetId(StreamSessionId)!
                         .Build();
                     Android.Util.Log.Debug(logTag, "Streaming session built.");
@@ -420,6 +420,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
             {
                 activeSessionId = sessionId;
                 ApplyAudioEffects();
+                CarLink.Tell();
             }
 
             return StartCommandResult.Sticky;
@@ -464,6 +465,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
     {
         StreamingService.Changed -= ChangeStream;
         ScorePlayers.Detach(this);
+        CarLink.Detach(this);
         RecordCurrentPosition();
         if (handler is not null && recorder is not null)
         {
@@ -586,11 +588,57 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         if (!streamed && player is not null)
         {
             player.SkipSilenceEnabled = start.SkipSilence;
+            if (items.Any(item => item.MediaMetadata?.Extras?.ContainsKey(PodcastsArea.FeedIdExtraKey) == true))
+            {
+                player.ShuffleModeEnabled = false; // shuffle is a song run's, and would play the episodes out of turn
+            }
         }
 
         (streamed ? player : streamMediaSession?.Player)?.Pause();
         activeSessionId = streamed ? StreamSessionId : DriveSessionId;
+        CarLink.Tell();
         return true;
+    }
+
+    // ---- The car (Android Auto): what CarService shows and asks, on this service's own thread ----
+
+    CarNow ICarPlayer.Now()
+    {
+        var active = ActivePlayer();
+        if (active?.CurrentMediaItem is not { MediaId: { Length: > 0 } mediaId } item)
+        {
+            return CarNow.Nothing;
+        }
+
+        var words = item.MediaMetadata;
+        return new CarNow(
+            mediaId,
+            words?.Title?.ToString() ?? string.Empty,
+            words?.Artist?.ToString(),
+            words?.AlbumTitle?.ToString(),
+            words?.Extras?.GetString(PodcastsArea.FeedIdExtraKey),
+            TimeSpan.FromMilliseconds(Math.Max(0, active.CurrentPosition)),
+            active.Duration > 0 ? TimeSpan.FromMilliseconds(active.Duration) : TimeSpan.Zero,
+            active.IsPlaying,
+            active.PlayWhenReady && active.PlaybackState == BasePlayer.InterfaceConsts.StateBuffering,
+            active.PlaybackParameters?.Speed ?? 1.0f,
+            // A run with streamed songs in it isn't shuffled, as on Playing's own long press.
+            Shuffles: ReferenceEquals(active, player),
+            active.ShuffleModeEnabled,
+            active.HasNextMediaItem,
+            active.PlayerError is not null);
+    }
+
+    void ICarPlayer.SavePlace() => RecordCurrentPosition();
+
+    void ICarPlayer.SetSpeed(float speed) => ActivePlayer()?.SetPlaybackSpeed(speed);
+
+    void ICarPlayer.SetShuffle(bool on)
+    {
+        if (player is not null && ReferenceEquals(ActivePlayer(), player))
+        {
+            player.ShuffleModeEnabled = on;
+        }
     }
 
     void IWavePlayer.Resumed(IReadOnlyList<ResumePoint> resumes)
@@ -608,21 +656,12 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         return (int)Math.Round(audio.GetStreamVolume(Android.Media.Stream.Music) * 100.0 / max);
     }
 
-    // The session's library callback. Converting to MediaLibraryService makes the service
-    // Android-Auto/Assistant capable structurally, and the browsable content it would serve is the
-    // unit-tested MediaBrowseTree (root -> Albums/Artists/Songs -> tracks). Actually answering
-    // OnGetLibraryRoot/OnGetChildren needs the Guava ListenableFuture binding, which isn't referenced in
-    // this head yet (Com.Google.Common.Util.Concurrent doesn't resolve) — wiring it needs the
-    // Xamarin.Google.Guava.ListenableFuture package matched to Media3.Session, plus a car/DHU to verify.
-    // Deferred as an on-device follow-up; the tree is ready. Playback, lockscreen, and Bluetooth work
-    // through the session regardless.
-    private sealed class LibraryCallback(MediaBrowseTree tree)
-        : Java.Lang.Object, MediaLibrarySession.ICallback
+    // Headset gestures (W7.3). Browsing isn't answered here: Microsoft's binding of Media3 1.5 leaves out the call that
+    // lists a page's children, so Android Auto is served by CarService, over the same players.
+    private sealed class HeadsetCallback : Java.Lang.Object, MediaLibrarySession.ICallback
     {
         private readonly MediaButtonGesture gesture = new(MediaButtonGesture.DefaultWindow);
         private readonly Handler buttons = new(Looper.MainLooper!);
-
-        public MediaBrowseTree Tree { get; } = tree;
 
         // Headset gestures (W7.3): one press plays or pauses, two skip forward, three skip back. Only the
         // headset's own button is taken; every other media key goes to Media3 as before.

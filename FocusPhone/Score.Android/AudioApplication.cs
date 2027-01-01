@@ -11,6 +11,8 @@ namespace Score;
 /// <c>ScoreActivity.OnCreate</c>. Icon attributes mirror the other heads.
 /// </summary>
 [Application(Icon = "@mipmap/appicon", RoundIcon = "@mipmap/appicon_round")]
+// Tells Android Auto that Score plays media (CarService).
+[MetaData("com.google.android.gms.car.application", Resource = "@xml/automotive_app_desc")]
 public class AudioApplication : Application
 {
     public AudioApplication(IntPtr handle, JniHandleOwnership ownership)
