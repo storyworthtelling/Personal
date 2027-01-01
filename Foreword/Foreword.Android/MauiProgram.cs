@@ -436,6 +436,13 @@ public static class MauiProgram
             book => new DriveTextFile(VoiceDriveFactory(sp), Foreword.Infrastructure.Reading.DriveTranslations.FileName(book),
                 sp.GetRequiredService<InMemoryDriveFileIdStore>(), readCache: DriveReadCache.Shared),
             () => CredentialStore.VaultPassphrase));
+        // Its handwriting read into text. One instance, so the morning and the screen never pay for the same verse twice.
+        builder.Services.AddHttpClient(nameof(Foreword.Infrastructure.Reading.ClaudeTranslationReader), client => client.Timeout = TimeSpan.FromMinutes(5))
+            .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
+        builder.Services.AddSingleton<ITranslationReader>(sp => new Foreword.Infrastructure.Reading.ClaudeTranslationReader(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(Foreword.Infrastructure.Reading.ClaudeTranslationReader)),
+            sp.GetRequiredService<IOptions<AnthropicOptions>>(), sp.GetService<ICredentialHealthSink>()));
+        builder.Services.AddSingleton<Foreword.Infrastructure.Reading.TranslationTyping>();
 
         // The owner's own chapter and its commentaries, out of the Library Plate fills in Drive. One instance of each, so The
         // Day's checklist, the prayer document and the Reading screen set a chapter once.
