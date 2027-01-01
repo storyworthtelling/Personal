@@ -13,6 +13,8 @@ using Android.App;
 // gigabyte in the background unasked. Data sync is the type that fits: it is not
 // playback, and every other type would be a lie about what the service is doing.
 [assembly: UsesPermission(Manifest.Permission.ForegroundServiceDataSync)]
+// A queue of files and streamed songs is timed here while the streaming service's app makes the sound.
+[assembly: UsesPermission(Manifest.Permission.WakeLock)]
 [assembly: UsesPermission(Manifest.Permission.PostNotifications)]
 
 // Charting a streamed song, which has no file to read: Score hears it through the microphone, only while its Listening

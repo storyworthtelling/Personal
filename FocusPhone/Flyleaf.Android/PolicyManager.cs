@@ -21,6 +21,7 @@ namespace Flyleaf;
 public static class PolicyManager
 {
     private const string Tag = "FlyleafPolicy";
+    private static int saidDormant;
 
     public static ComponentName AdminComponent(Context context) =>
         new(context, Java.Lang.Class.FromType(typeof(FocusDeviceAdminReceiver)));
@@ -33,6 +34,17 @@ public static class PolicyManager
 
     public static void ApplyCurrentPolicy(Context context)
     {
+        // Once Hardcover holds the lockdown (release 3) Flyleaf only passes on what it heard: Hardcover runs when
+        // woken, and Flyleaf, the home, is the one that hears installs, Wi-Fi and the screen (plan §6.3).
+        if (!IsDeviceOwner(context) && HardcoverLink.HoldsTheLockdown(context))
+        {
+            if (Interlocked.Exchange(ref saidDormant, 1) == 0)
+            {
+                HeadLog.Info(Tag, "POLICY skipped: not owner (Hardcover holds the lockdown)");
+            }
+            HardcoverLink.Nudge(context);
+            return;
+        }
         if (!IsDeviceOwner(context))
         {
             HeadLog.Warn(Tag, "Not device owner; policy not applied. This is expected during development.");
@@ -48,6 +60,8 @@ public static class PolicyManager
         LockdownBackup.AfterPolicyPass(context);
         // A Hardcover the update channel just installed gets the passphrase on the next pass (H25).
         HardcoverHandover.Offer(context);
+        // And once Hardcover can hold the lockdown, it is handed over on this pass (plan §6.1, owner's ruling: automatic).
+        HardcoverTransfer.AfterPolicyPass(context);
     }
 
     private static PolicyContext BuildPolicyContext(Context context)

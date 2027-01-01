@@ -37,3 +37,14 @@ using Storyworthtelling.Updates;
 // Hardcover's Admin screen: only a holder may open AdminActivity, and Flyleaf's Settings does (H30).
 [assembly: Permission(Name = HardcoverContract.OpenAdminPermission, ProtectionLevel = Protection.Signature)]
 [assembly: UsesPermission(Name = HardcoverContract.OpenAdminPermission)]
+
+// Release 3: what the home hears goes to Hardcover once it holds the lockdown (shelf news), the card's Suspend too, and
+// the ring Hardcover starts with the device owner's exemption. Both ends declare each, so install order doesn't matter.
+[assembly: Permission(Name = HardcoverContract.ShelfNewsPermission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = HardcoverContract.ShelfNewsPermission)]
+
+[assembly: Permission(Name = HardcoverContract.RequestSuspendPermission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = HardcoverContract.RequestSuspendPermission)]
+
+[assembly: Permission(Name = HardcoverContract.RelayRingPermission, ProtectionLevel = Protection.Signature)]
+[assembly: UsesPermission(Name = HardcoverContract.RelayRingPermission)]

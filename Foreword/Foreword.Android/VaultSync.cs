@@ -62,7 +62,7 @@ public sealed class VaultSync
             CredentialStore.HomeLongitude,
             CredentialStore.ApiBibleKey);
         var result = await vault.PublishAsync(
-            v => ForewordVaultSection.Merge(RememberHousehold(v), local, fields, fileIdStore.Snapshot()), cancellationToken);
+            v => ForewordVaultSection.Merge(v, local, fields, fileIdStore.Snapshot()), cancellationToken);
         if (result.Succeeded)
         {
             lock (changedLock)
@@ -112,7 +112,8 @@ public sealed class VaultSync
         if (result.Status != SecretsVaultStatus.Loaded)
             return false;
 
-        var vaultData = RememberHousehold(result.Vault);
+        var vaultData = result.Vault;
+        RememberHousehold(vaultData, result.FileOwnership);
         // Seed the Drive-by-ID cache so well-known files resolve by remembered id (surviving a rename).
         foreach (var (name, id) in vaultData.DriveFileIds)
             fileIdStore.Set(name, id);
@@ -128,7 +129,7 @@ public sealed class VaultSync
         // The shared vault's mapping is the one the first install wrote before the choices became per
         // account. Only that account takes it: another account restoring it would print somebody else's
         // columns as its own.
-        if (IsHouseholdAccount(vaultData))
+        if (ForewordHousehold.Role == Storyworthtelling.Household.HouseholdFileRole.Owner)
             FillIfEmpty(CredentialStore.CalendarMappingJson, vaultData.Foreword.CalendarMappingJson, v => CredentialStore.CalendarMappingJson = v);
         FillIfEmpty(CredentialStore.MapsApiKey, vaultData.Maps.ApiKey, v => CredentialStore.MapsApiKey = v);
         FillIfEmpty(CredentialStore.ApiBibleKey, vaultData.Foreword.ApiBibleKey, v => CredentialStore.ApiBibleKey = v);
@@ -158,18 +159,10 @@ public sealed class VaultSync
             () => [CredentialStore.RemarkableDeviceToken, CredentialStore.MapsApiKey],
             RestoreAsync, cancellationToken);
 
-    // Whose phone this is is inferred from the account that owns the shared vault, so every read of
-    // the vault refreshes the cached owner. An unowned vault leaves the cache as it was.
-    private static SecretsVault RememberHousehold(SecretsVault read)
-    {
-        if (!string.IsNullOrWhiteSpace(read.OwnerAccount))
-            CredentialStore.HouseholdAccount = read.OwnerAccount.Trim();
-        return read;
-    }
-
-    private static bool IsHouseholdAccount(SecretsVault read) =>
-        !string.IsNullOrWhiteSpace(read.OwnerAccount)
-        && string.Equals(read.OwnerAccount.Trim(), CredentialStore.GoogleAccountEmail.Trim(), StringComparison.OrdinalIgnoreCase);
+    // Whose phone this is comes from whose the vault file is, so every restore refreshes what this phone knows.
+    private static void RememberHousehold(SecretsVault read, DriveFileOwnership ownership) =>
+        CredentialStore.HouseholdAccount = Foreword.Infrastructure.Install.HouseholdAccount.After(
+            ownership, CredentialStore.GoogleAccountEmail, read.OwnerAccount, CredentialStore.HouseholdAccount);
 
     private static void FillIfEmpty(string current, string fromVault, Action<string> set)
     {

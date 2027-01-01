@@ -39,6 +39,11 @@ public class TimedReleaseReceiver : BroadcastReceiver
             return;
         }
 
+        if (PulpForward.Forward(this, context, intent, PulpHandoff.TimedRelease))
+        {
+            return;
+        }
+
         var package = intent.GetStringExtra(TimedReleaseHandoff.PackageExtra);
         var link = intent.GetStringExtra(TimedReleaseHandoff.LinkExtra);
         var minutes = intent.GetStringExtra(TimedReleaseHandoff.MinutesExtra);

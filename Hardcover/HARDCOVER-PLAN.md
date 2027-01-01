@@ -187,7 +187,9 @@ Before moving `AccountLock`, read the policy log for `ACCOUNT LOCK` lines from t
 
 ---
 
-## 6. Release 3 — the transfer
+## 6. Release 3 — the transfer — **built, 1 Jan 2027**
+
+As built, with the rulings H52–H58 in §8 where it departs from the text below.
 
 One release of both apps, published together. Flyleaf's build is held until Hardcover's 7-day clock has run, so the phone has the active Hardcover before Flyleaf asks to transfer.
 
@@ -247,7 +249,13 @@ With Hardcover missing or not owner, Flyleaf shows the shelf, hides unshelved bo
 - **H49 (25 Dec 2026): the watch installer moves in release 3,** with the transfer. Flyleaf keeps sending to the watch until then, so §5.7 is release 3's.
 - **H50 (25 Dec 2026), Cigna (§5.8):** still installed and signed in, so no new account is added and the exception isn't needed. Hardcover's copy has no `AccountLock`, and `no_modify_accounts` applies whenever Admin mode is off. Flyleaf's copy keeps it until release 4.
 - **H51 (25 Dec 2026): release 2 is one pull request.**
-- The call path: relay or full-screen intent (§6.5, group C spike).
+- **H52 (1 Jan 2027): Pulp keeps addressing Flyleaf.** Flyleaf's locked-open, timed-release and hidden-apps receivers pass each hand-off on to Hardcover's once Hardcover holds the lockdown (`PulpForward`), an ordered one's answer returned as it came. Pointing Pulp at Hardcover moves to release 4, so a Pulp a build behind is never a case.
+- **H53 (1 Jan 2027), departing from H49: the watch installer stays in Flyleaf for release 3.** Sending to the watch needs no device owner, R7 keeps Flyleaf sending anyway, and moving the installer's package means reinstalling it on the watch with adb. It moves in release 4, after group E.
+- **H54 (1 Jan 2027): transfer readiness is the state provider's `release` column** (`HardcoverContract.Release`, 3), not the versionCode or the receiver's metadata: a release 2 Hardcover has no such column, so it answers no release and the transfer waits (`OwnershipTransfer`, in `Storyworthtelling.Updates` so both apps read one rule).
+- **H55 (1 Jan 2027, owner's answer): the transfer is automatic,** on the first Flyleaf policy pass that finds every condition true.
+- **H56 (1 Jan 2027, owner's answer): calls go both ways, relay first.** Flyleaf sends the ring to Hardcover (`RELAY_RING`), which starts Flyleaf's answer screen with the device owner's exemption; if the relay is refused or unavailable, Flyleaf posts a call notification with a full-screen intent (`RingNotice`), which Android shows on a locked or dark phone. A DPC can't grant the full-screen app-op, so Flyleaf only declares it and logs whether Android allows it. Each attempt is logged.
+- **H57 (1 Jan 2027, group B's failure): no suite app is ever suspended, and Hardcover is always runnable.** Hardcover registers a browser and was suspended with the browsers; having no launcher entry, nothing released it, so Flyleaf's Settings row opened onto "Blocked by policy". Both copies of the policy now drop every `com.storyworthtelling.` package from the suspended set and release Hardcover by name. Shipped with release 3 (owner's choice).
+- **H58 (1 Jan 2027): Flyleaf's part is one pure rule,** `LockdownRole` (holder, dormant, plain): the Admin row is Flyleaf's, Hardcover's or none (H31), and Suspend too is offered only while dormant. The browser callers name whichever app the platform says is the device owner (`RestrictedBrowser.Component`).
 
 ---
 
@@ -275,7 +283,7 @@ With Hardcover missing or not owner, Flyleaf shows the shelf, hides unshelved bo
 - **B** (release 2): Hardcover installed by Flyleaf with no adb, no launcher icon, the passphrase handed over, Drive consent, the read-only Admin screen showing the data, and nothing enforced.
 - **C** (release 3): the transfer; each restriction re-checked (VPN, unknown sources, debugging, tethering, accounts, status bar, Chrome's lock, M+ apps, unapproved apps, suspended apps); home and browser pinned; Admin mode's 6-hour delay and 60-minute session; Suspend too and its undo; Pulp's locked hand-off with a call during it; timed release; the hotspot gate; a ring while the phone is in use and while it is locked; Flyleaf updated by Hardcover; Hardcover's own update held 7 days; Hardcover and Flyleaf refused uninstall.
 - **D** (release 3, fallback): a factory reset and adb provisioning rehearsed only if C's transfer fails.
-- **E**: the watch installer under Hardcover's package and a watch APK delivered.
+- **E** (release 4, H53): the watch installer under Hardcover's package and a watch APK delivered.
 - **F**: the log loop picking up Hardcover's outbox.
 - **G** (release 4): Flyleaf with no lockdown code, still home, still updated.
 

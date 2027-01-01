@@ -640,7 +640,7 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
         // App Links can outrank. Only http and https ever reach here — see QrScan.
         var uri = Android.Net.Uri.Parse(reading.Value);
         var intent = new Intent(Intent.ActionView, uri);
-        intent.SetComponent(new ComponentName(RestrictedBrowserHandoff.Package, RestrictedBrowserHandoff.Activity));
+        intent.SetComponent(Codex.Ui.RestrictedBrowser.Component(Host));
         try
         {
             Host.StartActivity(intent);

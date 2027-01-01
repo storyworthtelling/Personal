@@ -85,6 +85,11 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
     private IReadOnlyDictionary<string, Track> tracks = new Dictionary<string, Track>();
     private Crossfader? crossfader;
 
+    // The files' player in a queue they share with streamed songs, and its own crossfade between two of them.
+    private FilePlayer? mixedFiles;
+    private Crossfader? mixedFader;
+    private DefaultMediaSourceFactory? sources;
+
     // The volume sound check set for the song playing, before the crossfade's own fade on top of it.
     private float loudnessVolume = 1f;
 
@@ -117,7 +122,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
             .SetUsage(C.UsageMedia)!
             .SetContentType(C.AudioContentTypeMusic)!
             .Build()!;
-        var sources = new DefaultMediaSourceFactory(readFactory);
+        sources = new DefaultMediaSourceFactory(readFactory);
         player = new ExoPlayerBuilder(this)
             .SetMediaSourceFactory(sources)
             .SetAudioAttributes(audioAttributes, true)
@@ -158,10 +163,51 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
     private void ChangeStream()
     {
         activeSessionId = DriveSessionId;
+        ReleaseStream();
+    }
+
+    private void ReleaseStream()
+    {
+        mixedFader?.Stop();
+        mixedFader = null;
+        mixedFiles = null;
         streamMediaSession?.Player?.Release();
         streamMediaSession?.Release();
         streamMediaSession = null;
     }
+
+    // On the main player's audio session, so the one equalizer is on both.
+    private StreamSessionPlayer Mix(IStreamEngine stream)
+    {
+        var mixed = new ExoPlayerBuilder(this)
+            .SetMediaSourceFactory(sources!)
+            .SetHandleAudioBecomingNoisy(true)
+            .Build()!;
+        mixed.AudioSessionId = player!.AudioSessionId;
+        mixedFiles = new FilePlayer(mixed, ApplyAudioEffects);
+        mixedFiles.HoldFocus(true);
+        mixedFader = new Crossfader(this, mixed, sources!, FadeSideOf, ApplyVolume, handler!);
+        var engine = new MixedEngine(stream, mixedFiles, new QueueClock(this), OnMain, line => HeadLog.Info("MixedQueue", line)); // not copy: a log source
+        return new StreamSessionPlayer(Looper.MainLooper!, engine, mixedFiles);
+    }
+
+    private void OnMain(Action act)
+    {
+        if (Looper.MyLooper() == Looper.MainLooper)
+        {
+            act();
+        }
+        else
+        {
+            handler?.Post(act);
+        }
+    }
+
+    // Whose sound the equalizer, sound check and the crossfade are for.
+    private (IExoPlayer? Player, Crossfader? Fader, float Gain) Sounding() =>
+        activeSessionId == StreamSessionId && mixedFiles is { } files
+            ? (files.Player, mixedFader, files.Gain)
+            : (player, crossfader, 1f);
 
     /// <summary>
     /// Starts building the streaming session unless it exists or a build is already running. Called
@@ -219,7 +265,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
                         return; // switched while this was building
                     }
 
-                    var sessionPlayer = new StreamSessionPlayer(Looper.MainLooper!, build());
+                    var sessionPlayer = Mix(build());
                     streamMediaSession = new MediaLibrarySession.Builder(this, sessionPlayer, new LibraryCallback(tree))
                         .SetId(StreamSessionId)!
                         .Build();
@@ -251,19 +297,20 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
     // repeatedly — AudioEffects only re-attaches when the session id actually changes.
     private void ApplyAudioEffects()
     {
-        if (player is null || equalizerStore is null)
+        var (sounding, fading, _) = Sounding();
+        if (player is null || sounding is null || equalizerStore is null)
         {
             return;
         }
 
         var settings = equalizerStore.LoadLibrary()?.Active ?? new EqualizerSettings(false, []);
-        var mediaId = player.CurrentMediaItem?.MediaId;
+        var mediaId = sounding.CurrentMediaItem?.MediaId;
         var gain = mediaId is not null && replayGains.TryGetValue(mediaId, out var known) ? known : null;
         var loudness = SoundCheck.Plan(gain, equalizerStore.SoundCheck, equalizerStore.LoudnessMillibels);
         audioEffects.Apply(player.AudioSessionId, settings, loudness.BoostMillibels);
         // A cut is the player's own volume: Android's loudness enhancer only raises (sound check, W7.3).
         loudnessVolume = loudness.Volume;
-        if (crossfader is { IsFading: false } fader)
+        if (fading is { IsFading: false } fader)
         {
             fader.TailVolume = loudness.Volume;
         }
@@ -274,9 +321,10 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
     // sets only the volume rather than reading the equalizer again.
     private void ApplyVolume()
     {
-        if (player is not null)
+        var (sounding, fading, gain) = Sounding();
+        if (sounding is not null)
         {
-            player.Volume = loudnessVolume * (crossfader?.MainGain ?? 1f);
+            sounding.Volume = loudnessVolume * gain * (fading?.MainGain ?? 1f);
         }
     }
 
@@ -371,6 +419,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
             if (sessionId is DriveSessionId or StreamSessionId)
             {
                 activeSessionId = sessionId;
+                ApplyAudioEffects();
             }
 
             return StartCommandResult.Sticky;
@@ -392,15 +441,17 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
 
     private void RecordCurrentPosition()
     {
-        var mediaId = player?.CurrentMediaItem?.MediaId;
-        if (player is null || string.IsNullOrEmpty(mediaId))
+        // Whichever player has the queue, so one of files and streamed songs is picked back up where it was.
+        var active = ActivePlayer();
+        var mediaId = active?.CurrentMediaItem?.MediaId;
+        if (active is null || string.IsNullOrEmpty(mediaId))
         {
             return;
         }
 
-        var position = TimeSpan.FromMilliseconds(player.CurrentPosition);
-        var duration = player.Duration > 0
-            ? TimeSpan.FromMilliseconds(player.Duration)
+        var position = TimeSpan.FromMilliseconds(active.CurrentPosition);
+        var duration = active.Duration > 0
+            ? TimeSpan.FromMilliseconds(active.Duration)
             : (TimeSpan?)null;
         // Read back first: Playing saves the position of the queue it switches away from (the owner's switch between
         // the music and podcast queues), and this copy would otherwise write an older one over it.
@@ -429,9 +480,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
         driveMediaSession = null;
         player = null;
 
-        streamMediaSession?.Player?.Release();
-        streamMediaSession?.Release();
-        streamMediaSession = null;
+        ReleaseStream();
 
         base.OnDestroy();
     }
@@ -502,18 +551,28 @@ public class PlaybackService : MediaLibraryService, IWavePlayer
             return false;
         }
 
-        var streamed = StreamingService.Current.Owns(start.Items[0].MediaId);
+        var streamed = start.Items.Any(item => StreamingService.Current.Owns(item.MediaId));
+        var (items, index, from) = (start.Items.ToList(), start.Index, start.From);
+        if (streamed && streamMediaSession is null)
+        {
+            EnsureStreamSession();
+            // The files play meanwhile, as they do from Score's screens.
+            (items, index, var same) = ScorePlayback.FilesOnly(items, index);
+            if (items.Count == 0)
+            {
+                return false;
+            }
+            from = same ? from : TimeSpan.Zero;
+            streamed = false;
+        }
+
         IPlayer? chosen = streamed ? streamMediaSession?.Player : player;
         if (chosen is null)
         {
-            if (streamed)
-            {
-                EnsureStreamSession();
-            }
             return false;
         }
 
-        chosen.SetMediaItems([.. start.Items], start.Index, (long)start.From.TotalMilliseconds);
+        chosen.SetMediaItems(items, index, (long)from.TotalMilliseconds);
         chosen.SetPlaybackSpeed(start.Speed);
         chosen.Prepare();
         if (start.Play)

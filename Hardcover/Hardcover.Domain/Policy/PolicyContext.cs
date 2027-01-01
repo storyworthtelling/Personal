@@ -44,6 +44,9 @@ public record PolicyContext(
     // Plaid sends Chrome to. Kept on the phone, never in code, since which banks the household uses is not
     // the public repository's to say.
     IReadOnlyList<string>? SignInSites = null,
+    // The apps Flyleaf's shelf hid for now for being opened and closed within ten seconds (Lapses), suspended until
+    // they are back; Flyleaf sends the list (HiddenForNowList), since the suspend is the lockdown's.
+    IReadOnlySet<string>? HiddenForNowPackages = null,
     // Whose phone this is (H36). Only the owner's profile exists.
     PolicyProfile Profile = PolicyProfile.Owner)
 {
@@ -149,7 +152,7 @@ public record PolicyContext(
     // would suspend the ones that look like browsers — leaving the owner staring
     // at the managed-device "access denied by your workplace" wall. Each is
     // cleared by the categorizer and explicitly kept runnable by the policy plan.
-    // (Package ids: GitHub, Gemini — still the Bard id — Google Maps, reMarkable, Google Keep.)
+    // (Package ids: GitHub, Gemini — still the Bard id — Google Maps, reMarkable, Google Keep, SeatGeek.)
     public const string GitHubPackage = "com.github.android";
     public const string GeminiPackage = "com.google.android.apps.bard";
     public const string MapsPackage = "com.google.android.apps.maps";
@@ -157,6 +160,9 @@ public record PolicyContext(
     // Google Keep: the grocery list is shared to it from Constitution, so it has to run on the locked
     // phone for "Send to Keep" to open anything (Constitution C-10.1.4).
     public const string KeepPackage = "com.google.android.keep";
+    // SeatGeek: an ordinary Play app (Events, rated Everyone) that stayed suspended after it was approved, so the
+    // owner keeps it out of every filter by name (owner's ruling, Jan 2027).
+    public const string SeatGeekPackage = "com.seatgeek.android";
 
     public static readonly IReadOnlySet<string> AllowlistedPackages = new HashSet<string>
     {
@@ -165,6 +171,7 @@ public record PolicyContext(
         MapsPackage,
         RemarkablePackage,
         KeepPackage,
+        SeatGeekPackage,
     };
 
     // The system browser. Made runnable for ONE reason: those allowlisted apps sign in through an

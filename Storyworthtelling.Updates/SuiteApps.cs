@@ -22,6 +22,9 @@ public static class SuiteApps
     /// </summary>
     public const string HardcoverPackage = "com.storyworthtelling.hardcover";
 
+    /// <summary>Flyleaf, the home: the one app Hardcover takes shelf news and a ring from.</summary>
+    public const string FlyleafPackage = "com.storyworthtelling.focusphone.launcher";
+
     public static bool IsOwnApp(string package) =>
         package.StartsWith(OwnerPackagePrefix, StringComparison.Ordinal);
 }

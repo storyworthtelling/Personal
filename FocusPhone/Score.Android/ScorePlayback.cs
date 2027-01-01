@@ -63,6 +63,7 @@ public sealed class ScorePlayback(Activity host)
     private bool streamConnecting;
     private int streamAttempts;
     private readonly List<Action> pendingOnStream = [];
+    private Action? instead;
 
     private bool released;
 
@@ -218,6 +219,8 @@ public sealed class ScorePlayback(Activity host)
             $"The streaming session never came up after {streamAttempts} tries; dropping {pendingOnStream.Count} start(s).", refusal);
         streamAttempts = 0;
         pendingOnStream.Clear();
+        instead?.Invoke();
+        instead = null;
         StreamReachable?.Invoke(false);
     }
 
@@ -289,8 +292,9 @@ public sealed class ScorePlayback(Activity host)
     /// <summary>
     /// Starts a list at an index. Speed and skip-silence are set on every start
     /// rather than left as they were, so a podcast at 1.4× can't carry its speed
-    /// into the next album. Picks the Drive or streaming session by the first item's id (see the
-    /// class remarks) and pauses whichever session is not the one just started, so
+    /// into the next album. A queue with any streamed song in it plays in the streaming session, which
+    /// plays files too (<see cref="MixedEngine"/>); one of files or episodes
+    /// alone plays in the Drive session. Pauses whichever session is not the one just started, so
     /// only one thing is ever actually playing — two active sessions would mean two
     /// competing audio-focus holders and two lockscreen cards fighting over one now-
     /// playing slot.
@@ -304,7 +308,26 @@ public sealed class ScorePlayback(Activity host)
             return;
         }
 
-        var startingStream = StreamingService.Current.Owns(items[0].MediaId);
+        var startingStream = items.Any(item => StreamingService.Current.Owns(item.MediaId));
+
+        // Nothing can stream, so the files play without the songs between them, and the screen says why.
+        if (startingStream && !StreamingService.Current.IsSignedIn(host) && StartFiles())
+        {
+            StreamReachable?.Invoke(false);
+            return;
+        }
+
+        bool StartFiles()
+        {
+            var (files, at, same) = FilesOnly(items, index);
+            if (files.Count == 0)
+            {
+                return false;
+            }
+
+            Start(kind, files, at, same ? startMs : 0L, speed, skipSilence, settingsKey);
+            return true;
+        }
 
         // No live streaming controller (the session was still building when Score opened, the
         // service has since restarted, or the service was signed into after it started): connect, and
@@ -313,7 +336,10 @@ public sealed class ScorePlayback(Activity host)
         {
             streamController?.Release();
             streamController = null;
+            // Only the last thing asked for is still wanted once it connects.
+            pendingOnStream.Clear();
             pendingOnStream.Add(() => Start(kind, items, index, startMs, speed, skipSilence, settingsKey));
+            instead = () => StartFiles();
             ConnectStream();
             return;
         }
@@ -332,6 +358,7 @@ public sealed class ScorePlayback(Activity host)
             return;
         }
 
+        pendingOnStream.Clear(); // a streamed start still waiting was asked for before this one
         active = controller;
         Kind = kind;
         SettingsKey = settingsKey;
@@ -344,6 +371,17 @@ public sealed class ScorePlayback(Activity host)
         idle?.Pause();
         SetActiveSession(startingStream ? PlaybackService.StreamSessionId : PlaybackService.DriveSessionId);
     }
+
+    /// <summary>A queue's files alone, for when nothing can stream, and where to start in them.</summary>
+    internal static (List<MediaItem> Items, int Index, bool SameSong) FilesOnly(IList<MediaItem> items, int index)
+    {
+        var (places, start, same) = new Codex.Domain.Music.MixedQueue(
+            [.. items.Select(item => StreamingService.Current.Owns(item.MediaId))]).FilesOnly(index);
+        return ([.. places.Select(place => items[place])], start, same);
+    }
+
+    /// <summary>Whether a song can join what is playing where it is: a streamed one needs the session that streams.</summary>
+    public bool Takes(IEnumerable<string> mediaIds) => IsStream || !mediaIds.Any(StreamingService.Current.Owns);
 
     // Tells PlaybackService which session external surfaces (lockscreen, Bluetooth, Android Auto)
     // should be handed by default — see AudioPlaybackCommands.ActionSetActiveSession's own remarks

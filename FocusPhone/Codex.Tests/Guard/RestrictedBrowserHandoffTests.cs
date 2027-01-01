@@ -26,15 +26,32 @@ public class RestrictedBrowserHandoffTests
         Assert.Contains("Name = RestrictedBrowserHandoff.Activity,", source, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void HardcoversBrowserIsNamedByItsOwnContract()
+    {
+        // Release 3: once Hardcover holds the lockdown its browser is the pinned one, and the callers follow.
+        Assert.Equal(Storyworthtelling.Updates.HardcoverContract.Package, RestrictedBrowserHandoff.HardcoverPackage);
+        Assert.Equal(Storyworthtelling.Updates.HardcoverContract.BrowserActivity, RestrictedBrowserHandoff.HardcoverActivity);
+    }
+
+    [Theory]
+    [InlineData(false, RestrictedBrowserHandoff.Package, RestrictedBrowserHandoff.Activity)]
+    [InlineData(true, RestrictedBrowserHandoff.HardcoverPackage, RestrictedBrowserHandoff.HardcoverActivity)]
+    public void TheBrowserIsWhicheverHoldsTheLockdown(bool hardcoverHolds, string package, string activity)
+    {
+        Assert.Equal((package, activity), RestrictedBrowserHandoff.For(hardcoverHolds));
+    }
+
     [Theory]
     [InlineData("Post.Android", "LinkOpener.cs")]
     [InlineData("Plate.Android", "ScanArea.cs")]
     [InlineData("Score.Android", "ScoreLinks.cs")]
-    public void EverySenderNamesItByTheHandoffConstants(string project, string file)
+    public void EverySenderAsksTheOnePicker(string project, string file)
     {
         var source = File.ReadAllText(Path.Combine(RepoRoot(), "FocusPhone", project, file));
 
-        Assert.Contains("new ComponentName(RestrictedBrowserHandoff.Package, RestrictedBrowserHandoff.Activity)", source, StringComparison.Ordinal);
+        Assert.Contains("RestrictedBrowser.Component(", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("new ComponentName(RestrictedBrowserHandoff.Package, RestrictedBrowserHandoff.Activity)", source, StringComparison.Ordinal);
     }
 
     private static string RepoRoot()

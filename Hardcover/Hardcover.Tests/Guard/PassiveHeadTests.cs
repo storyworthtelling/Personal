@@ -4,8 +4,8 @@ using Storyworthtelling.Updates;
 namespace Hardcover.Tests.Guard;
 
 /// <summary>
-/// Release 2's promise, read from the head's source (plan §5): Hardcover installs and does nothing to the phone
-/// until it is the device owner. Every DevicePolicyManager change sits in PolicyManager behind the owner check, the
+/// Release 2's promise, kept in release 3, read from the head's source (plan §5): Hardcover installs and does nothing
+/// to the phone until it is the device owner. Every DevicePolicyManager change sits behind the owner check, the
 /// app has no launcher entry and no backup, its admin receiver can take ownership, and the passphrase it is handed
 /// is never written to a log.
 /// </summary>
@@ -23,15 +23,31 @@ public class PassiveHeadTests
     // A call that changes the phone: dpm.Set…, dpm.Add…, dpm.Clear…, dpm.Reboot, dpm.Wipe…, dpm.Transfer…
     private static readonly Regex Changes = new(@"\bdpm\.(Set|Add|Clear|Reboot|Wipe|Transfer|Install|Uninstall|Lock)\w*\(");
 
+    // Release 3 moved the locked and timed hand-offs and the Suspend too here; each changes the phone itself, and each
+    // asks whether Hardcover is the owner before it does. A new file that changes the phone is a decision.
+    private static readonly string[] ChangesThePhone =
+        ["PolicyManager.cs", "LockedSessionController.cs", "TimedReleaseController.cs", "SuspendReceiver.cs", "UpdateService.cs"];
+
     [Fact]
-    public void OnlyThePolicyManagerChangesThePhone()
+    public void OnlyTheNamedFilesChangeThePhoneAndEachAsksFirst()
     {
         var offenders = Sources()
-            .Where(f => Path.GetFileName(f) != "PolicyManager.cs" && Changes.IsMatch(File.ReadAllText(f)))
+            .Where(f => !ChangesThePhone.Contains(Path.GetFileName(f)) && Changes.IsMatch(File.ReadAllText(f)))
             .Select(Path.GetFileName)
             .ToList();
-
         Assert.Empty(offenders);
+
+        foreach (var file in ChangesThePhone.Where(f => File.Exists(Path.Combine(Android, f))))
+        {
+            var text = Read(file);
+            var firstChange = Changes.Match(text);
+            if (!firstChange.Success)
+            {
+                continue;
+            }
+            var ask = text.IndexOf("IsDeviceOwner(", StringComparison.Ordinal);
+            Assert.True(ask >= 0 && ask < firstChange.Index, $"{file} must ask whether Hardcover is the owner before it changes the phone");
+        }
         Assert.True(Changes.Matches(Read("PolicyManager.cs")).Count > 10, "the guard found no DevicePolicyManager calls to hold");
     }
 

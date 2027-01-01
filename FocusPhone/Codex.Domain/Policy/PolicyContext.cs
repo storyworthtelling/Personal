@@ -58,6 +58,9 @@ public record PolicyContext(
     public const string OwnerPackagePrefix = "com.storyworthtelling.";
 
     public const string LauncherPackage = "com.storyworthtelling.focusphone.launcher";
+    // Hardcover, the device owner from release 3. It has no launcher entry, so the plan names it runnable or a
+    // suspension from an earlier pass would never be lifted. Held equal to SuiteApps.HardcoverPackage.
+    public const string HardcoverPackage = "com.storyworthtelling.hardcover";
     public const string CommunicationPackage = "com.storyworthtelling.focusphone.communication";
     // Frozen: the head is renamed to Plate IN PLACE, so the package id never moves.
     public const string PlatePackage = "com.storyworthtelling.focusphone.camera";
@@ -148,7 +151,7 @@ public record PolicyContext(
     // would suspend the ones that look like browsers — leaving the owner staring
     // at the managed-device "access denied by your workplace" wall. Each is
     // cleared by the categorizer and explicitly kept runnable by the policy plan.
-    // (Package ids: GitHub, Gemini — still the Bard id — Google Maps, reMarkable, Google Keep.)
+    // (Package ids: GitHub, Gemini — still the Bard id — Google Maps, reMarkable, Google Keep, SeatGeek.)
     public const string GitHubPackage = "com.github.android";
     public const string GeminiPackage = "com.google.android.apps.bard";
     public const string MapsPackage = "com.google.android.apps.maps";
@@ -156,6 +159,9 @@ public record PolicyContext(
     // Google Keep: the grocery list is shared to it from Constitution, so it has to run on the locked
     // phone for "Send to Keep" to open anything (Constitution C-10.1.4).
     public const string KeepPackage = "com.google.android.keep";
+    // SeatGeek: an ordinary Play app (Events, rated Everyone) that stayed suspended after it was approved, so the
+    // owner keeps it out of every filter by name (owner's ruling, Jan 2027).
+    public const string SeatGeekPackage = "com.seatgeek.android";
 
     public static readonly IReadOnlySet<string> AllowlistedPackages = new HashSet<string>
     {
@@ -164,6 +170,7 @@ public record PolicyContext(
         MapsPackage,
         RemarkablePackage,
         KeepPackage,
+        SeatGeekPackage,
     };
 
     // The system browser. Made runnable for ONE reason: those allowlisted apps sign in through an

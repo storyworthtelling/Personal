@@ -49,5 +49,23 @@ public static class HardcoverIdentity
     /// <summary>The lockdown this phone last chose (<c>LockdownChoice</c>), as its codec writes it: what a pass enforces.</summary>
     public const string LockdownCopyKey = "lockdown-copy";
 
+    /// <summary>The fingerprint of the copy Drive last confirmed (release 3: Hardcover writes the file once it is owner).</summary>
+    public const string WrittenFingerprintKey = "written-fingerprint";
+
+    /// <summary>Set when ownership arrived (plan §6.2).</summary>
+    public const string ActiveKey = "active";
+
+    /// <summary>What Flyleaf's shelf last said is hidden for now (<c>HiddenForNowList</c>'s own text).</summary>
+    public const string HiddenForNowKey = "hidden-for-now";
+
+    /// <summary>Followed by a package name: when Flyleaf's Unshelf card asked to suspend it (Unix milliseconds).</summary>
+    public const string SuspendAskedKeyPrefix = "suspend-asked:";
+
+    public const string SuspendReceiverName = HardcoverContract.SuspendReceiver;
+
+    public const string RingReceiverName = HardcoverContract.RingReceiver;
+
+    public const string ShelfNewsReceiverName = HardcoverContract.ShelfNewsReceiver;
+
     public const string LockdownFileName = "storyworthtelling-hardcover-sealed.json";
 }

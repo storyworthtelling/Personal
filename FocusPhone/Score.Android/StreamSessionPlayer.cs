@@ -13,6 +13,8 @@ namespace Score;
 /// lockscreen, and Bluetooth all talk to a <c>MediaController</c>, which only ever
 /// talks to a real Player.
 ///
+/// It also plays the owner's files that share a queue with streamed songs (<see cref="MixedEngine"/>).
+///
 /// A service plays through its own engine and exposes no <c>IPlayer</c> to hand the session, so this builds one.
 /// Built on Media3's <c>SimpleBasePlayer</c> rather than implementing the ~100-member
 /// <c>Player</c> interface directly: it is the sanctioned base class for exactly this
@@ -24,7 +26,7 @@ namespace Score;
 /// through to the engine, which answers at once) and returns <see cref="ImmediateFuture"/>, since there is no
 /// asynchronous step to hand back a real pending future for.
 /// </summary>
-public sealed class StreamSessionPlayer : SimpleBasePlayer
+internal sealed class StreamSessionPlayer : SimpleBasePlayer
 {
     private const string LogTag = "StreamSessionPlayer";
 
@@ -56,9 +58,9 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
         BasePlayer.InterfaceConsts.CommandGetTracks,
     ];
 
-    private readonly IStreamEngine engine;
+    private readonly MixedEngine engine;
+    private readonly FilePlayer files;
     private IList<MediaItem> items = [];
-    private IReadOnlyList<StreamSong> songs = [];
     private int current;
     private bool playWhenReady;
     private bool ended;
@@ -69,6 +71,9 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
     // (a fresh item, or the same one again after it ended).
     private string? loadedProductId;
 
+    // How many songs in a row wouldn't play. The queue goes on past them rather than stopping at the first.
+    private int troubles;
+
     // The start being watched (Phase 2, release 1: a stream played nothing and said nothing), polled once a second on
     // the player's looper until it plays, fails or runs out of patience. A failure becomes the session's player error,
     // which Score's screen turns into a dog-ear.
@@ -76,14 +81,16 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
     private StreamStartWatch? watch;
     private PlaybackException? playerError;
 
-    public StreamSessionPlayer(Looper applicationLooper, IStreamEngine engine) : base(applicationLooper)
+    internal StreamSessionPlayer(Looper applicationLooper, MixedEngine engine, FilePlayer files) : base(applicationLooper)
     {
         this.engine = engine;
+        this.files = files;
         watchHandler = new Handler(applicationLooper);
         // An engine may tell these on a thread of its own and Media3 refuses a player touched off its looper. A handler apart from
         // the watch's, which StopWatching empties.
         var events = new Handler(applicationLooper);
-        engine.TrackEnded += productId => events.Post(() => OnTrackEnded(productId));
+        // With the song it was, since a tap may have moved on by the time this is heard.
+        engine.TrackEnded += _ => events.Post(Ending(loadedProductId));
         engine.StateChanged += () => events.Post(InvalidateState);
         engine.PlaybackError += (failure, code) => events.Post(() => OnPlaybackError(failure, code));
         engine.PlayingChanged += playing => events.Post(() => OnPlayingChanged(playing));
@@ -232,11 +239,12 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
     {
         // Copied out of Java's list, which is only lent for this call.
         items = [.. mediaItems];
-        songs = [.. items.Select(item => new StreamSong(ProductId(item), item.MediaMetadata?.Title?.ToString() ?? string.Empty))];
         current = items.Count > 0 ? Math.Clamp(startIndex, 0, items.Count - 1) : 0;
         ended = false;
+        troubles = 0;
         playerError = null;
         StopWatching();
+        engine.Take(Songs());
         Android.Util.Log.Debug(LogTag, $"HandleSetMediaItems: active={Item?.MediaId}, {items.Count} queued");
         if (Item is { } activeItem)
         {
@@ -251,16 +259,68 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
         return ImmediateFuture.Instance;
     }
 
-    // Setting a list is the same command as editing one, so Media3 may ask for these. Score always sets the whole run, so an
-    // edit leaves the queue as it is rather than closing the app.
-    protected override IListenableFuture HandleAddMediaItems(int index, IList<MediaItem> mediaItems) => ImmediateFuture.Instance;
+    protected override IListenableFuture HandleAddMediaItems(int index, IList<MediaItem> mediaItems)
+    {
+        var at = Math.Clamp(index, 0, items.Count);
+        var empty = items.Count == 0;
+        items = [.. items.Take(at), .. mediaItems, .. items.Skip(at)];
+        Edited(empty ? 0 : null, PlaceShift.Adding(at, mediaItems.Count));
+        return ImmediateFuture.Instance;
+    }
 
+    protected override IListenableFuture HandleRemoveMediaItems(int fromIndex, int toIndex)
+    {
+        var from = Math.Clamp(fromIndex, 0, items.Count);
+        var to = Math.Clamp(toIndex, from, items.Count);
+        if (from == to)
+        {
+            return ImmediateFuture.Instance;
+        }
+
+        items = [.. items.Take(from), .. items.Skip(to)];
+        Edited(null, PlaceShift.Removing(from, to));
+        return ImmediateFuture.Instance;
+    }
+
+    // The queue as the engine takes it: a file has no id of the service's.
+    private IReadOnlyList<StreamSong> Songs()
+    {
+        files.Queue = [.. items];
+        var service = StreamingService.Current;
+        return [.. items.Select(item => new StreamSong(
+            service.Owns(item.MediaId) ? service.RawId(item.MediaId!) : string.Empty, item.MediaMetadata?.Title?.ToString() ?? string.Empty))];
+    }
+
+    // The song playing plays on. When it is the one taken out, the song that took its place does.
+    private void Edited(int? start, PlaceShift shift)
+    {
+        var moved = start ?? shift.Moved(current);
+        current = Math.Clamp(moved ?? shift.At, 0, Math.Max(0, items.Count - 1));
+        if (items.Count == 0)
+        {
+            StopWatching();
+            engine.Pause();
+            engine.Take(Songs());
+            loadedProductId = null;
+        }
+        else if (moved is null || start is not null)
+        {
+            engine.Take(Songs());
+            GoTo(current);
+        }
+        else
+        {
+            engine.Edit(Songs(), current, shift);
+        }
+
+        InvalidateState();
+    }
+
+    // Score never moves or replaces a song in a running queue; Media3 may still ask, and a refusal would close the app.
     protected override IListenableFuture HandleMoveMediaItems(int fromIndex, int toIndex, int newIndex) => ImmediateFuture.Instance;
 
     protected override IListenableFuture HandleReplaceMediaItems(int fromIndex, int toIndex, IList<MediaItem> mediaItems) =>
         ImmediateFuture.Instance;
-
-    protected override IListenableFuture HandleRemoveMediaItems(int fromIndex, int toIndex) => ImmediateFuture.Instance;
 
     protected override IListenableFuture HandleStop()
     {
@@ -283,8 +343,7 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
     {
         playerError = null;
         loadedProductId = ProductId(activeItem);
-        engine.Queue(songs, current);
-        engine.Load(loadedProductId);
+        engine.Go(current);
     }
 
     // Loads another song of the queue, and plays it when the one before was playing.
@@ -311,15 +370,23 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
 
         current = index;
         ended = false;
+        troubles = 0;
         loadedProductId = ProductId(items[index]);
         StopWatching();
+        if (playWhenReady && engine.State != StreamEngineState.Playing)
+        {
+            Watch(); // it took over before it sounded
+        }
+
         InvalidateState();
     }
+
+    private Action Ending(string? productId) => () => OnTrackEnded(productId);
 
     private void OnTrackEnded(string? productId)
     {
         Android.Util.Log.Debug(LogTag, "TrackEnded");
-        if (productId is not null && productId != loadedProductId)
+        if (productId != loadedProductId)
         {
             return; // a song already skipped past
         }
@@ -332,6 +399,7 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
         }
 
         StopWatching();
+        engine.Pause();
         loadedProductId = null;
         ended = true;
         playWhenReady = false;
@@ -349,7 +417,7 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
     {
         HeadLog.Warn(LogTag, StreamStartLine.Failed(engine.Service, failure, errorCode));
         StopWatching();
-        Fail(failure);
+        Trouble(failure, file: errorCode == MixedEngine.FileFailed);
     }
 
     private void Watch()
@@ -368,6 +436,7 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
         switch (current.Observe(engine.State, engine.PositionSeconds, DateTimeOffset.UtcNow))
         {
             case StreamStartVerdict.Playing:
+                troubles = 0;
                 SayPlayed(DateTimeOffset.UtcNow - current.StartedAt);
                 watch = null;
                 break;
@@ -375,7 +444,7 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
                 HeadLog.Warn(LogTag, StreamStartLine.NeverStarted(engine.Service, engine.StateName));
                 watch = null;
                 engine.Pause(); // one that starts after all would play under the notice
-                Fail(StreamFailure.NeverStarted);
+                Trouble(StreamFailure.NeverStarted, file: !StreamingService.Current.Owns(Item?.MediaId));
                 break;
             default:
                 InvalidateState(); // buffering ends without an event when the position starts to move
@@ -417,15 +486,42 @@ public sealed class StreamSessionPlayer : SimpleBasePlayer
         watchHandler.RemoveCallbacksAndMessages(null);
     }
 
-    private void Fail(StreamFailure failure)
+    /// <summary>
+    /// Raised on the main thread when a streamed song wouldn't play and the queue went on without it, so Score's screen can
+    /// say so. The session has no error then: it is playing.
+    /// </summary>
+    public static event Action<StreamFailure>? SteppedOver;
+
+    // One song that won't play doesn't end a playlist.
+    private void Trouble(StreamFailure failure, bool file)
     {
-        loadedProductId = null;
-        playWhenReady = false;
-        playerError = new PlaybackException(StreamFailures.Word(failure), null, PlaybackException.ErrorCodeRemoteError);
+        troubles++;
+        var queue = new MixedQueue([.. items.Select(item => StreamingService.Current.Owns(item.MediaId))]);
+        if (queue.PastTrouble(current, troubles) is not { } next)
+        {
+            Fail(failure, file);
+            return;
+        }
+
+        if (!file)
+        {
+            SteppedOver?.Invoke(failure);
+        }
+
+        playWhenReady = true;
+        GoTo(next);
         InvalidateState();
     }
 
-    // Score's ids for streamed songs carry the service's prefix, so they sit beside Drive's file ids without colliding; the
-    // service wants its own.
-    private static string ProductId(MediaItem mediaItem) => StreamingService.Current.RawId(mediaItem.MediaId ?? string.Empty);
+    private void Fail(StreamFailure failure, bool file)
+    {
+        engine.Pause();
+        loadedProductId = null;
+        playWhenReady = false;
+        // A file's failure carries no word, so nothing blames the streaming service for it.
+        playerError = new PlaybackException(file ? null : StreamFailures.Word(failure), null, PlaybackException.ErrorCodeRemoteError);
+        InvalidateState();
+    }
+
+    private static string ProductId(MediaItem mediaItem) => mediaItem.MediaId ?? string.Empty;
 }

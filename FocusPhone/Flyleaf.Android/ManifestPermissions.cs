@@ -47,3 +47,8 @@ using Android;
 // Flyleaf's answer screen answers and declines a ringing call through Telecom (Phase 2, release 1); the policy pass
 // grants it to Flyleaf as device owner.
 [assembly: UsesPermission(Manifest.Permission.AnswerPhoneCalls)]
+
+// The ring's fallback once Hardcover holds the lockdown (H16, §6.5): when Hardcover can't start the answer screen,
+// a call notification with a full-screen intent does, at least while the phone is locked or dark.
+[assembly: UsesPermission(Manifest.Permission.UseFullScreenIntent)]
+[assembly: UsesPermission(Manifest.Permission.PostNotifications)]
