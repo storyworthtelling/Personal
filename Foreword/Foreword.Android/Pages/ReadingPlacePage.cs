@@ -21,6 +21,7 @@ public sealed class ReadingPlacePage : BinderPage
     private readonly PaperSegmented day;
     private readonly ScrollView shelf;
     private readonly Button start;
+    private readonly Grid startWith;
     private int book;
     private int chapter;
 
@@ -65,17 +66,18 @@ public sealed class ReadingPlacePage : BinderPage
         Put(Words("Tomorrow starts here", "StatusLine"), 0, 0, 2);
         Put(shelf, 1, 0);
         Put(new ScrollView { Content = chapters }, 1, 1);
-        Put(Row("Start with", "", day), 2, 0, 2);
+        startWith = Row("Start with", "", day);
+        Put(startWith, 2, 0, 2);
         Content = grid;
         Wrap(ForewordArea.Today, "Change my place");
 
         start = Act("Start from here", "", async () =>
         {
             var before = own.State;
-            var place = new ReadingPlace(book, chapter, day.Value == DayTwo ? 2 : 1);
+            var place = new ReadingPlace(book, chapter, day.Value == DayTwo && !Translates ? 2 : 1);
             if (place != before.Place || before.Off)
             {
-                own.Change(state => state with { Place = place, Off = false, Printed = null });
+                own.Change(state => state.At(place) with { Off = false, Printed = null });
                 moved?.Invoke(before);
             }
 
@@ -131,7 +133,11 @@ public sealed class ReadingPlacePage : BinderPage
         }
 
         start.IsEnabled = chapter > 0;
+        startWith.IsVisible = !Translates;
     }
+
+    // A chapter to translate takes as long as it takes, so it has no days.
+    private bool Translates => own.State.At(new ReadingPlace(book, 1)).Translating;
 
     private static (Grid Cell, Label Name) Cell(string text, TextAlignment align, Action picked)
     {

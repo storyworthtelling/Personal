@@ -11,7 +11,7 @@ public static class ReadBible
     public const string Id = "read-bible";
 
     /// <summary>The line, or null on a day with nothing to read. The owner's own place says more than the plan, which the pages name.</summary>
-    public static PrintedTask? Line(PlanDay? day, OwnReading? own) => (own?.Place.Line ?? day?.PrimaryLine) is { } under
+    public static PrintedTask? Line(PlanDay? day, string? own) => (own ?? day?.PrimaryLine) is { } under
         ? new(new ForewordTask { Id = Id, Title = "Read Bible", Kind = TaskKind.Rule, When = TaskBand.Morning }, under)
         : null;
 }

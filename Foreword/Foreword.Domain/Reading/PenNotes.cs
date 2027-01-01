@@ -20,6 +20,9 @@ public enum PenKind
     /// <summary>The scanned Bible.</summary>
     Bible,
     Commentary,
+
+    /// <summary>The Hebrew and the Greek, which print again every day until the chapter is translated.</summary>
+    Interlinear,
 }
 
 /// <summary>
@@ -56,7 +59,17 @@ public sealed record PrintedLine(
     float Top, float Height, float Baseline, float Right, int Book, int Chapter, int Part, WordPlace At, string Place, IReadOnlyList<PrintedWord> Words);
 
 /// <param name="Page">Counted from 0.</param>
-public sealed record PrintedPage(int Page, PenKind Kind, string Source, IReadOnlyList<PrintedLine> Lines);
+public sealed record PrintedPage(int Page, PenKind Kind, string Source, IReadOnlyList<PrintedLine> Lines)
+{
+    /// <summary>The lines left for the owner's translation, a block to a verse.</summary>
+    public IReadOnlyList<PrintedBlock> Blocks { get; init; } = [];
+}
+
+/// <summary>Where a verse's translation is written, in points.</summary>
+public sealed record PrintedBlock(int Book, int Chapter, int Verse, float Left, float Top, float Right, float Bottom)
+{
+    public bool Holds(PenPoint point) => point.X >= Left && point.X <= Right && point.Y >= Top && point.Y <= Bottom;
+}
 
 /// <summary>Where every line of a morning's readings was printed, kept until its pages are read back. It holds no words.</summary>
 /// <param name="PageCount">How many pages the whole document had.</param>

@@ -20,6 +20,7 @@ public sealed class ReadingPage : BinderPage
 {
     private readonly OwnReadings own = IPlatformApplication.Current!.Services.GetRequiredService<OwnReadings>();
     private readonly PrayerSettings prayer = IPlatformApplication.Current!.Services.GetRequiredService<PrayerSettings>();
+    private readonly Septuagint septuagint = IPlatformApplication.Current!.Services.GetRequiredService<Septuagint>();
     private readonly Label status = Words("", "StatusLine");
     private readonly VerticalStackLayout place = new();
     private readonly VerticalStackLayout tomorrow = new();
@@ -56,7 +57,8 @@ public sealed class ReadingPage : BinderPage
     {
         var here = own.State.Place;
         var change = Act(here is null ? "Choose a place" : "Change place", "", async () => await Navigation.PushAsync(new ReadingPlacePage(Moved)));
-        if (here is null)
+        // The commentaries beside a translation have no days to be moved between.
+        if (here is null || own.State.Translating)
         {
             SetBar(change);
             return;
@@ -67,7 +69,7 @@ public sealed class ReadingPage : BinderPage
 
     private void Moved(OwnReadingState before) => OfferUndo("Changed your place", () =>
     {
-        own.Change(now => now with { Place = before.Place, Off = before.Off, Printed = before.Printed });
+        own.Change(now => now with { Place = before.Place, Off = before.Off, Printed = before.Printed, Translating = before.Translating });
         ShowBar();
         _ = ShowAsync();
     });
@@ -89,7 +91,24 @@ public sealed class ReadingPage : BinderPage
         var rows = new List<View>();
         try
         {
-            if (state.Reading is { } here)
+            if (state is { Reading: { } chapter, Translating: true })
+            {
+                place.Add(Card(Row(chapter.Name, "Opening your translation…")));
+                var text = await own.ChapterAsync(chapter, CancellationToken.None) ?? throw new InvalidOperationException("There is no text to read.");
+                if (own.State.Reading != chapter)
+                {
+                    return;
+                }
+
+                place.Clear();
+                place.Add(Card(Place(chapter.Name, text)));
+                rows.Add(Row(chapter.Name, TranslationWords.Tomorrow(text)));
+                if (TranslationWords.Names(await own.BesideAsync(chapter, CancellationToken.None)) is { Length: > 0 } names)
+                {
+                    rows.Add(Row(names, $"On chapter {Quantities.Number(chapter.Chapter)}"));
+                }
+            }
+            else if (state.Reading is { } here)
             {
                 // Said at once; what is scanned for it can take a moment the first time.
                 place.Add(Card(Row(here.Name, "Looking in your Library…")));
@@ -114,7 +133,7 @@ public sealed class ReadingPage : BinderPage
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
-            Say("Your own reading couldn’t be looked at", failure, "Google Drive");
+            Say("Your own reading couldn’t be looked at", failure, state.Translating ? "The Bible’s text" : "Google Drive");
         }
 
         try
@@ -134,6 +153,47 @@ public sealed class ReadingPage : BinderPage
         {
             tomorrow.Add(Words("Tomorrow", "GroupLabel"));
             tomorrow.Add(Card(rows));
+        }
+
+        await OfferSeptuagintAsync(state);
+    }
+
+    /// <summary>The chapter, how much of it is translated, and when it moves on.</summary>
+    private static Grid Place(string name, TranslationChapter chapter)
+    {
+        var row = Row(name, TranslationWords.Where(chapter));
+        if (!chapter.Unread)
+        {
+            var done = (double)chapter.Done / chapter.Text.Verses.Count;
+            var bar = new Grid
+            {
+                HeightRequest = DesignTokens.Space.X1,
+                Margin = new Thickness(0, DesignTokens.Space.X2, 0, 0),
+                BackgroundColor = PaperResources.Colour("Hairline"),
+                ColumnDefinitions = [new ColumnDefinition(new GridLength(done, GridUnitType.Star)), new ColumnDefinition(new GridLength(1 - done, GridUnitType.Star))],
+                Children = { new BoxView { Color = PaperResources.Colour("ActionMark"), IsVisible = done > 0 } },
+            };
+            AutomationProperties.SetIsInAccessibleTree(bar, false);
+            ((VerticalStackLayout)row.Children[0]).Add(bar);
+        }
+
+        return row;
+    }
+
+    // Asked for once, when the Old Testament is next or open.
+    private async Task OfferSeptuagintAsync(OwnReadingState state)
+    {
+        var last = BibleCanon.Books.Count - 1;
+        if (state.Reading is not { } here || !(here.Book == last || (state.Translating && here.Book < InterlinearChapter.FirstOfTheNew)))
+        {
+            return;
+        }
+
+        if (!await septuagint.IsReadyAsync(CancellationToken.None))
+        {
+            then.Clear();
+            then.Add(Words("Before Genesis", "GroupLabel"));
+            then.Add(Card(Row("The Septuagint", "It prints beside the Hebrew once you’ve asked for it.", Act("Open", "QuietButton", async () => await Navigation.PushAsync(new SeptuagintPage())))));
         }
     }
 

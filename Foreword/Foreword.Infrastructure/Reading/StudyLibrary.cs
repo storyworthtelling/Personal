@@ -121,7 +121,8 @@ public sealed class StudyLibrary(ILibraryBooks books, Func<OwnReadingState> stat
                 foreach (var file in files)
                 {
                     var same = before.Books.FirstOrDefault(book => book.File == file);
-                    var book = same ?? Name(file);
+                    var named = Name(file);
+                    var book = same is not null && same.Kind == named.Kind ? same : named;
                     // One whose name doesn't say what it is about has to be opened to find out.
                     if (book is { Kind: not null, Covers.Count: 0, Opened: false, Unread: false })
                     {
@@ -230,7 +231,9 @@ public sealed class StudyLibrary(ILibraryBooks books, Func<OwnReadingState> stat
             }
 
             var chapters = epub.Chapters.Select(epub.Read);
-            var covers = book.Covers.Count > 0 ? book.Covers : CommentaryCut.Covers(chapters);
+            var covers = book.Covers.Count > 0 ? book.Covers
+                : epub.Chapters.Any(chapter => chapter.Scripture is not null) ? [.. epub.Chapters.Where(chapter => chapter.Scripture is not null).Select(chapter => chapter.Scripture!.Value.Book).Distinct()]
+                : CommentaryCut.Covers(chapters);
             var front = string.Join('\n', chapters.Take(FrontMatter).SelectMany(chapter => chapter.Blocks).Select(block => block.Text));
             return book with { Opened = true, Author = epub.Author.Length > 0 ? epub.Author : book.Author, Covers = covers, Written = CopyrightPage.Year(front) };
         }

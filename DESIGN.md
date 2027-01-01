@@ -195,6 +195,7 @@ Four families, committed as static fonts in `/Fonts` (OFL; see `Fonts/LICENSES.m
 - **Source Sans 3** (Regular, SemiBold) — UI controls, labels, list rows. The working voice.
 - **Cascadia Code** (Regular) — machine text: keys, SHA-1s, URLs, paths, figures, countdowns.
 - **Italianno** (Regular) — a slender italic **calligraphy** hand, colored ink-blue, used **only** for the owner's voice messages. It replaced Pinyon Script (owner's choice, W10): elegant without the copperplate flourishes that made Pinyon hard to read, especially for children and at large text. It runs small for its size, so the voice is set at 34 on screen and on its own printed rung (`PaperTypeScale.Voice`, 25.5pt) rather than sharing Title.
+- **Noto Serif and Noto Serif Hebrew** (Regular) — not part of the suite's eight. Foreword alone embeds them, for the Greek and the Hebrew of its interlinear pages, which Source Serif 4 has no letters for. They sit in `Foreword.Infrastructure/Fonts` with their licenses and set nothing else.
 
 **Serif Italic has exactly one role**, and it is the empty state's invitation (§7). It was put to the
 owner a second time when Foreword's prayer page drew its past-entry quotations in it, and the answer

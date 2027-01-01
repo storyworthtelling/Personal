@@ -19,21 +19,28 @@ public static class PenNotesCodec
 
     private sealed record Note(string Id, string Date, string Kind, string Source, int Book, int Chapter, int Part, int Verse, int Nth, bool OnText, string Place, List<Stroke> Strokes);
 
-    private sealed record Stroke(float W, uint C, bool H, string P);
+    internal sealed record Stroke(float W, uint C, bool H, string P)
+    {
+        public static Stroke Of(PenStroke stroke) => new(stroke.Width, stroke.Color, stroke.IsHighlighter, Packed(stroke.Points));
+
+        public PenStroke Open() => new(Unpacked(P), W, C, H);
+    }
 
     private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     public static string Write(IEnumerable<PenNote> notes) => JsonSerializer.Serialize(new File(NewestFormat, [.. notes.Select(note => new Note(
         note.Id, note.Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), note.Kind.ToString(), note.Source, note.Book, note.Chapter, note.Part,
-        note.At.Verse, note.At.Nth, note.OnText, note.Place, [.. note.Strokes.Select(stroke => new Stroke(stroke.Width, stroke.Color, stroke.IsHighlighter, Packed(stroke.Points)))]))]), Options);
+        note.At.Verse, note.At.Nth, note.OnText, note.Place, [.. note.Strokes.Select(Stroke.Of)]))]), Options);
 
     /// <summary>Whether the file is from a Foreword newer than this one, which may not be written over.</summary>
-    public static bool IsNewer(string json)
+    public static bool IsNewer(string json) => IsNewer(json, NewestFormat);
+
+    internal static bool IsNewer(string json, int newest)
     {
         try
         {
             using var file = JsonDocument.Parse(json);
-            return file.RootElement.ValueKind == JsonValueKind.Object && file.RootElement.TryGetProperty("v", out var format) && format.GetInt32() > NewestFormat;
+            return file.RootElement.ValueKind == JsonValueKind.Object && file.RootElement.TryGetProperty("v", out var format) && format.GetInt32() > newest;
         }
         catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
         {
@@ -49,7 +56,7 @@ public static class PenNotesCodec
             var file = JsonSerializer.Deserialize<File>(json, Options);
             return file is null ? throw new FormatException("The pen notes file is blank.") : [.. file.Notes.Select(note => new PenNote(
                 note.Id, DateOnly.ParseExact(note.Date, "yyyy-MM-dd", CultureInfo.InvariantCulture), Enum.Parse<PenKind>(note.Kind), note.Source, note.Book, note.Chapter, note.Part,
-                new WordPlace(note.Verse, note.Nth), note.OnText, note.Place, [.. note.Strokes.Select(stroke => new PenStroke(Unpacked(stroke.P), stroke.W, stroke.C, stroke.H))]))];
+                new WordPlace(note.Verse, note.Nth), note.OnText, note.Place, [.. note.Strokes.Select(stroke => stroke.Open())]))];
         }
         catch (Exception ex) when (ex is JsonException or ArgumentException or NullReferenceException or IndexOutOfRangeException)
         {

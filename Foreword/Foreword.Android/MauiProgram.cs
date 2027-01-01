@@ -417,6 +417,26 @@ public static class MauiProgram
             sp.GetService<ICredentialHealthSink>()));
         builder.Services.AddTransient<IMorningReadings, Foreword.Infrastructure.Reading.MorningReadings>();
 
+        // The Bible in its own languages, which the owner translates once Revelation is read. Its files are some 20 MB each.
+        builder.Services.AddHttpClient(nameof(Foreword.Infrastructure.Reading.InterlinearTexts), client => client.Timeout = TimeSpan.FromMinutes(5))
+            .ConfigurePrimaryHttpMessageHandler(AndroidHandler);
+        static string OriginalsFolder() => Path.Combine(FileSystem.AppDataDirectory, "originals"); // not copy: a folder on the phone
+        builder.Services.AddSingleton(sp => new Foreword.Infrastructure.Reading.Septuagint(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(Foreword.Infrastructure.Reading.InterlinearTexts)),
+            OriginalsFolder(),
+            new DriveTextFile(VoiceDriveFactory(sp), Foreword.Infrastructure.Reading.Septuagint.FileName,
+                sp.GetRequiredService<InMemoryDriveFileIdStore>(), readCache: DriveReadCache.Shared),
+            sp.GetRequiredService<ILogger<Foreword.Infrastructure.Reading.Septuagint>>()));
+        builder.Services.AddSingleton<IInterlinearTexts>(sp => new Foreword.Infrastructure.Reading.InterlinearTexts(
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(Foreword.Infrastructure.Reading.InterlinearTexts)),
+            OriginalsFolder(),
+            sp.GetRequiredService<Foreword.Infrastructure.Reading.Septuagint>(),
+            sp.GetRequiredService<ILogger<Foreword.Infrastructure.Reading.InterlinearTexts>>()));
+        builder.Services.AddSingleton<ITranslations>(sp => new Foreword.Infrastructure.Reading.DriveTranslations(
+            book => new DriveTextFile(VoiceDriveFactory(sp), Foreword.Infrastructure.Reading.DriveTranslations.FileName(book),
+                sp.GetRequiredService<InMemoryDriveFileIdStore>(), readCache: DriveReadCache.Shared),
+            () => CredentialStore.VaultPassphrase));
+
         // The owner's own chapter and its commentaries, out of the Library Plate fills in Drive. One instance of each, so The
         // Day's checklist, the prayer document and the Reading screen set a chapter once.
         builder.Services.AddSingleton(sp => new Foreword.Infrastructure.Reading.StudyLibrary(
@@ -433,7 +453,9 @@ public static class MauiProgram
                 // The place outlives the phone, in this account's own vault. Best effort, like the calendar choices beside it.
                 _ = sp.GetRequiredService<VaultSync>().PublishReadingAsync(CancellationToken.None);
             },
-            sp.GetRequiredService<ILogger<Foreword.Infrastructure.Reading.OwnReadings>>()));
+            sp.GetRequiredService<ILogger<Foreword.Infrastructure.Reading.OwnReadings>>(),
+            sp.GetRequiredService<IInterlinearTexts>(),
+            sp.GetRequiredService<ITranslations>()));
         builder.Services.AddSingleton<IOwnReadings>(sp => sp.GetRequiredService<Foreword.Infrastructure.Reading.OwnReadings>());
         // What the pen left on the reading pages: a sealed Drive file of its own, and where yesterday's pages were printed.
         builder.Services.AddSingleton<IPenNotes>(sp => new Foreword.Infrastructure.Reading.DrivePenNotes(

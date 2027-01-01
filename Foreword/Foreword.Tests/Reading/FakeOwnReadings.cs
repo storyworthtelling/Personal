@@ -14,6 +14,8 @@ public sealed class FakeOwnReadings : IOwnReadings
 
     public Task<OwnReading?> ForAsync(DateOnly date, CancellationToken cancellationToken) => Task.FromResult<OwnReading?>(Today);
 
+    public Task<string?> LineAsync(DateOnly date, CancellationToken cancellationToken) => Task.FromResult<string?>(Today.Place.Line);
+
     public void Landed(OwnReading reading, DateOnly date) => LandedOn.Add(date);
 
     public void Checked(DateOnly page) => CheckedOn.Add(page);

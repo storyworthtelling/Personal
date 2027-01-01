@@ -49,9 +49,6 @@ public sealed class PrayerDeliveryService(
     {
         var key = passphrase();
 
-        var reading = new Readings(
-            readings is null ? null : await Left(() => readings.ForAsync(date, CancellationToken.None), "the plan’s"),
-            ownReadings is null ? null : await Left(() => ownReadings.ForAsync(date, CancellationToken.None), "the owner’s own"));
         var opened = await archive.LoadAsync(key, CancellationToken.None);
         if (opened.Status is PrayerArchiveStatus.WrongPassphrase or PrayerArchiveStatus.Corrupt)
         {
@@ -62,6 +59,7 @@ public sealed class PrayerDeliveryService(
                 "The prayer archive couldn’t be opened ({Status}); delivering a page with nothing "
                 + "on it and leaving yesterday’s sheet alone", opened.Status);
 
+            var reading = await Today(date);
             var locked = Compose(date, new PrayerArchive(), PrayerText.Empty, opened.Status, key, reading, []).Sheets;
             await Upload(date, locked.Pdf);
             Landed(reading, locked, date);
@@ -77,11 +75,13 @@ public sealed class PrayerDeliveryService(
         }
 
         var written = pen is null ? PenMorning.None : await pen.LookAsync(sheet, earlier, CancellationToken.None);
-        var composed = Compose(date, stored, await PastoralLine(stored, read, date), opened.Status, key, reading, written.Kept);
+        // Worked out after the earlier pages are read: a chapter whose last verse was translated gives way to the next.
+        var today = await Today(date);
+        var composed = Compose(date, stored, await PastoralLine(stored, read, date), opened.Status, key, today, written.Kept);
 
         // Throws when it doesn't land: the earlier sheet is then the only one on the tablet, so it stays and nothing is saved.
         await Upload(date, composed.Sheets.Pdf);
-        Landed(reading, composed.Sheets, date);
+        Landed(today, composed.Sheets, date);
 
         // The strike-through is earned by being printed, so it is marked after the page exists.
         var settled = MarkStrikes(stored, composed.StrikesShown);
@@ -173,6 +173,10 @@ public sealed class PrayerDeliveryService(
     }
 
     private sealed record Readings(MorningReading? Plan, OwnReading? Own);
+
+    private async Task<Readings> Today(DateOnly date) => new(
+        readings is null ? null : await Left(() => readings.ForAsync(date, CancellationToken.None), "the plan’s"),
+        ownReadings is null ? null : await Left(() => ownReadings.ForAsync(date, CancellationToken.None), "the owner’s own"));
 
     /// <summary>The day's Bible readings, or none: they never cost the morning its prayer pages.</summary>
     private async Task<T?> Left<T>(Func<Task<T?>> read, string whose)

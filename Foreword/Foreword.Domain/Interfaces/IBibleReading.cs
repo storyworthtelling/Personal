@@ -26,6 +26,9 @@ public interface IOwnReadings
     /// <summary>Today's, or null when there is none or nothing is scanned for the chapter.</summary>
     Task<OwnReading?> ForAsync(DateOnly date, CancellationToken cancellationToken);
 
+    /// <summary>What today's Read Bible line says under it, or null when the owner has no reading of their own.</summary>
+    Task<string?> LineAsync(DateOnly date, CancellationToken cancellationToken);
+
     /// <summary>It is on the tablet, so its Read Bible box counts from here.</summary>
     void Landed(OwnReading reading, DateOnly date);
 

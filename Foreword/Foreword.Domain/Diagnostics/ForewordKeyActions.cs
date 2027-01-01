@@ -16,5 +16,8 @@ public static class ForewordKeyActions
     /// <summary>Diagnostics: Send logs now.</summary>
     public const string SendLogsNow = "foreword.send-logs-now";
 
-    public static IReadOnlyList<string> All { get; } = [DeliverNow, PairRemarkable, SendLogsNow];
+    /// <summary>Getting the Septuagint, once its declaration is sent.</summary>
+    public const string GetSeptuagint = "foreword.get-septuagint";
+
+    public static IReadOnlyList<string> All { get; } = [DeliverNow, PairRemarkable, SendLogsNow, GetSeptuagint];
 }

@@ -10,8 +10,12 @@ namespace Foreword.Infrastructure.Reading;
 /// The owner's own reading. It has no dates: a chapter is read over two days, and the place moves on only when a page's Read
 /// Bible box is checked. A book that isn't scanned is left out, and a chapter with nothing scanned prints nothing.
 /// </summary>
-public sealed class OwnReadings(StudyLibrary library, Func<OwnReadingState> state, Action<OwnReadingState> save, ILogger<OwnReadings> logger) : IOwnReadings
+public sealed class OwnReadings(StudyLibrary library, Func<OwnReadingState> state, Action<OwnReadingState> save, ILogger<OwnReadings> logger,
+    IInterlinearTexts? texts = null, ITranslations? translations = null) : IOwnReadings
 {
+    // The next book is brought to the phone while this many chapters are left, since a file of them is some 20 MB.
+    private const int ChaptersAhead = 3;
+
     private readonly SemaphoreSlim gate = new(1, 1);
 
     // The chapter being read and the next, so the page, its line on the checklist and the screen set them once.
@@ -24,6 +28,12 @@ public sealed class OwnReadings(StudyLibrary library, Func<OwnReadingState> stat
             return null;
         }
 
+        if (state().Translating && texts is not null && translations is not null)
+        {
+            return await TranslatingAsync(from, texts, translations, cancellationToken);
+        }
+
+        await AheadAsync(from, cancellationToken);
         var shelf = await library.LookAsync(cancellationToken);
         var place = from;
         var plan = await PlanAsync(shelf, place, cancellationToken);
@@ -57,6 +67,86 @@ public sealed class OwnReadings(StudyLibrary library, Func<OwnReadingState> stat
         return new OwnReading(place, from, place.Day == 1 && plan.HasDay(2) ? place with { Day = 2 } : place.NextChapter(), Told(sections, plan.Days.On(place.Day), place));
     }
 
+    public async Task<string?> LineAsync(DateOnly date, CancellationToken cancellationToken)
+    {
+        if (state() is { Reading: { } place, Translating: true })
+        {
+            // Last night's pages aren't read yet, so which chapter today's is isn't known.
+            return $"{BibleCanon.Books[place.Book].Name}, your translation";
+        }
+
+        return (await ForAsync(date, cancellationToken))?.Place.Line;
+    }
+
+    /// <summary>The chapter in its own languages, until every verse has a translation, with the commentaries the owner kept for it.</summary>
+    private async Task<OwnReading> TranslatingAsync(ReadingPlace started, IInterlinearTexts languages, ITranslations kept, CancellationToken cancellationToken)
+    {
+        var place = started with { Day = 1 };
+        var chapter = await ChapterAsync(place, languages, kept, cancellationToken);
+        while (chapter.IsDone)
+        {
+            save(state().Translated());
+            logger.LogInformation("TRANSLATION a chapter is done, {Verses} verses", chapter.Text.Verses.Count);
+            place = state().Place!;
+            chapter = await ChapterAsync(place, languages, kept, cancellationToken);
+        }
+
+        var books = new List<SharedBook>();
+        try
+        {
+            var shelf = await library.LookAsync(cancellationToken);
+            books = await BesideAsync(shelf, place, cancellationToken);
+            library.KeepOnly(Reading(shelf, place));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("TRANSLATION the commentaries were left off ({Kind})", ex.GetType().Name);
+        }
+
+        logger.LogInformation("TRANSLATION {Done} of {Verses} verses done, {Books} commentaries, Septuagint {Septuagint}",
+            chapter.Done, chapter.Text.Verses.Count, books.Count, chapter.Text.HasSeptuagint);
+        await AheadAsync(place, cancellationToken);
+        return new OwnReading(place, place, place, Told([.. books.Select(book => Made(book.Book, place)).OfType<OwnSection>()], books, place)) { Translation = chapter };
+    }
+
+    /// <summary>The commentaries that stand beside a chapter being translated.</summary>
+    public async Task<IReadOnlyList<StudyBook>> BesideAsync(ReadingPlace place, CancellationToken cancellationToken) =>
+        [.. (await BesideAsync(await library.LookAsync(cancellationToken), place, cancellationToken)).Select(book => book.Book)];
+
+    // Only the more academic ones (owner's ruling), and his translation after the rest.
+    private async Task<List<SharedBook>> BesideAsync(StudyShelf shelf, ReadingPlace place, CancellationToken cancellationToken) =>
+        [.. (await FoundAsync([.. shelf.Commentaries.Where(book => book.Kind is CommentaryKind.Tyndale or CommentaryKind.Alter && book.Covers.Contains(place.Book))], place, cancellationToken))
+            .OrderBy(book => book.Book.Kind == CommentaryKind.Alter).ThenBy(book => book.Book.Written ?? int.MaxValue).ThenBy(book => book.Book.Title, StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>A chapter with what is translated of it, for the morning's pages and the phone's screens.</summary>
+    public async Task<TranslationChapter?> ChapterAsync(ReadingPlace place, CancellationToken cancellationToken) =>
+        texts is null || translations is null ? null : await ChapterAsync(place, texts, translations, cancellationToken);
+
+    private async Task<TranslationChapter> ChapterAsync(ReadingPlace place, IInterlinearTexts languages, ITranslations kept, CancellationToken cancellationToken)
+    {
+        var text = await languages.ChapterAsync(place.Book, place.Chapter, cancellationToken) ?? throw new InvalidDataException("The chapter isn’t in the Bible’s text.");
+        try
+        {
+            var read = await kept.LoadAsync(place.Book, cancellationToken);
+            return new TranslationChapter(text, read.Verses) { Unread = !read.IsKnown };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("TRANSLATION what is done couldn’t be opened ({Kind})", ex.GetType().Name);
+            return new TranslationChapter(text, []) { Unread = true };
+        }
+    }
+
+    // Genesis is got ready while Revelation is being read.
+    private async Task AheadAsync(ReadingPlace place, CancellationToken cancellationToken)
+    {
+        var next = (place.Book + 1) % BibleCanon.Books.Count;
+        if (texts is not null && place.Chapter > BibleCanon.Books[place.Book].Verses.Count - ChaptersAhead && (state().Translating || next == 0))
+        {
+            await texts.PrepareAsync(next, cancellationToken);
+        }
+    }
+
     public void Landed(OwnReading reading, DateOnly date) => save(state() with { Printed = reading.Printed(date) });
 
     public void Checked(DateOnly page)
@@ -84,25 +174,12 @@ public sealed class OwnReadings(StudyLibrary library, Func<OwnReadingState> stat
         await gate.WaitAsync(cancellationToken);
         try
         {
-            foreach (var old in made.Keys.Where(key => key.Book != place.Book || Math.Abs(key.Chapter - place.Chapter) > 1).ToList())
-            {
-                made.Remove(old);
-            }
-
+            LetGo(place);
             var chapterPages = shelf.Bible is { } bible ? await MakeAsync(bible, place, Chapter, cancellationToken) : 0;
-            var (found, silent) = (new List<SharedBook>(), new List<StudyBook>());
-            foreach (var book in shelf.Commentaries.Where(book => book.Covers.Contains(place.Book)))
-            {
-                var pages = await MakeAsync(book, place, Commentary, cancellationToken);
-                if (pages > 0)
-                {
-                    found.Add(new SharedBook(await library.ReadAsync(book, (_, opened) => opened, cancellationToken) ?? book, pages));
-                }
-                else
-                {
-                    silent.Add(book);
-                }
-            }
+            // Alter goes with the Hebrew alone.
+            var about = shelf.Commentaries.Where(book => book.Kind != CommentaryKind.Alter && book.Covers.Contains(place.Book)).ToList();
+            var found = await PagesAsync(about, place, cancellationToken);
+            var silent = about.Where(book => found.All(held => held.Book.Id != book.Id)).ToList();
 
             var moved = state().Moved;
             var days = TwoDays.Share(found, chapterPages, book => moved.FirstOrDefault(held => held.Book == place.Book && held.Id == book.Id)?.Day);
@@ -112,6 +189,43 @@ public sealed class OwnReadings(StudyLibrary library, Func<OwnReadingState> stat
         {
             gate.Release();
         }
+    }
+
+    private async Task<List<SharedBook>> FoundAsync(IReadOnlyList<StudyBook> books, ReadingPlace place, CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            LetGo(place);
+            return await PagesAsync(books, place, cancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private void LetGo(ReadingPlace place)
+    {
+        foreach (var old in made.Keys.Where(key => key.Book != place.Book || Math.Abs(key.Chapter - place.Chapter) > 1).ToList())
+        {
+            made.Remove(old);
+        }
+    }
+
+    // The ones with something to say about the chapter.
+    private async Task<List<SharedBook>> PagesAsync(IReadOnlyList<StudyBook> books, ReadingPlace place, CancellationToken cancellationToken)
+    {
+        var found = new List<SharedBook>();
+        foreach (var book in books)
+        {
+            if (await MakeAsync(book, place, Commentary, cancellationToken) is > 0 and var pages)
+            {
+                found.Add(new SharedBook(await library.ReadAsync(book, (_, opened) => opened, cancellationToken) ?? book, pages));
+            }
+        }
+
+        return found;
     }
 
     // One book that can't be had this morning is left out like one that isn't scanned.
@@ -157,7 +271,13 @@ public sealed class OwnReadings(StudyLibrary library, Func<OwnReadingState> stat
 
     private static OwnSection? Commentary(EpubReader epub, StudyBook book, ReadingPlace place)
     {
-        var parts = CommentaryCut.For(epub.Chapters.Select(epub.Read), book.Covers, place.Book, place.Chapter, byVerse: book.Kind is CommentaryKind.Tyndale or CommentaryKind.Other);
+        // His Hebrew Bible is a Bible to Plate when its pages are numbered by verse, and then opens like one.
+        if (book.Kind == CommentaryKind.Alter && Chapter(epub, book, place) is { } translated)
+        {
+            return translated with { Key = book.Id, Label = book.Label, Heading = book.Label, About = book.About(place.Chapter), Folio = $"{book.Label} · {place.Name}" };
+        }
+
+        var parts = CommentaryCut.For(epub.Chapters.Select(epub.Read), book.Covers, place.Book, place.Chapter, byVerse: book.Kind is CommentaryKind.Tyndale or CommentaryKind.Alter or CommentaryKind.Other);
         if (parts.Count == 0)
         {
             return null;

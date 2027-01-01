@@ -18,7 +18,7 @@ public partial class MauiTapWatchInstalledTests
         new("folio", "Storyboarder/Folio.Android", "Storyboarder/Folio.Domain/Diagnostics/FolioKeyActions.cs", "FolioKeyActions", "PipelineWorker.cs",
             ["folio.add-manuscript", "folio.retry", "folio.open-report", "folio.send-logs-now", "folio.ask-reader", "folio.ask-bible", "folio.write-doc", "folio.convert-doc", "folio.read-outline"]),
         new("foreword", "Foreword/Foreword.Android", "Foreword/Foreword.Domain/Diagnostics/ForewordKeyActions.cs", "ForewordKeyActions", "DeliveryWorker.cs",
-            ["foreword.deliver-now", "foreword.pair-remarkable", "foreword.send-logs-now"]),
+            ["foreword.deliver-now", "foreword.pair-remarkable", "foreword.send-logs-now", "foreword.get-septuagint"]),
     ];
 
     public static TheoryData<string> Apps() => [.. Heads.Select(h => h.App)];

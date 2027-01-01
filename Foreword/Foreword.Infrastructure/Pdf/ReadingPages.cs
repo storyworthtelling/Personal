@@ -45,6 +45,42 @@ internal static class ReadingPages
             chapter ? PageFurniture.Signature.Cloth : Cloth(role), chapter ? PageFurniture.Signature.Deep : TabInk(role));
     }
 
+    /// <summary>The chapter in its own languages, and the first verse left to translate in it.</summary>
+    public const string Interlinear = "foreword-own-interlinear"; // not copy: a link name
+    public const string FirstLeft = "foreword-own-first-left"; // not copy: a link name
+
+    public static BinderTab Tab(TranslationChapter chapter) =>
+        new(ShortNames.Of(new ReadingPlace(chapter.Text.Book, chapter.Text.Chapter)), Interlinear, PageFurniture.Signature.Cloth, PageFurniture.Signature.Deep);
+
+    /// <summary>The chapter in its own languages, starting on the page just opened. Returns the number of the last page it took.</summary>
+    public static int DrawTranslation(SkiaPageLayout layout, TranslationChapter chapter, IReadOnlyList<InterlinearPage> pages, IReadOnlyList<BinderTab> tabs, int active, int page, List<PrintedPage> places)
+    {
+        var name = BibleCanon.Books[chapter.Text.Book].Chapter(chapter.Text.Chapter);
+        for (var i = 0; i < pages.Count; i++)
+        {
+            if (i > 0)
+            {
+                layout.NewPage();
+            }
+
+            layout.Footer = PageFurniture.Folio(pages.Count == 1 ? name : $"{name} · {Number(i + 1)} of {Number(pages.Count)}", Number(page + i));
+            PageFurniture.DrawHeader(layout, name);
+            PageFurniture.DrawBinder(layout, tabs, active, TabsTop(tabs), anchor: i == 0);
+            layout.Canvas.Save();
+            layout.Canvas.Scale(1 / layout.Sheet.Scale);
+            if (chapter.FirstLeft is { } left && pages[i].Opens.TryGetValue(left, out var top))
+            {
+                layout.Canvas.DrawNamedDestinationAnnotation(new SKPoint(0, top), FirstLeft);
+            }
+
+            pages[i].Draw(layout.Canvas);
+            layout.Canvas.Restore();
+            places.Add(new PrintedPage(page + i - 1, PenKind.Interlinear, "", pages[i].Lines) { Blocks = pages[i].Blocks });
+        }
+
+        return page + pages.Count - 1;
+    }
+
     /// <summary>The link name of one of the owner's own sections.</summary>
     public static string Place(OwnSection section) => $"foreword-own-{section.Key}"; // not copy: a link name
 
