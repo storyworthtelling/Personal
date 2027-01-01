@@ -86,6 +86,20 @@ public partial class SettingsStandardTests
         }
     }
 
+    /// <summary>A group's body is one view: a second beside it takes its place, with no error, and the first row is never seen.</summary>
+    [Fact]
+    public void EveryMauiSettingsGroupHoldsOneView()
+    {
+        var found = Ui()
+            .Where(file => file.EndsWith(".xaml", StringComparison.Ordinal))
+            .SelectMany(file => System.Xml.Linq.XDocument.Load(file).Descendants()
+                .Where(element => element.Name.LocalName == "SettingsGroup"
+                    && element.Elements().Count(child => !child.Name.LocalName.Contains('.', StringComparison.Ordinal)) != 1)
+                .Select(element => $"{Path.GetRelativePath(GuardScan.RepoRoot(), file)}: {element.Attribute("Title")?.Value}"))
+            .ToList();
+        Assert.True(found.Count == 0, "Put the group’s rows in one VerticalStackLayout: " + string.Join(", ", found));
+    }
+
     [GeneratedRegex(@"<kit:SettingsGroup\b[^>]*\bTitle=""(?<title>[^""]+)""")]
     private static partial Regex MauiGroup();
 

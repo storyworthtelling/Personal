@@ -200,7 +200,7 @@ public static class CredentialStore
     }
 
     /// <summary>
-    /// The account that owns the household's shared vault, as last read from it. Whose phone this is
+    /// The account that owns the household's shared vault file, as Drive last said (<see cref="Foreword.Infrastructure.Install.HouseholdAccount"/>). Whose phone this is
     /// is inferred from it — the signed-in account is the account holder's when it matches, and their
     /// partner's when it does not — so nobody is asked.
     /// </summary>
