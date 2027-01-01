@@ -1,5 +1,8 @@
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Foreword.Domain.Prayer;
+using Foreword.Domain.Reading;
+using Foreword.Infrastructure.Reading;
 using Xunit;
 
 namespace Foreword.Tests.Guard;
@@ -242,6 +245,24 @@ public class PrayerIsolationTests
 
         Assert.Equal(allowed.Order(), handling.Select(file => Path.GetFileName(file)!).Order());
         Assert.DoesNotContain(handling, file => Regex.IsMatch(File.ReadAllText(file), @"\b(ClaudeMessagesClient|IGoogleCalendarClient|ITaskStore|IVoiceProfile\w*)\b"));
+    }
+
+    /// <summary>
+    /// The one thing the pen writes on the reading pages that Claude does read is the owner's translation (owner's ruling), and
+    /// it is handed pictures of those lines alone. What draws them can be given a verse's translation and nothing else, and
+    /// what sends them never holds a stroke, a note or a page.
+    /// </summary>
+    [Fact]
+    public void OnlyTheTranslationsOwnLinesAreEverReadToText()
+    {
+        var drawn = typeof(TranslationPictures).GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly);
+        Assert.Equal([typeof(VerseTranslation)], drawn.SelectMany(method => method.GetParameters()).Select(parameter => parameter.ParameterType));
+
+        foreach (var file in new[] { "ClaudeTranslationReader.cs", "TranslationTyping.cs", "TranslationPictures.cs" })
+        {
+            var source = File.ReadAllText(Path.Combine(Root(), "Foreword.Infrastructure/Reading", file));
+            Assert.DoesNotMatch(@"\b(PenNote|PenPage|PenMorning|IPenNotes|PrayerText|RemarkableDoc|PdfBytes)\b", source);
+        }
     }
 
     private sealed class PermittedReader : IPrayerReader

@@ -79,6 +79,9 @@ internal static class InterlinearPages
         return Math.Min(most, Math.Max(verse.Lines, reached + 1));
     }
 
+    internal static List<InkLine> InkOf(IEnumerable<PenStroke> strokes) => [.. strokes.Select(stroke => new InkLine(
+        [.. stroke.Points.Select(point => new SKPoint(point.X, point.Y))], stroke.Width, new SKColor(stroke.Color).WithAlpha(byte.MaxValue), stroke.IsHighlighter))];
+
     private sealed class Setter(InterlinearChapter chapter, ILookup<WordPlace, PenNote> marks)
     {
         private readonly ScriptLettering hebrew = ScriptLettering.Hebrew(HebrewSize);
@@ -252,8 +255,7 @@ internal static class InterlinearPages
         // As it was written, where it was.
         private void Ink(IEnumerable<PenStroke> strokes, float left, float top)
         {
-            var ink = strokes.Select(stroke => new InkLine([.. stroke.Points.Select(point => new SKPoint(point.X, point.Y))], stroke.Width,
-                new SKColor(stroke.Color).WithAlpha(byte.MaxValue), stroke.IsHighlighter)).ToList();
+            var ink = InkOf(strokes);
             drawn.Add(canvas => ink.ForEach(line => BookDocument.Draw(canvas, line, left, top, 1)));
         }
 

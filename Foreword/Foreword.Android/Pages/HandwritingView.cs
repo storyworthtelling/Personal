@@ -10,7 +10,7 @@ internal sealed class HandwritingView : GraphicsView
     private const float Largest = 2f;
     private const float Room = 230;
 
-    public HandwritingView(IReadOnlyList<PenStroke> strokes)
+    public HandwritingView(IReadOnlyList<PenStroke> strokes, string about = "Handwritten note")
     {
         var points = strokes.SelectMany(stroke => stroke.Points).ToList();
         var edge = strokes.Max(stroke => stroke.Width) / 2 + 1;
@@ -21,7 +21,7 @@ internal sealed class HandwritingView : GraphicsView
         HorizontalOptions = LayoutOptions.Start;
         Margin = new Thickness(0, DesignTokens.Space.X1);
         InputTransparent = true;
-        SemanticProperties.SetDescription(this, "Handwritten note");
+        SemanticProperties.SetDescription(this, about);
         Drawable = new Pen(strokes, left, top, scale);
     }
 

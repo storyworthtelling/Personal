@@ -17,4 +17,8 @@ public interface ITranslations
 
     /// <summary>Adds a page's ink to the rest, once however often it is read. Throws unless it is known to be in Drive.</summary>
     Task KeepAsync(IReadOnlyList<VerseInk> ink, CancellationToken cancellationToken);
+
+    /// <summary>Changes what is said of a book's verses, never their ink. Throws unless it is known to be in Drive.</summary>
+    /// <param name="change">Given each verse; gives back the same one where nothing changes. Can be asked more than once.</param>
+    Task ChangeAsync(int book, Func<VerseTranslation, VerseTranslation> change, CancellationToken cancellationToken);
 }

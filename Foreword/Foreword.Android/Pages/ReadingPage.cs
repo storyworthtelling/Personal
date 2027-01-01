@@ -28,19 +28,26 @@ public sealed class ReadingPage : BinderPage
     private readonly IPenNotes pen = IPlatformApplication.Current!.Services.GetRequiredService<IPenNotes>();
     private readonly Label notes = Words("", "CardRowDescription");
     private readonly Label lists = Words("", "CardRowDescription");
+    private readonly Label translated = Words("", "CardRowDescription");
+    private readonly VerticalStackLayout yours = new();
+    private readonly Grid written;
+    private readonly Grid kept;
+    private readonly Grid translation;
 
     public ReadingPage()
     {
-        var kept = Row("Prayer lists", "", Act("Open", "QuietButton", OpenListsAsync));
+        kept = Row("Prayer lists", "", Act("Open", "QuietButton", OpenListsAsync));
         ((VerticalStackLayout)kept.Children[0]).Add(lists);
-        var written = Row("Your notes", "", Act("Open", "QuietButton", async () => await Navigation.PushAsync(new PenNotesPage())));
+        written = Row("Your notes", "", Act("Open", "QuietButton", async () => await Navigation.PushAsync(new PenNotesPage())));
         ((VerticalStackLayout)written.Children[0]).Add(notes);
+        translation = Row("My translation", "", Act("Open", "QuietButton", OpenTranslationAsync));
+        ((VerticalStackLayout)translation.Children[0]).Add(translated);
         Content = new ScrollView
         {
             Content = new VerticalStackLayout
             {
                 Padding = PaperResources.Token<Thickness>("ScreenPadding"),
-                Children = { status, place, tomorrow, then, Words("Kept", "GroupLabel"), Card(written, kept) },
+                Children = { status, place, tomorrow, then, yours },
             },
         };
         Wrap(ForewordArea.Today, "Reading");
@@ -56,15 +63,43 @@ public sealed class ReadingPage : BinderPage
     private void ShowBar()
     {
         var here = own.State.Place;
+        ShowYours();
+        if (here is not null && own.State.Translating)
+        {
+            // The commentaries beside a translation have no days to be moved between.
+            SetBar(Act("My place", "SecondaryButton", async () => await Navigation.PushAsync(new ReadingPlacePage(Moved))), Act("My translation", "", OpenTranslationAsync));
+            return;
+        }
+
         var change = Act(here is null ? "Choose a place" : "Change place", "", async () => await Navigation.PushAsync(new ReadingPlacePage(Moved)));
-        // The commentaries beside a translation have no days to be moved between.
-        if (here is null || own.State.Translating)
+        if (here is null)
         {
             SetBar(change);
             return;
         }
 
         SetBar(Act("Commentaries", "SecondaryButton", async () => await Navigation.PushAsync(new CommentariesPage(here))), change);
+    }
+
+    // The translation is first among what is the owner's, once there is one to make.
+    private void ShowYours()
+    {
+        foreach (var row in new[] { translation, written, kept })
+        {
+            (row.Parent as Layout)?.Remove(row);
+        }
+
+        yours.Clear();
+        yours.Add(Words(own.State.Translating ? "Yours" : "Kept", "GroupLabel"));
+        yours.Add(Card(own.State.Translating ? [translation, written, kept] : [written, kept]));
+    }
+
+    private async Task OpenTranslationAsync()
+    {
+        if (own.State.Place is { } here)
+        {
+            await Navigation.PushAsync(new TranslationPage(here));
+        }
     }
 
     private void Moved(OwnReadingState before) => OfferUndo("Changed your place", () =>
@@ -94,6 +129,7 @@ public sealed class ReadingPage : BinderPage
             if (state is { Reading: { } chapter, Translating: true })
             {
                 place.Add(Card(Row(chapter.Name, "Opening your translation…")));
+                translated.Text = "";
                 var text = await own.ChapterAsync(chapter, CancellationToken.None) ?? throw new InvalidOperationException("There is no text to read.");
                 if (own.State.Reading != chapter)
                 {
@@ -102,6 +138,7 @@ public sealed class ReadingPage : BinderPage
 
                 place.Clear();
                 place.Add(Card(Place(chapter.Name, text)));
+                translated.Text = text.Unread ? "" : TranslationWords.Place(text);
                 rows.Add(Row(chapter.Name, TranslationWords.Tomorrow(text)));
                 if (TranslationWords.Names(await own.BesideAsync(chapter, CancellationToken.None)) is { Length: > 0 } names)
                 {

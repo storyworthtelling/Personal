@@ -94,6 +94,11 @@ internal static class Morning
 
         var outcome = await new MorningRun(() => CredentialStore.DeliveredToday, value => CredentialStore.DeliveredToday = value)
             .Deliver(today, steps);
+        if (google)
+        {
+            await TranslationWatch.RunAsync(services, CancellationToken.None);
+        }
+
         CredentialStore.LastDeliveryOutcome = outcome.Summary();
         CredentialStore.LastDeliveryAtUtc = DateTime.UtcNow;
         return outcome;

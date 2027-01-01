@@ -18,6 +18,12 @@ public sealed record VerseTranslation(int Chapter, int Verse, IReadOnlyList<Vers
 {
     public const string Withheld = "[a translation, withheld]"; // not copy: what a log would say
 
+    /// <summary>What it says as text, once it has been read or typed.</summary>
+    public TypedVerse? Typed { get; init; }
+
+    /// <summary>Nothing was written on it since its text was made.</summary>
+    public bool IsRead => Typed is { } typed && typed.Strokes >= Strokes.Count();
+
     public IEnumerable<PenStroke> Strokes => Days.SelectMany(day => day.Strokes);
 
     public bool IsDone => !NotFinished && Days.Any(day => day.Strokes.Count > 0);
