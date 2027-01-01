@@ -143,11 +143,8 @@ public class ScoreActivity : Activity
                 $"{StreamingService.Current.Name} didn’t start.",
                 $"Score couldn’t reach {StreamingService.Current.Name} to play that. Check you’re online and that it’s set up in Settings, then try again.",
                 DogEar.Hues.Problem));
-        playback.StreamFailed += failure =>
-        {
-            var (title, body) = StreamFailures.Notice(failure, StreamingService.Current.Name);
-            DogEar.SetNotice(this, pageOverlay, StreamNoticeKey, new DogEar.Notice(title, body, DogEar.Hues.Problem));
-        };
+        playback.StreamFailed += SayStreamFailed;
+        StreamSessionPlayer.SteppedOver += SayStreamFailed;
         StreamSessionPlayer.PreviewPlayed += SayPreview;
         StreamingService.Changed += ChangeStream;
         playback.Connect();
@@ -355,9 +352,16 @@ public class ScoreActivity : Activity
         }
 
         StreamSessionPlayer.PreviewPlayed -= SayPreview;
+        StreamSessionPlayer.SteppedOver -= SayStreamFailed;
         StreamingService.Changed -= ChangeStream;
         playback.Release();
         base.OnDestroy();
+    }
+
+    private void SayStreamFailed(StreamFailure failure)
+    {
+        var (title, body) = StreamFailures.Notice(failure, StreamingService.Current.Name);
+        DogEar.SetNotice(this, pageOverlay, StreamNoticeKey, new DogEar.Notice(title, body, DogEar.Hues.Problem));
     }
 
     // Settings switched the streaming service.

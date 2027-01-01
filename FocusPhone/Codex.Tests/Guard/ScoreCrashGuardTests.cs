@@ -76,7 +76,7 @@ public class ScoreCrashGuardTests
     {
         var source = Source("StreamSessionPlayer.cs");
 
-        Assert.Contains("Rehearse();", Body(source, "public StreamSessionPlayer("));
+        Assert.Contains("Rehearse();", Body(source, "internal StreamSessionPlayer("));
         Assert.Contains("GetState()", Body(source, "private void Rehearse()"));
     }
 
@@ -85,11 +85,18 @@ public class ScoreCrashGuardTests
     [Fact]
     public void WhatTheEngineTellsThePlayerIsHeardOnThePlayersOwnThread()
     {
-        var constructor = Body(Source("StreamSessionPlayer.cs"), "public StreamSessionPlayer(");
+        var constructor = Body(Source("StreamSessionPlayer.cs"), "internal StreamSessionPlayer(");
 
         foreach (var told in new[] { "TrackEnded", "StateChanged", "PlaybackError", "PlayingChanged" })
         {
             Assert.Matches($@"engine\.{told} \+= .*=> events\.Post\(", constructor);
+        }
+
+        // The mixed queue hears the service's player first and works the files' player from it, so it crosses over there too.
+        var mixed = File.ReadAllText(Path.Combine(RepoRoot(), "FocusPhone", "Codex.Domain", "Music", "MixedEngine.cs"));
+        foreach (var told in new[] { "TrackEnded", "StateChanged", "PlaybackError", "PlayingChanged", "Moved", "BroughtUp" })
+        {
+            Assert.Matches($@"stream\.{told} \+= .*=> here\(", mixed);
         }
     }
 
