@@ -58,14 +58,15 @@ public static class PlateLogLines
     public static string BurstKept(int kept, int dropped) =>
         string.Create(CultureInfo.InvariantCulture, $"BURST KEPT {kept}, {dropped} to go");
 
-    /// <summary>Pages of a book read off one photo: sizes, counts and time only, never a word of the book or its title.</summary>
-    /// <param name="letters">How tall the usual letter is, in dots.</param>
-    public static string BookPages(TakingWay way, int pages, int words, double letters, double crisp, bool numbered, TimeSpan took) =>
+    /// <summary>A page of a book read: counts only, never its words.</summary>
+    /// <param name="from">Where it came from, a word of Plate's own.</param>
+    public static string BookPage(string from, int words, double letters, double crisp, bool numbered, bool flattened, TimeSpan took) =>
         string.Create(CultureInfo.InvariantCulture,
-            $"BOOK {way}: {pages} pages, {words} words, letters {letters:0} dots, crisp {crisp:0.00}, {(numbered ? "numbered" : "no number")}, {took.TotalSeconds:0.0} s");
+            $"BOOK page from {from}: {words} words, letters {letters:0} dots, crisp {crisp:0.00}, {(numbered ? "numbered" : "no number")}, {(flattened ? "flattened" : "flat")}, {took.TotalSeconds:0.0} s");
 
-    /// <summary>A photo of a book that gave no pages.</summary>
-    public static string BookPagesFailed(TakingWay way, string why) => $"BOOK {way}: no pages ({why})";
+    /// <summary>A scan of a book that is on the phone and about to be read.</summary>
+    public static string BookScanHere(int pages, long bytes, TimeSpan took) =>
+        string.Create(CultureInfo.InvariantCulture, $"BOOK scan from Drive: {pages} pages, {bytes / 1024} KB, {took.TotalSeconds:0} s");
 
     /// <summary>What Claude settled of a scanned book: counts only.</summary>
     public static string BookSettled(string outcome, int doubts, int left, int requests, int read, int written, TimeSpan took) =>

@@ -83,7 +83,7 @@ public static partial class PageLabeller
     private static ReadPage WithoutScraps(ReadPage page)
     {
         var usual = LineReader.Median(page.Lines.Select(line => line.Size));
-        bool IsScrap(ReadLine line) => line.Words.All(word => word.Text.Count(char.IsLetterOrDigit) < 3)
+        bool IsScrap(ReadLine line) => line.Size < usual * 0.3 || line.Words.All(word => word.Text.Count(char.IsLetterOrDigit) < 3)
             && (line.Words.Average(word => word.Sure) < ScrapSure || (line.Size > usual * 1.6 && line.Text.Any(char.IsLower)));
         return page with { Lines = page.Lines.Where(line => !IsScrap(line)).ToList() };
     }
@@ -247,7 +247,7 @@ public static partial class PageLabeller
     private static List<LabelledLine> Roles(PageLayout layout, double body, double top, NoteRun notes, ref bool inContents)
     {
         var foot = NotesAtFoot(layout, body, notes);
-        var text = layout.Without(foot.Keys.Select(at => layout.Lines[at]).ToHashSet());
+        var text = layout.Without(foot.Select(note => layout.Lines[note.At]).ToHashSet());
         var lines = WithCapitals(text.Lines.Count >= EnoughLines ? text : text with { Leading = layout.Leading }, body).Lines;
         var labelled = new List<LabelledLine>();
         var heading = false;
@@ -278,7 +278,7 @@ public static partial class PageLabeller
             }
             labelled.Add(new LabelledLine(line, inContents ? LineRole.Contents : role));
         }
-        labelled.AddRange(foot.OrderBy(note => note.Key).Select(note => note.Value));
+        labelled.AddRange(foot.Select(note => note.Line));
         return labelled;
     }
 
@@ -330,38 +330,33 @@ public static partial class PageLabeller
 
     private static bool Unfinished(string text) => text.TrimEnd('”', '’', '"', '\'', ')') is not [.., '.' or '!' or '?' or ':' or ';' or ','];
 
-    // The small type at the foot of each column, cut into its notes. Small type with no mark that carries nothing on from
-    // the page before is a quotation or a caption, and stays in the text.
-    private static Dictionary<int, LabelledLine> NotesAtFoot(PageLayout layout, double body, NoteRun notes)
+    // The small type at the foot of each column, cut into its notes, in reading order. Small type with no mark that
+    // carries nothing on from the page before is a quotation or a caption, and stays in the text.
+    private static List<(int At, LabelledLine Line)> NotesAtFoot(PageLayout layout, double body, NoteRun notes)
     {
-        var found = new Dictionary<int, LabelledLine>();
+        var found = new List<(int At, LabelledLine Line)>();
         foreach (var column in layout.Lines.Select((line, i) => (Line: line, At: i)).GroupBy(item => item.Line.Column).OrderBy(group => group.Key))
         {
-            var lines = column.ToList();
-            var start = lines.Count;
-            // A short line's size can come out wrong, but it still stands as close under the last as small type does.
-            // On a page of nothing but notes no single line can be anything else.
-            var allSmall = lines.Count >= EnoughLines && lines.Count(item => item.Line.Line.Size < body * SmallType) > lines.Count * MostLines;
-            while (start > 0 && (allSmall || lines[start - 1].Line.Line.Size < body * SmallType
-                || (start > 1 && lines[start - 2].Line.Line.Size < body * SmallType && lines[start - 1].Line.Above < layout.Leading * TightLeading)))
-            {
-                start--;
-            }
-
-            var opened = lines.FindIndex(start, item => OpensNote(item.Line, notes.Last, body) is not null);
-            var carried = notes.Open || (opened > start && lines[start].Line.Above > layout.Leading * 1.3);
-            var from = opened < 0 ? (notes.Open ? start : lines.Count) : carried ? start : opened;
+            var lines = InRows(column);
+            var from = NotesFrom(lines.Select(item => item.Line).ToList(), layout.Leading, body, notes, out var unread);
+            var first = notes.Last;
             for (var i = from; i < lines.Count; i++)
             {
                 var (line, at) = lines[i];
-                if (OpensNote(line, notes.Last, body) is { } read)
+                if (i == from && unread)
+                {
+                    notes.Last = int.TryParse(notes.Last, out var number) ? $"{number + 1}" : "1";
+                    found.Add((at, new LabelledLine(line, LineRole.Note, $"{LineReader.Unread}")));
+                }
+                else if (OpensNote(line, notes.Last, body, i == from, beside: i > 0 && SameRow(lines[i - 1].Line, line)) is { } read
+                    && !(read.Mark == "1" && notes.Last != first && line.Line.Words[0].Lead.Length == 0))
                 {
                     notes.Last = read.Mark == $"{LineReader.Unread}" && int.TryParse(notes.Last, out var number) ? $"{number + 1}" : read.Mark;
-                    found[at] = new LabelledLine(line with { Line = read.Line }, LineRole.Note, read.Mark);
+                    found.Add((at, new LabelledLine(line with { Line = read.Line }, LineRole.Note, read.Mark)));
                 }
                 else
                 {
-                    found[at] = new LabelledLine(line, LineRole.Note);
+                    found.Add((at, new LabelledLine(line, LineRole.Note)));
                 }
                 notes.Open = Unfinished(line.Line.Text);
             }
@@ -373,10 +368,116 @@ public static partial class PageLabeller
         return found;
     }
 
-    // A note starts at the margin or a paragraph's step in: what starts halfway across lost its beginning. And in a line
-    // read larger than the text itself, a mark nobody could make out isn't one.
-    private static (string Mark, ReadLine Line)? OpensNote(PlacedLine line, string last, double body) =>
-        line.Indent < line.Line.Size * WidestStep && NoteMark.Read(line.Line, last) is { } read
+    // Two short notes may share a line, and come back as two: they are read from left to right.
+    private static List<(PlacedLine Line, int At)> InRows(IEnumerable<(PlacedLine Line, int At)> column)
+    {
+        var lines = column.ToList();
+        for (var i = 1; i < lines.Count; i++)
+        {
+            for (var j = i; j > 0 && SameRow(lines[j - 1].Line, lines[j].Line) && lines[j].Line.Line.Box.Left < lines[j - 1].Line.Line.Box.Left; j--)
+            {
+                (lines[j - 1], lines[j]) = (lines[j], lines[j - 1]);
+            }
+        }
+        return lines;
+    }
+
+    private static bool SameRow(PlacedLine one, PlacedLine other) =>
+        Math.Abs(one.Line.Foot - other.Line.Foot) < Math.Min(one.Line.Size, other.Line.Size) * 0.5
+        && (one.Line.Box.Right <= other.Line.Box.Left || other.Line.Box.Right <= one.Line.Box.Left);
+
+    /// <summary>
+    /// Where the notes at the foot of a column begin, or the line count when it has none. Type is never simply small: a page
+    /// held open falls away from the camera and its print shrinks line by line to the foot. Notes are where it drops at once.
+    /// </summary>
+    /// <param name="unread">Whether the first of them opens with a mark nobody could read.</param>
+    private static int NotesFrom(List<PlacedLine> lines, double leading, double body, NoteRun notes, out bool unread)
+    {
+        unread = false;
+        var start = lines.Count;
+        // A short line's size can come out wrong, but it still stands as close under the last as small type does.
+        // On a page of nothing but notes no single line can be anything else.
+        var allSmall = lines.Count >= EnoughLines && lines.Count(line => line.Line.Size < body * SmallType) > lines.Count * MostLines;
+        while (start > 0 && (allSmall || lines[start - 1].Line.Size < body * SmallType
+            || (start > 1 && lines[start - 2].Line.Size < body * SmallType && lines[start - 1].Above < leading * TightLeading)))
+        {
+            start--;
+        }
+        if (start == 0 && lines.Count > 0 && (notes.Open || OpensNote(lines[0], notes.Last, body, false, false) is { Mark: var mark } && mark.All(char.IsAsciiDigit)))
+        {
+            return 0;
+        }
+
+        var usual = 0.0;
+        for (; start < lines.Count; start++)
+        {
+            usual = SizeReaching(lines, start);
+            if (LineReader.Median(lines.Skip(start).Take(3).Select(line => line.Line.Size)) <= usual * Drop)
+            {
+                break;
+            }
+        }
+        // The last line of the text goes with the line it ends, however small the ones under it.
+        while (start + 1 < lines.Count && lines[start].Line.Size > usual * Drop && lines[start + 1].Line.Size <= usual * Drop && OpensNote(lines[start], notes.Last, body, false, false) is null)
+        {
+            start++;
+        }
+        if (start == lines.Count || notes.Open)
+        {
+            return start;
+        }
+        // Notes stand under text. The scattered names on a map, or a heading alone, aren't it.
+        if (start < FewestAbove || LineReader.Median(lines.Take(start).Select(line => (double)line.Line.Words.Count)) < WordsInText)
+        {
+            return lines.Count;
+        }
+
+        var opened = lines.FindIndex(start, line => OpensNote(line, notes.Last, body, true, lines.Exists(other => other != line && SameRow(other, line) && other.Line.Box.Left < line.Line.Box.Left)) is not null);
+        if (opened < 0 || LineReader.Median(lines.Skip(opened).Take(5).Select(line => line.Line.Size)) > usual * Drop)
+        {
+            return lines.Count;
+        }
+        // No page ends in a heading with its notes straight under it: what stands there is a passage in smaller type.
+        for (var i = Math.Max(0, start - 1); i < opened; i++)
+        {
+            if (RoleOf(lines[i], lines[i + 1], i > 0 ? lines[i - 1] : null, leading, body, false) is LineRole.Section or LineRole.Chapter)
+            {
+                return lines.Count;
+            }
+        }
+        if (opened == start)
+        {
+            return opened;
+        }
+        // A note before the first one with a mark to read.
+        var before = int.TryParse(notes.Last, out var number) ? number : 0;
+        unread = SameRow(lines[start], lines[opened]) || (int.TryParse(OpensNote(lines[opened], notes.Last, body, true, true)?.Mark, out var next) && next == before + 2);
+        return unread || lines[start].Above > leading * 1.3 ? start : opened;
+    }
+
+    // What a line here would measure if the type went on as the lines above it do. One misread line among them counts for
+    // nothing.
+    private static double SizeReaching(List<PlacedLine> lines, int at)
+    {
+        var above = lines.Take(at).TakeLast(LinesAbove).Select((line, i) => (At: (double)i, line.Line.Size)).ToList();
+        if (above.Count == 0)
+        {
+            return 0;
+        }
+        var slopes = from one in above from other in above where other.At > one.At select (other.Size - one.Size) / (other.At - one.At);
+        var slope = above.Count < 4 ? 0 : Math.Min(0, LineReader.Median(slopes));
+        return LineReader.Median(above.Select(line => line.Size - slope * line.At)) + slope * above.Count;
+    }
+
+    private const int LinesAbove = 8;
+    private const int FewestAbove = 2;
+    private const int WordsInText = 4;
+    private const double Drop = 0.9;
+
+    // A note starts at the margin or a paragraph's step in: what starts halfway across lost its beginning, unless another
+    // note stands before it. And in a line read larger than the text itself, a mark nobody could make out isn't one.
+    private static (string Mark, ReadLine Line)? OpensNote(PlacedLine line, string last, double body, bool first, bool beside) =>
+        (beside || line.Indent < line.Line.Size * WidestStep) && NoteMark.Read(line.Line, last, first) is { } read
         && (line.Line.Size <= body || read.Mark != $"{LineReader.Unread}") ? read : null;
 
     [GeneratedRegex(@"^\s*[-–—]?\s*[ivxlc]{1,7}\s*[-–—]?\s*$")]

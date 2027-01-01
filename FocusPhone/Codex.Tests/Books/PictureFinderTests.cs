@@ -44,6 +44,28 @@ public sealed class PictureFinderTests
     }
 
     [Fact]
+    public void AThumbOverTheEdgeIsNotAPicture() =>
+        Assert.Empty(PictureFinder.Find(new ReadPage(Width, Height, []), Paper((300, 1350, 620, 1500, 120))));
+
+    [Fact]
+    public void AMapDrawnInLinesIsAPicture()
+    {
+        var box = Assert.Single(PictureFinder.Find(new ReadPage(Width, Height, []),
+            Paper((200, 300, 800, 305, 20), (200, 695, 800, 700, 20), (200, 300, 205, 700, 20), (795, 300, 800, 700, 20), (200, 480, 800, 485, 20))));
+
+        Assert.InRange(box.Height, 390, 430);
+    }
+
+    [Fact]
+    public void AMapInPiecesIsOnePicture()
+    {
+        var page = PictureFinder.With(new ReadPage(Width, Height, [Line("SEA", 400, 720)]), Paper((200, 300, 800, 600, 120), (200, 800, 800, 1100, 120)));
+
+        Assert.InRange(Assert.Single(page.Pictures).Height, 780, 820);
+        Assert.Empty(page.Lines);
+    }
+
+    [Fact]
     public void ThePageItselfHasNone() => Assert.Empty(PictureFinder.Find(new ReadPage(Width, Height, []), Paper()));
 
     [Fact]

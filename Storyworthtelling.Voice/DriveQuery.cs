@@ -22,6 +22,9 @@ public static class DriveQuery
     /// <summary>The name clause alone, for joining onto a query that already leaves the trash out.</summary>
     public static string NameIs(string name) => $"name={Literal(name)}";
 
+    /// <summary>Files with a word of their name starting with this.</summary>
+    public static string NameContains(string words) => $"name contains {Literal(words)}";
+
     /// <summary>Direct children of a folder, not in the trash.</summary>
     public static string InFolder(string folderId) => $"{ParentIs(folderId)} and trashed=false";
 

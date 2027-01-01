@@ -18,10 +18,8 @@ internal sealed class BookStore
 
     private const string BookFile = "book.json";
     private const string MakingFile = "making.json";
-    private const string ShotEnding = ".shot.jpg";
     private const string Preferences = "books";
-    private const string WayKey = "way";
-    private const string OverKey = "over";
+    private const string ScanningKey = "scanning";
 
     private readonly Lock gate = new();
     private readonly Dictionary<string, BookMaking> makings = [];
@@ -29,18 +27,19 @@ internal sealed class BookStore
 
     private static ISharedPreferences Prefs => Application.Context.GetSharedPreferences(Preferences, FileCreationMode.Private)!;
 
-    /// <summary>How the owner last took pages.</summary>
-    public static TakingWay Way
+    /// <summary>
+    /// The book the scanner is open for, and what for. Written down, because Android may close Plate while the scanner is in front.
+    /// </summary>
+    public static (string Book, string? Over, string? Before)? Scanning
     {
-        get => Enum.TryParse<TakingWay>(Prefs.GetString(WayKey, null), out var way) ? way : TakingWay.HandsFree;
-        set => Prefs.Edit()!.PutString(WayKey, value.ToString())!.Apply();
-    }
-
-    /// <summary>Whether the last page came out only once it was turned over, so the next is tried that way first.</summary>
-    public static bool Over
-    {
-        get => Prefs.GetBoolean(OverKey, false);
-        set => Prefs.Edit()!.PutBoolean(OverKey, value)!.Apply();
+        get => Prefs.GetString(ScanningKey, null)?.Split('|') is [var book, var over, var before]
+            ? (book, over.Length > 0 ? over : null, before.Length > 0 ? before : null) : null;
+        set
+        {
+            var edit = Prefs.Edit()!;
+            _ = value is { } scan ? edit.PutString(ScanningKey, $"{scan.Book}|{scan.Over}|{scan.Before}") : edit.Remove(ScanningKey);
+            edit.Commit();
+        }
     }
 
     private static string Root => Path.Combine(Application.Context.FilesDir!.AbsolutePath, "books");
@@ -229,17 +228,16 @@ internal sealed class BookStore
 
     public static string Cover(string id) => PathOf(id, "cover.jpg");
 
-    public static string TitlePage(string id) => PathOf(id, "title.jpg");
+    /// <summary>A scanned page that waits to be read.</summary>
+    public static string Waiting(string id, PageScan scan) => PathOf(id, scan.FileName);
 
-    /// <summary>A new photo's file, named for when and how it was taken, so photos are read in order even after a restart.</summary>
-    public static string NewShot(string id, DateTime now, TakingWay way) =>
-        PathOf(id, $"{now:yyyyMMddHHmmssfff}.{way}{ShotEnding}");
-
-    /// <summary>The photos taken and not read yet, oldest first.</summary>
-    public static IReadOnlyList<(string File, TakingWay Way)> Shots(string id) => Directory.Exists(Folder(id))
-        ? [.. Directory.GetFiles(Folder(id), "*" + ShotEnding).Order(StringComparer.Ordinal)
-            .Select(file => (file, Enum.TryParse<TakingWay>(Path.GetFileName(file).Split('.')[1], out var way) ? way : TakingWay.TwoPages))]
+    /// <summary>The scanned pages not read yet, in order.</summary>
+    public static IReadOnlyList<PageScan> Waiting(string id) => Directory.Exists(Folder(id))
+        ? [.. Directory.GetFiles(Folder(id), "*" + PageScan.Ending).Select(file => Path.GetFileName(file)).Order(StringComparer.Ordinal).Select(PageScan.Read)]
         : [];
+
+    /// <summary>The finished scan a book is being read from, until every page of it has been.</summary>
+    public static string Pdf(string id) => PathOf(id, "scan.pdf");
 
     public static void WriteJpeg(Bitmap picture, string file, int quality)
     {

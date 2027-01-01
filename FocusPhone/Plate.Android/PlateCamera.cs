@@ -6,7 +6,6 @@ using AndroidX.Camera.Lifecycle;
 using AndroidX.Camera.Video;
 using AndroidX.Camera.View;
 using AndroidX.Core.Content;
-using Codex.Domain.Books;
 using Codex.Domain.Plate;
 using Codex.Ui;
 
@@ -68,7 +67,7 @@ public sealed class PlateCamera(AppCompatActivity host)
 
         boundTo = into;
         var wanted = new CameraSetup(Lens, Ratio, Flash);
-        var step = preview is null || bookFrames is not null ? BindStep.Bind : CameraBinding.Decide(bound, wanted, IsRecording);
+        var step = preview is null ? BindStep.Bind : CameraBinding.Decide(bound, wanted, IsRecording);
         if (step != BindStep.Bind)
         {
             preview!.SurfaceProvider = into.SurfaceProvider;
@@ -108,113 +107,12 @@ public sealed class PlateCamera(AppCompatActivity host)
 
             provider.UnbindAll();
             provider.BindToLifecycle(host, SelectorFor(Lens), shown, capture, video);
-            bookFrames = null;
             preview = shown;
             bound = wanted;
             Capture = capture;
             Video = video;
             onReady?.Invoke();
         }), ContextCompat.GetMainExecutor(host));
-    }
-
-    /// <summary>
-    /// Binds the back camera for a book: a preview, the sharpest still it can take, and a small frame a few times a second
-    /// to find the pages in. A redraw only hands the live camera the new window.
-    /// </summary>
-    /// <param name="frame">Told each frame off the UI thread, turned as the screen shows it.</param>
-    public void BindBook(PreviewView into, Action<GreyPhoto> frame)
-    {
-        if (host.CheckSelfPermission(Android.Manifest.Permission.Camera) != Android.Content.PM.Permission.Granted || IsRecording)
-        {
-            return;
-        }
-
-        boundTo = into;
-        if (bookFrames is not null && preview is not null)
-        {
-            preview.SurfaceProvider = into.SurfaceProvider;
-            return;
-        }
-
-        var providerFuture = ProcessCameraProvider.GetInstance(host);
-        providerFuture.AddListener(new Java.Lang.Runnable(() =>
-        {
-            provider = providerFuture.Get() as ProcessCameraProvider;
-            if (provider is null || boundTo is null)
-            {
-                return;
-            }
-
-            // The whole sensor in every one of them, so what is found in the small frame lies where the preview shows it.
-            var whole = new ResolutionSelector.Builder().SetAspectRatioStrategy(AspectRatioStrategy.Ratio43FallbackAutoStrategy!).Build();
-            var shown = new Preview.Builder().SetResolutionSelector(whole).Build()!;
-            shown.SurfaceProvider = boundTo.SurfaceProvider;
-            var capture = new ImageCapture.Builder().SetResolutionSelector(whole)
-                .SetCaptureMode(ImageCapture.CaptureModeMaximizeQuality).Build()!;
-            var frames = new ImageAnalysis.Builder()
-                .SetResolutionSelector(whole)
-                .SetBackpressureStrategy(ImageAnalysis.StrategyKeepOnlyLatest).Build()!;
-            lookers ??= Java.Util.Concurrent.Executors.NewSingleThreadExecutor()!;
-            frames.SetAnalyzer(lookers, new FrameLooker(frame));
-
-            provider.UnbindAll();
-            provider.BindToLifecycle(host, CameraSelector.DefaultBackCamera!, shown, capture, frames);
-            preview = shown;
-            bookFrames = frames;
-            bound = null;
-            Capture = capture;
-            Video = null;
-        }), ContextCompat.GetMainExecutor(host));
-    }
-
-    private ImageAnalysis? bookFrames;
-    private Java.Util.Concurrent.IExecutorService? lookers;
-
-    private sealed class FrameLooker(Action<GreyPhoto> frame) : Java.Lang.Object, ImageAnalysis.IAnalyzer
-    {
-        // About five looks a second: enough to see a page turn, and gentle on a phone that stands there for an hour.
-        private static readonly TimeSpan Between = TimeSpan.FromMilliseconds(180);
-        private const int LongSide = 440;
-
-        private readonly System.Diagnostics.Stopwatch since = System.Diagnostics.Stopwatch.StartNew();
-        private bool first = true;
-
-        public void Analyze(IImageProxy? image)
-        {
-            if (image is null)
-            {
-                return;
-            }
-
-            try
-            {
-                if (!first && since.Elapsed < Between)
-                {
-                    return;
-                }
-                first = false;
-                since.Restart();
-                var plane = image.GetPlanes()![0];
-                var light = new byte[plane.Buffer!.Remaining()];
-                plane.Buffer.Get(light);
-                // The last row carries no padding, so it is made up here rather than read past the end.
-                var needed = plane.RowStride * image.Height;
-                if (light.Length < needed)
-                {
-                    Array.Resize(ref light, needed);
-                }
-                frame(GreyPhoto.FromFrame(light, image.Width, image.Height, plane.RowStride,
-                    Math.Max(1, Math.Max(image.Width, image.Height) / LongSide), image.ImageInfo!.RotationDegrees));
-            }
-            catch (Exception e)
-            {
-                HeadLog.Quiet("Plate", "A frame of a book couldn’t be looked at", e);
-            }
-            finally
-            {
-                image.Close();
-            }
-        }
     }
 
     /// <summary>Re-binds with a new lens, ratio or flash. A no-op when nothing is bound, or while a recording runs.</summary>
@@ -248,8 +146,6 @@ public sealed class PlateCamera(AppCompatActivity host)
     {
         Recording?.Stop();
         Recording = null;
-        bookFrames?.ClearAnalyzer();
-        bookFrames = null;
         provider?.UnbindAll();
         preview = null;
         bound = null;

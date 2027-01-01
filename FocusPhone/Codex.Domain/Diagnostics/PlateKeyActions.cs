@@ -22,7 +22,7 @@ public static class PlateKeyActions
     /// <summary>Faces: recognising the people in a photo.</summary>
     public const string Recognise = "plate.recognise";  // not copy: a stage, id or wire word
 
-    /// <summary>Scan a book: Take, answered once the pages are read and kept.</summary>
+    /// <summary>Scan a book: opening the scanner, answered once it is up.</summary>
     public const string BookPage = "plate.book-page";
 
     /// <summary>Scan a book: Make the book, answered once it has reached Drive or has pages for the owner to check.</summary>

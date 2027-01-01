@@ -5,7 +5,7 @@ namespace Codex.Domain.Books;
 /// <summary>A held book and its pages' readings, written down. What doesn't read back is null, never a guess.</summary>
 public static class HeldBookCodec
 {
-    private sealed record StoredBook(string Id, DateTime StartedAt, BookCard Card, List<HeldPage> Pages, string? Retaking);
+    private sealed record StoredBook(string Id, DateTime StartedAt, BookCard Card, List<HeldPage> Pages, DriveScan? Scan = null);
 
     // One word to a row, since a study Bible has a million of them.
     private sealed record StoredPage(double Width, double Height, List<StoredLine> Lines, List<double[]>? Pictures, List<double[]>? Rules = null);
@@ -13,12 +13,12 @@ public static class HeldBookCodec
     private sealed record StoredLine(double Size, double Foot, double Capital, bool Guessed, List<string[]> Words, List<double[]> Boxes);
 
     public static string Write(HeldBook book) =>
-        JsonSerializer.Serialize(new StoredBook(book.Id, book.StartedAt, book.Card, [.. book.Pages], book.Retaking));
+        JsonSerializer.Serialize(new StoredBook(book.Id, book.StartedAt, book.Card, [.. book.Pages], book.Scan));
 
     public static HeldBook? Read(string? text) =>
         Parse<StoredBook>(text) is { Id.Length: > 0, Card: { Title: not null, Author: not null, Genre: not null, Series: not null }, Pages: { } pages } stored
         && pages.All(page => page is { Id.Length: > 0, Numbers: not null })
-            ? new HeldBook(stored.Id, stored.StartedAt, stored.Card, pages, stored.Retaking)
+            ? new HeldBook(stored.Id, stored.StartedAt, stored.Card, pages, stored.Scan is { File: not null, Name: not null } ? stored.Scan : null)
             : null;
 
     public static string WritePage(ReadPage page) => JsonSerializer.Serialize(new StoredPage(page.Width, page.Height,

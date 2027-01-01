@@ -22,6 +22,8 @@ public static class LineReader
     // A quotation mark hangs as high as a raised figure and is about a third of a letter tall; a figure is half or more.
     private const double RaisedAtLeast = 0.42;
     private const int Neighbors = 12;
+    private const double Beside = 0.7;
+    private const int EnoughTall = 3;
 
     /// <summary>The line these words make, or null when nothing in it can be read.</summary>
     /// <param name="photo">The page itself, which settles what is raised; without it the letters' own boxes do.</param>
@@ -58,15 +60,16 @@ public static class LineReader
     public static double SizeOf(IReadOnlyList<ReadSymbol> symbols)
     {
         var tall = symbols.Where(symbol => TallLetters.Contains(symbol.Text[0])).Select(symbol => symbol.Box.Height).ToList();
-        if (tall.Count > 0)
+        var low = symbols.Where(symbol => LowLetters.Contains(symbol.Text[0])).Select(symbol => symbol.Box.Height / LowToTall).ToList();
+        // One tall letter among many low ones may be a speck of the next column, or misread.
+        if (tall.Count >= EnoughTall || (tall.Count > 0 && low.Count <= tall.Count * 2))
         {
             return Median(tall);
         }
-        var low = symbols.Where(symbol => LowLetters.Contains(symbol.Text[0])).Select(symbol => symbol.Box.Height / LowToTall).ToList();
-        return low.Count > 0 ? Median(low) : symbols.Max(symbol => symbol.Box.Height);
+        return tall.Count + low.Count > 0 ? Median(tall.Concat(low)) : symbols.Max(symbol => symbol.Box.Height);
     }
 
-    internal static double Median(IEnumerable<double> values)
+    public static double Median(IEnumerable<double> values)
     {
         var sorted = values.Order().ToList();
         return sorted.Count == 0 ? 0 : sorted[sorted.Count / 2];
@@ -79,12 +82,23 @@ public static class LineReader
     // Where the letters around this one stand. Taken from its neighbors, because a page in an open book curves.
     private static double FootAt(List<ReadSymbol> all, int at, double size, int neighbors = Neighbors)
     {
-        var from = Math.Max(0, at - neighbors);
-        var near = all.Skip(from).Take(neighbors * 2 + 1)
-            .Where(symbol => TallLetters.Contains(symbol.Text[0]) || LowLetters.Contains(symbol.Text[0]))
-            .Where(symbol => symbol.Box.Height > size * LowToTall * 0.85)
-            .Select(symbol => symbol.Box.Bottom).ToList();
-        return near.Count > 0 ? Median(near) : all.Max(symbol => symbol.Box.Bottom);
+        // A string of references can go on for a long way with no letter in it.
+        for (; ; neighbors *= 2)
+        {
+            var from = Math.Max(0, at - neighbors);
+            var near = all.Skip(from).Take(at + neighbors + 1 - from)
+                .Where(symbol => TallLetters.Contains(symbol.Text[0]) || LowLetters.Contains(symbol.Text[0]))
+                .Where(symbol => symbol.Box.Height > size * LowToTall * 0.85)
+                .Select(symbol => symbol.Box.Bottom).ToList();
+            if (near.Count > 0)
+            {
+                return Median(near);
+            }
+            if (neighbors >= all.Count)
+            {
+                return all.Max(symbol => symbol.Box.Bottom);
+            }
+        }
     }
 
     private static bool IsRaised(ReadSymbol symbol, double foot, double size) =>
@@ -125,9 +139,10 @@ public static class LineReader
                 continue;
             }
 
-            if (i == 0 || held.Take(i).All(word => !word.Any(symbol => Stands(symbol, start))))
+            // A line read across a bend can have a word that stands on the line at its end and hangs over it at its start.
+            var first = held[i].FindIndex(symbol => Stands(symbol, start));
+            if (first >= 0 && held.Take(i).All(word => !word.Any(symbol => Stands(symbol, start))))
             {
-                var first = held[i].FindIndex(symbol => Stands(symbol, start));
                 var ahead = RaisedInk.Look(photo, Math.Min(held[0][0].Box.Left, held[i][first].Box.Left - size) - size * 0.6, held[i][first].Box.Left, start, size)
                     .Reading(held[i].Take(first), start - size * QuoteHangs);
                 if (ahead.Marks.Count > 0)
@@ -149,7 +164,9 @@ public static class LineReader
                 .Reading(next > 0 ? held[i + 1].Take(next) : [], foot - size * QuoteHangs);
             var opens = words[i].Lead.Length > 0 ? held[i].FindIndex(symbol => Stands(symbol, start)) : 0;
             var stem = string.Concat(held[i].Take(last + 1).Skip(opens).Select(symbol => symbol.Text));
-            var stops = string.Concat(tail.Where(symbol => symbol.Text[0] switch
+            // The reader can see a figure as a sign and then again as another.
+            bool IsTheMark(ReadSymbol symbol) => symbol.Box.Width < size * 0.1 && ink.Marks.Any(mark => symbol.Box.Middle >= mark.Left - 1 && symbol.Box.Middle <= mark.Right + 1);
+            var stops = string.Concat(tail.Where(symbol => !IsTheMark(symbol)).Where(symbol => symbol.Text[0] switch
             {
                 '.' or ',' or ';' or ':' or ')' or ']' or '-' or '—' or '–' or '…' or '\u00AD' => true,
                 '!' or '?' => ink.Stopped,
@@ -158,13 +175,16 @@ public static class LineReader
             }).Select(symbol => symbol.Text));
 
             // A verse number stands against the word it opens, a note's number against the word it follows.
-            var follows = ink.Marks.Where(mark => next < 0 || mark.Left - end < right - mark.Right).ToList();
+            // What hangs far out past a line's end belongs to the column beside it.
+            double Reaches(Box mark) => tail.Where(symbol => symbol.Box.Middle < mark.Left).Select(symbol => symbol.Box.Right).Append(end).Max();
+            var beside = ink.Marks.Where(mark => mark.Left - Reaches(mark) < size * Beside || (next >= 0 && right - mark.Right < size * Beside)).ToList();
+            var follows = beside.Where(mark => next < 0 || mark.Left - end < right - mark.Right).ToList();
             words[i] = words[i] with { Text = stem + stops, Trail = follows.Count > 0 ? Figures(tail) : "" };
-            if (next >= 0 && ink.Marks.Count > follows.Count && words[i + 1].Lead.Length == 0)
+            if (next >= 0 && beside.Count > follows.Count && words[i + 1].Lead.Length == 0)
             {
                 words[i + 1] = words[i + 1] with { Lead = $"{Unread}" };
             }
-            else if (next >= 0 && ink.Marks.Count == follows.Count)
+            else if (next >= 0 && beside.Count == follows.Count)
             {
                 words[i + 1] = words[i + 1] with { Lead = "" };
             }

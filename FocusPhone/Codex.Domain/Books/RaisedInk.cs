@@ -172,6 +172,7 @@ internal static class RaisedInk
     private const double TallestMark = 0.85;
     private const double ShortestQuote = 0.15;
     private const double NarrowestMark = 0.12;
+    private const double Crack = 0.12;
 
     // Some faces cut a quotation mark nearly as tall as a raised figure, but it hangs from the top of the line and ends higher.
     private const double QuoteEnds = 0.52;
@@ -207,7 +208,7 @@ internal static class RaisedInk
 
         var blots = Blots(photo, x0, x1, y0, y1, ink).Where(box => box.Left > x0 && box.Right < x1).ToList();
         bool OverADot(Box box) => blots.Any(dot => dot.Top > box.Bottom && dot.Height < size * 0.3 && dot.Left < box.Right && dot.Right > box.Left);
-        var hanging = blots.Where(box => box.Bottom < foot - size * Clear && box.Width > size * 0.05).ToList();
+        var hanging = Mended(blots.Where(box => box.Bottom < foot - size * Clear), size * Crack).Where(box => box.Width > size * 0.05).ToList();
         bool IsMark(Box box) => box.Height >= size * ShortestMark && box.Height <= size * TallestMark && box.Width >= size * NarrowestMark
             && (box.Bottom > foot - size * QuoteEnds || box.Height > size * TallerThanAnyQuote);
         var tall = hanging.Where(IsMark).ToList();
@@ -215,6 +216,23 @@ internal static class RaisedInk
             Together(tall.Where(box => !OverADot(box)).OrderBy(box => box.Left), size * 0.3),
             hanging.Any(box => box.Height >= size * ShortestQuote && !IsMark(box)),
             blots.Any(box => box.Height > size * ShortestMark && OverADot(box)));
+    }
+
+    // A tiny figure's thinnest strokes can be lost, which leaves it in pieces one over the other.
+    private static List<Box> Mended(IEnumerable<Box> blots, double gap)
+    {
+        var whole = new List<Box>();
+        foreach (var blot in blots.OrderBy(box => box.Top))
+        {
+            var piece = blot;
+            while (whole.FindIndex(box => box.Left < piece.Right && box.Right > piece.Left && piece.Top - box.Bottom < gap && box.Top - piece.Bottom < gap) is >= 0 and var over)
+            {
+                piece = piece.With(whole[over]);
+                whole.RemoveAt(over);
+            }
+            whole.Add(piece);
+        }
+        return whole;
     }
 
     // 11 is one mark of two figures, not a mark for the word before and another for the word after.

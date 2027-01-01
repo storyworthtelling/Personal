@@ -5,6 +5,15 @@ namespace Codex.Tests.Books;
 
 public sealed class VerseMarksTests
 {
+    [Fact]
+    public void AFiveReadAsALetterBelongsToTheNumberBeforeIt()
+    {
+        ReadWord Word(string text, double left) => new(text, new Box(left, 0, left + text.Length * 10, 20));
+        var mark = Assert.Single(VerseMarks.Of(new ReadLine([Word("1S", 0), Word("Because", 35), Word("he", 130), Word("rang", 175)], 20, 20), 0));
+
+        Assert.Equal(("15", ""), (mark.Figures, mark.Rest));
+    }
+
     private static ReadLine Line(string text) => new(text.Split(' ').Select((word, i) => new ReadWord(word, new Box(i * 100, 0, i * 100 + 95, 20))).ToList(), 20, 20);
 
     [Theory]
@@ -68,6 +77,16 @@ public sealed class VerseRunTests
         var heads = marks.Select((_, i) => (BibleHead?)new BibleHead(Kings, i < 3 ? 2 : 20, i < 3 ? 4 : 30)).ToList();
 
         Assert.Equal([(2, 4), (2, 5), (2, 6), (20, 30), (20, 31), (20, 32)], VerseRun.Of(Kings, marks, heads).Select(found => (found.Chapter, found.Verse)));
+    }
+
+    [Fact]
+    public void VersesLostInTheMiddleOfAPageTakeNoneOfTheOthersWithThem()
+    {
+        // 14 to 17 are lost, but 13 was read as plainly as the rest.
+        var marks = new[] { "7", "8", "9", "10", "11", "12", "13", "18", "19", "20", "21", "22" }.Select((said, i) => new VerseMark(i, 0, said, "", said == "13" ? 0.9 : 1.5, said == "13" ? 0.3 : 0)).ToList();
+        var heads = marks.Select((_, i) => (BibleHead?)new BibleHead(Kings, 18, i < 5 ? 7 : 12)).ToList();
+
+        Assert.Equal("18:7 18:8 18:9 18:10 18:11 18:12 18:13 18:18 18:19 18:20 18:21 18:22", string.Join(' ', VerseRun.Of(Kings, marks, heads).Select(found => $"{found.Chapter}:{found.Verse}")));
     }
 
     [Fact]

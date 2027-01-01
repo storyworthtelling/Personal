@@ -13,7 +13,6 @@ using Codex.Domain.Plate;
 using Codex.Domain.Policy;
 using Storyworthtelling.Time;
 using Codex.Ui;
-using Google.MLKit.Vision.Documentscanner;
 using Storyworthtelling.Paper;
 using Xamarin.Google.MLKit.Vision.BarCode;
 using Xamarin.Google.MLKit.Vision.Barcode.Common;
@@ -35,6 +34,9 @@ namespace Plate;
 public sealed class ScanArea(PlateActivity host) : PlateArea(host)
 {
     public const int DocumentScanRequest = 1;
+
+    /// <summary>The same scanner, opened for a book.</summary>
+    public const int BookScanRequest = 2;
 
     // Google's scanner returns page rasters at roughly letter width; declaring them at 200
     // DPI puts a scanned page on paper at about the size it was scanned from, rather than
@@ -341,58 +343,25 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
         Invalidate();
     }
 
-    private void StartDocumentScan()
-    {
-        // JPEG only. Plate no longer takes the scanner's finished PDF: that PDF is capped at
-        // one run's worth of pages, and the owner wants to scan much more than that. The page
-        // rasters are asked for one run at a time and gathered in the tray until the document
-        // is whole; PdfVolumeComposer makes the PDF at the end.
-        var options = new GmsDocumentScannerOptions.Builder()
-            .SetGalleryImportAllowed(false)
-            .SetPageLimit(ScanTray.PagesPerScannerRun)
-            .SetResultFormats(GmsDocumentScannerOptions.ResultFormatJpeg)
-            .SetScannerMode(GmsDocumentScannerOptions.ScannerModeFull)
-            .Build();
-        var opening = TapWatch.Action(PlateKeyActions.Scan, TimeSpan.FromSeconds(15));
-        var scanner = GmsDocumentScanning.GetClient(options);
-        scanner.GetStartScanIntent(Host)
-            .AddOnSuccessListener(new IntentSenderListener(this, opening))
-            .AddOnFailureListener(new FailureListener(this, "The scanner isn’t available", opening));
-    }
+    private void StartDocumentScan() =>
+        PageScanner.Open(Host, DocumentScanRequest, TapWatch.Action(PlateKeyActions.Scan, TimeSpan.FromSeconds(15)), ShowStatus);
 
     public override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
+        if (requestCode == BookScanRequest)
+        {
+            Books.Scanned(PageScanner.Pages(resultCode, data));
+            return;
+        }
         if (requestCode != DocumentScanRequest || resultCode != Result.Ok)
         {
             return;
         }
 
-        var result = GmsDocumentScanningResult.FromActivityResultIntent(data);
-        var gathered = (Tray ?? ScanTray.For(ScanDestination.Drive)).Add(PageUris(result));
+        var gathered = (Tray ?? ScanTray.For(ScanDestination.Drive)).Add(PageScanner.Pages(resultCode, data));
         Tray = gathered;
         ShowStatus(gathered.Count == 1 ? "1 page held." : $"{gathered.Count} pages held.");
         Invalidate();
-    }
-
-    // ML Kit hands back a nullable list of nullable pages; a cancelled run is the ordinary
-    // way to see it. The tray takes null for "no pages" so this can stay a straight read.
-    private static IEnumerable<string>? PageUris(GmsDocumentScanningResult? result)
-    {
-        var pages = result?.Pages;
-        if (pages is null)
-        {
-            return null;
-        }
-
-        var uris = new List<string>();
-        foreach (var page in pages)
-        {
-            if (page?.ImageUri is not null)
-            {
-                uris.Add(page.ImageUri.ToString()!);
-            }
-        }
-        return uris;
     }
 
     private async void SaveScan()
@@ -725,12 +694,6 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
 
     public override void OnShown(bool showing)
     {
-        Books.OnShown(showing);
-        if (Books.IsOpen)
-        {
-            return;
-        }
-
         // Only the code face holds the camera, and only while it is the one on screen.
         if (!showing)
         {
@@ -744,7 +707,6 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
 
     public override void Pause()
     {
-        Books.OnShown(false);
         shell.Camera.Release();
     }
 
@@ -765,23 +727,6 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
         if (statusLine is not null)
         {
             statusLine.Visibility = ViewStates.Gone;
-        }
-    }
-
-    private sealed class IntentSenderListener(ScanArea area, KeyAction? opening = null)
-        : Java.Lang.Object, Android.Gms.Tasks.IOnSuccessListener
-    {
-        public void OnSuccess(Java.Lang.Object? result)
-        {
-            if (result is Android.Content.IntentSender sender)
-            {
-                area.Host.StartIntentSenderForResult(sender, DocumentScanRequest, null, 0, 0, 0);
-                opening?.Succeeded();
-            }
-            else
-            {
-                opening?.Failed("the scanner returned no intent");
-            }
         }
     }
 
@@ -838,12 +783,11 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
     }
 
     // §7 again: a failure is a sentence on the page, not a toast the owner cannot re-read.
-    private sealed class FailureListener(ScanArea area, string message, KeyAction? opening = null)
+    private sealed class FailureListener(ScanArea area, string message)
         : Java.Lang.Object, Android.Gms.Tasks.IOnFailureListener
     {
         public void OnFailure(Java.Lang.Exception e)
         {
-            opening?.Failed($"{e.GetType().Name}: {e.Message}");
             HeadLog.Warn("Plate", message, e);
             area.Host.RunOnUiThread(() => area.ShowStatus($"{message}: {Storyworthtelling.Diagnostics.PlainError.Describe(e)}"));
         }

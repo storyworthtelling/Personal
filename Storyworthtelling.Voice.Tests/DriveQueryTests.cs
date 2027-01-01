@@ -34,6 +34,10 @@ public class DriveQueryTests
     }
 
     [Fact]
+    public void NameContains_EscapesWhatWasTyped() =>
+        Assert.Equal("name contains 'Mara\\'s'", DriveQuery.NameContains("Mara's"));
+
+    [Fact]
     public void NameInFolder_CarriesBothAndEscapesTheName()
     {
         Assert.Equal(

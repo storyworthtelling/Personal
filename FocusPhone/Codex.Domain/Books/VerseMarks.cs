@@ -26,20 +26,26 @@ public static partial class VerseMarks
             {
                 yield return new VerseMark(at, i, raised.Groups[1].Value, word.Text, 1.5);
             }
-            else if (Joined().Match(word.Text) is { Success: true } joined)
+            // "1S" before a word is 15, not a 1 that opens the word S.
+            else if (!(next.Length > 0 && word.Text.Length > 1 && Alone().IsMatch(word.Text)) && Joined().Match(word.Text) is { Success: true } joined)
             {
                 var figures = string.Concat(joined.Groups[1].Value.Select(BibleHead.Figure));
-                yield return new VerseMark(at, i, figures, joined.Groups[2].Value, joined.Groups[1].Value.Any(char.IsAsciiDigit) ? 1.5 : 0.3);
+                yield return new VerseMark(at, i, figures, joined.Groups[2].Value,
+                    !joined.Groups[1].Value.Any(char.IsAsciiDigit) ? 0.3 : joined.Groups[1].Value.All(char.IsAsciiDigit) && char.IsUpper(joined.Groups[2].Value[0]) ? 3 : 1.5);
             }
             else if (Alone().Match(word.Text) is { Success: true } alone && next.Length > 0)
             {
                 // Out in a poem's margin with white after it, or before a sentence, a number is likely a verse's; before any other word it counts something.
                 var margin = i == 0 && line.Words[1].Box.Left - word.Box.Right > line.Size * 0.8;
                 var opens = char.IsUpper(next.FirstOrDefault(char.IsLetter));
-                yield return new VerseMark(at, i, string.Concat(alone.Groups[1].Value.Select(BibleHead.Figure)), "", margin ? 1 : opens ? 0.9 : 0.2, margin ? 0 : opens ? 0.3 : 0.9);
+                // Nothing counts with a figure pushed up against the capital after it.
+                var close = alone.Groups[1].Value.All(char.IsAsciiDigit) && White(line, i) < LineReader.Median(Enumerable.Range(0, line.Words.Count - 1).Select(each => White(line, each))) * 0.8;
+                yield return new VerseMark(at, i, string.Concat(alone.Groups[1].Value.Select(BibleHead.Figure)), "", margin ? 1 : opens ? (close ? 2.5 : 0.9) : 0.2, margin ? 0 : opens ? 0.3 : 0.9);
             }
         }
     }
+
+    private static double White(ReadLine line, int after) => line.Words[after + 1].Box.Left - line.Words[after].Box.Right;
 
     [GeneratedRegex(@"^(\d{1,3})\D?$")]
     private static partial Regex Raised();

@@ -19,32 +19,36 @@ public static class BookWords
         book.Whole ? "Every page is here"
         : book.Reached is { } reached ? $"Carry on from page {Number(reached + 1)}" : "Carry on";
 
-    /// <summary>What the viewfinder's line says while nothing needs saying.</summary>
-    public static string Way(TakingWay way) => way switch
-    {
-        TakingWay.HandsFree => "Turn the page and lift your hand away. Plate takes both pages once the book is still, and clicks.",
-        TakingWay.TwoPages => "Hold the phone flat above the book and tap Take.",
-        _ => "Hold the phone flat above one page and tap Take. Best for tiny print.",
-    };
+    public const string FromTheScanner = "Scanning opens the same scanner as your documents. Hold the book however suits you; it finds the page, takes it and straightens it.";
 
-    public const string MoveCloser = "The letters are too small to read. Move closer, or take one page at a time.";
+    public const string StaysInDrive = "The file in Drive stays where it is.";
 
-    public const string NoPages = "Plate can’t find a page in the picture. Fit the whole book in, on something darker than its paper.";
+    public const string FirstPages = "Reading the first pages…";
 
-    public const string NotRead = "That picture couldn’t be read. Take it again.";
+    public const string ReadFromFirst = "Read from the first pages";
+
+    /// <summary>The line between two runs of the scanner.</summary>
+    public static string Next(HeldBook book) => book.Reached is { } reached ? $"Next is page {Number(reached + 1)}." : "";
+
+    public static string ComesBack(int mostInARun) =>
+        $"The scanner takes up to {Quantities.Count(mostInARun, "page")} at a time, then comes back here. Stop whenever you like.";
+
+    /// <summary>What is happening to pages that wait to be read.</summary>
+    public static string StillReading(int waiting) => $"Reading {Quantities.Count(waiting, "page")}…";
+
+    /// <summary>How a finished scan is coming on.</summary>
+    public static string Reading(DriveScan scan) => scan.Pages is not { } all ? "Bringing the scan from Drive…"
+        : $"Reading page {Number(Math.Min(scan.Done + 1, all))} of {Number(all)}";
+
+    public const string AtNoCost = "The phone reads each page itself, at no cost.";
+
+    public const string Meanwhile = "You can use Plate for other things meanwhile. If you close it, reading picks up where it stopped.";
+
+    public const string NotOpened = "That PDF can’t be opened. It may be damaged or locked with a password.";
+
+    public const string NotReading = "Plate can’t read these pages. Try again, or start over with another scan.";
 
     public const string CardNotRead = "Plate couldn’t tell what this book is. Tap a line to fill it in.";
-
-    public const string Reading = "Reading…";
-
-    /// <summary>The slip when a photo held only pages Plate has.</summary>
-    public const string Already = "Already taken";
-
-    /// <summary>The slip over the picture once pages are read.</summary>
-    /// <param name="numbers">Their printed numbers, null for one that has none.</param>
-    public static string Taken(IReadOnlyList<int?> numbers) => numbers.OfType<int>().Any()
-        ? $"Taken · {Joined(numbers.OfType<int>().ToList())}"
-        : $"Taken · {Quantities.Count(numbers.Count, "page")}";
 
     /// <summary>The line under the grid's heading.</summary>
     public static string Pages(HeldBook book)
@@ -61,32 +65,31 @@ public static class BookWords
         if (missing.Count > 0)
         {
             troubles.Add(($"{Named(missing)} {(missing.Count == 1 ? "is" : "are")} missing.",
-                missing.Count % 2 == 0 ? "Two leaves probably turned together." : "Turn back and take it again."));
+                $"Scan {(missing.Count == 1 ? "it" : "them")} and Plate puts {(missing.Count == 1 ? "it in its" : "them in their")} place."));
         }
         var blurred = book.Blurred;
         if (blurred.Count > 0)
         {
             troubles.Add(($"{Named(Numbers(book, blurred), blurred.Count)} {(blurred.Count == 1 ? "is" : "are")} blurred.", HoldAPage));
         }
+        var small = book.Pages.Where(page => page.Small).ToList();
+        if (small.Count > 0)
+        {
+            troubles.Add(($"The print on {Named(Numbers(book, small), small.Count).ToLowerInvariant()} is too small to read well.", "Scan closer, so the page fills the picture."));
+        }
         var repeated = book.Count.Repeated.Select(at => book.Pages[at]).ToList();
         if (repeated.Count > 0)
         {
-            troubles.Add(($"{Named(Numbers(book, repeated), repeated.Count)} {(repeated.Count == 1 ? "was" : "were")} taken twice.", HoldAPage));
+            troubles.Add(($"{Named(Numbers(book, repeated), repeated.Count)} {(repeated.Count == 1 ? "is" : "are")} here twice.", HoldAPage));
         }
         return troubles;
     }
 
-    public const string HoldAPage = "Hold a page to take it again or remove it.";
+    public const string HoldAPage = "Hold a page to scan it again or remove it.";
 
-    /// <summary>The primary button while pages are missing: "Take 88 and 89".</summary>
-    public static string TakeMissing(HeldBook book) =>
-        book.Count.Missing.Count <= MostNamed ? $"Take {Joined(book.Count.Missing)}" : "Take what’s missing";
-
-    /// <summary>What the viewfinder asks for while a page is being retaken or gaps filled.</summary>
-    public static string Wanted(HeldBook book) =>
-        book.Retaking is { } page && book.Pages.ToList().FindIndex(held => held.Id == page) is >= 0 and var at
-            ? $"Take {(book.Count.Numbers[at] is { } number ? $"page {Number(number)}" : "that page")} again."
-            : $"Turn to {Named(book.Count.Missing).ToLowerInvariant()}. Plate puts {(book.Count.Missing.Count == 1 ? "it where it belongs" : "them where they belong")}.";
+    /// <summary>The primary button while pages are missing: "Scan 88 and 89".</summary>
+    public static string ScanMissing(HeldBook book) =>
+        book.Count.Missing.Count <= MostNamed ? $"Scan {Joined(book.Count.Missing)}" : "Scan what’s missing";
 
     /// <summary>A page in the grid, for a screen reader.</summary>
     public static string Cell(PageCell cell)
@@ -96,7 +99,8 @@ public static class BookWords
         {
             PageCellKind.Missing => $"{name}, missing",
             PageCellKind.Blurred => $"{name}, blurred",
-            PageCellKind.Repeated => $"{name}, taken twice",
+            PageCellKind.Small => $"{name}, print too small",
+            PageCellKind.Repeated => $"{name}, here twice",
             _ => name,
         };
     }
