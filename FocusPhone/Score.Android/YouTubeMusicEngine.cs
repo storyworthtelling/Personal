@@ -41,6 +41,8 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
     private int asked = -1;
     private bool givenUp;
     private int opening = -1;
+    private DateTimeOffset? bringingSince;
+    private TimeSpan openingTakes = TimeSpan.FromSeconds(4); // until it has been seen
     private double? seekTo;
     private DateTimeOffset? inFrontSince;
     private double position;
@@ -61,6 +63,8 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
     public event Action<bool>? PlayingChanged;
 
     public event Action<int>? Moved;
+
+    public event Action? BroughtUp;
 
     public string Service => YouTubeMusicStreaming.ServiceName;
 
@@ -95,8 +99,33 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
         run.Want(current);
     }
 
+    public void Edit(IReadOnlyList<StreamSong> songs, PlaceShift shift)
+    {
+        queued = songs;
+        run.Edit(songs, shift);
+    }
+
+    // The song's link, let sound for the moment it takes to be sure of it, and then it waits at its start.
+    public bool BringUp(IReadOnlyList<StreamSong> songs, int place)
+    {
+        if (!YouTubeMusicAccess.Setup(context).IsReady)
+        {
+            return false;
+        }
+
+        Queue(songs, place);
+        Load(songs[place].Id);
+        bringingSince = DateTimeOffset.UtcNow;
+        Play();
+        return true;
+    }
+
+    // Its play button is quick; its link has to bring the app up first, and that is as long as it last took.
+    public TimeSpan NeedsToStart(int place) => run.StepTo(place) == AppStep.Open ? openingTakes : TimeSpan.FromSeconds(0.8);
+
     public void Load(string songId)
     {
+        bringingSince = null;
         load++;
         givenUp = false;
         seekTo = null;
@@ -168,10 +197,22 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
             return;
         }
 
-        if (run.Next(DateTimeOffset.UtcNow) == AppStep.SkipNext && controller?.GetTransportControls() is { } controls)
+        Find();
+        if (controller?.GetTransportControls() is { } controls)
         {
-            controls.SkipToNext();
-            return;
+            switch (run.Next(DateTimeOffset.UtcNow))
+            {
+                case AppStep.SkipNext:
+                    controls.SkipToNext();
+                    return;
+                case AppStep.Resume:
+                    controls.Play();
+                    return;
+                case AppStep.Restart:
+                    controls.SeekTo(0);
+                    controls.Play();
+                    return;
+            }
         }
 
         // Quiet while the next song is on its way, so the old one isn't taken for it.
@@ -268,6 +309,11 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
         {
             case AppWord.Started:
                 Begin();
+                if (asked < 0)
+                {
+                    return; // it only had to be brought up
+                }
+
                 break;
             case AppWord.Nudge:
                 controller?.GetTransportControls()?.Play();
@@ -279,6 +325,11 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
             case AppWord.Reopen:
                 _ = OpenAsync(load);
                 break;
+            case AppWord.Overran:
+                controller?.GetTransportControls()?.Pause();
+                controller?.GetTransportControls()?.SeekTo(0);
+                End();
+                return;
             case AppWord.Strayed:
                 controller?.GetTransportControls()?.Pause();
                 End();
@@ -310,14 +361,62 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
             ComeBack();
         }
 
+        if (bringingSince is { } from && now - from >= Patience - BackBefore)
+        {
+            DoneBringing();
+            return;
+        }
+
+        var wait = wish.Playing || !run.Started ? SoundingLookMs : QuietLookMs;
+        if (wish.Playing && reading is not null && run.UntilItStops(reading) is { } left)
+        {
+            if (left <= TimeSpan.Zero)
+            {
+                HeadLog.Info(LogTag, "YOUTUBE MUSIC stopped at the end of its song"); // not copy: a log line
+                controller?.GetTransportControls()?.Pause();
+                run.Stopped();
+                End();
+                return;
+            }
+
+            wait = Math.Min(wait, Math.Max(20, (long)left.TotalMilliseconds));
+        }
+
         if (asked >= 0)
         {
-            LookIn(wish.Playing || !run.Started ? SoundingLookMs : QuietLookMs);
+            LookIn(wait);
         }
+    }
+
+    // Quiet again, whether the song came or not. One that didn't is opened when its turn comes.
+    private void DoneBringing()
+    {
+        bringingSince = null;
+        asked = -1;
+        wish.Ask(play: false, DateTimeOffset.UtcNow);
+        controller?.GetTransportControls()?.Pause();
+        Be(StreamEngineState.Paused, 0);
+        ComeBack();
+        BroughtUp?.Invoke();
     }
 
     private void Begin()
     {
+        if (inFrontSince is { } since)
+        {
+            var took = DateTimeOffset.UtcNow - since;
+            openingTakes = TimeSpan.FromSeconds(Math.Clamp(took.TotalSeconds, 2, 8));
+        }
+
+        if (bringingSince is not null)
+        {
+            HeadLog.Info(LogTag, "YOUTUBE MUSIC waits for its turn"); // not copy: a log line
+            DoneBringing();
+            controller?.GetTransportControls()?.SeekTo(0);
+            run.Waits();
+            return;
+        }
+
         ComeBack();
         if (seekTo is { } seconds)
         {

@@ -254,10 +254,107 @@ public class YouTubeMusicRunTests
     [Fact]
     public void OnlySongsOfItsOwnAreHanded()
     {
-        run.Queue([Song(0, "One"), Song(1, "Two"), new("a-drive-file-id", "Three"), Song(3, "Four")]);
+        run.Queue([Song(0, "One"), Song(1, "Two"), File("Three"), Song(3, "Four")]);
         run.Want(0);
 
-        Assert.Equal(["One", "Two"], run.ToHand().Select(song => song.Title));
+        Assert.Equal(["One", "Two", "Four"], run.ToHand().Select(song => song.Title));
+        run.Want(2);
+        Assert.Empty(run.ToHand());
+    }
+
+    private static StreamSong File(string title) => new(string.Empty, title);
+
+    // YouTube, file, YouTube, YouTube, file: the owner's playlist.
+    private void OpenMixed()
+    {
+        run.Queue([Song(0, "Harbour Light"), File("Ember"), Song(2, "Low Tide"), Song(3, "Sol"), File("Rook")]);
+        run.Want(0);
+        run.Opened(3, Now, null);
+        Assert.Equal(AppWord.Started, See("Harbour Light"));
+    }
+
+    [Fact]
+    public void TheAppStopsForAFileAndGoesOnAfterItWithNoLink()
+    {
+        OpenMixed();
+
+        Assert.Equal(TimeSpan.FromSeconds(9.7), run.UntilItStops(new("Harbour Light", true, 190, 200)));
+        run.Stopped();
+
+        run.Want(2); // the file has played
+        Assert.Equal(AppStep.Resume, run.StepTo(2));
+        Assert.Equal(AppStep.Resume, run.Next(Now.AddSeconds(400)));
+        Assert.Equal(AppWord.Nothing, See("Harbour Light", at: 199.8, later: 400.2));
+        Assert.Equal(AppWord.Started, See("Low Tide", at: 0.2, later: 401));
+
+        Assert.Null(run.UntilItStops(new("Low Tide", true, 190, 200))); // the next is the app's own too
+        Assert.Equal(AppWord.Moved, See("Sol", later: 600));
+        Assert.Equal(3, run.Wanted);
+        Assert.NotNull(run.UntilItStops(new("Sol", true, 190, 200)));
+    }
+
+    [Fact]
+    public void AnAppThatWontGoOnIsSentItsLink()
+    {
+        OpenMixed();
+        run.Stopped();
+        run.Want(2);
+        run.Next(Now);
+
+        Assert.Equal(AppWord.Nothing, See("Harbour Light", at: 199.8, sounding: false, later: 1));
+        Assert.Equal(AppWord.Reopen, See("Harbour Light", at: 199.8, sounding: false, later: 5));
+    }
+
+    [Fact]
+    public void AnAppThatRanPastAFileWaitsAtTheSongItReached()
+    {
+        OpenMixed();
+        See("Harbour Light", at: 199, later: 198);
+
+        Assert.Equal(AppWord.Overran, See("Low Tide", at: 0.1, later: 200));
+        Assert.Equal(0, run.Wanted);
+        Assert.False(run.Started);
+
+        run.Want(2);
+        Assert.Equal(AppStep.Restart, run.Next(Now));
+    }
+
+    [Fact]
+    public void ASongBroughtAheadOfTimeOnlyHasToPlay()
+    {
+        run.Queue([File("Ember"), Song(1, "Harbour Light")]);
+        run.Want(1);
+        run.Opened(1, Now, null);
+        See("Harbour Light");
+        run.Waits();
+
+        Assert.Equal(AppStep.Restart, run.StepTo(1));
+        run.Want(1);
+        Assert.Equal(AppWord.Started, See("Harbour Light", later: 200));
+    }
+
+    [Fact]
+    public void TheLastSongStopsBeforeTheAppPicksAnother()
+    {
+        Open(1, "Harbour Light");
+        Assert.NotNull(run.UntilItStops(new("Harbour Light", true, 190, 200)));
+        Assert.Null(run.UntilItStops(new("Harbour Light", true, 190, null)));
+    }
+
+    [Fact]
+    public void AnEditKeepsWhatTheAppHolds()
+    {
+        Open(3, "Harbour Light", "Low Tide", "Sol");
+
+        // A file is put in next: the app stops for it, and goes on to the song it holds after.
+        run.Edit([Song(0, "Harbour Light"), File("Ember"), Song(1, "Low Tide"), Song(2, "Sol")], PlaceShift.Adding(1, 1));
+        Assert.NotNull(run.UntilItStops(new("Harbour Light", true, 190, 200)));
+        run.Stopped();
+        Assert.Equal(AppStep.Resume, run.StepTo(2));
+
+        // Its next song is taken out of the queue, so it can't just go on.
+        run.Edit([Song(0, "Harbour Light"), File("Ember"), Song(2, "Sol")], PlaceShift.Removing(2, 3));
+        Assert.Equal(AppStep.Open, run.StepTo(2));
     }
 
     [Fact]

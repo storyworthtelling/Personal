@@ -741,7 +741,7 @@ public sealed class MusicLibrary(
         if (next)
         {
             queue.InsertAfter(playback.CurrentMediaId, fresh.Select(track => track.Id));
-            controller.AddMediaItems(controller.CurrentMediaItemIndex + 1, items);
+            AddToPlayer(controller, controller.CurrentMediaItemIndex + 1, fresh, items);
         }
         else
         {
@@ -750,12 +750,44 @@ public sealed class MusicLibrary(
                 queue.Add(track.Id);
             }
 
-            controller.AddMediaItems(items);
+            AddToPlayer(controller, controller.MediaItemCount, fresh, items);
         }
 
         queueStore.Save(queue.Export());
         listening.Extend(fresh);
         return [.. fresh.Select(track => track.Id)];
+    }
+
+    // A streamed song can't join a queue of files where that plays, so the whole run moves to the session that plays both,
+    // at the same place in the same song.
+    private void AddToPlayer(
+        AndroidX.Media3.Session.MediaController controller, int at, IReadOnlyList<Track> fresh, List<AndroidX.Media3.Common.MediaItem> items)
+    {
+        if (playback.Takes(fresh.Select(track => track.Id)))
+        {
+            controller.AddMediaItems(at, items);
+            return;
+        }
+
+        var songs = Catalog.Songs().Concat(fresh).GroupBy(track => track.Id).ToDictionary(group => group.Key, group => group.First());
+        var run = Enumerable.Range(0, controller.MediaItemCount)
+            .Select(place => controller.GetMediaItemAt(place)?.MediaId)
+            .Select(id => id is not null && songs.TryGetValue(id, out var track) ? track : null)
+            .ToList();
+        if (run.Contains(null))
+        {
+            controller.AddMediaItems(at, [.. fresh.Where(track => playback.Takes([track.Id])).Select(BuildItem)]);
+            return;
+        }
+
+        run.InsertRange(at, fresh);
+        var (index, startMs) = (controller.CurrentMediaItemIndex, controller.CurrentPosition);
+        var sounding = controller.PlayWhenReady;
+        playback.Start(MediaKind.Music, [.. run.Select(track => BuildItem(track!))], index, startMs, 1.0f, skipSilence: false);
+        if (!sounding)
+        {
+            playback.Controller?.Pause();
+        }
     }
 
     /// <summary>

@@ -17,6 +17,12 @@ public enum AppStep
 
     /// <summary>The song's link, which brings the app to the front.</summary>
     Open,
+
+    /// <summary>Its play button: it waits at the very end of the song before, and goes on into this one.</summary>
+    Resume,
+
+    /// <summary>The start of the song it already holds.</summary>
+    Restart,
 }
 
 /// <summary>What one look at the app's session came to.</summary>
@@ -41,6 +47,9 @@ public enum AppWord
 
     /// <summary>The song is over and the app has gone on to something nobody asked for, to be stopped.</summary>
     Strayed,
+
+    /// <summary>The app went on past a song of the queue that isn't its own: it has to stop, and the one skipped plays.</summary>
+    Overran,
 
     /// <summary>The person is playing something of their own in the app. It is left alone.</summary>
     TakenOver,
@@ -71,13 +80,24 @@ public sealed class YouTubeMusicRun
     /// </summary>
     public static readonly TimeSpan Settling = TimeSpan.FromSeconds(3);
 
+    /// <summary>
+    /// How long before its end a song is stopped when the app mustn't go on by itself: short enough to lose only silence,
+    /// long enough that the app hasn't begun another. Not evidenced on a device.
+    /// </summary>
+    public static readonly TimeSpan StopsBefore = TimeSpan.FromSeconds(0.3);
+
     // A song this near its end is over when the title changes. Readings are a second apart.
     private const double NearEndSeconds = 5;
 
     private readonly Dictionary<int, string> namedByTheApp = [];
     private IReadOnlyList<StreamSong> songs = [];
-    private (int From, int To)? handed;
-    private int? heard;
+
+    // The places of the queue the app was handed, in order. Songs that aren't its own are left out between them.
+    private IReadOnlyList<int> handed = [];
+
+    // The song the app stands on, and whether it was stopped at that song's very end.
+    private int? standsOn;
+    private bool atItsEnd;
     private DateTimeOffset? skipDue;
     private DateTimeOffset? overSince;
     private DateTimeOffset? againSince;
@@ -98,9 +118,31 @@ public sealed class YouTubeMusicRun
     public void Queue(IReadOnlyList<StreamSong> queued)
     {
         songs = queued;
-        handed = null;
-        heard = null;
+        handed = [];
+        standsOn = null;
+        atItsEnd = false;
         namedByTheApp.Clear();
+    }
+
+    /// <summary>
+    /// Songs were added to the queue or taken out while it plays. The app's own list can't be changed, so what it was
+    /// handed still stands up to the first song of it that is gone.
+    /// </summary>
+    public void Edit(IReadOnlyList<StreamSong> queued, PlaceShift edit)
+    {
+        songs = queued;
+        handed = [.. handed.Select(edit.Moved).TakeWhile(place => place is not null).Select(place => place!.Value)];
+        standsOn = standsOn is { } on ? edit.Moved(on) : null;
+        Wanted = edit.Moved(Wanted) ?? Wanted;
+        var named = namedByTheApp.ToList();
+        namedByTheApp.Clear();
+        foreach (var (place, name) in named)
+        {
+            if (edit.Moved(place) is { } moved)
+            {
+                namedByTheApp[moved] = name;
+            }
+        }
     }
 
     public void Want(int index)
@@ -121,31 +163,70 @@ public sealed class YouTubeMusicRun
         overSince = null;
     }
 
+    /// <summary>How the app would be brought to the song at this place.</summary>
+    public AppStep StepTo(int place) => standsOn is not { } on ? AppStep.Open
+        : on == place ? AppStep.Restart
+        : NextHanded(on) != place ? AppStep.Open
+        : atItsEnd ? AppStep.Resume
+        : AppStep.SkipNext;
+
     /// <summary>How to bring the wanted song.</summary>
     public AppStep Next(DateTimeOffset now)
     {
-        if (handed is { } run && heard is { } playing && Wanted == playing + 1 && Wanted <= run.To)
+        var step = StepTo(Wanted);
+        if (step != AppStep.Open)
         {
             skipDue = now + SkipPatience;
-            return AppStep.SkipNext;
         }
 
-        return AppStep.Open;
+        return step;
     }
 
-    /// <summary>The songs a link can hand over at once, from the wanted one on. A link sent again carries its song alone.</summary>
-    public IReadOnlyList<StreamSong> ToHand() =>
-        [.. songs.Skip(Wanted).TakeWhile(song => YouTubeMusicLinks.IsId(song.Id)).Take(linkSentAgain ? 1 : YouTubeMusicLinks.MostInAList)];
+    /// <summary>
+    /// The songs a link can hand over at once, from the wanted one on, with any that aren't the app's own left out. A link
+    /// sent again carries its song alone.
+    /// </summary>
+    public IReadOnlyList<StreamSong> ToHand() => [.. PlacesToHand().Select(place => songs[place])];
+
+    private IEnumerable<int> PlacesToHand() =>
+        !IsTheApps(Wanted) ? []
+        : Enumerable.Range(Wanted, songs.Count - Wanted).Where(IsTheApps).Take(linkSentAgain ? 1 : YouTubeMusicLinks.MostInAList);
 
     /// <summary>The app was opened on the wanted song with this many songs, itself included.</summary>
     /// <param name="showing">The title the app showed just before.</param>
     public void Opened(int count, DateTimeOffset now, string? showing)
     {
-        handed = (Wanted, Wanted + count - 1);
-        heard = null;
+        handed = [.. PlacesToHand().Take(count)];
+        standsOn = null;
         skipDue = null;
         stranger = null;
         opened = (now, showing);
+        Rest();
+    }
+
+    /// <summary>
+    /// How long until the app has to be stopped, or null when it may go on: the queue's next song isn't the one the app
+    /// would go to, or there is none and it would pick something itself.
+    /// </summary>
+    public TimeSpan? UntilItStops(AppReading reading) =>
+        Started && underWay && reading.Playing && reading.LengthSeconds is { } length
+        && (NextHanded(Wanted) is not { } next || next != Wanted + 1)
+            ? TimeSpan.FromSeconds(length - reading.PositionSeconds) - StopsBefore
+            : null;
+
+    /// <summary>The app was stopped at the very end of its song. Playing it again goes on into the next it was handed.</summary>
+    public void Stopped()
+    {
+        standsOn = Wanted;
+        atItsEnd = true;
+        Rest();
+    }
+
+    /// <summary>The app was brought to its song ahead of time and waits at the start of it.</summary>
+    public void Waits()
+    {
+        standsOn = Wanted;
+        atItsEnd = false;
         Rest();
     }
 
@@ -182,18 +263,18 @@ public sealed class YouTubeMusicRun
 
         if (shown is { } other)
         {
-            return MoveTo(other);
+            return GoneOnTo(other);
         }
 
         var ending = WasEnding(now);
-        if (playing && ending && handed is { } run && Wanted < run.To)
+        if (playing && ending && NextHanded(Wanted) is { } next)
         {
             // The app went on to the next song and calls it something else.
-            namedByTheApp[Wanted + 1] = title;
-            return MoveTo(Wanted + 1);
+            namedByTheApp[next] = title;
+            return GoneOnTo(next);
         }
 
-        handed = null;
+        handed = [];
         return Finish(playing && ending ? AppWord.Strayed : AppWord.TakenOver);
     }
 
@@ -270,17 +351,25 @@ public sealed class YouTubeMusicRun
     {
         Rest();
         Started = true;
-        heard = Wanted;
+        standsOn = Wanted;
+        atItsEnd = false;
         skipDue = null;
         opened = null;
         return AppWord.Started;
     }
 
-    private AppWord MoveTo(int index)
+    private AppWord GoneOnTo(int place)
     {
-        Wanted = index;
-        heard = index;
+        var overran = place > Wanted && Enumerable.Range(Wanted + 1, place - Wanted - 1).Any(between => !IsTheApps(between));
+        standsOn = place;
+        atItsEnd = false;
         Rest();
+        if (overran)
+        {
+            return AppWord.Overran;
+        }
+
+        Wanted = place;
         Started = true;
         return AppWord.Moved;
     }
@@ -295,7 +384,7 @@ public sealed class YouTubeMusicRun
         if (skipDue is { } due && now >= due)
         {
             skipDue = null;
-            handed = null;
+            handed = [];
             return AppWord.Reopen;
         }
 
@@ -313,11 +402,16 @@ public sealed class YouTubeMusicRun
     private AppWord Over(DateTimeOffset now)
     {
         overSince ??= now;
-        return handed is { } run && Wanted < run.To && now - overSince < ToTheNext ? AppWord.Between : Finish(AppWord.Finished);
+        return NextHanded(Wanted) is not null && now - overSince < ToTheNext ? AppWord.Between : Finish(AppWord.Finished);
     }
 
     private AppWord Finish(AppWord word)
     {
+        if (word is AppWord.Strayed or AppWord.TakenOver)
+        {
+            standsOn = null;
+        }
+
         Rest();
         return word;
     }
@@ -335,15 +429,17 @@ public sealed class YouTubeMusicRun
     // can't play. A title that agrees exactly wins, since "Harbour" is also inside "Harbour Light".
     private int? Which(string title)
     {
-        int[] near = [Wanted, .. Handed(Wanted + 1, 1), .. Handed(Wanted - 1, 1)];
+        int[] near = [Wanted, .. handed.Where(place => place > Wanted).Take(1), .. handed.Where(place => place < Wanted).TakeLast(1)];
         return Find(near, index => namedByTheApp.GetValueOrDefault(index) == title)
             ?? Find(near, index => FilterMatch.Equals(title, At(index)!.Title))
             ?? Find(near, index => Alike(title, At(index)!.Title))
-            ?? (Started ? Find(Handed(Wanted + 2, YouTubeMusicLinks.MostInAList), index => FilterMatch.Equals(title, At(index)!.Title)) : null);
+            ?? (Started ? Find(handed.Where(place => place > Wanted).Skip(1), index => FilterMatch.Equals(title, At(index)!.Title)) : null);
     }
 
-    private IEnumerable<int> Handed(int from, int count) =>
-        handed is { } run ? Enumerable.Range(from, count).Where(index => index >= run.From && index <= run.To) : [];
+    private int? NextHanded(int place) =>
+        handed.Contains(place) ? handed.Where(other => other > place).Select(other => (int?)other).FirstOrDefault() : null;
+
+    private bool IsTheApps(int place) => At(place) is { } song && YouTubeMusicLinks.IsId(song.Id);
 
     private int? Find(IEnumerable<int> places, Func<int, bool> same) =>
         places.Where(index => At(index) is not null && same(index)).Select(index => (int?)index).FirstOrDefault();
