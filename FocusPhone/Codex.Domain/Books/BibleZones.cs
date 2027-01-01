@@ -110,7 +110,7 @@ internal sealed partial record BibleZones(
         return words is [{ Text.Length: 1 } only] && !char.IsAsciiDigit(only.Text[0]) ? null : line with { Words = words };
     }
 
-    // "rch. 2:1, 3; See 1 Cor. 4:21": places and hardly a word, where a translators' note opens with its figure and a word.
+    // "kch. 7:2, 9; See Judg. 3:4": places and hardly a word, where a translators' note opens with its figure and a word.
     private static bool IsReferences(ReadLine line) =>
         Place().Count(line.Text) > 1 && line.Words.Count(word => word.Text.Count(char.IsLetter) > 4) < 2 && !(line.Words[0].Lead + line.Words[0].Text).Any(letter => char.IsAsciiDigit(letter));
 

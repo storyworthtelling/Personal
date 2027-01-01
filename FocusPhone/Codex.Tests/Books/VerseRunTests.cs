@@ -80,13 +80,13 @@ public sealed class VerseRunTests
     }
 
     [Fact]
-    public void AHeadDoesNotVouchForALeapFromOneLineOfItsPageToAnother()
+    public void VersesLostInTheMiddleOfAPageTakeNoneOfTheOthersWithThem()
     {
-        // 14, 15 and 16 are lost, but 13 was read as plainly as the rest.
-        var marks = new[] { "7", "8", "9", "10", "11", "12", "13", "17", "18", "19", "20" }.Select((said, i) => new VerseMark(i, 0, said, "", said == "13" ? 0.9 : 1.5, said == "13" ? 0.3 : 0)).ToList();
+        // 14 to 17 are lost, but 13 was read as plainly as the rest.
+        var marks = new[] { "7", "8", "9", "10", "11", "12", "13", "18", "19", "20", "21", "22" }.Select((said, i) => new VerseMark(i, 0, said, "", said == "13" ? 0.9 : 1.5, said == "13" ? 0.3 : 0)).ToList();
         var heads = marks.Select((_, i) => (BibleHead?)new BibleHead(Kings, 18, i < 5 ? 7 : 12)).ToList();
 
-        Assert.Equal("18:7 18:8 18:9 18:10 18:11 18:12 18:13 18:17 18:18 18:19 18:20", string.Join(' ', VerseRun.Of(Kings, marks, heads).Select(found => $"{found.Chapter}:{found.Verse}")));
+        Assert.Equal("18:7 18:8 18:9 18:10 18:11 18:12 18:13 18:18 18:19 18:20 18:21 18:22", string.Join(' ', VerseRun.Of(Kings, marks, heads).Select(found => $"{found.Chapter}:{found.Verse}")));
     }
 
     [Fact]
