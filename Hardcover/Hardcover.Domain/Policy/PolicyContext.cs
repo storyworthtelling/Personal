@@ -44,6 +44,9 @@ public record PolicyContext(
     // Plaid sends Chrome to. Kept on the phone, never in code, since which banks the household uses is not
     // the public repository's to say.
     IReadOnlyList<string>? SignInSites = null,
+    // The apps Flyleaf's shelf hid for now for being opened and closed within ten seconds (Lapses), suspended until
+    // they are back; Flyleaf sends the list (HiddenForNowList), since the suspend is the lockdown's.
+    IReadOnlySet<string>? HiddenForNowPackages = null,
     // Whose phone this is (H36). Only the owner's profile exists.
     PolicyProfile Profile = PolicyProfile.Owner)
 {

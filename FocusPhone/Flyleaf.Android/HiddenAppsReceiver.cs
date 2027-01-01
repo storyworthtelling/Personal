@@ -41,6 +41,8 @@ public class HiddenAppsReceiver : BroadcastReceiver
             return;
         }
 
+        // The shelf hides them (Flyleaf's), and the locked hand-off reads them (Hardcover's once it holds the lockdown).
         new HiddenAppsStore(context).Save(hidden);
+        PulpForward.Forward(this, context, intent, PulpHandoff.HiddenApps);
     }
 }

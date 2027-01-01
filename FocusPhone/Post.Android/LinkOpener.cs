@@ -17,7 +17,7 @@ internal static class LinkOpener
     {
         var uri = Android.Net.Uri.Parse(url);
         var intent = new Intent(Intent.ActionView, uri);
-        intent.SetComponent(new ComponentName(RestrictedBrowserHandoff.Package, RestrictedBrowserHandoff.Activity));
+        intent.SetComponent(Codex.Ui.RestrictedBrowser.Component(context));
         try
         {
             context.StartActivity(intent);

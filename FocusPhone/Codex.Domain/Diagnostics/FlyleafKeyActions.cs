@@ -25,6 +25,9 @@ public static class FlyleafKeyActions
     /// <summary>A book's action card: Unshelf (was Block, Hardcover plan release 1).</summary>
     public const string Unshelf = "flyleaf.unshelf";
 
+    /// <summary>A book's action card: Unshelf and suspend, asked of Hardcover once it holds the lockdown (H12).</summary>
+    public const string SuspendToo = "flyleaf.suspend-too";
+
     /// <summary>A book's action card: Uninstall, answered by the platform's result.</summary>
     public const string Uninstall = "flyleaf.uninstall";
 
@@ -44,5 +47,5 @@ public static class FlyleafKeyActions
     public const string SendLogsNow = "flyleaf.send-logs-now";
 
     public static IReadOnlyList<string> All { get; } =
-        [InstallFromGitHub, InstallApk, AdminUnlock, MoveToShelf, Feature, Unshelf, Uninstall, Connectivity, AnswerCall, SendLogsNow];
+        [InstallFromGitHub, InstallApk, AdminUnlock, MoveToShelf, Feature, Unshelf, SuspendToo, Uninstall, Connectivity, AnswerCall, SendLogsNow];
 }

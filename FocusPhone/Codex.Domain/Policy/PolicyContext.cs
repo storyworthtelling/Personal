@@ -58,6 +58,9 @@ public record PolicyContext(
     public const string OwnerPackagePrefix = "com.storyworthtelling.";
 
     public const string LauncherPackage = "com.storyworthtelling.focusphone.launcher";
+    // Hardcover, the device owner from release 3. It has no launcher entry, so the plan names it runnable or a
+    // suspension from an earlier pass would never be lifted. Held equal to SuiteApps.HardcoverPackage.
+    public const string HardcoverPackage = "com.storyworthtelling.hardcover";
     public const string CommunicationPackage = "com.storyworthtelling.focusphone.communication";
     // Frozen: the head is renamed to Plate IN PLACE, so the package id never moves.
     public const string PlatePackage = "com.storyworthtelling.focusphone.camera";

@@ -22,7 +22,7 @@ internal static class LogLoopHeads
         new("flyleaf", "FocusPhone/Flyleaf.Android", "FocusPhone/Codex.Domain/Diagnostics/FlyleafKeyActions.cs", "FlyleafKeyActions",
         [
             "flyleaf.install-from-github", "flyleaf.install-apk", "flyleaf.admin-unlock", "flyleaf.move-to-shelf",
-            "flyleaf.feature", "flyleaf.unshelf", "flyleaf.uninstall", "flyleaf.connectivity", "flyleaf.answer-call",
+            "flyleaf.feature", "flyleaf.unshelf", "flyleaf.suspend-too", "flyleaf.uninstall", "flyleaf.connectivity", "flyleaf.answer-call",
             "flyleaf.send-logs-now", "flyleaf.call-answer", "flyleaf.call-decline",
         ]),
         new("score", "FocusPhone/Score.Android", "FocusPhone/Codex.Domain/Diagnostics/ScoreKeyActions.cs", "ScoreKeyActions",
@@ -47,6 +47,9 @@ internal static class LogLoopHeads
         new("hardcover", "Hardcover/Hardcover.Android", "Hardcover/Hardcover.Domain/Diagnostics/HardcoverKeyActions.cs", "HardcoverKeyActions",
         [
             "hardcover.send-logs-now", "hardcover.sign-in", "hardcover.read-lockdown",
+            "hardcover.admin-unlock", "hardcover.admin-enter", "hardcover.relock", "hardcover.approve-app",
+            "hardcover.unsuspend", "hardcover.sign-in-sites", "hardcover.reset-protection", "hardcover.export-log",
+            "hardcover.install-apk",
         ]),
     ];
 

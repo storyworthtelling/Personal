@@ -53,5 +53,84 @@ public static class HardcoverContract
     /// milliseconds. No paths and no ids beyond package names.
     /// </summary>
     public static IReadOnlyList<string> StateColumns { get; } =
-        ["is_owner", "admin_active", "admin_until", "vault_kept", "file_read", "suspended", "hotspot_reason", "policy_refusals"];
+        ["is_owner", "admin_active", "admin_until", "vault_kept", "file_read", "suspended", "hotspot_reason", "policy_refusals",
+            "release"];
+
+    /// <summary>
+    /// The release Hardcover runs, answered in the <c>release</c> column. Release 2 answers no such column, which is
+    /// how Flyleaf knows not to hand it the lockdown (<see cref="OwnershipTransfer"/>).
+    /// </summary>
+    public const int Release = 3;
+
+    /// <summary>
+    /// Flyleaf's Unshelf card asks Hardcover to suspend a book too (H12), and its undo asks to take that back inside
+    /// the undo window (H13). Ordered broadcast; the answer is the result code.
+    /// </summary>
+    public const string SuspendReceiver = Package + ".SuspendReceiver";
+
+    public const string SuspendAction = Package + ".action.SUSPEND";
+
+    public const string RequestSuspendPermission = Package + ".REQUEST_SUSPEND";
+
+    /// <summary>The package to suspend, or to let go of when <see cref="UndoExtra"/> is true.</summary>
+    public const string PackageExtra = "package";
+
+    public const string UndoExtra = "undo";
+
+    public const int SuspendKept = -1;
+
+    public const int SuspendRefused = 0;
+
+    public const int SuspendNotOwner = 2;
+
+    /// <summary>
+    /// A ringing call (H16, §6.5): Flyleaf lost the device owner's background-start exemption, so it hands Hardcover a
+    /// PendingIntent for its answer screen, and Hardcover sends it with its own exemption.
+    /// </summary>
+    public const string RingReceiver = Package + ".RingReceiver";
+
+    public const string RingAction = Package + ".action.RELAY_RING";
+
+    public const string RelayRingPermission = Package + ".RELAY_RING";
+
+    /// <summary>The answer screen's PendingIntent, built by Flyleaf.</summary>
+    public const string RingExtra = "ring";
+
+    /// <summary>
+    /// What Flyleaf, always running as the home, tells Hardcover, which runs only when woken: that something the
+    /// policy reads has changed (an install, Wi-Fi, the screen coming back), and what the shelf has hidden for now
+    /// (Lapses), whose suspend is the lockdown's. Explicit broadcasts under one signature permission.
+    /// </summary>
+    public const string ShelfNewsReceiver = Package + ".ShelfNewsReceiver";
+
+    public const string ShelfNewsPermission = Package + ".RECEIVE_SHELF_NEWS";
+
+    /// <summary>Something the policy reads changed: apply it again.</summary>
+    public const string PolicyNudgeAction = Package + ".action.POLICY_NUDGE";
+
+    /// <summary>The shelf's whole hidden-for-now list, packages and until when.</summary>
+    public const string HiddenForNowAction = Package + ".action.HIDDEN_FOR_NOW";
+
+    /// <summary>Flyleaf's home came to the front: Home pressed, which ends a locked session.</summary>
+    public const string HomeAction = Package + ".action.HOME";
+
+    /// <summary>A reading of a watched app's media session (Pulp's playback-session codec text), for a locked session.</summary>
+    public const string ReadingAction = Package + ".action.READING";
+
+    public const string ReadingExtra = "session";
+
+    /// <summary>Package names, and beside each (same order) the Unix milliseconds it is hidden until.</summary>
+    public const string PackagesExtra = "packages";
+
+    public const string UntilExtra = "until";
+
+    /// <summary>
+    /// Pulp's hand-offs, which Pulp still sends to Flyleaf and Flyleaf forwards here once Hardcover is the owner
+    /// (ruling H52). Same actions and permissions as Flyleaf's; only the receiver moves.
+    /// </summary>
+    public const string LockedOpenReceiver = Package + ".LockedOpenReceiver";
+
+    public const string HiddenAppsReceiver = Package + ".HiddenAppsReceiver";
+
+    public const string TimedReleaseReceiver = Package + ".TimedReleaseReceiver";
 }

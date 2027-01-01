@@ -138,6 +138,10 @@ internal sealed class PlaybackSessionWatcher
 
         // A locked hand-off (D288) watches every reading of its own app, before the relay's change filter.
         LockedSessionController.OnReading(context, reading, Send);
+        if (HardcoverLink.HoldsTheLockdown(context))
+        {
+            HardcoverLink.Reading(context, PlaybackSessionCodec.Encode(reading)); // Hardcover's locked session, release 3
+        }
 
         var named = Named();
         var toSend = closed ? relay.Close(reading, named) : relay.Offer(reading, named);

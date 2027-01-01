@@ -42,8 +42,9 @@ public class PolicyWorker : Worker
 }
 
 /// <summary>
-/// The update custodian's worker (plan §5.6). Scheduled from release 2 under its frozen names, and skipped until
-/// Hardcover is the owner: Flyleaf stays the custodian until the transfer (R9), when the custodian body moves in.
+/// The update custodian's worker (plan §5.6). Scheduled from release 2 under its frozen names and skipped until
+/// Hardcover is the owner (R9); from the transfer it installs for the whole suite (<see cref="UpdateService"/>) and
+/// re-reads the Play ratings that are due, in the same six-hourly, network-gated run.
 /// </summary>
 [global::Android.Runtime.Register(HardcoverIdentity.UpdateWorkerName)]
 public class UpdateWorker : Worker
@@ -61,8 +62,27 @@ public class UpdateWorker : Worker
         if (!PolicyManager.IsDeviceOwner(ApplicationContext))
         {
             HeadDiagnostics.Skipped(nameof(UpdateWorker), "not owner");
+            return Result.InvokeSuccess()!;
         }
-        return Result.InvokeSuccess()!;
+        try
+        {
+            var result = UpdateService.CheckAndInstallAsync(ApplicationContext).GetAwaiter().GetResult();
+            try
+            {
+                PlayRatings.RefreshAsync(ApplicationContext).GetAwaiter().GetResult();
+            }
+            catch (Exception e)
+            {
+                HeadLog.Warn("HardcoverRatings", "The rating refresh failed; it runs again next period", e);
+            }
+            // A transient fetch failure is retried before the next six hours; a failed install retries next cycle.
+            return result.State == Storyworthtelling.Updates.UpdateRunState.FetchFailed ? Result.InvokeRetry()! : Result.InvokeSuccess()!;
+        }
+        catch (Exception e)
+        {
+            HeadLog.Warn("HardcoverUpdate", "The update check failed; it runs again next period", e);
+            return Result.InvokeRetry()!;
+        }
     }
 
     public static void Schedule(Context context)

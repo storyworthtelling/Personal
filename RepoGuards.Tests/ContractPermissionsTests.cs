@@ -36,6 +36,9 @@ public partial class ContractPermissionsTests
     private const string VaultHandover = "com.storyworthtelling.hardcover.RECEIVE_VAULT_HANDOVER";
     private const string HardcoverState = "com.storyworthtelling.hardcover.READ_STATE";
     private const string OpenAdmin = "com.storyworthtelling.hardcover.OPEN_ADMIN";
+    private const string ShelfNews = "com.storyworthtelling.hardcover.RECEIVE_SHELF_NEWS";
+    private const string RequestSuspend = "com.storyworthtelling.hardcover.REQUEST_SUSPEND";
+    private const string RelayRing = "com.storyworthtelling.hardcover.RELAY_RING";
 
     private const string Post = "FocusPhone/Post.Android";
     private const string Flyleaf = "FocusPhone/Flyleaf.Android";
@@ -87,6 +90,17 @@ public partial class ContractPermissionsTests
         (Hardcover, "HardcoverContract.ReadStatePermission", HardcoverState),
         (Flyleaf, "HardcoverContract.OpenAdminPermission", OpenAdmin),
         (Hardcover, "HardcoverContract.OpenAdminPermission", OpenAdmin),
+        // Release 3: Flyleaf tells Hardcover what only the home hears, asks Suspend too, and has it start the ring.
+        (Flyleaf, "HardcoverContract.ShelfNewsPermission", ShelfNews),
+        (Hardcover, "HardcoverContract.ShelfNewsPermission", ShelfNews),
+        (Flyleaf, "HardcoverContract.RequestSuspendPermission", RequestSuspend),
+        (Hardcover, "HardcoverContract.RequestSuspendPermission", RequestSuspend),
+        (Flyleaf, "HardcoverContract.RelayRingPermission", RelayRing),
+        (Hardcover, "HardcoverContract.RelayRingPermission", RelayRing),
+        // And it takes Pulp's hand-offs on as Flyleaf passes them (H52), sending Pulp a closing reading itself.
+        (Hardcover, "LockedOpenHandoff.Permission", LockedOpen),
+        (Hardcover, "HiddenAppsHandoff.Permission", Hidden),
+        (Hardcover, "PlaybackSessionHandoff.Permission", Sessions),
     ];
 
     /// <summary>Heads that ask whether a peer is installed before sending, and the peer they ask about.</summary>
@@ -103,6 +117,7 @@ public partial class ContractPermissionsTests
         (Flyleaf, "com.storyworthtelling.focusphone.communication"),
         (Post, "com.storyworthtelling.focusphone.launcher"),
         (Flyleaf, "com.storyworthtelling.hardcover"),
+        (Hardcover, "com.storyworthtelling.pulp"),
     ];
 
     public static IEnumerable<object[]> Heads() => Contracts.Select(row => row.Head).Distinct().Select(head => new object[] { head });
@@ -233,9 +248,11 @@ public partial class ContractPermissionsTests
         // newsletters) and Post (one) receive; Foreword sends too. The caller brief adds a sender and a receiver at each end:
         // Flyleaf's courier and reply receiver, Post's receiver (which answers, so it sends too). A message turned into a task or
         // a chore adds Post's courier and Foreword's receiver. The vault hand-over to Hardcover adds Flyleaf's courier and
-        // Hardcover's receiver. What mail and flyers ask for adds Post's courier and Foreword's receiver.
-        Assert.Equal(16, senders);
-        Assert.Equal(15, receivers);
+        // Hardcover's receiver. What mail and flyers ask for adds Post's courier and Foreword's receiver. Hardcover's release 3
+        // adds Flyleaf's link and its forwarder of Pulp's hand-offs, Hardcover's closing reading to Pulp, and Hardcover's
+        // receivers for the shelf news, Suspend too, the ring and the three hand-offs Flyleaf passes on.
+        Assert.Equal(19, senders);
+        Assert.Equal(21, receivers);
     }
 
     /// <summary>Post's list for Foreword is pinned on every name, not only the permission: package, receiver class, action and the permission.</summary>

@@ -14,9 +14,10 @@ namespace Hardcover.Domain.Apps;
 /// </summary>
 public static class TimedReleaseHandoff
 {
-    public const string Package = "com.storyworthtelling.focusphone.launcher";
+    // Hardcover's end (release 3, H52): Pulp still sends to Flyleaf, which forwards here once Hardcover is the owner.
+    public const string Package = Storyworthtelling.Updates.HardcoverContract.Package;
 
-    public const string Receiver = "com.storyworthtelling.focusphone.launcher.TimedReleaseReceiver";
+    public const string Receiver = Storyworthtelling.Updates.HardcoverContract.TimedReleaseReceiver;
 
     public const string Action = "com.storyworthtelling.focusphone.launcher.action.TIMED_RELEASE";
 

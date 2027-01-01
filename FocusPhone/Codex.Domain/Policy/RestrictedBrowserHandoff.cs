@@ -20,4 +20,13 @@ public static class RestrictedBrowserHandoff
     /// activity lives under a generated <c>crc64…</c> package, so every explicit hand-off missed it.
     /// </summary>
     public const string Activity = PolicyContext.LauncherPackage + ".RestrictedBrowserActivity";
+
+    /// <summary>Hardcover's browser, pinned once Hardcover holds the lockdown (release 3).</summary>
+    public const string HardcoverPackage = PolicyContext.HardcoverPackage;
+
+    public const string HardcoverActivity = PolicyContext.HardcoverPackage + ".RestrictedBrowserActivity";
+
+    /// <summary>The browser a caller names: Hardcover's once it holds the lockdown, Flyleaf's until then.</summary>
+    public static (string Package, string Activity) For(bool hardcoverHoldsTheLockdown) =>
+        hardcoverHoldsTheLockdown ? (HardcoverPackage, HardcoverActivity) : (Package, Activity);
 }

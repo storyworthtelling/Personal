@@ -57,6 +57,12 @@ public static class CallScreen
     /// </summary>
     public static bool Ring(Context context, PendingIntent? dialerScreen)
     {
+        // Once Hardcover holds the lockdown Flyleaf has no background-start exemption of its own (H16, §6.5): the answer
+        // screen goes through Hardcover's relay, and if that can't, a full-screen call notification.
+        if (!PolicyManager.IsDeviceOwner(context) && HardcoverLink.HoldsTheLockdown(context))
+        {
+            return RingThroughHardcover(context, dialerScreen);
+        }
         if (AnswerScreen.Route(CanAnswer(context)) == AnswerRoute.FlyleafScreen)
         {
             try
@@ -73,6 +79,45 @@ public static class CallScreen
         }
         return dialerScreen is not null && Open(dialerScreen);
     }
+
+    private static bool RingThroughHardcover(Context context, PendingIntent? dialerScreen)
+    {
+        var app = context.ApplicationContext ?? context;
+        PendingIntent screen;
+        if (AnswerScreen.Route(CanAnswer(app)) == AnswerRoute.FlyleafScreen)
+        {
+            var intent = new Intent(app, typeof(CallAnswerActivity));
+            intent.AddFlags(ActivityFlags.NewTask | ActivityFlags.SingleTop | ActivityFlags.NoUserAction);
+            screen = PendingIntent.GetActivity(app, RingRequestCode, intent, PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable)!;
+        }
+        else if (dialerScreen is not null)
+        {
+            // Without call answering the phone app's own screen is the one to show; only the notification can carry it.
+            RingNotice.Post(app, dialerScreen);
+            return true;
+        }
+        else
+        {
+            return false;
+        }
+
+        var asked = HardcoverLink.RelayRing(app, screen, sent =>
+        {
+            HeadLog.Info(Tag, sent ? "RING relayed through Hardcover" : "RING relay refused; posting the full-screen notice");
+            if (!sent && Current.Kind == CallNoticeKind.Incoming)
+            {
+                RingNotice.Post(app, screen);
+            }
+        });
+        if (!asked)
+        {
+            HeadLog.Info(Tag, "RING relay unavailable; posting the full-screen notice");
+            RingNotice.Post(app, screen);
+        }
+        return true;
+    }
+
+    private const int RingRequestCode = 7315;
 
     public static CallNoticeKind Classify(Notification? notification)
     {
@@ -106,6 +151,10 @@ public static class CallScreen
         var strongest = CallNotice.Strongest(calls.Select(call => call.Kind));
         var notification = calls.FirstOrDefault(call => call.Kind == strongest).Notification;
         Current = notification is null ? (CallNoticeKind.None, null) : (strongest, Target(notification, strongest));
+        if (strongest != CallNoticeKind.Incoming && Android.App.Application.Context is { } app)
+        {
+            RingNotice.Cancel(app); // the fallback's notice goes when the ringing does
+        }
         var title = notification?.Extras?.GetCharSequence(Notification.ExtraTitle)?.ToString();
         Caller = AnswerScreen.Caller(title);
         var person = notification?.Extras?.GetParcelable(ExtraCallPerson, Java.Lang.Class.FromType(typeof(Person))) as Person;

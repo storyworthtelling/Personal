@@ -17,6 +17,21 @@ public class HardcoverContractTests
         HardcoverContract.StateAuthority,
         HardcoverContract.ReadStatePermission,
         HardcoverContract.OpenAdminPermission,
+        HardcoverContract.SuspendReceiver,
+        HardcoverContract.SuspendAction,
+        HardcoverContract.RequestSuspendPermission,
+        HardcoverContract.RingReceiver,
+        HardcoverContract.RingAction,
+        HardcoverContract.RelayRingPermission,
+        HardcoverContract.ShelfNewsReceiver,
+        HardcoverContract.ShelfNewsPermission,
+        HardcoverContract.PolicyNudgeAction,
+        HardcoverContract.HiddenForNowAction,
+        HardcoverContract.HomeAction,
+        HardcoverContract.ReadingAction,
+        HardcoverContract.LockedOpenReceiver,
+        HardcoverContract.HiddenAppsReceiver,
+        HardcoverContract.TimedReleaseReceiver,
     ];
 
     [Fact]
@@ -38,7 +53,24 @@ public class HardcoverContractTests
         // Release 3's transfer reads VaultKept and FileRead; Flyleaf's screens read the rest. Renaming one is a
         // wire change, so the list is spelled out.
         Assert.Equal(
-            ["is_owner", "admin_active", "admin_until", "vault_kept", "file_read", "suspended", "hotspot_reason", "policy_refusals"],
+            ["is_owner", "admin_active", "admin_until", "vault_kept", "file_read", "suspended", "hotspot_reason", "policy_refusals",
+                "release"],
             HardcoverContract.StateColumns);
+    }
+
+    [Fact]
+    public void ANewColumnIsOnlyEverAddedAtTheEnd()
+    {
+        // Release 2's reader knows eight columns by their place; release 3 adds the release it runs, last.
+        Assert.Equal("release", HardcoverContract.StateColumns[^1]);
+        Assert.Equal(OwnershipTransfer.FirstRelease, HardcoverContract.Release);
+    }
+
+    [Fact]
+    public void TheSuspendAnswersAreThreeDistinctCodes()
+    {
+        int[] codes = [HardcoverContract.SuspendKept, HardcoverContract.SuspendRefused, HardcoverContract.SuspendNotOwner];
+        Assert.Equal(3, codes.Distinct().Count());
+        Assert.Equal(-1, HardcoverContract.SuspendKept); // Activity.RESULT_OK
     }
 }

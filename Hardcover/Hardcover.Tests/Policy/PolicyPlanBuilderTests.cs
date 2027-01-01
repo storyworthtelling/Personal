@@ -210,6 +210,34 @@ public class PolicyPlanBuilderTests
         Assert.DoesNotContain(PolicyContext.LauncherPackage, plan.SuspendedPackages);
     }
 
+    [Theory]
+    [InlineData("com.storyworthtelling.hardcover")]
+    [InlineData("com.storyworthtelling.pulp")]
+    public void NoAppOfTheSuiteIsSuspended_EvenOneOutsideTheFourHeadsThatAnswersLinks(string package)
+    {
+        // Hardcover registers a browser, and every browser is suspended: with only the four FocusPhone heads
+        // exempt, Flyleaf suspended Hardcover and its Admin screen opened onto "Blocked by policy".
+        var plan = PolicyPlanBuilder.Build(DefaultContext(
+            browserPackages: ["com.android.chrome", package],
+            otherHomePackages: [package],
+            neverVisiblePackages: [package],
+            unapprovedPackages: [package]));
+
+        Assert.DoesNotContain(package, plan.SuspendedPackages);
+        Assert.Contains("com.android.chrome", plan.SuspendedPackages);
+    }
+
+    [Fact]
+    public void HardcoverIsReleasedEvenThoughItHasNoLauncherEntry()
+    {
+        // Only launchable apps and the runnable list are un-suspended, and Hardcover has no launcher entry, so one
+        // suspended by an earlier pass stayed suspended until the plan named it.
+        var plan = PolicyPlanBuilder.Build(DefaultContext(browserPackages: ["com.android.chrome", PolicyContext.HardcoverPackage]));
+
+        Assert.Contains(PolicyContext.HardcoverPackage, plan.RunnablePackages);
+        Assert.DoesNotContain(PolicyContext.HardcoverPackage, plan.SuspendedPackages);
+    }
+
     [Fact]
     public void PlayStore_IsNotSuspended()
     {

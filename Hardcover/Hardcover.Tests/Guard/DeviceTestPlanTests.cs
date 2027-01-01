@@ -26,4 +26,17 @@ public class DeviceTestPlanTests
 
         Assert.True(Regex.Matches(doc, @"^- \*\*B\d+\.\*\*", RegexOptions.Multiline).Count >= 8);
     }
+
+    [Fact]
+    public void ReleaseThreeHasItsChecks()
+    {
+        var doc = File.ReadAllText(Path.Combine(RepoPaths.Root, "Hardcover", "HARDCOVER-DEVICE-TEST-PLAN.md"));
+
+        Assert.True(Regex.Matches(doc, @"^- \*\*C\d+\.\*\*", RegexOptions.Multiline).Count >= 20);
+        // What release 3 can't be signed off without: the transfer, the fix for group B, the ring both ways and the updates.
+        foreach (var must in new[] { "TRANSFER done", "Blocked by policy", "RING relayed", "RING fallback", "by Hardcover" })
+        {
+            Assert.Contains(must, doc, StringComparison.Ordinal);
+        }
+    }
 }

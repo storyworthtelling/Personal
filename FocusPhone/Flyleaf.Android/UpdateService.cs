@@ -128,6 +128,8 @@ public static class UpdateService
         }
     }
 
+    private static int saidHardcoverInstalls;
+
     private static async Task<UpdateRunResult> RunAsync(Context context, bool force)
     {
         var token = new UpdateSettingsStore(context).GitHubToken;
@@ -138,7 +140,15 @@ public static class UpdateService
         }
         if (!PolicyManager.IsDeviceOwner(context))
         {
-            HeadLog.Info(Tag, "Not device owner; silent install unavailable, skipping check.");
+            // Once Hardcover holds the lockdown it is the phone's custodian (release 3); the watch half still runs (H53).
+            if (!HardcoverLink.HoldsTheLockdown(context))
+            {
+                HeadLog.Info(Tag, "Not device owner; silent install unavailable, skipping check.");
+            }
+            else if (Interlocked.Exchange(ref saidHardcoverInstalls, 1) == 0)
+            {
+                HeadLog.Info(Tag, "UPDATE skipped: not owner (Hardcover installs the phone's apps)");
+            }
             return UpdateRunResult.NotDeviceOwner();
         }
 

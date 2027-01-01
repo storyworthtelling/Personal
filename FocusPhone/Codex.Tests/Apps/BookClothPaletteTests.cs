@@ -180,6 +180,8 @@ public class BookClothPaletteTests
     {
         var suiteBooks = SuitePackagesNamedInPolicy()
             .Where(package => package != PolicyContext.LauncherPackage)
+            // Hardcover has no launcher entry, so like Flyleaf itself it is never a book on the shelf.
+            .Where(package => package != PolicyContext.HardcoverPackage)
             .ToList();
         Assert.True(suiteBooks.Count >= 7, "Expected the suite’s books in PolicyContext; found " + suiteBooks.Count);
 
