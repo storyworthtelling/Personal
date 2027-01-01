@@ -172,7 +172,7 @@ public partial class SetupPage : BinderPage
     {
         var plan = ReadingPlan;
         ReadingPlanLabel.Text = plan.Sheet?.Name.Replace('_', ' ')
-            ?? (ReadsAPlan ? "Foreword looks in your Drive for a sheet named a reading plan" : NoPlan);
+            ?? (ReadsAPlan ? "Foreword looks in your Drive for a reading plan, a sheet or a PDF" : NoPlan);
         ReadingPlanButton.Text = plan.Sheet is null ? "Choose" : "Change";
 
         var own = CredentialStore.OwnReading;
@@ -203,16 +203,25 @@ public partial class SetupPage : BinderPage
         {
             var sheets = await IPlatformApplication.Current!.Services.GetRequiredService<IPlanSheets>().ListAsync(CancellationToken.None);
             var picked = await PaperCards.Choose(
-                this, "Bible reading plan", "Sheets in your Drive with “reading plan” in the name", [.. sheets.Select(sheet => sheet.Name).Distinct(), NoPlan]);
-            if (picked is not null)
+                this, "Bible reading plan", "Sheets and PDFs in your Drive that look like a reading plan", [.. sheets.Select(sheet => sheet.Name).Distinct(), NoPlan]);
+            var unread = false;
+            if (picked == NoPlan)
             {
-                CredentialStore.ReadingPlanJson = (picked == NoPlan
-                    ? new PlanChoice(Off: true)
-                    : new PlanChoice(sheets.First(sheet => sheet.Name == picked))).Write();
+                CredentialStore.ReadingPlanJson = new PlanChoice(Off: true).Write();
+            }
+            else if (picked is not null)
+            {
+                ReadingPlanLabel.Text = "Reading the plan…";
+                unread = !await IPlatformApplication.Current!.Services.GetRequiredService<ReadingPlans>()
+                    .ChooseAsync(sheets.First(sheet => sheet.Name == picked), CancellationToken.None);
             }
 
             RenderReading();
             BuildNeedsYou();
+            if (unread)
+            {
+                ReadingPlanLabel.Text = $"Foreword couldn’t find a day’s readings in {picked}.";
+            }
         }
         catch (Exception ex)
         {

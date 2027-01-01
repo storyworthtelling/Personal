@@ -1,16 +1,20 @@
 using System.Text.Json;
 using Foreword.Domain.Interfaces;
 using Foreword.Domain.Reading;
+using Google.Apis.Download;
 using Google.Apis.Drive.v3;
 using Microsoft.Extensions.Logging;
 using Storyworthtelling.Voice;
 
 namespace Foreword.Infrastructure.Reading;
 
-/// <summary>A sheet in the owner's Drive.</summary>
+/// <summary>A reading plan in the owner's Drive: a sheet, or the PDF a church published.</summary>
 public sealed record PlanSheet(string Id, string Name);
 
-/// <summary>Which sheet is the reading plan. No sheet and not off means Foreword may look for one.</summary>
+/// <summary>A plan's rows as they were last read. The version says which PDF they came from; a sheet has none.</summary>
+public sealed record PlanCopy(string Id, string Csv, string? Version = null);
+
+/// <summary>Which sheet or PDF is the reading plan. None and not off means Foreword may look for one.</summary>
 public sealed record PlanChoice(PlanSheet? Sheet = null, bool Off = false)
 {
     public static PlanChoice Read(string json)
@@ -28,44 +32,77 @@ public sealed record PlanChoice(PlanSheet? Sheet = null, bool Off = false)
     public string Write() => JsonSerializer.Serialize(this);
 }
 
-/// <summary>The sheets in the owner's Drive, read only.</summary>
+/// <summary>The plans in the owner's Drive, read only.</summary>
 public interface IPlanSheets
 {
-    /// <summary>Every sheet whose name says it is a reading plan, the newest changed first.</summary>
+    /// <summary>Every PDF laid out as a reading plan, then every sheet or PDF named one, the newest changed first.</summary>
     Task<IReadOnlyList<PlanSheet>> ListAsync(CancellationToken cancellationToken);
 
-    /// <summary>The sheet's first page as comma-separated text.</summary>
-    Task<string> ReadAsync(string id, CancellationToken cancellationToken);
+    /// <summary>The plan as comma-separated rows; <paramref name="kept"/> again when it is a PDF that hasn't changed since.</summary>
+    Task<PlanCopy> ReadAsync(string id, PlanCopy? kept, CancellationToken cancellationToken);
 }
 
 public sealed class DrivePlanSheets(Func<CancellationToken, Task<DriveService>> service) : IPlanSheets
 {
-    // not copy: a media type
+    // not copy: media types
     private const string SheetType = "application/vnd.google-apps.spreadsheet";
+    private const string PdfType = "application/pdf";
+
+    // A published plan seldom has "reading plan" in its name, so Drive is asked for the PDFs that read like one: the parts
+    // of the Bible and the days of the week as a plan shortens them, which a commentary or a scanned book doesn't have.
+    private static readonly string LaidOutAsAPlan = DriveQuery.And(
+        [DriveQuery.MimeTypeIs(PdfType), "trashed=false", // not copy: a query
+            .. new[] { "psalm", "gospel", "mon", "tue", "wed", "thu", "fri" }.Select(word => $"fullText contains {DriveQuery.Literal(word)}")]); // not copy: a query
 
     public async Task<IReadOnlyList<PlanSheet>> ListAsync(CancellationToken cancellationToken)
     {
         using var drive = await service(cancellationToken);
+        // Drive won't sort a search of what files say.
+        var published = await DrivePaging.ListFilesAsync(drive, LaidOutAsAPlan, "id,name", 50, cancellationToken);
         // Drive matches a name's words from their start and may not split one at an underscore, so the names are read here.
         var files = await DrivePaging.ListFilesAsync(
-            drive, DriveQuery.And(DriveQuery.MimeTypeIs(SheetType), "trashed=false"), "id,name", 200, cancellationToken, "modifiedTime desc"); // not copy: a query
-        return [.. files.Where(file => ReadingPlanSheet.IsPlan(file.Name)).Select(file => new PlanSheet(file.Id, file.Name))];
+            drive, DriveQuery.And($"({DriveQuery.MimeTypeIs(SheetType)} or {DriveQuery.MimeTypeIs(PdfType)})", "trashed=false"), "id,name", 200, cancellationToken, "modifiedTime desc"); // not copy: a query
+        return [.. published.Concat(files.Where(file => ReadingPlanSheet.IsPlan(file.Name))).DistinctBy(file => file.Id).Select(file => new PlanSheet(file.Id, file.Name))];
     }
 
-    public async Task<string> ReadAsync(string id, CancellationToken cancellationToken)
+    public async Task<PlanCopy> ReadAsync(string id, PlanCopy? kept, CancellationToken cancellationToken)
     {
         using var drive = await service(cancellationToken);
+        var asked = drive.Files.Get(id);
+        asked.Fields = "mimeType,md5Checksum"; // not copy: field names
+        var file = await asked.ExecuteAsync(cancellationToken);
+
         using var stream = new MemoryStream();
-        // The downloader reports a failure in what it returns rather than throwing.
-        var progress = await drive.Files.Export(id, "text/csv").DownloadAsync(stream, cancellationToken); // not copy: a media type
-        return progress.Exception is { } failure
-            ? throw new IOException("Drive couldn’t read the reading plan.", failure)
-            : System.Text.Encoding.UTF8.GetString(stream.ToArray());
+        if (file.MimeType != PdfType)
+        {
+            Landed(await drive.Files.Export(id, "text/csv").DownloadAsync(stream, cancellationToken)); // not copy: a media type
+            return new PlanCopy(id, System.Text.Encoding.UTF8.GetString(stream.ToArray()));
+        }
+
+        // A published plan is megabytes and seldom changes, so it is fetched and read once.
+        var version = $"{ReadingPlanPdf.Reader}:{file.Md5Checksum}";
+        if (kept?.Id == id && kept.Version == version)
+        {
+            return kept;
+        }
+
+        Landed(await drive.Files.Get(id).DownloadAsync(stream, cancellationToken));
+        stream.Position = 0;
+        return new PlanCopy(id, await Task.Run(() => ReadingPlanPdf.ToCsv(stream), cancellationToken), version);
+    }
+
+    // The downloader reports a failure in what it returns rather than throwing.
+    private static void Landed(IDownloadProgress progress)
+    {
+        if (progress.Exception is { } failure)
+        {
+            throw new IOException("Drive couldn’t read the reading plan.", failure);
+        }
     }
 }
 
 /// <summary>
-/// The reading plan, read from its sheet each morning so a change there is on the next page, with the last copy that read
+/// The reading plan, read from its sheet or PDF each morning so a change there is on the next page, with the last copy that read
 /// kept on the phone for a morning Drive can't be reached. With no sheet chosen, or once the chosen one's year is over,
 /// the owner's phone looks for a plan that covers the days ahead; a phone that isn't the owner's only uses one it chose.
 /// </summary>
@@ -80,7 +117,29 @@ public sealed class ReadingPlans(
     private readonly SemaphoreSlim gate = new(1, 1);
     private (DateOnly Date, string SheetId, PlanDay Day)? last;
 
-    private sealed record Kept(string Id, string Csv);
+    /// <summary>Takes this plan up if it has days Foreword can read; the plan in use stays when it hasn't.</summary>
+    public async Task<bool> ChooseAsync(PlanSheet sheet, CancellationToken cancellationToken)
+    {
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            var copy = await sheets.ReadAsync(sheet.Id, LastCopy(sheet), cancellationToken);
+            if (!ReadingPlanSheet.HasDays(copy.Csv))
+            {
+                logger.LogWarning("READING PLAN not taken up: no days in it");
+                return false;
+            }
+
+            Keep(copy);
+            last = null;
+            choose(new PlanChoice(sheet));
+            return true;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
 
     public async Task<PlanDay?> ForAsync(DateOnly date, CancellationToken cancellationToken)
     {
@@ -141,13 +200,12 @@ public sealed class ReadingPlans(
         {
             foreach (var sheet in (await sheets.ListAsync(cancellationToken)).Where(sheet => sheet.Id != not?.Id).Take(8))
             {
-                var csv = await sheets.ReadAsync(sheet.Id, cancellationToken);
-                if (Covers(csv, sheet, date))
+                if (await TryAsync(sheet, cancellationToken) is { } copy && Covers(copy.Csv, sheet, date))
                 {
-                    Keep(sheet, csv);
+                    Keep(copy);
                     choose(new PlanChoice(sheet));
                     logger.LogInformation("READING PLAN found");
-                    return (sheet, ReadingPlanSheet.DayOn(csv, sheet.Name, date));
+                    return (sheet, ReadingPlanSheet.DayOn(copy.Csv, sheet.Name, date));
                 }
             }
         }
@@ -159,31 +217,49 @@ public sealed class ReadingPlans(
         return null;
     }
 
+    // One file that won't open doesn't hide the plan behind it.
+    private async Task<PlanCopy?> TryAsync(PlanSheet sheet, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await sheets.ReadAsync(sheet.Id, null, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning("READING PLAN candidate not read ({Kind})", ex.GetType().Name);
+            return null;
+        }
+    }
+
     private static bool Covers(string csv, PlanSheet sheet, DateOnly date) =>
         Enumerable.Range(0, DaysAhead + 1).Any(ahead => ReadingPlanSheet.DayOn(csv, sheet.Name, date.AddDays(ahead)) is not null);
 
     private async Task<string?> ReadAsync(PlanSheet sheet, CancellationToken cancellationToken)
     {
+        var kept = LastCopy(sheet);
         try
         {
-            var csv = await sheets.ReadAsync(sheet.Id, cancellationToken);
-            Keep(sheet, csv);
-            return csv;
+            var copy = await sheets.ReadAsync(sheet.Id, kept, cancellationToken);
+            if (!ReferenceEquals(copy, kept))
+            {
+                Keep(copy);
+            }
+
+            return copy.Csv;
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            var kept = LastCopy(sheet);
             logger.LogWarning("READING PLAN not read ({Kind}); {Copy}", ex.GetType().Name, kept is null ? "no copy kept" : "using the last copy");
-            return kept;
+            return kept?.Csv;
         }
     }
 
-    private void Keep(PlanSheet sheet, string csv)
+    private void Keep(PlanCopy copy)
     {
         try
         {
             var temporary = cachePath + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(new Kept(sheet.Id, csv)));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(copy));
             File.Move(temporary, cachePath, overwrite: true);
         }
         catch (IOException ex)
@@ -192,11 +268,11 @@ public sealed class ReadingPlans(
         }
     }
 
-    private string? LastCopy(PlanSheet sheet)
+    private PlanCopy? LastCopy(PlanSheet sheet)
     {
         try
         {
-            return File.Exists(cachePath) && JsonSerializer.Deserialize<Kept>(File.ReadAllText(cachePath)) is { } kept && kept.Id == sheet.Id ? kept.Csv : null;
+            return File.Exists(cachePath) && JsonSerializer.Deserialize<PlanCopy>(File.ReadAllText(cachePath)) is { } kept && kept.Id == sheet.Id ? kept : null;
         }
         catch (Exception ex) when (ex is JsonException or IOException)
         {
