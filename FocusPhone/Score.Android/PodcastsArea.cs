@@ -202,6 +202,10 @@ public sealed class PodcastsArea : ScoreArea
     {
         subscriptions = new SubscriptionList(subscriptionStore.Load());
         settings = settingsStore.Load();
+        // The car and the wrist put episodes on while this screen is away; the next save would write over them.
+        queue.ReplaceWith(queueStore.Load());
+        pinned.Clear();
+        pinned.AddRange(queueStore.LoadPinned());
         _ = RefreshFeedsAsync();
     }
 

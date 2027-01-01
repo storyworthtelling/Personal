@@ -43,7 +43,6 @@ public sealed class MusicLibrary(
     private readonly PlaylistStore playlistStore = new(host);
     private readonly PlaybackQueue queue = new();
     private readonly QueueStore queueStore = QueueStore.ForMusic(host);
-    private bool queueRestored;
 
     // The radio (board 4): the taste profile it leans on, and the queue length at which it last found nothing more.
     private readonly Random random = new();
@@ -96,20 +95,11 @@ public sealed class MusicLibrary(
 
     public void SavePlaylists(IReadOnlyList<Playlist> playlists) => playlistStore.Save(playlists);
 
-    // Restored lazily rather than in the constructor, because the catalog may not
-    // have loaded yet at construction.
-    //
-    // Nothing reads the restored queue back yet, and that is deliberate rather than
-    // forgotten: showing a queue after a restart is only worth anything alongside a
-    // resume position, which is the next slice. Writing it has to come first — there
-    // is nothing to restore until something has been saved.
+    // Read from the store each time: the car and the wrist put runs on while this screen is open, and a copy held here
+    // would pick an older one back up. Every change made here is saved as it is made.
     private void Restore()
     {
-        if (!queueRestored)
-        {
-            queueRestored = true;
-            queue.ReplaceWith(queueStore.Load());
-        }
+        queue.ReplaceWith(queueStore.Load());
     }
 
     // The owned half as last read from the database. A saved or removed streamed track only changes the streamed half,

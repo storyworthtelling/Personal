@@ -15,6 +15,12 @@ public static class GlyphDrawables
     [
         ("FocusPhone/Post.Android/Resources/drawable/glyph_mailbox.xml", nameof(TabGlyphs.Mailbox)),
         ("FocusPhone/Score.Android/Resources/drawable/glyph_note.xml", nameof(TabGlyphs.Note)),
+        // Android Auto draws Score's tabs and library rows itself, tinting a white glyph it reads as a resource.
+        ("FocusPhone/Score.Android/Resources/drawable/glyph_play_circle.xml", nameof(TabGlyphs.PlayCircle)),
+        ("FocusPhone/Score.Android/Resources/drawable/glyph_microphone.xml", nameof(TabGlyphs.Microphone)),
+        ("FocusPhone/Score.Android/Resources/drawable/glyph_figure.xml", nameof(TabGlyphs.Figure)),
+        ("FocusPhone/Score.Android/Resources/drawable/glyph_card_stack.xml", nameof(TabGlyphs.CardStack)),
+        ("FocusPhone/Score.Android/Resources/drawable/glyph_list.xml", nameof(TabGlyphs.List)),
     ];
 
     public static string Render(string glyph)
