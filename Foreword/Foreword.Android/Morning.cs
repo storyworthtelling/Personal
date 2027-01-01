@@ -47,7 +47,7 @@ internal static class Morning
         return true;
     }
 
-    public static async Task<MorningOutcome> Deliver(IServiceProvider services, DateOnly today)
+    public static async Task<MorningOutcome> Deliver(IServiceProvider services, DateOnly today, bool pressed = false)
     {
         var crossword = services.GetRequiredService<CrosswordDeliveryService>();
         var google = CredentialStore.IsGoogleConfigured;
@@ -86,20 +86,10 @@ internal static class Morning
             }),
             // Prayer keeps its own outcome line as well: it reads a file the rest of the morning does not, behind a
             // passphrase the rest does not need, so its reason is worth a line of its own.
-            new(MorningDocument.Prayer, prayer is null ? null : async () =>
-            {
-                try
-                {
-                    await prayer.Deliver(today);
-                    CredentialStore.LastPrayerOutcome = "Delivered";
-                    return null;
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    CredentialStore.LastPrayerOutcome = $"Failed: {MorningRun.Reason(ex)}";
-                    throw;
-                }
-            }),
+            // Deliver now sends it again even when it has landed (owner's ruling), so readings that came late can be had today.
+            new(MorningDocument.Prayer,
+                prayer is null ? null : () => Prayer(() => prayer.Deliver(today), null),
+                prayer is null || !pressed ? null : () => Prayer(() => prayer.DeliverAgain(today), "sent again")),
         ];
 
         var outcome = await new MorningRun(() => CredentialStore.DeliveredToday, value => CredentialStore.DeliveredToday = value)
@@ -107,5 +97,20 @@ internal static class Morning
         CredentialStore.LastDeliveryOutcome = outcome.Summary();
         CredentialStore.LastDeliveryAtUtc = DateTime.UtcNow;
         return outcome;
+    }
+
+    private static async Task<string?> Prayer(Func<Task> send, string? detail)
+    {
+        try
+        {
+            await send();
+            CredentialStore.LastPrayerOutcome = "Delivered";
+            return detail;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            CredentialStore.LastPrayerOutcome = $"Failed: {MorningRun.Reason(ex)}";
+            throw;
+        }
     }
 }

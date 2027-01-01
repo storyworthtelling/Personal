@@ -81,4 +81,33 @@ public class MorningRunTests
 
         Assert.Contains("over the tablet’s 100 MB limit", outcome.Summary(), StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task ADocumentThatCanBeSentAgainIsOnlyOnceItHasLanded()
+    {
+        var (first, again) = (0, 0);
+        MorningStep[] steps =
+        [
+            new(MorningDocument.Prayer, () => { first++; return Task.FromResult<string?>(null); },
+                () => { again++; return Task.FromResult<string?>("sent again"); }),
+        ];
+
+        await Run().Deliver(Today, steps);
+        Assert.Equal((1, 0), (first, again));
+
+        var outcome = await Run().Deliver(Today, steps);
+        Assert.Equal((1, 1), (first, again));
+        Assert.Equal("Delivered: prayer (sent again)", outcome.Summary());
+    }
+
+    [Fact]
+    public async Task ASecondSendingThatFailsSaysSo()
+    {
+        stored = MorningLedger.Read(null, Today).With(MorningDocument.Prayer).Write();
+
+        var outcome = await Run().Deliver(Today, [new(MorningDocument.Prayer, () => Task.FromResult<string?>(null), () => throw new InvalidOperationException("no"))]);
+
+        Assert.True(outcome.Failed(MorningDocument.Prayer));
+        Assert.True(MorningLedger.Read(stored, Today).Delivered(MorningDocument.Prayer));
+    }
 }

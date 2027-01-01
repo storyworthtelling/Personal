@@ -251,8 +251,8 @@ public class PrayerDeliveryServiceTests
     {
         var remarkable = new FakeRemarkable { Yesterday = YesterdaysSheet(), UploadFails = true };
 
-        await Service(new FakeArchive(), new FakeTranscriber(Wrote("Something.")), remarkable,
-            new FakePages(), new FakePastoral()).Deliver(Today);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Service(new FakeArchive(), new FakeTranscriber(Wrote("Something.")), remarkable,
+            new FakePages(), new FakePastoral()).Deliver(Today));
 
         Assert.Empty(remarkable.Trashed);
     }
@@ -508,5 +508,56 @@ public class PrayerDeliveryServiceTests
             .Deliver(Today);
 
         Assert.Contains("Add to the list", pages.Composed!.Notice);
+    }
+
+    private static RemarkableDoc TodaysSheet() => new() { Id = "doc-today", Title = PrayerTitles.Document(Today), PdfBytes = [37, 80, 68, 70, 8] };
+
+    /// <summary>Deliver sends today's document again: what was already written on it is kept first, and one is left on the tablet.</summary>
+    [Fact]
+    public async Task SentAgainItKeepsWhatWasWrittenTodayAndReplacesTheSheet()
+    {
+        var archive = new FakeArchive();
+        var pages = new FakePages();
+        var remarkable = new FakeRemarkable { Yesterday = TodaysSheet() };
+        var reading = Foreword.Tests.Reading.ReadingPagesTests.Sample();
+        var service = new PrayerDeliveryService(archive, new FakeTranscriber(Wrote("Asked for patience.", "Robin’s exam")), new FakePastoral(), pages,
+            remarkable, new PaperDelivery(remarkable), () => Passphrase, NullLogger<PrayerDeliveryService>.Instance, new FakeReadings(() => reading));
+
+        await service.DeliverAgain(Today);
+
+        Assert.Same(reading, pages.Composed!.Reading);
+        Assert.Equal("Robin’s exam", Read(Assert.Single(pages.Composed.Holding).Text));
+        Assert.Equal(Today, Assert.Single(archive.Saved!.Journal).Date);
+        Assert.Equal([PrayerTitles.Document(Today)], remarkable.Uploaded);
+        Assert.Equal(["doc-today"], remarkable.Trashed);
+    }
+
+    /// <summary>The first sheet stays whenever what is on it isn't known to be kept.</summary>
+    [Theory]
+    [InlineData(PrayerArchiveStatus.Loaded, false)]
+    [InlineData(PrayerArchiveStatus.WrongPassphrase, true)]
+    public async Task SentAgainTheFirstSheetStaysUnlessItWasReadAndSaved(PrayerArchiveStatus status, bool read)
+    {
+        var remarkable = new FakeRemarkable { Yesterday = TodaysSheet() };
+
+        await Service(new FakeArchive { Status = status }, new FakeTranscriber(read ? Wrote("Something.") : JournalRead.Nothing), remarkable,
+            new FakePages(), new FakePastoral()).DeliverAgain(Today);
+
+        Assert.Single(remarkable.Uploaded);
+        Assert.Empty(remarkable.Trashed);
+    }
+
+    /// <summary>Yesterday's was this morning's to read. Reading it a second time would file its words twice.</summary>
+    [Fact]
+    public async Task SentAgainItLeavesYesterdaysSheetAlone()
+    {
+        var transcriber = new FakeTranscriber(Wrote("Something."));
+        var remarkable = new FakeRemarkable { Yesterday = YesterdaysSheet() };
+
+        await Service(new FakeArchive(), transcriber, remarkable, new FakePages(), new FakePastoral()).DeliverAgain(Today);
+
+        Assert.Equal(0, transcriber.Calls);
+        Assert.Empty(remarkable.Trashed);
+        Assert.Single(remarkable.Uploaded);
     }
 }
