@@ -40,6 +40,7 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
     private int load;
     private int asked = -1;
     private bool givenUp;
+    private int opening = -1;
     private double? seekTo;
     private DateTimeOffset? inFrontSince;
     private double position;
@@ -109,7 +110,11 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
         wish.Ask(play: true, DateTimeOffset.UtcNow);
         if (asked == load && (run.Started || !givenUp))
         {
-            controller?.GetTransportControls()?.Play();
+            // On its way: telling the app to play now would sound the song before.
+            if (run.Started)
+            {
+                controller?.GetTransportControls()?.Play();
+            }
         }
         else
         {
@@ -133,6 +138,7 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
 
     public void Seek(double seconds)
     {
+        run.Sought();
         if (run.Started)
         {
             controller?.GetTransportControls()?.SeekTo((long)(seconds * 1000));
@@ -168,11 +174,14 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
             return;
         }
 
+        // Quiet while the next song is on its way, so the old one isn't taken for it.
+        controller?.GetTransportControls()?.Pause();
         _ = OpenAsync(load);
     }
 
     private async Task OpenAsync(int forLoad)
     {
+        opening = forLoad;
         try
         {
             var songs = run.ToHand();
@@ -196,12 +205,18 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
 
             if (forLoad != load || !wish.Playing)
             {
-                asked = forLoad == load ? -1 : asked; // paused while it waited: Play opens it
+                if (forLoad == load)
+                {
+                    asked = -1; // paused while it waited: Play opens it
+                    Be(StreamEngineState.Paused, 0);
+                }
+
                 return;
             }
 
             var count = list is null ? 1 : songs.Count;
-            run.Opened(count);
+            Find();
+            run.Opened(count, DateTimeOffset.UtcNow, Read(controller?.PlaybackState)?.Title);
             context.StartActivity(new Intent(Intent.ActionView, Android.Net.Uri.Parse(YouTubeMusicLinks.Watch(songs[0].Id, list)))
                 .SetPackage(YouTubeMusicAccess.Package)!
                 .AddFlags(ActivityFlags.NewTask | ActivityFlags.NoAnimation));
@@ -212,6 +227,10 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
         {
             HeadLog.Quiet(LogTag, "YOUTUBE MUSIC not opened", e); // not copy: a log line
             Fail(StreamFailure.NotSignedIn, "NOT_OPENED"); // not copy: a log word
+        }
+        finally
+        {
+            opening = opening == forLoad ? -1 : opening;
         }
     }
 
@@ -225,6 +244,13 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
     {
         if (asked < 0)
         {
+            return;
+        }
+
+        // The link isn't sent yet, so whatever the app shows is from before.
+        if (opening == load)
+        {
+            LookIn(SoundingLookMs);
             return;
         }
 
@@ -377,7 +403,8 @@ internal sealed class YouTubeMusicEngine : IStreamEngine
         using var about = controller.Metadata;
         var length = about?.GetLong(MediaMetadata.MetadataKeyDuration) ?? 0;
         return new(about?.GetString(MediaMetadata.MetadataKeyTitle) ?? about?.GetString(MediaMetadata.MetadataKeyDisplayTitle),
-            playing, at / 1000d, length > 0 ? length / 1000d : null);
+            playing, at / 1000d, length > 0 ? length / 1000d : null,
+            state.State is PlaybackStateCode.Buffering or PlaybackStateCode.Connecting);
     }
 
     // The app makes itself a new session when it starts again, so the one in hand is checked each time.

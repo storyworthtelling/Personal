@@ -20,7 +20,7 @@ public class YouTubeMusicRunTests
         run.Queue([.. titles.Select((title, n) => Song(n, title))]);
         run.Want(0);
         Assert.Equal(AppStep.Open, run.Next(Now));
-        run.Opened(count);
+        run.Opened(count, Now, showing: null);
         Assert.Equal(AppWord.Started, See(titles[0]));
     }
 
@@ -29,7 +29,7 @@ public class YouTubeMusicRunTests
     {
         run.Queue([Song(0, "Harbour Light")]);
         run.Want(0);
-        run.Opened(1);
+        run.Opened(1, Now, "Something Else");
 
         Assert.Equal(AppWord.Nothing, See("Something Else"));
         Assert.Equal(AppWord.Nothing, See(null));
@@ -88,7 +88,130 @@ public class YouTubeMusicRunTests
         Open(1, "Harbour Light");
         See("Harbour Light", at: 198);
 
-        Assert.Equal(AppWord.Strayed, See("Harbour Light", at: 1));
+        Assert.Equal(AppWord.Nothing, See("Harbour Light", at: 1, later: 1));
+        Assert.Equal(AppWord.Strayed, See("Harbour Light", at: 4, later: 4));
+    }
+
+    // The app says its place and its title apart, in either order, so for a moment one is the old song's and one the new's.
+    [Fact]
+    public void ThePlaceTurningBeforeTheTitleIsNotARepeat()
+    {
+        Open(2, "Harbour Light", "Low Tide");
+        See("Harbour Light", at: 199);
+
+        Assert.Equal(AppWord.Nothing, See("Harbour Light", at: 0, later: 1));
+        Assert.Equal(AppWord.Moved, See("Low Tide", at: 1, later: 2));
+        Assert.Equal(AppWord.Nothing, See("Low Tide", at: 5, later: 6));
+    }
+
+    [Fact]
+    public void TheTitleTurningBeforeThePlaceIsNotAnEnd()
+    {
+        Open(2, "Harbour Light", "Low Tide");
+        See("Harbour Light", at: 198);
+
+        Assert.Equal(AppWord.Moved, See("Low Tide", at: 199, later: 1));
+        Assert.Equal(AppWord.Nothing, See("Low Tide", at: 199, sounding: false, later: 2));
+        Assert.Equal(AppWord.Nothing, See("Low Tide", at: 1, later: 3));
+        Assert.Equal(AppWord.Nothing, See("Low Tide", at: 5, later: 7));
+        See("Low Tide", at: 199, later: 200);
+        Assert.Equal(AppWord.Finished, See("Low Tide", at: 199, sounding: false, later: 201));
+    }
+
+    [Fact]
+    public void GoingBackToTheStartNearTheEndIsNotARepeat()
+    {
+        Open(1, "Harbour Light");
+        See("Harbour Light", at: 198);
+        run.Sought();
+
+        Assert.Equal(AppWord.Nothing, See("Harbour Light", at: 1, later: 1));
+        Assert.Equal(AppWord.Nothing, See("Harbour Light", at: 6, later: 6));
+    }
+
+    [Fact]
+    public void ASongTheAppCantPlayIsSteppedOver()
+    {
+        Open(4, "Harbour Light", "Low Tide", "Sol", "Ember");
+        See("Harbour Light", at: 199);
+
+        Assert.Equal(AppWord.Moved, See("Sol", later: 1));
+        Assert.Equal(2, run.Wanted);
+    }
+
+    [Fact]
+    public void TheNextSongUnderAnotherNameIsStillTheNextSong()
+    {
+        Open(3, "Harbour Light", "Low Tide", "Sol");
+        See("Harbour Light", at: 199);
+
+        Assert.Equal(AppWord.Moved, See("Marée basse", later: 1));
+        Assert.Equal(1, run.Wanted);
+        Assert.Equal(AppWord.Nothing, See("Marée basse", at: 9, later: 9));
+        Assert.Equal(AppWord.Moved, See("Sol", later: 200));
+    }
+
+    // Looks come late with the screen off, so the last one is carried forward.
+    [Fact]
+    public void AnEndMissedBetweenLooksIsStillAnEnd()
+    {
+        Open(2, "Harbour Light", "Low Tide");
+        See("Harbour Light", at: 150);
+
+        Assert.Equal(AppWord.Moved, See("Marée basse", at: 10, later: 60));
+    }
+
+    [Fact]
+    public void ALinkAnOpenAppIgnoredIsSentOnceMoreForTheSongAlone()
+    {
+        run.Queue([Song(0, "Harbour Light"), Song(1, "Low Tide")]);
+        run.Want(0);
+        run.Opened(2, Now, "Something Else");
+
+        Assert.Equal(AppWord.Nothing, See("Something Else", at: 60, later: 9));
+        Assert.Equal(AppWord.Reopen, See("Something Else", at: 61, later: 10));
+        Assert.Equal(["Harbour Light"], run.ToHand().Select(song => song.Title));
+
+        run.Opened(1, Now.AddSeconds(10), "Something Else");
+        Assert.Equal(AppWord.Nothing, See("Something Else", at: 90, later: 25));
+        Assert.Equal(AppWord.Started, See("Harbour Light", later: 26));
+    }
+
+    [Fact]
+    public void ASongTheAppNamesItsOwnWayIsHeard()
+    {
+        run.Queue([Song(0, "Harbour Light")]);
+        run.Want(0);
+        run.Opened(1, Now, "Something Else");
+
+        Assert.Equal(AppWord.Nothing, See("Lumière du port", at: 1, later: 2));
+        Assert.Equal(AppWord.Started, See("Lumière du port", at: 5, later: 6));
+        Assert.Equal(AppWord.Nothing, See("Lumière du port", at: 7, later: 8));
+    }
+
+    [Fact]
+    public void TheSameSongAlreadyPlayingWaitsForTheLinkToLand()
+    {
+        run.Queue([Song(0, "Harbour Light")]);
+        run.Want(0);
+        run.Opened(1, Now, "Harbour Light");
+
+        Assert.Equal(AppWord.Nothing, See("Harbour Light", at: 60, later: 1));
+        Assert.Equal(AppWord.Started, See("Harbour Light", at: 0, later: 2));
+
+        run.Want(0);
+        run.Opened(1, Now, "Harbour Light");
+        Assert.Equal(AppWord.Started, See("Harbour Light", at: 64, later: 4)); // the app just went on with it
+    }
+
+    [Fact]
+    public void ASongStillLoadingIsntToldToPlay()
+    {
+        run.Queue([Song(0, "Harbour Light")]);
+        run.Want(0);
+        run.Opened(1, Now, null);
+
+        Assert.Equal(AppWord.Nothing, run.Observe(new("Harbour Light", false, 0, 200, Loading: true), true, Now));
     }
 
     [Fact]
