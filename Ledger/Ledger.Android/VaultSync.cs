@@ -49,7 +49,8 @@ public sealed class VaultSync
                 SettingsStore.PlaidClientId,
                 SettingsStore.PlaidSecret,
                 SettingsStore.PlaidEnvironment,
-                items) with
+                items,
+                SettingsStore.RemovedPlaidItems) with
             {
                 // Release F: the reMarkable device token is a SHARED field (RemarkableSecrets, not a
                 // per-app vault section) that Foreword's own pairing already writes — Index never pairs
@@ -64,6 +65,14 @@ public sealed class VaultSync
             }, cancellationToken);
     }
 
+    // The owner removed this bank. Remembered before the vault is written, so a save that fails (no network) neither
+    // keeps the bank in the vault for good nor lets the next launch bring it back. A hand-entered bank has no item.
+    public async Task<SecretsVaultPublishResult> RemovedAsync(string itemId, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrEmpty(itemId))
+            SettingsStore.RemovedPlaidItems = [.. SettingsStore.RemovedPlaidItems.Append(itemId).Distinct()];
+        return await PublishAsync(cancellationToken);
+    }
 
     // Fills in the Plaid credentials this install is missing and re-creates any bank the database doesn't
     // have. Existing local values win — restore never overwrites credentials or tokens already present here.
@@ -95,7 +104,7 @@ public sealed class VaultSync
         if (string.IsNullOrEmpty(SettingsStore.PlaidSecret) && !string.IsNullOrEmpty(plaid.Secret))
             SettingsStore.PlaidSecret = plaid.Secret;
 
-        var restored = plaid.Items.Select(i => new InstitutionCredential(i.ItemId, i.AccessToken, i.Name));
+        var restored = PlaidVaultMerge.ToRestore(plaid, SettingsStore.RemovedPlaidItems).Select(i => new InstitutionCredential(i.ItemId, i.AccessToken, i.Name));
         await accounts.RestoreInstitutionsAsync(restored, cancellationToken);
 
         // Release F: restore the shared reMarkable device token if this install doesn't already hold

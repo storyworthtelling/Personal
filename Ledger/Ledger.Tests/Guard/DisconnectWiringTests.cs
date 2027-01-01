@@ -42,6 +42,16 @@ public class DisconnectWiringTests
         Assert.Contains("PlaidItemRelease.ReleaseAsync(", Source("Ledger.Infrastructure/Services/AccountService.cs"), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Ledger.Android/Pages/MainPage.xaml.cs")]
+    [InlineData("Ledger.Android/Pages/SetupPage.xaml.cs")]
+    public void EveryRemovalTellsTheVaultWhichBankWent(string ledgerRelativePath)
+    {
+        // The vault keeps a bank this phone doesn't hold unless it is told the owner removed it, so a removal that
+        // says nothing would bring the bank back at the next launch.
+        Assert.Contains("vaultSync.RemovedAsync(", Source(ledgerRelativePath), StringComparison.Ordinal);
+    }
+
     private static string Source(string ledgerRelativePath)
     {
         var path = Path.Combine(DesignTestHelpers.LedgerRoot(), ledgerRelativePath);

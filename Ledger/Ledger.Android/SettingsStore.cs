@@ -35,6 +35,7 @@ public static class SettingsStore
         internal const string LastWorksheetAtUtc = "LastWorksheetAtUtc";
         internal const string RemarkableDeviceToken = "RemarkableDeviceToken";
         internal const string InstallRole = "InstallRole";
+        internal const string RemovedPlaidItems = "RemovedPlaidItems";
         internal const string SnowballHistoryImported = "SnowballHistoryImported";
     }
 
@@ -189,6 +190,15 @@ public static class SettingsStore
             }
         }
         set => Preferences.Set(Keys.BudgetCategories, JsonSerializer.Serialize(value));
+    }
+
+    /// <summary>Plaid's ids of the banks the owner removed on this phone: the one reason a bank may leave the vault
+    /// (PlaidVaultMerge), and why a launch never brings one back.</summary>
+    public static IReadOnlyList<string> RemovedPlaidItems
+    {
+        get => Preferences.Get(Keys.RemovedPlaidItems, string.Empty)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        set => Preferences.Set(Keys.RemovedPlaidItems, string.Join('\n', value));
     }
 
     // D139: the Loans | History segmented control remembers the last side chosen, across visits —

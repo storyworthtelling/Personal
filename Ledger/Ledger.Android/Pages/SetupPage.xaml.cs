@@ -522,7 +522,7 @@ public partial class SetupPage : LedgerBinderPage
             await accounts.ReleaseOrQueueAsync(plaid, row.ItemId, row.AccessToken, row.Name, logger, CancellationToken.None);
             await accounts.RemoveInstitutionAsync(row.Id, CancellationToken.None);
             // Keep the vault's backup in step with the removal.
-            try { await vaultSync.PublishAsync(CancellationToken.None); }
+            try { await vaultSync.RemovedAsync(row.ItemId, CancellationToken.None); }
             catch { /* Best-effort backup. */ }
         });
     }
