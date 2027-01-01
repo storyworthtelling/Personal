@@ -240,7 +240,7 @@ public sealed class OwnReadingsTests : IDisposable
         var own = await Reader().ForAsync(Day, default);
         var plan = new PlanDay("Wellspring", "", [new PlannedReading("Psalm 1", null, true)]);
 
-        Assert.Equal("Ruth 2, day one", ReadBible.Line(plan, own)!.Value.Note);
+        Assert.Equal("Ruth 2, day one", ReadBible.Line(plan, own.Place.Line)!.Value.Note);
         Assert.Equal(plan.PrimaryLine, ReadBible.Line(plan, null)!.Value.Note);
         Assert.Null(ReadBible.Line(null, null));
     }

@@ -21,6 +21,12 @@ public sealed partial record LibraryName(string Title, string Author, Commentary
         var title = parts.Count > 1 ? string.Join(Between, parts.SkipLast(1)) : parts[0];
         var covers = BibleBooksNamed.In(title);
         var kind = KindOf($"{title} {author} {shelf}", $"{title} {genre} {shelf}", covers);
+        // Robert Alter's Hebrew Bible comes whole or in parts under titles of their own.
+        if ($"{author} {shelf}".Contains("Alter", StringComparison.Ordinal) && (covers.Count > 0 || Alters().IsMatch(title)))
+        {
+            return new LibraryName(title, author, CommentaryKind.Alter, IsBible: false, covers);
+        }
+
         return new LibraryName(title, author, kind, kind is null && title.Contains("Bible", StringComparison.OrdinalIgnoreCase), covers);
     }
 
@@ -36,6 +42,9 @@ public sealed partial record LibraryName(string Title, string Author, Commentary
             : comments || (covers.Count > 0 && Religious().IsMatch(shelved)) ? CommentaryKind.Other
             : null;
     }
+
+    [GeneratedRegex(@"\b(?:Hebrew Bible|Five Books of Moses|Torah|Prophets|Writings)\b", RegexOptions.IgnoreCase)]
+    private static partial Regex Alters();
 
     // not copy: how his name is printed on the series
     [GeneratedRegex(@"\b(?:N\.?\s?T\.?|Tom) Wright\b", RegexOptions.IgnoreCase)]

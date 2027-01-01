@@ -231,6 +231,8 @@ public class PrayerIsolationTests
             "PenNotes.cs", "PenReader.cs", "PenWords.cs", "IPenNotes.cs", "PrayerModels.cs",
             "PenNotesCodec.cs", "DrivePenNotes.cs", "ReadingPen.cs", "ReadingPages.cs", "PrayerDeliveryService.cs",
             "PenNotesPage.cs", "HandwritingView.cs",
+            // The owner's translation is written with the same pen, and is kept and printed apart from the notes.
+            "Translation.cs", "InterlinearPages.cs",
         ];
         var handling = new[] { "Foreword.Infrastructure", "Foreword.Android", "Foreword.Domain" }
             .SelectMany(project => Directory.EnumerateFiles(Path.Combine(Root(), project), "*.cs", SearchOption.AllDirectories))

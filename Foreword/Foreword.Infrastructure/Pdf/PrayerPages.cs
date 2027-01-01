@@ -34,18 +34,21 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
     {
         if (document.Reading is null && document.Own is null)
         {
-            return new PrayerSheets(Draw(document, [1]).Pdf, null);
+            return new PrayerSheets(Draw(document, [1], []).Pdf, null);
         }
 
-        var (pdf, starts, places) = Draw(document, Draw(document, [.. Enumerable.Repeat(1, 2 + (document.Own?.Sections.Count ?? 0))]).Starts);
+        // Long work, and the same both times.
+        var chapter = document.Own?.Translation is { } translation ? InterlinearPages.SetPages(translation, document.Notes) : [];
+        var (pdf, starts, places) = Draw(document, Draw(document, [.. Enumerable.Repeat(1, 3 + (document.Own?.Sections.Count ?? 0))], chapter).Starts, chapter);
         return new PrayerSheets(pdf, new PrintedReading(document.Date, starts[^1] + 1, places));
     }
 
     // Photos of maps and pictures out of a scanned book would make the document too big for the tablet written whole.
     private const int PhotoQuality = 80;
 
-    /// <param name="starts">The page each line of the contents starts on, the list last.</param>
-    private (byte[] Pdf, IReadOnlyList<int> Starts, IReadOnlyList<PrintedPage> Places) Draw(PrayerDocument document, IReadOnlyList<int> starts)
+    /// <param name="starts">The page each tab starts on, the list last.</param>
+    /// <param name="chapter">The chapter in its own languages, when there is one.</param>
+    private (byte[] Pdf, IReadOnlyList<int> Starts, IReadOnlyList<PrintedPage> Places) Draw(PrayerDocument document, IReadOnlyList<int> starts, IReadOnlyList<InterlinearPage> chapter)
     {
         using var layout = document.Own is null ? new SkiaPageLayout() : new SkiaPageLayout(imageQuality: PhotoQuality);
         var page = 1;
@@ -54,21 +57,21 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
         if (document.Reading is not null || document.Own is not null)
         {
             var tabs = TabsOf(document);
-            var contents = new List<(string Name, string About, string Destination)>();
-            if (document.Reading is { } named)
-            {
-                contents.Add((named.Label, named.Line, ReadingPages.Destination));
-            }
-
-            contents.AddRange((document.Own?.Sections ?? []).Select(section => (section.Name, section.About, ReadingPages.Place(section))));
-            contents.Add(("Prayer", "The list and the journal", PrayerTabs.Destination(PrayerSection.List)));
-            ReadingPages.DrawTitle(layout, document.Date, [.. contents.Select((line, i) => new ContentsLine(line.Name, line.About, line.Destination, starts[i]))], tabs);
+            ReadingPages.DrawTitle(layout, document.Date, Contents(document, starts, chapter), tabs);
             layout.NewPage();
             page = 2;
             if (document.Reading is { } reading)
             {
                 opened.Add(page);
                 page = ReadingPages.Draw(layout, document.Date, reading, tabs, active: 0, page, places) + 1;
+                layout.NewPage();
+            }
+
+            if (document.Own?.Translation is { } translation)
+            {
+                var active = opened.Count;
+                opened.Add(page);
+                page = ReadingPages.DrawTranslation(layout, translation, chapter, tabs, active, page, places) + 1;
                 layout.NewPage();
             }
 
@@ -93,6 +96,31 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
         DrawJournal(layout, document);
 
         return (layout.ToPdf(), opened, places);
+    }
+
+    private static List<ContentsLine> Contents(PrayerDocument document, IReadOnlyList<int> starts, IReadOnlyList<InterlinearPage> chapter)
+    {
+        var lines = new List<ContentsLine>();
+        var at = 0;
+        if (document.Reading is { } named)
+        {
+            lines.Add(new ContentsLine(named.Label, named.Line, ReadingPages.Destination, starts[at++]));
+        }
+
+        if (document.Own?.Translation is { } translation)
+        {
+            var (book, number, page) = (translation.Text.Book, translation.Text.Chapter, starts[at++]);
+            lines.Add(new ContentsLine(PenPlaces.Verse(book, number, 0), translation.About, ReadingPages.Interlinear, page));
+            if (!translation.Unread && translation.Done > 0 && translation.FirstLeft is { } left)
+            {
+                lines.Add(new ContentsLine(PenPlaces.Verse(book, number, left), "Where you left off", ReadingPages.FirstLeft,
+                    page + Math.Max(0, chapter.ToList().FindIndex(opened => opened.Opens.ContainsKey(left)))));
+            }
+        }
+
+        lines.AddRange((document.Own?.Sections ?? []).Select(section => new ContentsLine(section.Name, section.About, ReadingPages.Place(section), starts[at++])));
+        lines.Add(new ContentsLine("Prayer", "The list and the journal", PrayerTabs.Destination(PrayerSection.List), starts[at]));
+        return lines;
     }
 
     private void DrawList(SkiaPageLayout layout, PrayerDocument document)
@@ -349,6 +377,7 @@ public sealed class PrayerPages : IPrayerPdfComposer, IPrayerReader
     private static IReadOnlyList<BinderTab> TabsOf(PrayerDocument document) =>
     [
         .. document.Reading is { } reading ? [ReadingPages.Tab(reading)] : Array.Empty<BinderTab>(),
+        .. document.Own?.Translation is { } chapter ? [ReadingPages.Tab(chapter)] : Array.Empty<BinderTab>(),
         .. (document.Own?.Sections ?? []).Select((_, i) => ReadingPages.Tab(document.Own!, i)),
         .. document.Own is null ? Tabs : BesideAChapter,
     ];

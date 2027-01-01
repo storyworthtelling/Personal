@@ -40,6 +40,12 @@ public sealed record OwnReadingState(ReadingPlace? Place = null, bool Off = fals
 {
     public PrintedPlace? Printed { get; init; }
 
+    /// <summary>
+    /// The Bible is being read in Hebrew and Greek, a chapter until each of its verses is translated. It begins at Genesis,
+    /// once Revelation is done (owner's ruling).
+    /// </summary>
+    public bool Translating { get; init; }
+
     public IReadOnlyList<MovedBook> Moved { get; init; } = [];
 
     public IReadOnlyList<NamedCoverage> Named { get; init; } = [];
@@ -67,7 +73,20 @@ public sealed record OwnReadingState(ReadingPlace? Place = null, bool Off = fals
     /// a place changed since is where they said they are.
     /// </summary>
     public OwnReadingState Checked(DateOnly page) =>
-        Printed is { } printed && printed.Date == page && printed.Place == Place ? this with { Place = printed.Next, Printed = null } : this;
+        Printed is { } printed && printed.Date == page && printed.Place == Place
+            ? this with { Place = printed.Next, Printed = null, Translating = Translating || IsOld(printed.Next) } : this;
+
+    /// <summary>Every verse of the chapter has its translation.</summary>
+    public OwnReadingState Translated() => this with { Place = Place!.NextChapter(), Printed = null };
+
+    /// <summary>
+    /// The owner said where they are. The Old Testament is only ever read in Hebrew; the New is in Greek when that is how it was
+    /// being read already, so a place chosen by mistake is taken back by choosing again.
+    /// </summary>
+    public OwnReadingState At(ReadingPlace? place) =>
+        this with { Place = place, Translating = place is not null && (IsOld(place) || (Translating && Place is not null && !IsOld(Place))) };
+
+    private static bool IsOld(ReadingPlace place) => place.Book < InterlinearChapter.FirstOfTheNew;
 
     public OwnReadingState Move(int book, string id, int day) =>
         this with { Moved = [.. Moved.Where(moved => moved.Book != book || moved.Id != id), new MovedBook(book, id, day)] };
@@ -87,6 +106,10 @@ public enum CommentaryKind
 
     /// <summary>Any other, shared between the days as the Tyndales are.</summary>
     Other,
+
+    // Last, since the phone's list of the Library keeps these by number.
+    /// <summary>Robert Alter's translation of the Hebrew Bible with his notes, read only beside the Hebrew.</summary>
+    Alter,
 }
 
 /// <summary>A book of the Library that Foreword reads from.</summary>
@@ -111,6 +134,7 @@ public sealed record StudyBook(string Id, string Title, string Author, Commentar
         CommentaryKind.McKnight => "McKnight",
         CommentaryKind.Wright => "Wright",
         CommentaryKind.Tyndale => "Tyndale", // not copy: names
+        CommentaryKind.Alter => "Alter", // not copy: a name
         _ => Surname.Length > 0 ? Surname : Title,
     };
 
@@ -119,6 +143,7 @@ public sealed record StudyBook(string Id, string Title, string Author, Commentar
     {
         CommentaryKind.McKnight => $"Everyday Bible Study on chapter {chapter}",
         CommentaryKind.Wright => $"New Testament for Everyone on chapter {chapter}",
+        CommentaryKind.Alter => $"His translation and notes on chapter {chapter}",
         _ => $"{(Surname.Length > 0 ? Surname : Title)} on chapter {chapter}",
     };
 }
@@ -179,6 +204,9 @@ public sealed record OwnSection(string Key, string Label, string Heading, string
 /// <param name="Next">Where a checked Read Bible box leads.</param>
 public sealed record OwnReading(ReadingPlace Place, ReadingPlace From, ReadingPlace Next, IReadOnlyList<OwnSection> Sections)
 {
+    /// <summary>The chapter in its own languages, ahead of the sections, once that is how the Bible is read.</summary>
+    public TranslationChapter? Translation { get; init; }
+
     /// <summary>What the state remembers once the page is on the tablet.</summary>
     public PrintedPlace Printed(DateOnly date) => new(date, From, Next);
 }

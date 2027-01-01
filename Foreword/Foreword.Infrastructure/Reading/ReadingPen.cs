@@ -20,14 +20,16 @@ public sealed record PenMorning(IReadOnlyList<PenNote> Fresh, IReadOnlyList<PenN
 /// Yesterday's handwriting off the reading pages and into the owner's own file (owner's ruling: kept as pen strokes, and
 /// nothing reads it). Its log lines are counts only.
 /// </summary>
-public sealed class ReadingPen(IPenNotes notes, IPrintedReadings printed, ILogger<ReadingPen> logger)
+public sealed class ReadingPen(IPenNotes notes, IPrintedReadings printed, ILogger<ReadingPen> logger, ITranslations? translations = null)
 {
     // The list and the journal alone are two pages.
     private const int WithoutReadings = 2;
 
     public async Task<PenMorning> LookAsync(RemarkableDoc? yesterdays, DateOnly yesterday, CancellationToken cancellationToken)
     {
-        var fresh = Read(yesterdays, yesterday, out var placed);
+        var (fresh, translated, placed) = Read(yesterdays, yesterday);
+        // Kept before today's pages are made, since a chapter whose last verse is done gives way to the next this morning.
+        placed = await KeptAsync(translated, cancellationToken) && placed;
         IReadOnlyList<PenNote> kept = [];
         try
         {
@@ -77,27 +79,47 @@ public sealed class ReadingPen(IPenNotes notes, IPrintedReadings printed, ILogge
         }
     }
 
-    private IReadOnlyList<PenNote> Read(RemarkableDoc? doc, DateOnly date, out bool placed)
+    private async Task<bool> KeptAsync(IReadOnlyList<VerseInk> ink, CancellationToken cancellationToken)
     {
-        placed = true;
+        if (ink.Count == 0 || translations is null)
+        {
+            return ink.Count == 0;
+        }
+
+        try
+        {
+            await translations.KeepAsync(ink, cancellationToken);
+            logger.LogInformation("TRANSLATION {Verses} verses written on, and kept", ink.Count);
+            return true;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning("TRANSLATION {Verses} verses not kept ({Kind}); yesterday’s document stays on the tablet", ink.Count, ex.GetType().Name);
+            return false;
+        }
+    }
+
+    private (IReadOnlyList<PenNote> Notes, IReadOnlyList<VerseInk> Translated, bool Placed) Read(RemarkableDoc? doc, DateOnly date)
+    {
         if (doc is null || doc.Written.Count == 0)
         {
-            return [];
+            return ([], [], true);
         }
 
         if (printed.ShownOn(date) is { } reading)
         {
-            return PenReader.Read(reading, doc.Written.Where(page => page.Page is not null).Select(page => new PenPage(page.Page!.Value, OnThePage(page.Ink))));
+            var pages = doc.Written.Where(page => page.Page is not null).Select(page => new PenPage(page.Page!.Value, OnThePage(page.Ink))).ToList();
+            return (PenReader.Read(reading, pages), TranslationReader.Read(reading, pages), true);
         }
 
         // This phone didn't print it, or was reset since.
-        placed = !doc.Written.Any(page => page.Page >= WithoutReadings);
+        var placed = !doc.Written.Any(page => page.Page >= WithoutReadings);
         if (!placed)
         {
             logger.LogWarning("PEN NOTES yesterday’s pages can’t be placed; the document stays on the tablet");
         }
 
-        return [];
+        return ([], [], placed);
     }
 
     // The tablet counts from the middle of the page, in units of its own.

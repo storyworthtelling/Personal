@@ -394,7 +394,13 @@ public class PrayerDeliveryServiceTests
     {
         public List<Foreword.Domain.Reading.PenNote> Added { get; } = [];
 
-        public Task<PenNotesRead> LoadAsync(CancellationToken cancellationToken) => Task.FromResult(new PenNotesRead(PrayerArchiveStatus.Loaded, []));
+        public bool Loaded { get; private set; }
+
+        public Task<PenNotesRead> LoadAsync(CancellationToken cancellationToken)
+        {
+            Loaded = true;
+            return Task.FromResult(new PenNotesRead(PrayerArchiveStatus.Loaded, []));
+        }
 
         public Task AddAsync(IReadOnlyList<Foreword.Domain.Reading.PenNote> notes, CancellationToken cancellationToken)
         {
@@ -440,6 +446,41 @@ public class PrayerDeliveryServiceTests
         Assert.Equal("Ruth 2:4", Assert.Single(pages.Composed!.Notes).Place);
         Assert.Equal(fails ? 0 : 1, notes.Added.Count);
         Assert.Equal(trashed ? 1 : 0, remarkable.Trashed.Count);
+    }
+
+    private sealed class AfterThePen(FakePenNotes notes) : IOwnReadings
+    {
+        public bool Looked { get; private set; }
+
+        public Task<Foreword.Domain.Reading.OwnReading?> ForAsync(DateOnly date, CancellationToken cancellationToken)
+        {
+            Looked = notes.Loaded;
+            return Task.FromResult<Foreword.Domain.Reading.OwnReading?>(null);
+        }
+
+        public Task<string?> LineAsync(DateOnly date, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+        public void Landed(Foreword.Domain.Reading.OwnReading reading, DateOnly date)
+        {
+        }
+
+        public void Checked(DateOnly page)
+        {
+        }
+    }
+
+    /// <summary>Which chapter is today's depends on what was translated on yesterday's pages.</summary>
+    [Fact]
+    public async Task TodaysChapterIsWorkedOutAfterYesterdaysPagesAreRead()
+    {
+        var notes = new FakePenNotes(false);
+        var own = new AfterThePen(notes);
+        var remarkable = new FakeRemarkable();
+        await new PrayerDeliveryService(new FakeArchive(), new FakeTranscriber(JournalRead.Nothing), new FakePastoral(), new FakePages(),
+            remarkable, new PaperDelivery(remarkable), () => Passphrase, NullLogger<PrayerDeliveryService>.Instance, ownReadings: own,
+            pen: new Foreword.Infrastructure.Reading.ReadingPen(notes, new PrintedYesterday(), NullLogger<Foreword.Infrastructure.Reading.ReadingPen>.Instance)).Deliver(Today);
+
+        Assert.True(own.Looked);
     }
 
     private sealed class FakeReadings(Func<Foreword.Domain.Reading.MorningReading?> reading) : IMorningReadings

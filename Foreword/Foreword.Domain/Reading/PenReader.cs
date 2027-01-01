@@ -17,7 +17,7 @@ public static class PenReader
     private const float DownGap = 10;
     private const float FlatEnough = 6;
     private const float LongEnough = 10;
-    private const float Speck = 4;
+    internal const float Speck = 4;
     private const float UnderLine = 5;
     private const float Gutter = 8;
 
@@ -29,7 +29,8 @@ public static class PenReader
 
     private static IEnumerable<PenNote> Read(DateOnly date, PrintedPage printed, PenPage page)
     {
-        var strokes = page.Strokes.Where(stroke => stroke.Points.Count > 0).Select(stroke => (Stroke: stroke, Box: Box.Of(stroke.Points))).ToList();
+        var strokes = page.Strokes.Where(stroke => stroke.Points.Count > 0).Select(stroke => (Stroke: stroke, Box: Box.Of(stroke.Points)))
+            .Where(held => !printed.Blocks.Any(block => block.Holds(held.Box.Middle))).ToList(); // a translation is another file's
         var writing = new List<(PenStroke Stroke, Box Box)>();
         foreach (var (stroke, box) in strokes)
         {
@@ -53,7 +54,7 @@ public static class PenReader
 
             var drawn = group.Select(held => held.Stroke).ToList();
             // There is no margin beside the plan's passages, and their words don't print again.
-            var on = printed.Kind == PenKind.Plan ? null : OnTheWords(printed, box);
+            var on = printed.Kind switch { PenKind.Plan => null, PenKind.Interlinear => Nearest(printed, box.MiddleY), _ => OnTheWords(printed, box) };
             yield return on is not null ? Mark(date, printed, on, drawn, box) : Note(date, printed, drawn, box);
         }
     }
@@ -73,9 +74,15 @@ public static class PenReader
 
     private static PenNote Mark(DateOnly date, PrintedPage page, PrintedLine line, IReadOnlyList<PenStroke> strokes, Box box)
     {
-        var word = line.Words.FirstOrDefault(word => word.Right > box.Left + 2) ?? line.Words[^1];
+        // Hebrew runs the other way, and there a mark is often drawn under its word and not on it.
+        var word = page.Kind == PenKind.Interlinear ? line.Words.MinBy(word => Math.Max(0, Math.Max(word.Left - box.MiddleX, box.MiddleX - word.Right)))!
+            : line.Words.FirstOrDefault(word => word.Right > box.Left + 2) ?? line.Words[^1];
         return Kept(date, page, line, new WordPlace(word.Verse, word.Nth), onText: true, strokes, word.Left, line.Top + line.Baseline, box);
     }
+
+    // Every row of an interlinear prints again where it was, so what is written between two goes with the closer.
+    private static PrintedLine? Nearest(PrintedPage page, float level) =>
+        page.Lines.Where(line => line.Words.Count > 0).MinBy(line => Math.Max(0, Math.Max(line.Top - level, level - line.Top - line.Height)));
 
     // Beside the line its first words stand at.
     private static PenNote Note(DateOnly date, PrintedPage page, IReadOnlyList<PenStroke> strokes, Box box)
@@ -159,7 +166,7 @@ public static class PenReader
         return MathF.Sqrt(MathF.Pow(point.X - from.X - along * across, 2) + MathF.Pow(point.Y - from.Y - along * down, 2));
     }
 
-    private readonly record struct Box(float Left, float Top, float Right, float Bottom)
+    internal readonly record struct Box(float Left, float Top, float Right, float Bottom)
     {
         public float Width => Right - Left;
 
@@ -168,6 +175,8 @@ public static class PenReader
         public float MiddleX => (Left + Right) / 2;
 
         public float MiddleY => (Top + Bottom) / 2;
+
+        public PenPoint Middle => new(MiddleX, MiddleY);
 
         public static Box Of(IReadOnlyList<PenPoint> points) => new(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
 

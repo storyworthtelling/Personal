@@ -241,7 +241,7 @@ public class DailyDeliveryService(
         }
 
         var day = readingPlan is null ? null : await Try(token => readingPlan.ForAsync(date, token));
-        var own = ownReadings is null ? null : await Try(token => ownReadings.ForAsync(date, token));
+        var own = ownReadings is null ? null : await Try(token => ownReadings.LineAsync(date, token));
         return Foreword.Domain.Reading.ReadBible.Line(day, own) is { } line ? [line] : [];
     }
 

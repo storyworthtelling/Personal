@@ -18,6 +18,7 @@
     <PackageVersion Include="Google.Apis.Drive.v3" Version="1.74.0.4135" />
     <PackageVersion Include="Google.Apis.Tasks.v1" Version="1.74.0.3958" />
     <PackageVersion Include="MailKit" Version="4.18.2" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="8.3.1.5" />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.9" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.9" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.9" />
@@ -31,6 +32,7 @@
     <PackageVersion Include="PdfPig" Version="0.1.10" />
     <PackageVersion Include="PDFsharp" Version="6.1.1" />
     <PackageVersion Include="SkiaSharp" Version="3.119.4" />
+    <PackageVersion Include="SkiaSharp.HarfBuzz" Version="3.119.4" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="3.119.4" />
     <PackageVersion Include="Square.OkHttp3" Version="5.5.0" />
     <!-- The major TIDAL's player is compiled against. -->

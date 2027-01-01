@@ -20,6 +20,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The interlinear's Hebrew and Greek, which the suite's own faces don't have. Foreword alone prints them. -->
+    <EmbeddedResource Include="Fonts\*.ttf" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Foreword.Domain\Foreword.Domain.csproj" />
     <!-- Shared credential-health seam (ICredentialHealthSink) reported by the NYT/reMarkable/Anthropic clients. -->
     <ProjectReference Include="..\..\Storyworthtelling.Voice\Storyworthtelling.Voice.csproj" />
@@ -43,11 +48,16 @@
     <!-- PDFsharp stays: PdfMerger concatenates the Skia-rendered pages with the external crossword PDF. -->
     <PackageReference Include="PDFsharp" />
     <PackageReference Include="SkiaSharp" />
+    <!-- Hebrew's points and Greek's accents have to be placed by the font's own rules. -->
+    <PackageReference Include="SkiaSharp.HarfBuzz" />
+    <!-- The Septuagint comes as a SQLite file, read once. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" />
   </ItemGroup>
 
   <!-- Desktop/test TFM needs the Linux Skia natives; the Android build packages libSkiaSharp.so per ABI. -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" />
   </ItemGroup>
 
   <!-- Playwright requires native browser binaries — exclude from Android -->
