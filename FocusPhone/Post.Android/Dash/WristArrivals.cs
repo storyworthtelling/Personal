@@ -13,7 +13,7 @@ namespace Post;
 /// Post telling the wrist a text arrived (P14 B8; WD §7, A12), so Dash can give its two short taps: the one message Post
 /// sends the wrist unasked. It is told where the phone itself alerts for an arriving text (<see cref="SmsNotifications"/>,
 /// after the spam check), named as People waiting names the correspondence (<see cref="DashArrivals"/>), with whether the
-/// sender is starred (<see cref="DashStars"/>), and never a name, a number or a word.
+/// sender is starred (<see cref="DashStars"/>) and whether the phone is in the car, where the wrist stays still, and never a name, a number or a word.
 ///
 /// <para>The watch-unreachable rule (B2) holds: the wrist is found by its capability among the nodes in reach, told once on
 /// the pool with every wait bounded, and a wrist out of reach is simply not told; nothing is queued or tried again. The
@@ -28,18 +28,18 @@ internal static class WristArrivals
 
     private static readonly TimeSpan FindWait = TimeSpan.FromSeconds(5);
 
-    public static void Tell(Context context, TimelineItem arriving)
+    public static void Tell(Context context, TimelineItem arriving, bool driving)
     {
         var application = context.ApplicationContext ?? context;
-        _ = Task.Run(() => TellAsync(application, arriving));
+        _ = Task.Run(() => TellAsync(application, arriving, driving));
     }
 
-    private static async Task TellAsync(Context context, TimelineItem arriving)
+    private static async Task TellAsync(Context context, TimelineItem arriving, bool driving)
     {
         try
         {
             var deadline = new RunDeadline(DateTimeOffset.UtcNow + Turn);
-            var arrived = DashArrivals.For(arriving, key => DashStars.IsStarred(context, key), DateTimeOffset.UtcNow);
+            var arrived = DashArrivals.For(arriving, key => DashStars.IsStarred(context, key), DateTimeOffset.UtcNow, driving);
 
             var capabilities = WearableClass.GetCapabilityClient(context);
             var capability = await DashCarrier.BoundedAsync(capabilities.GetCapabilityAsync(WatchIdentity.DashCapability, CapabilityClient.FilterReachable), deadline.Cut(DateTimeOffset.UtcNow, FindWait));

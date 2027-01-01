@@ -78,6 +78,7 @@ public static class DashCodec
     public const string EndedField = "ended";
     public const string LengthField = "length";
     public const string FavouriteField = "favourite";
+    public const string DrivingField = "driving";
     public const string BeganField = "began";
 
     // Wire words, frozen, in each enum's order.
@@ -215,6 +216,11 @@ public static class DashCodec
                     writer.WriteString(KeyField, arrived.Key);
                     writer.WriteNumber(AtField, arrived.At.ToUnixTimeMilliseconds());
                     writer.WriteBoolean(FavouriteField, arrived.Favourite);
+                    if (arrived.Driving)
+                    {
+                        // Written only when it is so, so a wrist a release behind still hears every other text.
+                        writer.WriteBoolean(DrivingField, true);
+                    }
                     break;
                 default:
                     throw new ArgumentException($"{message.GetType().Name} is not a Dash message.", nameof(message));
@@ -717,10 +723,15 @@ public static class DashCodec
         {
             return null;
         }
+        var driving = false;
+        if (root.TryGetProperty(DrivingField, out _) && !Flag(root, DrivingField, out driving))
+        {
+            return null;
+        }
 
-        string[] allowed = [VersionField, KindField, KeyField, AtField, FavouriteField];
+        string[] allowed = [VersionField, KindField, KeyField, AtField, FavouriteField, DrivingField];
         return root.EnumerateObject().All(property => allowed.Contains(property.Name, StringComparer.Ordinal))
-            ? new DashArrived(key, at, favourite)
+            ? new DashArrived(key, at, favourite, driving)
             : null;
     }
 

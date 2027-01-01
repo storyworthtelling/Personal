@@ -123,5 +123,12 @@ public class TextArrivalsTests
     }
 
     [Fact]
+    public void InTheCarTheWristStaysStillEvenForAFavourite()
+    {
+        Assert.Equal(HapticDecision.Silent, new TextArrivals().Heard(Lee() with { Driving = true }, T0, overnight: false).Decision);
+        Assert.Equal(HapticDecision.Silent, new TextArrivals().Heard(Lee(favourite: true) with { Driving = true }, T0, overnight: true).Decision);
+    }
+
+    [Fact]
     public void TheSharedOneIsOne() => Assert.Same(TextArrivals.Shared, TextArrivals.Shared);
 }

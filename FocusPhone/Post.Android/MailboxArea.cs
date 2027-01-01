@@ -207,6 +207,7 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
         ReloadThreads();
         SyncInBackground();
         CheckPendingMmsSendFailure();
+        CheckLostCarReply();
         CheckStuckFilings();
         CheckJunkReachesTheTrash();
         CheckNewslettersReachForeword();
@@ -329,6 +330,17 @@ public sealed partial class MailboxArea(Activity host) : PostArea(host)
             "A group text didn’t go out.",
             "Open the conversation and send it again.",
             PaperTheme.ProblemMark));
+    }
+
+    // A reply spoken in the car that didn't go waits here with its words, once, like the group text above.
+    private void CheckLostCarReply()
+    {
+        if (CarNotices.TakeLost(Host) is not { } lost)
+        {
+            return;
+        }
+        var (title, detail) = Codex.Domain.Car.CarReplies.Notice(lost);
+        DogEar.SetNotice(Host, Overlay, NoticeKeys.CarReply, new DogEar.Notice(title, detail, PaperTheme.ProblemMark));
     }
 
     public override bool GoBack()

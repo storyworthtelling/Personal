@@ -6,7 +6,7 @@ using Codex.Domain.Timeline;
 namespace Post;
 
 /// <summary>
-/// Google Messages' notifications, read for four jobs. Each new incoming message becomes
+/// Google Messages' notifications, read for four jobs, and in the car taken down, so Post is the one voice for a text. Each new incoming message becomes
 /// Post's own notification and buzz (<see cref="TextAlerts"/>), since Messages' cannot be
 /// seen or felt on the locked phone. It is the bridge's doorbell: a
 /// Messages notification reconnects the Messages-for-Web bridge if it was down (Android keeps
@@ -94,6 +94,7 @@ public class MessagesNotificationListener : NotificationListenerService
                     message.DataMimeType))
                 .ToList());
         PostDiagnostics.LogText("Notifications", TextTrail.Notice(notice, DateTimeOffset.UtcNow));
+        QuietInTheCar(sbn);
 
         // A group the bridge has listed is that group, so this copy threads with the bridge's (Phase 2, release 1).
         var bridgeGroup = notice.IsGroup ? BridgeGroup(notice) : null;
@@ -114,6 +115,17 @@ public class MessagesNotificationListener : NotificationListenerService
             }
         }
         return true;
+    }
+
+    // In the car Post takes over from Google Messages (owner's ruling): Android Auto would read both out, and would read a
+    // code, spam or a kind left unticked. Messages keeps the message itself. Without Post's own notices nothing would be
+    // heard at all, so then Messages' is left up.
+    private void QuietInTheCar(StatusBarNotification sbn)
+    {
+        if (InTheCar.Now(this) && AndroidX.Core.App.NotificationManagerCompat.From(this)!.AreNotificationsEnabled())
+        {
+            CancelNotification(sbn.Key);
+        }
     }
 
     private BridgeConversation? BridgeGroup(MessagingNotice notice)

@@ -144,7 +144,7 @@ public class ArrivalAlertsTests
 
         var alert = ArrivalAlerts.AlertFor(item, "Avery Example", groupTitle: null);
 
-        Assert.Equal(new TextAlert("5550100001", "Avery Example", "Running late", 1, item.TimestampUtc), alert);
+        Assert.Equal(new TextAlert("5550100001", "Avery Example", "Running late", 1, item.TimestampUtc, "Avery Example"), alert);
     }
 
     [Fact]

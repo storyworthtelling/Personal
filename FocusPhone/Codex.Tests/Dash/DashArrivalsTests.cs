@@ -39,6 +39,13 @@ public class DashArrivalsTests
     private static bool Nobody(string key) => false;
 
     [Fact]
+    public void OnlyATextInTheCarKeepsTheWristStill()
+    {
+        Assert.True(DashArrivals.For(Text(Lee, -1), Nobody, T0, driving: true).Driving);
+        Assert.False(DashArrivals.For(Text(Lee, -1), Nobody, T0).Driving);
+    }
+
+    [Fact]
     public void APersonsTextIsNamedAsPeopleWaitingNamesIt()
     {
         var text = Text(Lee, -1);

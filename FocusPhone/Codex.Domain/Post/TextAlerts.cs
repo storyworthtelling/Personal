@@ -7,7 +7,8 @@ namespace Codex.Domain.Post;
 /// shows, how many new messages it covers, and the newest message's time, which becomes
 /// the conversation's new watermark.
 /// </summary>
-public sealed record TextAlert(string ThreadKey, string Title, string Line, int Count, DateTimeOffset HeardThrough);
+/// <param name="Sender">Who wrote the newest message: the title itself but for a group, whose title is the group's.</param>
+public sealed record TextAlert(string ThreadKey, string Title, string Line, int Count, DateTimeOffset HeardThrough, string Sender);
 
 /// <summary>
 /// Decides when an arriving text alerts. Google Messages holds the SMS role and is kept off
@@ -71,6 +72,6 @@ public static class TextAlerts
         var line = notice.IsGroup ? $"{sender}: {words}" : words;
 
         return new TextAlert(threadKey, title, line, fresh.Count,
-            DateTimeOffset.FromUnixTimeMilliseconds(latest.TimestampMs));
+            DateTimeOffset.FromUnixTimeMilliseconds(latest.TimestampMs), sender);
     }
 }

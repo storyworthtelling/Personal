@@ -6,6 +6,8 @@ using Codex.Ui.Voice;
 
 namespace Post;
 
+// Tells Android Auto that Post's texts may be read aloud and answered (CarNotices).
+[MetaData("com.google.android.gms.car.application", Resource = "@xml/automotive_app_desc")]
 [Application(Icon = "@mipmap/appicon", RoundIcon = "@mipmap/appicon_round")]
 public class PostApplication : Application
 {
@@ -44,6 +46,9 @@ public class PostApplication : Application
         // A delete from the wrist still inside its window when the process last went is held again, or carried out if
         // the window has closed (P14 B2). Off the main thread: it reads the preferences.
         Task.Run(() => DashHolds.Resume(app));
+
+        // The car comes and goes while Post is alive behind its listener; each drive is counted (Settings, In the car).
+        InTheCar.Watch(this);
 
         try
         {

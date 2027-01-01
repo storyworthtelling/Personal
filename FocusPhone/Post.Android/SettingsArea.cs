@@ -4,6 +4,7 @@ using Android.App;
 using Android.Content;
 using Android.Views;
 using Android.Widget;
+using Codex.Domain.Car;
 using Codex.Domain.Design;
 using Codex.Domain.Post;
 using Codex.Ui;
@@ -164,6 +165,7 @@ public sealed class SettingsArea(Activity host, VoiceGoogleAccount voiceAccount)
         [
             new SettingsSection(SettingsAnatomy.Connections, null, body => body.AddView(connections)),
             new SettingsSection(SettingsAnatomy.Vault, null, body => body.AddView(vault)),
+            new SettingsSection("In the car", InTheCar.Ticks(Host).Any ? "On" : "Off", body => body.AddView(CarColumn())),
             new SettingsSection("Messages", null, body => body.AddView(messages)),
             new SettingsSection(SettingsAnatomy.Diagnostics, null, body => body.AddView(diagnosticsBody)),
         ]);
@@ -179,6 +181,65 @@ public sealed class SettingsArea(Activity host, VoiceGoogleAccount voiceAccount)
 
         scroll.AddView(layout);
         return scroll;
+    }
+
+    // What the car reads aloud, the one switch Android Auto needs by hand, and whether it worked on the last drive.
+    private View CarColumn()
+    {
+        var column = Column();
+        var ticks = InTheCar.Ticks(Host);
+        void Keep(CarTicks changed)
+        {
+            var was = ticks.Any;
+            ticks = changed;
+            InTheCar.Keep(Host, ticks);
+            if (ticks.Any != was)
+            {
+                Invalidate(); // the heading's On or Off
+            }
+        }
+        column.AddView(TickRow("Texts from people", "One-time codes and spam never come up", ticks.People, on => Keep(ticks with { People = on })));
+        column.AddView(TickRow("Group texts", "A spoken reply goes to the whole group", ticks.Groups, on => Keep(ticks with { Groups = on })));
+        column.AddView(TickRow("Voicemails", "Read once the transcript is here", ticks.Voicemails, on => Keep(ticks with { Voicemails = on })));
+        column.AddView(PaperUi.Secondary(Host,
+            "Once, in Android Auto’s settings: tap Version ten times, open Developer settings and turn on Unknown sources. " +
+            "Score and Post can’t appear in the car without it."), Spaced(DesignTokens.Space.X4, 0));
+        column.AddView(PaperUi.SecondaryButton(Host, "Open Android Auto’s settings", () => CarSettings.Open(Host)), Spaced(DesignTokens.Space.X4, 0));
+        column.AddView(PaperUi.Secondary(Host, CarDrive.Line(InTheCar.LastDrive(Host), DateTimeOffset.Now)), Spaced(DesignTokens.Space.X3, 0));
+        return column;
+    }
+
+    // A tick and its words, the row the target (§7).
+    private View TickRow(string title, string note, bool picked, Action<bool> save)
+    {
+        var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
+        row.SetGravity(GravityFlags.CenterVertical);
+        var vertical = PaperTheme.Dp(Host, DesignTokens.Space.X2);
+        row.SetPadding(0, vertical, 0, vertical);
+        row.SetMinimumHeight(PaperTheme.Dp(Host, DesignTokens.Shape.TouchTargetDp));
+
+        var tick = new Checkbox(Host) { ImportantForAccessibility = ImportantForAccessibility.No };
+        tick.SetPicked(picked);
+        var size = PaperTheme.Dp(Host, DesignTokens.Shape.CheckboxDp);
+        row.AddView(tick, new LinearLayout.LayoutParams(size, size) { MarginEnd = PaperTheme.Dp(Host, DesignTokens.Space.X3) });
+
+        var words = Column();
+        words.AddView(PaperUi.Body(Host, title));
+        words.AddView(PaperUi.Secondary(Host, note));
+        row.AddView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+
+        row.Clickable = true;
+        row.ContentDescription = title + ". " + note;
+        row.StateDescription = picked ? "On" : "Off";
+        var on = picked;
+        row.Click += (_, _) =>
+        {
+            on = !on;
+            tick.SetPicked(on);
+            row.StateDescription = on ? "On" : "Off";
+            save(on);
+        };
+        return row;
     }
 
     // There is no Save (§5): each field stores itself as it is typed, and what follows a change — the

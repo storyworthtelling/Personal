@@ -50,9 +50,9 @@ public static class ArrivalAlerts
     {
         var words = string.IsNullOrWhiteSpace(item.Snippet) ? "New message" : item.Snippet.Trim();
         return item.GroupId is null
-            ? new TextAlert(item.ContactKey, senderName, words, 1, item.TimestampUtc)
+            ? new TextAlert(item.ContactKey, senderName, words, 1, item.TimestampUtc, senderName)
             : new TextAlert(TimelineMerger.GroupThreadKey(item.GroupId), groupTitle ?? "Group",
-                $"{senderName}: {words}", 1, item.TimestampUtc);
+                $"{senderName}: {words}", 1, item.TimestampUtc, senderName);
     }
 
     /// <summary>The memory with this item added, the forgotten dropped and the oldest past <see cref="Cap"/> let go.</summary>

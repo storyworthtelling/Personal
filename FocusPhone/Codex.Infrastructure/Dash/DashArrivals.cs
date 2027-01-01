@@ -14,8 +14,9 @@ namespace Codex.Infrastructure.Dash;
 /// </summary>
 public static class DashArrivals
 {
-    public static DashArrived For(TimelineItem arriving, Func<string, bool> isStarred, DateTimeOffset now) =>
+    public static DashArrived For(TimelineItem arriving, Func<string, bool> isStarred, DateTimeOffset now, bool driving = false) =>
         new(DashIds.Correspondence(arriving.GroupId is { } group ? TimelineMerger.GroupThreadKey(group) : arriving.ContactKey),
             now,
-            !string.IsNullOrWhiteSpace(arriving.ContactKey) && isStarred(arriving.ContactKey));
+            !string.IsNullOrWhiteSpace(arriving.ContactKey) && isStarred(arriving.ContactKey),
+            driving);
 }
