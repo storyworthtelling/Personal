@@ -5,7 +5,8 @@ using Storyworthtelling.Voice.Health;
 namespace Foreword.Infrastructure.Delivery;
 
 /// <summary>One document of the morning and how to send it; a null send means it is not due today.</summary>
-public sealed record MorningStep(MorningDocument Document, Func<Task<string?>>? Send);
+/// <param name="Again">How to send it once more when it has already landed today; null leaves the one that landed alone.</param>
+public sealed record MorningStep(MorningDocument Document, Func<Task<string?>>? Send, Func<Task<string?>>? Again = null);
 
 /// <summary>
 /// The morning as one run, for the delivery worker and the Deliver now button alike (audit 11 §6–7). Each document is
@@ -27,7 +28,8 @@ public sealed class MorningRun(Func<string?> readLedger, Action<string> writeLed
                 continue;
             }
 
-            if (MorningLedger.Read(readLedger(), today).Delivered(step.Document))
+            var landed = MorningLedger.Read(readLedger(), today).Delivered(step.Document);
+            if (landed && step.Again is null)
             {
                 outcome.AlreadyDelivered(step.Document);
                 continue;
@@ -35,7 +37,7 @@ public sealed class MorningRun(Func<string?> readLedger, Action<string> writeLed
 
             try
             {
-                var detail = await step.Send();
+                var detail = await (landed ? step.Again! : step.Send)();
                 writeLedger(MorningLedger.Read(readLedger(), today).With(step.Document).Write());
                 outcome.Delivered(step.Document, detail);
             }
