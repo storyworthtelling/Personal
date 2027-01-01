@@ -11,8 +11,16 @@ public static class PictureFinder
     private const double LeastWidth = 0.2;
     private const double LeastHeight = 0.07;
     private const double LeastFilled = 0.22;
+
+    // A map or a diagram drawn in lines is mostly paper, so it has to be bigger to count.
+    private const double DrawnWidth = 0.3;
+    private const double DrawnHeight = 0.12;
+    private const double DrawnFilled = 0.05;
     private const double MostWords = 0.3;
+    private const int WordsBesideAMap = 30;
     private const double Edge = 0.02;
+    private const double HandReach = 0.035;
+    private const double LargestHand = 0.12;
 
     /// <summary>The page with its pictures found, and the words lettered on them left to the pictures.</summary>
     /// <param name="photo">The flat page before its light was evened, which would wash out the middle of a dark picture.</param>
@@ -20,6 +28,11 @@ public static class PictureFinder
     {
         var pictures = Find(page, photo);
         bool Inside(ReadLine line) => pictures.Any(picture => line.Box.Left >= picture.Left && line.Box.Right <= picture.Right && line.Box.Top >= picture.Top && line.Box.Bottom <= picture.Bottom);
+        // A map's coasts and its frame needn't touch. Pieces on a page with hardly a word besides are one picture.
+        if (pictures.Count > 1 && page.Lines.Where(line => !Inside(line)).Sum(line => line.Words.Count) < WordsBesideAMap)
+        {
+            pictures = [pictures.Aggregate((all, next) => all.With(next))];
+        }
         return pictures.Count == 0 ? page : page with { Pictures = pictures, Lines = page.Lines.Where(line => !Inside(line)).ToList() };
     }
 
@@ -62,15 +75,24 @@ public static class PictureFinder
             for (var y = 0; y < down; y++)
             {
                 if (inked[x, y] && !seen[x, y] && Patch(inked, seen, x, y) is var (left, top, right, bottom, cells)
-                    && right - left + 1 >= across * LeastWidth && bottom - top + 1 >= down * LeastHeight
-                    && cells >= (right - left + 1) * (bottom - top + 1) * LeastFilled)
+                    && (right - left + 1.0) / across is var wide && (bottom - top + 1.0) / down is var tall
+                    && cells / ((right - left + 1.0) * (bottom - top + 1)) is var filled
+                    && ((wide >= LeastWidth && tall >= LeastHeight && filled >= LeastFilled) || (wide >= DrawnWidth && tall >= DrawnHeight && filled >= DrawnFilled)))
                 {
                     found.Add(new Box(left * size, top * size, (right + 1) * size, (bottom + 1) * size));
                 }
             }
         }
-        return Merged(found).Where(box => page.Lines.Sum(line => Shared(line.Box, box)) < box.Width * box.Height * MostWords)
+        return Merged(found).Where(box => !IsHand(box, photo)).Where(box => page.Lines.Sum(line => Shared(line.Box, box)) < box.Width * box.Height * MostWords)
             .OrderBy(box => box.Top).ToList();
+    }
+
+    // A thumb holding the page open comes in over its edge. No picture that small does.
+    private static bool IsHand(Box box, GreyPhoto photo)
+    {
+        var (across, down) = (photo.Width * HandReach, photo.Height * HandReach);
+        return (box.Left < across || box.Right > photo.Width - across || box.Top < down || box.Bottom > photo.Height - down)
+            && box.Width * box.Height < photo.Width * photo.Height * LargestHand;
     }
 
     private static double Shared(Box one, Box other) =>

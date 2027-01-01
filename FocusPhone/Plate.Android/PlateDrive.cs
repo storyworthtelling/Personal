@@ -1,9 +1,13 @@
 using Codex.Ui.Voice;
 using Storyworthtelling.Google.Android;
 using Storyworthtelling.Voice;
+using File = System.IO.File;
 using DriveFile = Google.Apis.Drive.v3.Data.File;
 
 namespace Plate;
+
+/// <summary>A PDF in Drive that could be a book.</summary>
+internal sealed record DrivePdf(string Id, string Name, DateTimeOffset Changed, long Size);
 
 /// <summary>
 /// Plate's end of Drive for scans (Phase 2, release 1): every scan goes into a Scans folder in My Drive, with the words
@@ -56,6 +60,44 @@ public sealed class PlateDrive(VoiceGoogleAccount account)
         {
             throw result.Exception;
         }
+    }
+
+    private const string Pdf = "application/pdf";
+
+    /// <summary>The newest PDFs in Drive, or the newest with this in their name.</summary>
+    internal async Task<IReadOnlyList<DrivePdf>> NewestPdfsAsync(string name, CancellationToken cancellationToken)
+    {
+        const int Most = 60;
+        using var service = GoogleDrive.Service(await account.GetAccessToken(), "Plate");
+        var list = service.Files.List();
+        list.Q = name.Length > 0
+            ? DriveQuery.And(DriveQuery.MimeTypeIs(Pdf), DriveQuery.NameContains(name), "trashed=false")
+            : DriveQuery.And(DriveQuery.MimeTypeIs(Pdf), "trashed=false");
+        list.OrderBy = "modifiedTime desc";
+        list.Fields = "files(id,name,modifiedTime,size)";
+        list.PageSize = Most;
+        return [.. ((await list.ExecuteAsync(cancellationToken)).Files ?? [])
+            .Select(file => new DrivePdf(file.Id, file.Name, file.ModifiedTimeDateTimeOffset ?? default, file.Size ?? 0))];
+    }
+
+    /// <summary>Brings a file down. What is there is only ever the whole of it.</summary>
+    public async Task DownloadAsync(string id, string to, CancellationToken cancellationToken)
+    {
+        using var service = GoogleDrive.Service(await account.GetAccessToken(), "Plate");
+        var part = to + ".part"; // not copy: a file ending
+        await using (var into = File.Create(part))
+        {
+            var result = await service.Files.Get(id).DownloadAsync(into, cancellationToken);
+            if (result.Exception is not null)
+            {
+                throw result.Exception;
+            }
+            if (result.Status != Google.Apis.Download.DownloadStatus.Completed)
+            {
+                throw new IOException("Drive stopped sending the scan.");
+            }
+        }
+        File.Move(part, to, overwrite: true);
     }
 
     private static async Task<string> FolderAsync(Google.Apis.Drive.v3.DriveService service, CancellationToken cancellationToken)

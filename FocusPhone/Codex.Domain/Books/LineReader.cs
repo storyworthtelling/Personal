@@ -66,7 +66,7 @@ public static class LineReader
         return low.Count > 0 ? Median(low) : symbols.Max(symbol => symbol.Box.Height);
     }
 
-    internal static double Median(IEnumerable<double> values)
+    public static double Median(IEnumerable<double> values)
     {
         var sorted = values.Order().ToList();
         return sorted.Count == 0 ? 0 : sorted[sorted.Count / 2];
@@ -125,9 +125,10 @@ public static class LineReader
                 continue;
             }
 
-            if (i == 0 || held.Take(i).All(word => !word.Any(symbol => Stands(symbol, start))))
+            // A line read across a bend can have a word that stands on the line at its end and hangs over it at its start.
+            var first = held[i].FindIndex(symbol => Stands(symbol, start));
+            if (first >= 0 && held.Take(i).All(word => !word.Any(symbol => Stands(symbol, start))))
             {
-                var first = held[i].FindIndex(symbol => Stands(symbol, start));
                 var ahead = RaisedInk.Look(photo, Math.Min(held[0][0].Box.Left, held[i][first].Box.Left - size) - size * 0.6, held[i][first].Box.Left, start, size)
                     .Reading(held[i].Take(first), start - size * QuoteHangs);
                 if (ahead.Marks.Count > 0)

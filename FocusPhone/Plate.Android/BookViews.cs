@@ -9,7 +9,7 @@ using Codex.Ui;
 
 namespace Plate;
 
-/// <summary>The pages Plate has found, drawn round in red grease pencil over the camera's picture.</summary>
+/// <summary>Places on a page, drawn round in red grease pencil over its picture.</summary>
 internal sealed class PageOutlineView : View
 {
     private const float LineDp = 3.2f;
@@ -19,7 +19,7 @@ internal sealed class PageOutlineView : View
 
     public PageOutlineView(Context context) : base(context) => ImportantForAccessibility = ImportantForAccessibility.No;
 
-    /// <param name="found">Each page's edge, as shares of the picture's width and height.</param>
+    /// <param name="found">Each place's edge, as shares of the picture's width and height.</param>
     public void Show(IReadOnlyList<IReadOnlyList<Spot>> found)
     {
         pages = found;
@@ -70,11 +70,20 @@ internal sealed class BookProgressView : View
 /// Every page of a book in its order, four to a row, with a dashed place for each one missing. Only the rows on the screen
 /// are drawn, since a study Bible has two thousand pages.
 /// </summary>
-internal sealed class PageGridAdapter(Context context, string book, IReadOnlyList<PageCell> cells, Action<PageCell> held) : BaseAdapter
+internal sealed class PageGridAdapter(Context context, string book, IReadOnlyList<PageCell> first, Action<PageCell> held) : BaseAdapter
 {
+    private IReadOnlyList<PageCell> cells = first;
+
     private const double PageShape = 1.45;
 
     private readonly Dictionary<string, Bitmap> pictures = [];
+
+    /// <summary>More pages have come, or some have gone. The grid stays where it was scrolled to.</summary>
+    public void Show(IReadOnlyList<PageCell> now)
+    {
+        cells = now;
+        NotifyDataSetChanged();
+    }
 
     public override int Count => cells.Count;
 

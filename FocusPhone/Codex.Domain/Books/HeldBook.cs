@@ -1,13 +1,5 @@
 namespace Codex.Domain.Books;
 
-/// <summary>How pages are taken.</summary>
-public enum TakingWay
-{
-    HandsFree,
-    TwoPages,
-    OnePage,
-}
-
 /// <summary>What a book is and where it goes on the shelves.</summary>
 /// <param name="SharedSeries">Whether several authors write the series, which then has a shelf of its own.</param>
 /// <param name="LastPage">The last printed page number, when the owner has said.</param>
@@ -24,11 +16,20 @@ public sealed record BookCard(
 /// <param name="Id">Names its photo and its reading in the book's folder.</param>
 /// <param name="Numbers">Numbers standing where a page number might.</param>
 /// <param name="Crisp">How sharp its print is, or 0 when it has none to judge.</param>
-public sealed record HeldPage(string Id, DateTime TakenAt, IReadOnlyList<int> Numbers, double Crisp);
+/// <param name="Small">Set when its letters are too few dots tall to be read well.</param>
+public sealed record HeldPage(string Id, DateTime TakenAt, IReadOnlyList<int> Numbers, double Crisp, bool Small = false);
+
+/// <summary>A PDF in Drive a book is read from, and how far the reading has come.</summary>
+/// <param name="Pages">How many pages it has, once it is on the phone.</param>
+/// <param name="Done">How many of them have been read.</param>
+public sealed record DriveScan(string File, string Name, int? Pages = null, int Done = 0)
+{
+    public bool Finished => Pages is { } all && Done >= all;
+}
 
 /// <summary>A book being scanned. It waits, whole, for as long as it takes to finish.</summary>
-/// <param name="Retaking">The page the next photo replaces.</param>
-public sealed record HeldBook(string Id, DateTime StartedAt, BookCard Card, IReadOnlyList<HeldPage> Pages, string? Retaking = null)
+/// <param name="Scan">The PDF it comes from, for a book that was scanned already.</param>
+public sealed record HeldBook(string Id, DateTime StartedAt, BookCard Card, IReadOnlyList<HeldPage> Pages, DriveScan? Scan = null)
 {
     private const double BlurredUnder = 0.6;
     private const int EnoughToJudge = 5;
@@ -66,63 +67,29 @@ public sealed record HeldBook(string Id, DateTime StartedAt, BookCard Card, IRea
     /// <summary>Whether the last page is in and none before it is missing.</summary>
     public bool Whole => Card.LastPage is { } last && Reached >= last && Count.Missing.Count == 0;
 
-    /// <summary>
-    /// Puts pages just taken where they belong: over the one being retaken, into a gap whose number they carry, or at the end.
-    /// </summary>
-    public HeldBook With(IReadOnlyList<HeldPage> taken)
+    /// <summary>Puts a page just read where it belongs: over another, into a gap whose number it carries, or at the end.</summary>
+    /// <param name="scan">What it was scanned for.</param>
+    public HeldBook With(HeldPage page, PageScan? scan = null)
     {
-        if (Retaking is { } old && Pages.Any(page => page.Id == old))
-        {
-            var replacing = Pages.ToList();
-            var at = replacing.FindIndex(page => page.Id == old);
-            // Two pages were taken where one was wanted: the one whose number it is, else the first.
-            var number = Count.Numbers[at];
-            var chosen = taken.FirstOrDefault(page => number is { } wanted && page.Numbers.Contains(wanted)) ?? taken.FirstOrDefault();
-            if (chosen is not null)
-            {
-                replacing[at] = chosen;
-            }
-            return this with { Pages = replacing, Retaking = null };
-        }
-
-        var pages = Pages.ToList();
-        var filling = Count.Missing.Where(missing => taken.Any(page => page.Numbers.Contains(missing))).ToList();
-        if (filling.Count > 0)
-        {
-            var before = Count.Numbers.ToList().FindIndex(number => number > filling[0]);
-            if (before >= 0)
-            {
-                // A gap is often one page of a spread whose other page is already held.
-                pages.InsertRange(before, taken.Where(page => page.Numbers.Any(filling.Contains) || !page.Numbers.Any(number => Count.Numbers.Contains(number))));
-                return this with { Pages = pages };
-            }
-        }
-        if (AlreadyHeld(taken))
+        // One Android cut short after it was kept is read again.
+        if (Pages.Any(held => held.Id == page.Id))
         {
             return this;
         }
-        pages.AddRange(taken);
+        var pages = Pages.ToList();
+        if (pages.FindIndex(held => held.Id == scan?.Over) is >= 0 and var old)
+        {
+            pages[old] = page;
+            return this with { Pages = pages };
+        }
+        var at = Count.Missing.Where(page.Numbers.Contains).Select(gap => Count.Numbers.ToList().FindIndex(number => number > gap)).FirstOrDefault(-1);
+        at = at >= 0 ? at : pages.FindIndex(held => held.Id == scan?.Before);
+        pages.Insert(at >= 0 ? at : pages.Count, page);
         return this with { Pages = pages };
     }
 
-    // A hand passing over a still book sets the camera off again. It is the same spread when a page carries the number of the
-    // one last taken in its place and neither carries the number that should come next, or when both pages' numbers, one after
-    // the other, are held. One number alone proves little, since a verse or a year can stand where a page number might.
-    private bool AlreadyHeld(IReadOnlyList<HeldPage> taken)
-    {
-        var numbers = Count.Numbers;
-        if (taken.Count == 0 || numbers.Count < taken.Count)
-        {
-            return false;
-        }
-        var last = taken.Select((page, i) => (page.Numbers, Before: numbers[numbers.Count - taken.Count + i])).ToList();
-        if (last.Any(item => item.Before is { } before && item.Numbers.Contains(before))
-            && !last.Any(item => item.Before is { } before && item.Numbers.Contains(before + taken.Count)))
-        {
-            return true;
-        }
-        return taken is [var left, var right] && left.Numbers.Any(number => numbers.Contains(number) && numbers.Contains(number + 1) && right.Numbers.Contains(number + 1));
-    }
+    /// <summary>The page the first gap comes before, or null when none is missing.</summary>
+    public string? AfterFirstGap => Count.Missing.Count > 0 && Count.Numbers.ToList().FindIndex(number => number > Count.Missing.Min()) is >= 0 and var at ? Pages[at].Id : null;
 
     /// <summary>Puts a removed page back in its place, leaving whatever was taken since.</summary>
     public HeldBook PutBack(HeldPage page, int at)
@@ -136,7 +103,7 @@ public sealed record HeldBook(string Id, DateTime StartedAt, BookCard Card, IRea
         return this with { Pages = pages };
     }
 
-    public HeldBook Without(string page) => this with { Pages = Pages.Where(held => held.Id != page).ToList(), Retaking = Retaking == page ? null : Retaking };
+    public HeldBook Without(string page) => this with { Pages = Pages.Where(held => held.Id != page).ToList() };
 }
 
 public enum PageCellKind
@@ -144,6 +111,7 @@ public enum PageCellKind
     Taken,
     Missing,
     Blurred,
+    Small,
     Repeated,
 }
 
@@ -168,7 +136,7 @@ public static class PageGrid
             }
             var page = book.Pages[i];
             cells.Add(new PageCell(
-                book.Count.Repeated.Contains(i) ? PageCellKind.Repeated : blurred.Contains(page.Id) ? PageCellKind.Blurred : PageCellKind.Taken, number, page));
+                book.Count.Repeated.Contains(i) ? PageCellKind.Repeated : blurred.Contains(page.Id) ? PageCellKind.Blurred : page.Small ? PageCellKind.Small : PageCellKind.Taken, number, page));
         }
         return cells;
     }

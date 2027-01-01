@@ -95,4 +95,29 @@ public sealed class PageReadingTests
         Assert.Equal([18], count.Missing);
         Assert.Equal([7], count.Repeated);
     }
+
+    [Fact]
+    public void AWordThatHangsOverTheLinesStartIsReadAndNotTrippedOn()
+    {
+        // A line read across a bend: it stands on the line going by the letters after it, and above it going by those before.
+        ReadSymbol At(char letter, double left, double foot) => new($"{letter}", new Box(left, foot - 20, left + 10, foot));
+        var words = Enumerable.Range(0, 12).Select(word => (IReadOnlyList<ReadSymbol>)Enumerable.Range(0, 3)
+            .Select(i => At('h', 40 + word * 45 + i * 12, 200 - word * 9)).ToList()).ToList();
+
+        for (var from = 0; from < words.Count - 1; from++)
+        {
+            Assert.NotNull(LineReader.From(words.Skip(from), Paper()));
+        }
+    }
+
+    [Fact]
+    public void APoemsTwoRaggedColumnsAreReadOneAfterTheOther()
+    {
+        // Every row came off the page as one line, the left column's end close by the right one's start.
+        static ReadLine Row(int at) => new([
+            new ReadWord($"left{at}", new Box(100, 180 + at * 36, at % 3 == 0 ? 420 : 300, 200 + at * 36)),
+            new ReadWord($"right{at}", new Box(470, 180 + at * 36, at % 2 == 0 ? 760 : 620, 200 + at * 36))], 20, 200 + at * 36);
+
+        Assert.NotNull(PageLayout.Gutter(Enumerable.Range(0, 14).Select(Row).ToList(), 1000));
+    }
 }

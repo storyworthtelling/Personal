@@ -98,7 +98,6 @@ internal sealed partial class BookScan
         }
         if (news.Landed is { } book)
         {
-            LetGo();
             (open, draft, landed, step) = (null, null, book, Step.Landed);
             changed();
             return;
@@ -320,11 +319,7 @@ internal sealed partial class BookScan
             return null;
         }
 
-        var again = PaperUi.SecondaryButton(host, "Take it again", () =>
-        {
-            store.Change(open!, held => held with { Retaking = book.Ids[Looking(check)] });
-            Go(Step.Taking);
-        });
+        var again = PaperUi.SecondaryButton(host, "Scan it again", () => Scan(over: book.Ids[Looking(check)]));
         right = PaperUi.PrimaryButton(host, check.Doubt?.Kind switch
         {
             DoubtKind.Blank => "It’s blank",

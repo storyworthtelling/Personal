@@ -118,7 +118,30 @@ public sealed record PageLayout(IReadOnlyList<PlacedLine> Lines, double Leading)
     private static bool Crosses(ReadLine line, double at) => line.Box.Left < at - line.Size && line.Box.Right > at + line.Size;
 
     // The white down the middle of a page set in two columns, or null when it is set in one.
-    internal static double? Gutter(List<ReadLine> lines, double width, int least = ColumnsBeside)
+    public static double? Gutter(List<ReadLine> lines, double width, int least = ColumnsBeside) =>
+        GutterBetweenLines(lines, width, least) ?? GutterBetweenWords(lines, width, least);
+
+    private const double WordsMayCross = 0.08;
+    private const double ShareBeside = 0.3;
+
+    // A poem's columns are ragged and stand close, and most of their rows may be read as one line right across both. Its
+    // words still keep clear of the white between, as prose set in one column never does for long.
+    private static double? GutterBetweenWords(List<ReadLine> lines, double width, int least)
+    {
+        var best = (From: 0.0, To: 0.0, Crossing: int.MaxValue);
+        for (var share = 0.38; share <= 0.62; share += 0.005)
+        {
+            var at = width * share;
+            var crossing = lines.Count(line => line.Words.Any(word => word.Box.Left < at && word.Box.Right > at));
+            best = crossing < best.Crossing ? (at, at, crossing) : crossing == best.Crossing && at - best.To < width * 0.006 ? best with { To = at } : best;
+        }
+        var gutter = (best.From + best.To) / 2;
+        var beside = lines.Count(line => line.Box.Left < gutter && (line.Box.Right > gutter
+            || lines.Exists(other => other.Box.Left > gutter && Math.Abs(other.Foot - line.Foot) < line.Size * 0.6)));
+        return beside >= Math.Max(least * 2, lines.Count * ShareBeside) && best.Crossing <= lines.Count * WordsMayCross ? gutter : null;
+    }
+
+    private static double? GutterBetweenLines(List<ReadLine> lines, double width, int least)
     {
         var best = (At: 0.0, Crossing: int.MaxValue);
         for (var share = 0.38; share <= 0.62; share += 0.01)

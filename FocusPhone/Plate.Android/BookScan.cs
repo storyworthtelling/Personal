@@ -1,10 +1,6 @@
 using Android.Content;
-using Android.Media;
 using Android.Views;
 using Android.Widget;
-using AndroidX.Camera.Core;
-using AndroidX.Camera.View;
-using AndroidX.Core.Content;
 using Codex.Domain.Books;
 using Codex.Domain.Design;
 using Codex.Domain.Diagnostics;
@@ -15,23 +11,24 @@ using Codex.Ui;
 using Codex.Ui.Http;
 using Codex.Ui.Voice;
 using Storyworthtelling.Diagnostics;
+using Storyworthtelling.Time;
 using File = System.IO.File;
 using Orientation = Android.Widget.Orientation;
 
 namespace Plate;
 
 /// <summary>
-/// Scanning a book, from its cover to its place in the Library (approved boards 1 to 9): the Scan tab hands over to this while a book
+/// Scanning a book, from its cover to its place in the Library (approved boards): the Scan tab hands over to this while a book
 /// is open and draws whatever it gives back.
 /// </summary>
 internal sealed partial class BookScan
 {
     private enum Step
     {
-        Cover,
-        TitlePage,
+        New,
+        Choose,
         Card,
-        Taking,
+        Scanning,
         Pages,
         Making,
         Checks,
@@ -43,30 +40,26 @@ internal sealed partial class BookScan
     private readonly Func<FrameLayout> overlay;
     private readonly Action changed;
     private readonly BookStore store = BookStore.Shared;
-    private readonly MediaActionSound click = new();
 
     private string? open;
     private Step step;
-    private HandsFree watch = new();
-    private bool paused;
-    private bool showing;
-    private bool taking;
+    // No bigger than Claude needs to read a title page.
+    private const int FrontSide = 1400;
+    private const int FrontQuality = 85;
+
+    private bool starting;
     private bool asking;
-    private string? taken;
+    private string? asked;
+    private int arriving;
     private string? problem;
-    private PreviewView? preview;
-    private PageOutlineView? outline;
-    private TextView? line;
-    private TextView? slip;
-    private TextView? progress;
-    private KeyAction? shot;
+    private Action? renew;
 
     /// <param name="changed">Asks for the tab to be drawn again.</param>
     /// <param name="tabletTried">A book's copy for the reMarkable has been tried, and may still be owed.</param>
     public BookScan(PlateActivity host, Func<FrameLayout> overlay, Action changed, Action tabletTried)
     {
         (this.host, this.overlay, this.changed) = (host, overlay, changed);
-        BookReading.Read = read => host.RunOnUiThread(() => PagesRead(read));
+        BookReading.Told = told => host.RunOnUiThread(() => PageRead(told));
         BookMakingJob.OnTablet = () => host.RunOnUiThread(() =>
         {
             tabletTried();
@@ -81,16 +74,17 @@ internal sealed partial class BookScan
     private HeldBook? Book => open is { } id ? store.Find(id) : null;
 
     /// <summary>Whether a book is open, and this has the tab.</summary>
-    public bool IsOpen => landed is not null || Book is not null;
+    public bool IsOpen => starting || landed is not null || Book is not null;
 
     public string Title => step switch
     {
+        Step.Choose => "Choose the scan",
         Step.Pages => "Pages",
         Step.Making => "Making the book",
         Step.Checks when draft is not null => BookMakingWords.ToCheck(draft),
         Step.Fix when Checking is { } check => BookMakingWords.PageName(NumberOf(check.Page)),
         Step.Landed => "Scan",
-        Step.Taking when Book is { Card.Title.Length: > 0 } book => book.Card.Title,
+        Step.Scanning when Book is { Card.Title.Length: > 0 } book => book.Card.Title,
         _ => "A new book",
     };
 
@@ -129,7 +123,8 @@ internal sealed partial class BookScan
             words.AddView(new BookProgressView(host, book.Held / (double)last, Hue),
                 new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         }
-        var on = PaperUi.Label(host, BookMakingJob.For(book.Id)?.Doing ?? (store.Making(book.Id).Made ? BookMakingWords.Waiting : BookWords.CarryOn(book)));
+        var on = PaperUi.Label(host, BookMakingJob.For(book.Id)?.Doing ?? (store.Making(book.Id).Made ? BookMakingWords.Waiting
+            : book.Scan is { Finished: false } scan ? BookWords.Reading(scan) : BookWords.CarryOn(book)));
         on.SetTextColor(PaperTheme.Accent);
         words.AddView(on);
         row.AddView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
@@ -140,7 +135,7 @@ internal sealed partial class BookScan
         {
             var going = BookMakingJob.For(book.Id);
             Open(book, store.Making(book.Id).Made || going is { Doing: not null } or { ToCheck: true } ? Step.Making
-                : book.Card.Title.Length == 0 ? Step.Card : book.Whole ? Step.Pages : Step.Taking);
+                : book.Card.Title.Length == 0 ? Step.Card : book.Whole && !BookReading.IsWaiting(book.Id) ? Step.Pages : Step.Scanning);
         };
         card.LongClickable = true;
         card.LongClick += (_, _) => ActionCard.Show(host, overlay(), book.Card.Title.Length > 0 ? book.Card.Title : "A new book", BookWords.Progress(book),
@@ -156,25 +151,27 @@ internal sealed partial class BookScan
         return card;
     }
 
-    private void Start() => Open(store.Start(DateTime.Now), Step.Cover);
+    private void Start()
+    {
+        (open, starting) = (null, true);
+        Go(Step.New);
+    }
 
     private void Open(HeldBook book, Step at)
     {
-        open = book.Id;
+        (open, starting, asked) = (book.Id, false, null);
         // Anything Android cut short last time is read now.
-        _ = BookReading.RunAsync(book.Id);
+        Read(book.Id);
         Go(at);
+        AskOnceRead(book.Id);
     }
+
+    private void Read(string book) => _ = BookReading.RunAsync(book, host.Account);
 
     private void Go(Step next)
     {
-        if (next is Step.Card or Step.Pages && step is Step.Cover or Step.TitlePage or Step.Taking)
-        {
-            LetGo();
-        }
         step = next;
-        (problem, taken, paused) = (null, null, false);
-        watch = new HandsFree();
+        (problem, renew) = (null, null);
         if (next == Step.Making)
         {
             draft = null;
@@ -209,8 +206,7 @@ internal sealed partial class BookScan
 
     private void Close()
     {
-        LetGo();
-        (open, landed, draft) = (null, null, null);
+        (open, landed, draft, starting, renew) = (null, null, null, false, null);
         changed();
     }
 
@@ -226,139 +222,357 @@ internal sealed partial class BookScan
             Go(step == Step.Making ? Step.Pages : step == Step.Checks ? Step.Making : Step.Checks);
             return true;
         }
-        if (step == Step.Pages && Book is { Whole: false })
+        if (step == Step.Choose)
         {
-            Go(Step.Taking);
+            Go(Step.New);
             return true;
         }
-        // A book nobody got as far as photographing isn't worth keeping.
-        if (Book is { Pages.Count: 0, Card.Title.Length: 0 } empty && !File.Exists(BookStore.Cover(empty.Id)))
+        if (step == Step.Pages && Book is { Whole: false })
         {
-            store.Remove(empty.Id);
-            store.Forget(empty.Id);
+            Go(Step.Scanning);
+            return true;
+        }
+        if (Book is { } book && IsEmpty(book))
+        {
+            LetGo(book);
         }
         Close();
         return true;
+    }
+
+    // A book nobody got as far as scanning isn't worth keeping.
+    private bool IsEmpty(HeldBook book) =>
+        book is { Pages.Count: 0, Card.Title.Length: 0 } && arriving == 0 && !File.Exists(BookStore.Cover(book.Id)) && !BookReading.IsWaiting(book.Id);
+
+    private void LetGo(HeldBook book)
+    {
+        store.Remove(book.Id);
+        store.Forget(book.Id);
     }
 
     // ---- Drawing ----
 
     public View BuildView() => step switch
     {
+        Step.New => NewPage(),
+        Step.Choose => ChoosePage(),
         Step.Card => CardPage(),
         Step.Pages => PagesPage(),
         Step.Making => MakingPage(),
         Step.Checks => ChecksPage(),
         Step.Fix => FixPage(),
         Step.Landed => LandedPage(),
-        _ => TakingPage(),
+        _ => Book!.Scan is { Finished: false } ? ReadingPage() : BetweenPage(),
     };
 
     public View? BuildBar() => step switch
     {
-        Step.Cover => PaperUi.BottomBar(host, PaperUi.PrimaryButton(host, "Take", TakeCover)),
-        Step.TitlePage => PaperUi.BottomBar(host,
-            PaperUi.QuietButton(host, "It has none", () => { Go(Step.Card); AskAboutIt(); }), PaperUi.PrimaryButton(host, "Take", TakeCover)),
+        Step.New or Step.Choose => null,
         Step.Card => PaperUi.BottomBar(host,
             PaperUi.QuietButton(host, "Start over", () => Delete(Book!)),
-            PaperUi.PrimaryButton(host, Book!.Pages.Count == 0 ? "Scan the pages" : "Carry on", () => Go(Step.Taking))),
+            Book!.Scan is null ? PaperUi.PrimaryButton(host, "Scan more pages", () => Scan())
+            : BookReading.IsWaiting(open!) ? PaperUi.PrimaryButton(host, "Read its pages", () => Go(Step.Scanning))
+            : PaperUi.PrimaryButton(host, "Pages", () => Go(Step.Pages))),
+        // Nothing to do here but wait, until every page is in.
+        Step.Pages when BookReading.IsWaiting(open!) => null,
         Step.Pages => Book!.Count.Missing.Count > 0
-            ? PaperUi.BottomBar(host, PaperUi.SecondaryButton(host, "Carry on", CarryOn),
-                PaperUi.PrimaryButton(host, BookWords.TakeMissing(Book!), () => Go(Step.Taking)))
-            : Book!.Pages.Count == 0 ? PaperUi.BottomBar(host, PaperUi.PrimaryButton(host, "Carry on", CarryOn))
-            : PaperUi.BottomBar(host, PaperUi.SecondaryButton(host, "Carry on", CarryOn), PaperUi.PrimaryButton(host, "Make the book", () => Go(Step.Making))),
+            ? PaperUi.BottomBar(host, PaperUi.SecondaryButton(host, "Scan more", () => Scan()),
+                PaperUi.PrimaryButton(host, BookWords.ScanMissing(Book!), () => Scan(before: Book!.AfterFirstGap)))
+            : Book!.Pages.Count == 0 ? PaperUi.BottomBar(host, PaperUi.PrimaryButton(host, "Scan more", () => Scan()))
+            : PaperUi.BottomBar(host, PaperUi.SecondaryButton(host, "Scan more", () => Scan()), PaperUi.PrimaryButton(host, "Make the book", () => Go(Step.Making))),
         Step.Making or Step.Checks or Step.Fix or Step.Landed => MakingBar(),
-        _ => PaperUi.BottomBar(host, PaperUi.SecondaryButton(host, "Pages", () => Go(Step.Pages)),
-            BookStore.Way != TakingWay.HandsFree ? PaperUi.PrimaryButton(host, "Take", TakePages)
-            : PaperUi.PrimaryButton(host, paused ? "Carry on" : "Pause", () => { paused = !paused; watch = new HandsFree(); changed(); })),
+        _ when Book!.Scan is { Finished: false } => problem is null
+            ? PaperUi.BottomBar(host, PaperUi.SecondaryButton(host, "Pages", () => Go(Step.Pages)))
+            : PaperUi.BottomBar(host, PaperUi.SecondaryButton(host, "Pages", () => Go(Step.Pages)), PaperUi.PrimaryButton(host, "Try again", () =>
+            {
+                Read(open!);
+                Go(Step.Scanning);
+            })),
+        _ => PaperUi.BottomBar(host, PaperUi.SecondaryButton(host, "Pages", () => Go(Step.Pages)), PaperUi.PrimaryButton(host, "Scan more pages", () => Scan())),
     };
 
-    // Carrying on lets go of a page that was going to be taken again and never was.
-    private void CarryOn()
-    {
-        if (Book is { Retaking: not null } book)
-        {
-            store.Change(book.Id, held => held with { Retaking = null });
-        }
-        Go(Step.Taking);
-    }
+    // ---- How its pages get here ----
 
-    private bool IsCover => step is Step.Cover or Step.TitlePage;
-
-    // Boards 3 and 4, and the same window for the cover and the title page.
-    private View TakingPage()
+    private View NewPage()
     {
         var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
-        progress = PaperUi.Secondary(host, step switch
+        column.AddView(PaperUi.Secondary(host, "How will its pages get here?"));
+        column.AddView(Door("Scan its pages", "The cover first, then one page at a time", () => Scan()));
+        column.AddView(Door("Use a scan from Drive", "A PDF of a book you’ve already scanned", () => Go(Step.Choose)));
+        column.AddView(PaperUi.Secondary(host, BookWords.FromTheScanner), Spaced(DesignTokens.Space.X4));
+        if (problem is not null)
         {
-            Step.Cover => "First, the cover",
-            Step.TitlePage => "Now the title page",
-            _ => BookWords.Progress(Book!),
-        });
-        column.AddView(progress);
+            column.AddView(PaperUi.ProblemLine(host, problem), Spaced(DesignTokens.Space.X3));
+        }
+        return column;
+    }
 
-        preview = new PreviewView(host) { KeepScreenOn = true };
-        outline = new PageOutlineView(host);
-        var window = new RatioFrame(host) { Background = PaperUi.Outline(host, PaperTheme.PaperShade, PaperTheme.Ink, 0) };
-        window.SetRatio(CaptureRatio.ThreeFour);
-        var fill = ViewGroup.LayoutParams.MatchParent;
-        window.AddView(preview, new FrameLayout.LayoutParams(fill, fill));
-        window.AddView(outline, new FrameLayout.LayoutParams(fill, fill));
-        slip = PaperUi.Label(host, taken ?? "");
-        slip.Background = PaperUi.Fill(host, PaperTheme.PaperBright, DesignTokens.Shape.RadiusInput);
-        var pad = PaperTheme.Dp(host, DesignTokens.Space.X2);
-        slip.SetPadding(pad, pad / 2, pad, pad / 2);
-        slip.Visibility = taken is null ? ViewStates.Gone : ViewStates.Visible;
-        slip.AccessibilityLiveRegion = AccessibilityLiveRegion.Polite;
-        window.AddView(slip, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
-        {
-            Gravity = GravityFlags.Bottom | GravityFlags.Start, LeftMargin = pad, BottomMargin = pad,
-        });
-        column.AddView(window, Spaced(DesignTokens.Space.X3));
+    private View Door(string title, string detail, Action go)
+    {
+        var card = PaperUi.HairlineCard(host);
+        card.AddView(PaperUi.Body(host, title));
+        card.AddView(PaperUi.Secondary(host, detail));
+        card.Clickable = true;
+        card.Click += (_, _) => go();
+        card.LayoutParameters = Spaced(DesignTokens.Space.X3);
+        return card;
+    }
 
-        if (!IsCover)
+    private View ChoosePage()
+    {
+        var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
+        var heading = PaperUi.StatusLine(host, "Looking in Drive…");
+        column.AddView(heading);
+        var field = PaperUi.Field(host, "Find by name");
+        column.AddView(field, Spaced(DesignTokens.Space.X2));
+        var rows = new LinearLayout(host) { Orientation = Orientation.Vertical };
+        column.AddView(rows);
+        column.AddView(PaperUi.Secondary(host, BookWords.StaysInDrive), Spaced(DesignTokens.Space.X4));
+
+        var typing = 0;
+        async void Look(string name, int wait)
         {
-            column.AddView(PaperUi.Segmented(host, ["Hands-free", "Two pages", "One page"], index =>
+            var mine = ++typing;
+            await Task.Delay(wait);
+            if (mine != typing)
             {
-                BookStore.Way = (TakingWay)index;
-                (problem, paused) = (null, false);
-                watch = new HandsFree();
-                changed();
-            }, (int)BookStore.Way, Hue), Spaced(DesignTokens.Space.X3));
+                return;
+            }
+            try
+            {
+                var found = await Task.Run(() => new PlateDrive(host.Account).NewestPdfsAsync(name.Trim(), CancellationToken.None));
+                if (mine != typing)
+                {
+                    return;
+                }
+                heading.Text = found.Count > 0 ? "PDFs in Drive, newest first" : "No PDF by that name";
+                rows.RemoveAllViews();
+                foreach (var pdf in found)
+                {
+                    rows.AddView(Row(pdf));
+                }
+            }
+            catch (Exception e)
+            {
+                HeadLog.Warn("Plate", "Drive’s PDFs couldn’t be listed", e);
+                heading.Text = PlainError.Describe(e, "Drive");
+            }
         }
+        field.TextChanged += (_, _) => Look(field.Text ?? "", 400);
+        Look("", 0);
 
-        line = PaperUi.StatusLine(host, Line());
-        column.AddView(line, Spaced(DesignTokens.Space.X3));
-        if (showing)
-        {
-            host.Camera.BindBook(preview, Looked);
-        }
-
-        var scroll = new ScrollView(host) { FillViewport = true };
+        var scroll = new ScrollView(host);
         scroll.AddView(column);
         return scroll;
     }
 
-    private string Line() =>
-        problem ?? (step switch
+    private View Row(DrivePdf pdf)
+    {
+        var row = new LinearLayout(host) { Orientation = Orientation.Vertical, Clickable = true };
+        var pad = PaperTheme.Dp(host, DesignTokens.Space.X2);
+        row.SetPadding(0, pad, 0, pad);
+        row.SetMinimumHeight(PaperTheme.Dp(host, DesignTokens.Shape.TouchTargetDp));
+        row.AddView(PaperUi.Body(host, pdf.Name));
+        row.AddView(PaperUi.Secondary(host, $"{TimeFormats.DayShort(pdf.Changed.LocalDateTime, DateTime.Now)} · {Quantities.Size(pdf.Size)}"));
+        row.Click += (_, _) =>
         {
-            Step.Cover => "Lay the book flat and tap Take.",
-            Step.TitlePage => "The page inside with the title and the author on it.",
-            _ when Book is { } book && (book.Retaking is not null || book.Count.Missing.Count > 0) => BookWords.Wanted(book),
-            _ when paused => "Paused. Tap Carry on when you’re ready.",
-            _ => BookWords.Way(BookStore.Way),
-        });
+            var book = store.Start(DateTime.Now) with { Scan = new DriveScan(pdf.Id, pdf.Name) };
+            store.Save(book);
+            Open(book, Step.Card);
+        };
+        return row;
+    }
 
-    // Board 2.
+    // ---- The scanner ----
+
+    /// <param name="over">The page the first one scanned replaces.</param>
+    /// <param name="before">The page a gap comes before.</param>
+    private void Scan(string? over = null, string? before = null)
+    {
+        var book = open ?? store.Start(DateTime.Now).Id;
+        (open, starting) = (book, false);
+        BookStore.Scanning = (book, over, before);
+        PageScanner.Open(host, ScanArea.BookScanRequest, TapWatch.Action(PlateKeyActions.BookPage, TimeSpan.FromSeconds(15)), why =>
+        {
+            Scanned([]);
+            problem = why;
+            changed();
+        });
+    }
+
+    /// <summary>A run of the scanner is over. It may have been opened by a Plate that Android has closed since.</summary>
+    public async void Scanned(IReadOnlyList<string> pages)
+    {
+        var scanning = BookStore.Scanning;
+        BookStore.Scanning = null;
+        if (scanning is not var (id, over, before) || store.Find(id) is not { } book)
+        {
+            return;
+        }
+        if (pages.Count == 0)
+        {
+            if (IsEmpty(book))
+            {
+                LetGo(book);
+                Start();
+            }
+            else if (open != id)
+            {
+                Open(book, Step.Scanning);
+            }
+            return;
+        }
+
+        arriving = pages.Count;
+        (open, starting) = (id, false);
+        Go(book.Pages.Count == 0 && book.Card.Title.Length == 0 ? Step.Card : over is null && before is null ? Step.Scanning : Step.Pages);
+        try
+        {
+            // Kept before anything else: the scanner clears its own copies away.
+            await Task.Run(() =>
+            {
+                foreach (var (page, uri) in PageScan.Run(DateTime.Now, pages.Count, over, before).Zip(pages))
+                {
+                    var file = BookStore.Waiting(id, page);
+                    using (var from = host.ContentResolver!.OpenInputStream(Android.Net.Uri.Parse(uri)!) ?? throw new FileNotFoundException("A scanned page is no longer on the phone."))
+                    using (var to = File.Create(file + ".new"))
+                    {
+                        from.CopyTo(to);
+                    }
+                    File.Move(file + ".new", file, overwrite: true);
+                }
+            });
+        }
+        catch (Exception e)
+        {
+            HeadLog.Warn("Plate", "Scanned pages of a book couldn’t be kept", e);
+            problem = PlainError.Describe(e);
+        }
+        arriving = 0;
+        Read(id);
+        renew?.Invoke();
+    }
+
+    private void PageRead(PageTold told)
+    {
+        AskOnceRead(told.Book);
+        if (told.Book != open || Book is not { } book)
+        {
+            return;
+        }
+        // What Claude couldn’t tell of the cover still stands while later pages come in.
+        problem = told.Problem ?? (step == Step.Card ? problem : null);
+        var done = !BookReading.IsWaiting(told.Book);
+        switch (step)
+        {
+            case Step.Scanning when done && book.Scan is not null:
+                Go(Step.Pages);
+                break;
+            case Step.Card when book.Pages.Count <= BookFront.Pages || problem is not null:
+            case Step.Scanning or Step.Pages when done || problem is not null:
+                changed();
+                break;
+            default:
+                // In place, so nothing jumps under the owner's finger every few seconds.
+                renew?.Invoke();
+                break;
+        }
+    }
+
+    // Between two runs of the scanner.
+    private View BetweenPage()
+    {
+        var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
+        var coming = Coming(column);
+        var next = PaperUi.Body(host, "");
+        column.AddView(next, Spaced(DesignTokens.Space.X4));
+        column.AddView(PaperUi.Secondary(host, BookWords.ComesBack(ScanTray.PagesPerScannerRun)), Spaced(DesignTokens.Space.X2));
+        var notes = new LinearLayout(host) { Orientation = Orientation.Vertical };
+        column.AddView(notes);
+        renew = () =>
+        {
+            if (Book is not { } book)
+            {
+                return;
+            }
+            coming(BookWords.Progress(book), book.Card.LastPage is { } last ? book.Held / (double)last : null);
+            var waiting = arriving + BookStore.Waiting(book.Id).Count;
+            next.Text = waiting > 0 ? BookWords.StillReading(waiting) : BookWords.Next(book);
+            next.Visibility = next.Text.Length > 0 ? ViewStates.Visible : ViewStates.Gone;
+            column.KeepScreenOn = waiting > 0;
+            notes.RemoveAllViews();
+            foreach (var words in BookWords.Troubles(book).Take(2).Select(trouble => $"{trouble.Headline} {trouble.Detail}").Prepend(problem).OfType<string>())
+            {
+                notes.AddView(PaperUi.WarningCard(host, words), Spaced(DesignTokens.Space.X3));
+            }
+        };
+        renew();
+        return Scrolled(column);
+    }
+
+    // A finished scan being read.
+    private View ReadingPage()
+    {
+        var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
+        var coming = Coming(column);
+        column.AddView(PaperUi.Secondary(host, BookWords.AtNoCost), Spaced(DesignTokens.Space.X4));
+        column.AddView(PaperUi.Secondary(host, BookWords.Meanwhile), Spaced(DesignTokens.Space.X2));
+        if (problem is not null)
+        {
+            column.AddView(PaperUi.WarningCard(host, problem), Spaced(DesignTokens.Space.X3));
+        }
+        renew = () =>
+        {
+            if (Book?.Scan is { } scan)
+            {
+                coming(BookWords.Reading(scan), scan.Pages is { } all ? scan.Done / (double)all : null);
+                column.KeepScreenOn = problem is null;
+            }
+        };
+        renew();
+        return Scrolled(column);
+    }
+
+    // The line, the pencil line under it and the last four pages, kept up to date.
+    private Action<string, double?> Coming(LinearLayout column)
+    {
+        const int Shown = 4;
+        var line = PaperUi.Heading(host, "");
+        column.AddView(line);
+        var bar = new FrameLayout(host);
+        column.AddView(bar, Spaced(DesignTokens.Space.X2));
+        var label = PaperUi.Secondary(host, "The last four");
+        column.AddView(label, Spaced(DesignTokens.Space.X4));
+        var pictures = new LinearLayout(host) { Orientation = Orientation.Horizontal };
+        column.AddView(pictures, Spaced(DesignTokens.Space.X2));
+        return (words, share) =>
+        {
+            line.Text = words;
+            bar.RemoveAllViews();
+            if (share is { } come)
+            {
+                bar.AddView(new BookProgressView(host, come, Hue));
+            }
+            pictures.RemoveAllViews();
+            var last = Book!.Pages.OrderBy(page => page.TakenAt).TakeLast(Shown).ToList();
+            label.Visibility = last.Count == Shown ? ViewStates.Visible : ViewStates.Gone;
+            foreach (var page in last)
+            {
+                pictures.AddView(Picture(BookStore.Small(open!, page.Id), 99, 1), Beside(DesignTokens.Space.X2));
+            }
+        };
+    }
+
     private View CardPage()
     {
         var book = Book!;
         var card = book.Card;
         var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
-        column.AddView(PaperUi.StatusLine(host, asking ? "Reading the cover…" : problem ?? "Read from the cover and title page"));
+        column.AddView(PaperUi.StatusLine(host, asking || arriving > 0 || book.Card.Title.Length == 0 && problem is null && asked is null
+            ? book.Scan is { Pages: null } scan ? BookWords.Reading(scan) : BookWords.FirstPages : problem ?? BookWords.ReadFromFirst));
 
         var pictures = new LinearLayout(host) { Orientation = Orientation.Horizontal };
-        foreach (var file in new[] { BookStore.Cover(book.Id), BookStore.TitlePage(book.Id) }.Where(File.Exists))
+        foreach (var file in FrontPictures(book))
         {
             pictures.AddView(Picture(file, 132), Beside(DesignTokens.Space.X4));
         }
@@ -374,6 +588,15 @@ internal sealed partial class BookScan
         var scroll = new ScrollView(host);
         scroll.AddView(column);
         return scroll;
+    }
+
+    private static IEnumerable<string> FrontPictures(HeldBook book)
+    {
+        var first = book.Pages.Take(BookFront.Pages).ToList();
+        var readings = first.Select(page => File.Exists(BookStore.Reading(book.Id, page.Id)) ? HeldBookCodec.ReadPage(File.ReadAllText(BookStore.Reading(book.Id, page.Id))) : null)
+            .Select(page => page ?? new ReadPage(1, 1, [])).ToList();
+        var title = Math.Max(0, BookFront.TitlePage(readings, book.Card.Title));
+        return new[] { BookStore.Cover(book.Id) }.Concat(first.Skip(title).Take(1).Select(page => BookStore.Small(book.Id, page.Id))).Where(File.Exists);
     }
 
     private View TabletTick(BookCard card) => PostSendCards.TickRow(host, "Send it to the reMarkable too", TabletPairing.IsPaired ? null : BookMakingWords.NotPaired, card.ToTablet, on =>
@@ -445,14 +668,19 @@ internal sealed partial class BookScan
         ActionCard.Show(host, overlay(), "Shelf", null, [.. choices]);
     }
 
-    // Board 5.
     private View PagesPage()
     {
         var book = Book!;
         var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
-        progress = PaperUi.StatusLine(host, book.Whole ? "Every page is here" : BookWords.Pages(book));
+        var reading = BookReading.IsWaiting(book.Id);
+        var progress = PaperUi.Secondary(host, "");
         column.AddView(progress);
-        foreach (var (headline, detail) in BookWords.Troubles(book).Take(2))
+        if (problem is not null)
+        {
+            column.AddView(PaperUi.ProblemLine(host, problem));
+        }
+        // While pages are still coming in, one not read yet isn't missing.
+        foreach (var (headline, detail) in reading ? [] : BookWords.Troubles(book).Take(2))
         {
             column.AddView(PaperUi.WarningCard(host, $"{headline} {detail}"), Spaced(DesignTokens.Space.X2));
         }
@@ -463,7 +691,20 @@ internal sealed partial class BookScan
         grid.SetHorizontalSpacing(gap);
         grid.SetVerticalSpacing(gap);
         grid.StretchMode = StretchMode.StretchColumnWidth;
-        grid.Adapter = new PageGridAdapter(host, book.Id, cells, HoldPage);
+        var adapter = new PageGridAdapter(host, book.Id, cells, HoldPage);
+        grid.Adapter = adapter;
+        renew = () =>
+        {
+            if (Book is not { } now)
+            {
+                return;
+            }
+            progress.Text = now.Scan is { Finished: false } scan ? BookWords.Reading(scan)
+                : arriving + BookStore.Waiting(now.Id).Count is > 0 and var waiting ? BookWords.StillReading(waiting)
+                : now.Whole ? "Every page is here" : BookWords.Pages(now);
+            adapter.Show(PageGrid.Of(now));
+        };
+        renew();
         // Opens where something is wrong, or else at the last page taken.
         var trouble = cells.ToList().FindIndex(cell => cell.Kind != PageCellKind.Taken);
         grid.SetSelection(Math.Max(0, trouble >= 0 ? trouble - 6 : cells.Count - 1));
@@ -480,11 +721,7 @@ internal sealed partial class BookScan
         }
 
         ActionCard.Show(host, overlay(), BookWords.Cell(cell), null,
-            new CardAction("Take it again", () =>
-            {
-                store.Change(id, book => book with { Retaking = page.Id });
-                Go(Step.Taking);
-            }),
+            new CardAction("Scan it again", () => Scan(over: page.Id)),
             new CardAction("Remove this page", () =>
             {
                 var at = Book!.Pages.ToList().FindIndex(held => held.Id == page.Id);
@@ -499,172 +736,36 @@ internal sealed partial class BookScan
             }));
     }
 
-    // ---- Taking ----
-
-    // A look at the live picture, off the UI thread.
-    private void Looked(GreyPhoto frame)
-    {
-        if (open is null || !showing)
-        {
-            return;
-        }
-
-        var two = !IsCover && BookStore.Way != TakingWay.OnePage;
-        var found = SpreadFinder.Find(frame, two);
-        var pages = found?.Pages.Select(page => (IReadOnlyList<Spot>)[.. page.Outline.Select(spot => new Spot(spot.X / frame.Width, spot.Y / frame.Height))]).ToList() ?? [];
-        var take = step == Step.Taking && BookStore.Way == TakingWay.HandsFree && !paused && !taking
-            && watch.Look(frame, found is not null, TimeSpan.FromMilliseconds(Environment.TickCount64)) == HandsFreeStep.Take;
-        host.RunOnUiThread(() =>
-        {
-            outline?.Show(pages);
-            if (take)
-            {
-                TakePages();
-            }
-        });
-    }
-
-    private void TakePages()
-    {
-        if (open is not { } id)
-        {
-            return;
-        }
-        var way = BookStore.Way;
-        shot = way == TakingWay.HandsFree ? null : TapWatch.Action(PlateKeyActions.BookPage, TimeSpan.FromSeconds(30));
-        Take(BookStore.NewShot(id, DateTime.Now, way), () =>
-        {
-            Say(BookWords.Reading, null);
-            _ = BookReading.RunAsync(id);
-        });
-    }
-
-    private void TakeCover()
-    {
-        if (open is not { } id)
-        {
-            return;
-        }
-        var first = step == Step.Cover;
-        var file = first ? BookStore.Cover(id) : BookStore.TitlePage(id);
-        Take(file + ".new", async () =>
-        {
-            Go(first ? Step.TitlePage : Step.Card);
-            await Task.Run(() =>
-            {
-                using var cover = BookPageReader.Cover(file + ".new");
-                BookStore.WriteJpeg(cover, file, 85);
-                File.Delete(file + ".new");
-            });
-            if (first)
-            {
-                return;
-            }
-            changed();
-            AskAboutIt();
-        });
-    }
-
-    private void Take(string file, Action done)
-    {
-        if (taking)
-        {
-            return;
-        }
-        if (host.Camera.Capture is not { } capture)
-        {
-            Say(null, "The camera isn’t ready yet.");
-            return;
-        }
-
-        taking = true;
-        click.Play(MediaActionSoundType.ShutterClick);
-        var into = new ImageCapture.OutputFileOptions.Builder(new Java.IO.File(file)).Build();
-        capture.TakePicture(into, ContextCompat.GetMainExecutor(host), new Shutter(
-            () =>
-            {
-                taking = false;
-                done();
-            },
-            error =>
-            {
-                taking = false;
-                watch.Again();
-                shot?.Failed("the camera refused");
-                HeadLog.Warn("Plate", "A photo of a book couldn’t be taken", error);
-                Say(null, "That picture didn’t come out. Take it again.");
-            }));
-    }
-
-    private sealed class Shutter(Action saved, Action<Exception?> failed) : Java.Lang.Object, ImageCapture.IOnImageSavedCallback
-    {
-        public void OnImageSaved(ImageCapture.OutputFileResults? results) => saved();
-
-        public void OnError(ImageCaptureException? exception) => failed(exception);
-    }
-
-    private void PagesRead(ShotRead read)
-    {
-        if (read.Numbers.Count > 0 || read.Problem is null)
-        {
-            shot?.Succeeded();
-        }
-        else
-        {
-            shot?.Failed("no pages");
-        }
-        shot = null;
-        if (read.Book != open)
-        {
-            return;
-        }
-        if (step == Step.Pages)
-        {
-            changed();
-            return;
-        }
-        if (step == Step.Taking)
-        {
-            Say(read.Numbers.Count > 0 ? BookWords.Taken(read.Numbers) : read.Problem is null ? BookWords.Already : null, read.Problem);
-        }
-    }
-
-    // Says it in place, so the picture isn't redrawn under a book that is being photographed.
-    private void Say(string? onSlip, string? wrong)
-    {
-        (taken, problem) = (onSlip, wrong);
-        if (slip is not null)
-        {
-            slip.Text = onSlip ?? "";
-            slip.Visibility = onSlip is null ? ViewStates.Gone : ViewStates.Visible;
-        }
-        if (line is not null && IsOpen)
-        {
-            line.Text = Line();
-        }
-        if (progress is not null && step == Step.Taking && Book is { } book)
-        {
-            progress.Text = BookWords.Progress(book);
-        }
-    }
-
     // ---- What the book is ----
 
-    private async void AskAboutIt()
+    // Once its first pages are in, and once only, unless the book is opened again.
+    private void AskOnceRead(string id)
     {
-        if (Book is not { } book || asking)
+        if (id != open || asking || asked == id || Book is not { Card: { Title.Length: 0, Author.Length: 0 } } book)
         {
             return;
         }
+        var has = book.Pages.Count + (File.Exists(BookStore.Cover(id)) ? 1 : 0);
+        if (has >= BookFront.Pages || has > 0 && arriving == 0 && !BookReading.IsWaiting(id))
+        {
+            AskAboutIt(book);
+        }
+    }
 
+    private async void AskAboutIt(HeldBook book)
+    {
+        asked = book.Id;
         asking = true;
         changed();
         try
         {
             var jpegs = new List<byte[]>();
-            foreach (var file in new[] { BookStore.Cover(book.Id), BookStore.TitlePage(book.Id) }.Where(File.Exists))
+            foreach (var file in book.Pages.Select(page => BookStore.Photo(book.Id, page.Id)).Prepend(BookStore.Cover(book.Id)).Where(File.Exists).Take(BookFront.Pages))
             {
-                jpegs.Add(await File.ReadAllBytesAsync(file));
+                if (await Task.Run(() => BookMakingJob.Cut(file, null, FrontSide, FrontQuality)) is { } jpeg)
+                {
+                    jpegs.Add(jpeg);
+                }
             }
             var options = VoiceOptionsAccess.ForHead(host.Account.GetAccessToken, "Plate");
             await options.RefreshAsync(CancellationToken.None);
@@ -696,25 +797,12 @@ internal sealed partial class BookScan
 
     // ---- Coming and going ----
 
-    public void OnShown(bool now)
-    {
-        showing = now;
-        if (!now)
-        {
-            LetGo();
-        }
-        else if (IsOpen && preview is not null && step is Step.Cover or Step.TitlePage or Step.Taking)
-        {
-            host.Camera.BindBook(preview, Looked);
-        }
-    }
-
-    /// <summary>Photos Android cut short are read as Plate comes back.</summary>
+    /// <summary>Pages Android cut short are read as Plate comes back.</summary>
     public void Resume()
     {
-        foreach (var book in store.Books.Where(book => BookReading.Waiting(book.Id)))
+        foreach (var book in store.Books.Where(book => BookReading.IsWaiting(book.Id)))
         {
-            _ = BookReading.RunAsync(book.Id);
+            Read(book.Id);
         }
         // So is a book on its way to being made, or to Drive.
         foreach (var book in store.Books.Where(book => store.Making(book.Id) is { Going: true } or { Made: true }))
@@ -723,20 +811,13 @@ internal sealed partial class BookScan
         }
     }
 
-    private void LetGo()
-    {
-        preview = null;
-        outline = null;
-        host.Camera.Release();
-    }
-
     // ---- Small pieces ----
 
-    private ImageView Picture(string file, int heightDp)
+    private ImageView Picture(string file, int heightDp, int sample = 3)
     {
         var picture = new ImageView(host) { Background = PaperUi.Outline(host, PaperTheme.PaperShade, PaperTheme.Ink, 0) };
         picture.ImportantForAccessibility = ImportantForAccessibility.No;
-        using var bounds = new Android.Graphics.BitmapFactory.Options { InSampleSize = 3 };
+        using var bounds = new Android.Graphics.BitmapFactory.Options { InSampleSize = sample };
         picture.SetImageBitmap(Android.Graphics.BitmapFactory.DecodeFile(file, bounds));
         picture.SetAdjustViewBounds(true);
         picture.SetMaxHeight(PaperTheme.Dp(host, heightDp));

@@ -3,7 +3,7 @@ using Xunit;
 
 namespace Codex.Tests.Books;
 
-/// <summary>Taking a book's pages (approved boards 1 to 5). Every book here is invented.</summary>
+/// <summary>A book's pages as they come in (approved boards, Dec 2026). Every book here is invented.</summary>
 public class HeldBookTests
 {
     private static readonly DateTime Now = new(2026, 12, 27, 19, 0, 0);
@@ -26,28 +26,97 @@ public class HeldBookTests
     }
 
     [Fact]
-    public void LeavesTurnedTogetherAreMissedAndGoBackWhereTheyBelong()
+    public void AMissingPageGoesIntoItsGap()
     {
         var book = Book(84, 85, 86, 87, 90, 91);
 
         Assert.Equal([88, 89], book.Count.Missing);
-        Assert.Equal(("Pages 88 and 89 are missing.", "Two leaves probably turned together."), BookWords.Troubles(book)[0]);
-        Assert.Equal("Take 88 and 89", BookWords.TakeMissing(book));
-        Assert.Equal("Turn to pages 88 and 89. Plate puts them where they belong.", BookWords.Wanted(book));
+        Assert.Equal(("Pages 88 and 89 are missing.", "Scan them and Plate puts them in their place."), BookWords.Troubles(book)[0]);
+        Assert.Equal("Scan 88 and 89", BookWords.ScanMissing(book));
         Assert.Equal([PageCellKind.Missing, PageCellKind.Missing], PageGrid.Of(book).Skip(4).Take(2).Select(cell => cell.Kind));
 
-        var filled = book.With([Page(88), Page(89)]);
+        var filled = book.With(Page(88)).With(Page(89));
         Assert.Equal([84, 85, 86, 87, 88, 89, 90, 91], filled.Count.Numbers.OfType<int>());
         Assert.Empty(BookWords.Troubles(filled));
+        Assert.Null(filled.AfterFirstGap);
     }
 
     [Fact]
-    public void AGapFilledByASpreadDoesNotTakeTheOtherPageTwice()
+    public void AMissingPageWhoseNumberCannotBeReadStillGoesIntoTheGap()
     {
-        var filled = Book(84, 85, 86, 88, 89, 90).With([Page(86, 0.4), Page(87)]);
+        var book = Book(84, 85, 86, 87, 90, 91);
 
-        Assert.Equal([84, 85, 86, 87, 88, 89, 90], filled.Count.Numbers.OfType<int>());
-        Assert.Empty(filled.Count.Repeated);
+        var filled = book.With(new HeldPage("plate", Now, [], 0.5), new PageScan("plate", Before: book.AfterFirstGap));
+
+        Assert.Equal("plate", filled.Pages[4].Id);
+        Assert.Equal("more", book.With(new HeldPage("more", Now, [], 0.5)).Pages[^1].Id);
+    }
+
+    [Fact]
+    public void ABlurredPageIsJudgedAgainstTheRestOfItsBookAndScannedAgain()
+    {
+        var book = new HeldBook("b1", Now, Card, [Page(93), Page(94), Page(95), Page(96, 0.2), Page(97), new HeldPage("map", Now, [98], 0)]);
+
+        Assert.Equal(("Page 96 is blurred.", BookWords.HoldAPage), Assert.Single(BookWords.Troubles(book)));
+        Assert.Equal(PageCellKind.Blurred, PageGrid.Of(book)[3].Kind);
+
+        var mended = book.With(Page(96, 0.55), new PageScan("p96-0.55", Over: "p96-0.2"));
+        Assert.Equal(6, mended.Pages.Count);
+        Assert.Empty(BookWords.Troubles(mended));
+    }
+
+    [Fact]
+    public void PrintTooSmallToReadIsSaidAndTheFaultIsOnThePage()
+    {
+        var book = new HeldBook("b1", Now, Card, [Page(1), Page(2) with { Small = true }, Page(3)]);
+
+        Assert.Equal("The print on page 2 is too small to read well.", Assert.Single(BookWords.Troubles(book)).Headline);
+        Assert.Equal(PageCellKind.Small, PageGrid.Of(book)[1].Kind);
+    }
+
+    [Fact]
+    public void APageReadAgainAfterARestartIsNotHeldTwice()
+    {
+        var book = Book(84, 85);
+
+        Assert.Same(book, book.With(book.Pages[1]));
+    }
+
+    [Fact]
+    public void AWaitingPageKeepsItsPlaceInItsFileName()
+    {
+        var run = PageScan.Run(Now, 12, over: "20261227190000000-004");
+
+        Assert.Equal(run, run.Select(page => PageScan.Read(page.FileName)));
+        Assert.Equal(run.Select(page => page.FileName), run.Select(page => page.FileName).Order(StringComparer.Ordinal));
+        Assert.Null(run[1].Over);
+        var gap = PageScan.Run(Now, 2, before: "scan-0090");
+        Assert.All(gap, page => Assert.Equal("scan-0090", PageScan.Read(page.FileName).Before));
+    }
+
+    [Fact]
+    public void AFinishedScanSaysHowFarItsReadingHasCome()
+    {
+        var scan = new DriveScan("f1", "Harbour.pdf");
+
+        Assert.Equal("Bringing the scan from Drive…", BookWords.Reading(scan));
+        Assert.Equal("Reading page 143 of 318", BookWords.Reading(scan with { Pages = 318, Done = 142 }));
+        Assert.False(scan.Finished);
+        Assert.True((scan with { Pages = 318, Done = 318 }).Finished);
+    }
+
+    [Fact]
+    public void TheFirstPagesAreToldApart()
+    {
+        static ReadPage Of(params string[] lines) => new(900, 1300, lines.Select((text, at) => new ReadLine(
+            [.. text.Split(' ').Select((word, i) => new ReadWord(word, new Box(i * 60, at * 30, i * 60 + 50, at * 30 + 20)))], 20, at * 30 + 20)).ToList(), []);
+        var prose = Of([.. Enumerable.Repeat("the boats stood upright in the bay all that winter", 30)]);
+
+        Assert.True(BookFront.IsCover(Of("THE HARBOUR WINTER")));
+        Assert.True(BookFront.IsCover(prose with { Pictures = [new Box(0, 0, 900, 700)] }));
+        Assert.False(BookFront.IsCover(prose));
+        Assert.Equal(1, BookFront.TitlePage([Of("The Harbour", "Winter"), Of("THE HARBOUR WINTER", "Mara Lind", "Saltmarsh Press"), prose], "The Harbour Winter"));
+        Assert.Equal(-1, BookFront.TitlePage([prose], "The Harbour Winter"));
     }
 
     [Fact]
@@ -56,40 +125,10 @@ public class HeldBookTests
         var book = Book(84, 85, 86);
         var removed = book.Pages[1];
 
-        var later = book.Without(removed.Id).With([Page(87), Page(88)]).PutBack(removed, 1);
+        var later = book.Without(removed.Id).With(Page(87)).With(Page(88)).PutBack(removed, 1);
 
         Assert.Equal([84, 85, 86, 87, 88], later.Count.Numbers);
         Assert.Same(later, later.PutBack(removed, 1));
-    }
-
-    [Fact]
-    public void AHandPassingOverTheBookDoesNotTakeTheSameSpreadTwice()
-    {
-        var book = Book(84, 85, 86, 87);
-
-        Assert.Same(book, book.With([Page(86, 0.4), Page(87, 0.4)]));
-        Assert.Same(book, book.With([new HeldPage("unread", Now, [], 0.5), Page(87, 0.4)]));
-        Assert.Same(book, book.With([Page(84, 0.4), Page(85, 0.4)]));
-        // A verse 12 or an unread number is no reason to drop a page.
-        Assert.Equal(6, book.With([new HeldPage("a", Now, [84], 0.5), new HeldPage("b", Now, [], 0.5)]).Pages.Count);
-        Assert.Equal(6, book.With([new HeldPage("a", Now, [86, 88], 0.5), Page(89)]).Pages.Count);
-        Assert.Equal(6, book.With([new HeldPage("a", Now, [], 0.5), new HeldPage("b", Now, [], 0.5)]).Pages.Count);
-    }
-
-    [Fact]
-    public void ABlurredPageIsJudgedAgainstTheRestOfItsBookAndTakenAgain()
-    {
-        var book = new HeldBook("b1", Now, Card, [Page(93), Page(94), Page(95), Page(96, 0.2), Page(97), new HeldPage("map", Now, [98], 0)]);
-
-        Assert.Equal(("Page 96 is blurred.", BookWords.HoldAPage), Assert.Single(BookWords.Troubles(book)));
-        Assert.Equal(PageCellKind.Blurred, PageGrid.Of(book)[3].Kind);
-
-        var retaking = book with { Retaking = "p96-0.2" };
-        Assert.Equal("Take page 96 again.", BookWords.Wanted(retaking));
-        var mended = retaking.With([Page(96, 0.55), Page(97, 0.51)]);
-        Assert.Equal(6, mended.Pages.Count);
-        Assert.Null(mended.Retaking);
-        Assert.Empty(BookWords.Troubles(mended));
     }
 
     [Fact]
@@ -106,9 +145,7 @@ public class HeldBookTests
     [Fact]
     public void PageNumbersAreSetAsTheBookPrintsThem()
     {
-        Assert.Equal("Taken · 1402 and 1403", BookWords.Taken([1402, 1403]));
-        Assert.Equal("Taken · 7", BookWords.Taken([null, 7]));
-        Assert.Equal("Taken · 2 pages", BookWords.Taken([null, null]));
+        Assert.Equal("Next is page 1404.", BookWords.Next(Book(1402, 1403)));
         Assert.Equal("Carry on from page 1404", BookWords.CarryOn(Book(1402, 1403) with { Card = Card with { LastPage = 1900 } }));
     }
 
@@ -134,10 +171,10 @@ public class HeldBookTests
     [Fact]
     public void ABookAndItsPagesReadBackAsTheyWere()
     {
-        var book = Book(84, 85, 87) with { Retaking = "p85-0.5" };
+        var book = Book(84, 85, 87) with { Scan = new DriveScan("f1", "Harbour.pdf", 318, 142) };
         var back = HeldBookCodec.Read(HeldBookCodec.Write(book))!;
         Assert.Equal(book.Card, back.Card);
-        Assert.Equal(book.Retaking, back.Retaking);
+        Assert.Equal(book.Scan, back.Scan);
         Assert.Equal(book.Count.Missing, back.Count.Missing);
 
         var page = new ReadPage(900, 1300, [new ReadLine([new ReadWord("harbor", new Box(1, 2, 3, 4), "7", "a", 0.8)], 20, 40, 60, true)], [new Box(5, 6, 7, 8)]) { Rules = [new PageRule(10, 700, 890, 704.5)] };

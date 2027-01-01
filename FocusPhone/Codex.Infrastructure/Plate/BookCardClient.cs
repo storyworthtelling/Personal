@@ -7,7 +7,7 @@ using Storyworthtelling.Voice.Health;
 namespace Codex.Infrastructure.Plate;
 
 /// <summary>
-/// Asks Claude's fast tier what a book is from its cover and title page: title, author, genre and series. With no key, or
+/// Asks Claude's fast tier what a book is from its first pages: title, author, genre and series. With no key, or
 /// when the call fails, there is no answer and the owner fills the lines in.
 /// </summary>
 /// <param name="log">One line per failed call: the call and how it failed, never the book.</param>
@@ -17,7 +17,7 @@ public sealed class BookCardClient(HttpClient httpClient, IOptions<VoiceOptions>
 
     private readonly ClaudeMessagesClient claude = new(httpClient, () => options.Value.ApiKey, health);
 
-    /// <param name="jpegs">The cover, then the title page when there is one.</param>
+    /// <param name="jpegs">The first pages, the cover before the rest.</param>
     /// <param name="genres">The genres the owner's shelves already have.</param>
     public async Task<BookCard?> AskAsync(IReadOnlyList<byte[]> jpegs, IReadOnlyCollection<string> genres, CancellationToken cancellationToken)
     {
