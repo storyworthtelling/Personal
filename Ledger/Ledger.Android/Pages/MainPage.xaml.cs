@@ -51,6 +51,7 @@ public partial class MainPage : LedgerBinderPage
     // Asked whether banks are on their way back from the vault (task 2.6): while a restore is running
     // the page is in mockup 14's state 3, never "Nothing connected yet" with an Add button.
     private readonly RestoreGate restoreGate;
+    private readonly VaultSync vaultSync;
     // The one entry point for "refresh now" (task 2.6's seam over RefreshWorker): refresh on open asks
     // the worker through it, so there is no second refresh implementation here.
     private readonly IOwnerWorkScheduler ownerWork;
@@ -135,7 +136,7 @@ public partial class MainPage : LedgerBinderPage
     public MainPage(
         AccountService accounts, BudgetService budget, IPlaidClient plaid, VoiceSeatComposer voiceSeats, SnowballService snowball,
         ISecretsVaultStore vaultStore, HouseholdSnapshotReader householdReader, InstallRoleService roles,
-        RestoreGate restoreGate, IOwnerWorkScheduler ownerWork, ILogger<MainPage> logger)
+        RestoreGate restoreGate, IOwnerWorkScheduler ownerWork, VaultSync vaultSync, ILogger<MainPage> logger)
     {
         InitializeComponent();
         this.accounts = accounts;
@@ -148,6 +149,7 @@ public partial class MainPage : LedgerBinderPage
         this.roles = roles;
         this.restoreGate = restoreGate;
         this.ownerWork = ownerWork;
+        this.vaultSync = vaultSync;
         this.logger = logger;
 
         dogEar = new DogEar(dogEarState);
@@ -1559,6 +1561,11 @@ public partial class MainPage : LedgerBinderPage
             return;
 
         await accounts.CommitDisconnectAsync(disconnected, plaid, logger, CancellationToken.None);
+
+        // And off the vault's list, or the next launch would bring the bank back. Offline, the removal is remembered
+        // and the next save takes it off; the outcome is trailed by the vault service.
+        if (disconnected.HasPlaidItem)
+            await vaultSync.RemovedAsync(disconnected.Snapshot.ItemId, CancellationToken.None);
     }
 
     // ---- notices on the shared Waiting page (D161, Guard G25) ----

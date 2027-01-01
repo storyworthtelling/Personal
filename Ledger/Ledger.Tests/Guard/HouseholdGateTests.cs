@@ -271,13 +271,59 @@ public class HouseholdGateTests
 
         Assert.Equal("client-id", rotatedSecret.Plaid.ClientId);
         Assert.Equal("new-secret", rotatedSecret.Plaid.Secret);
-        Assert.Equal("item-3", Assert.Single(rotatedSecret.Plaid.Items).ItemId);
+        Assert.Equal(["item-3", "item-1", "item-2"], rotatedSecret.Plaid.Items.Select(i => i.ItemId));
+    }
+
+    // ---- a bank leaves the vault only when the owner removed it (Jan 2027) ----
+
+    [Fact]
+    public void ABankMissingFromThisPhoneStaysInTheVault()
+    {
+        // After a reset whose restore failed, the phone holds the credentials and none of the banks. Its next save
+        // used to write that empty list over the vault's, and every bank had to be linked again.
+        var merged = PlaidVaultMerge.Apply(OwnersVault(), "client-id", "client-secret", "production", []);
+
+        Assert.Equal(["item-1", "item-2"], merged.Plaid.Items.Select(i => i.ItemId));
+        Assert.Equal("access-token-1", merged.Plaid.Items[0].AccessToken);
+    }
+
+    [Fact]
+    public void ThisPhonesOwnCopyOfABankWinsAndKeepsItsOrder()
+    {
+        var merged = PlaidVaultMerge.Apply(
+            OwnersVault(), "client-id", "client-secret", "production",
+            [new PlaidItem("item-2", "access-token-2b", "Harbor Savings"), new PlaidItem("item-1", "access-token-1", "Redwood Bank")]);
+
+        Assert.Equal(["item-2", "item-1"], merged.Plaid.Items.Select(i => i.ItemId));
+        Assert.Equal("access-token-2b", merged.Plaid.Items[0].AccessToken);
+    }
+
+    [Fact]
+    public void AHandEnteredBankIsNeverWrittenToTheVault()
+    {
+        var merged = PlaidVaultMerge.Apply(
+            OwnersVault(), "client-id", "client-secret", "production", [new PlaidItem(string.Empty, string.Empty, "By hand")]);
+
+        Assert.Equal(["item-1", "item-2"], merged.Plaid.Items.Select(i => i.ItemId));
+    }
+
+    [Fact]
+    public void ABankTheOwnerRemovedLeavesTheVaultAndIsNeverBroughtBack()
+    {
+        string[] removed = ["item-1"];
+
+        var merged = PlaidVaultMerge.Apply(OwnersVault(), "client-id", "client-secret", "production", [], removed);
+
+        Assert.Equal("item-2", Assert.Single(merged.Plaid.Items).ItemId);
+        // Even while the vault still lists it, because the save that takes it off has not landed.
+        Assert.Equal("item-2", Assert.Single(PlaidVaultMerge.ToRestore(OwnersVault().Plaid, removed)).ItemId);
     }
 
     [Fact]
     public void RemovingTheLastBankStillPropagatesWhenThisInstallHoldsCredentials()
     {
-        var merged = PlaidVaultMerge.Apply(OwnersVault(), "client-id", "client-secret", "production", []);
+        var merged = PlaidVaultMerge.Apply(
+            OwnersVault(), "client-id", "client-secret", "production", [], ["item-1", "item-2"]);
 
         Assert.Empty(merged.Plaid.Items);
         Assert.Equal("client-id", merged.Plaid.ClientId);
