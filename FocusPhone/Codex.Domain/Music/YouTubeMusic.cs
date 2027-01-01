@@ -7,7 +7,7 @@ namespace Codex.Domain.Music;
 public sealed record StreamSong(string Id, string Title);
 
 /// <summary>What another app's media session says right now.</summary>
-public sealed record AppReading(string? Title, bool Playing, double PositionSeconds, double? LengthSeconds);
+public sealed record AppReading(string? Title, bool Playing, double PositionSeconds, double? LengthSeconds, bool Loading = false);
 
 /// <summary>How to get the wanted song playing in YouTube Music's app.</summary>
 public enum AppStep
@@ -45,7 +45,7 @@ public enum AppWord
     /// <summary>The person is playing something of their own in the app. It is left alone.</summary>
     TakenOver,
 
-    /// <summary>The next button didn't bring the song, so its link has to.</summary>
+    /// <summary>The next button, or the first link, didn't bring the song, so its link is sent.</summary>
     Reopen,
 }
 
@@ -62,15 +62,30 @@ public sealed class YouTubeMusicRun
     /// <summary>How long the app has to go on by itself from one song of the run to the next. Not evidenced on a device.</summary>
     public static readonly TimeSpan ToTheNext = TimeSpan.FromSeconds(4);
 
+    /// <summary>How long a link has to bring its song before it is sent once more. Not evidenced on a device.</summary>
+    public static readonly TimeSpan LinkPatience = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// How long a reading has to hold before it is believed when it could be half the old song's and half the new's: the
+    /// app says its title and its place apart, in either order. Not evidenced on a device.
+    /// </summary>
+    public static readonly TimeSpan Settling = TimeSpan.FromSeconds(3);
+
     // A song this near its end is over when the title changes. Readings are a second apart.
     private const double NearEndSeconds = 5;
 
+    private readonly Dictionary<int, string> namedByTheApp = [];
     private IReadOnlyList<StreamSong> songs = [];
     private (int From, int To)? handed;
     private int? heard;
     private DateTimeOffset? skipDue;
     private DateTimeOffset? overSince;
-    private AppReading? last;
+    private DateTimeOffset? againSince;
+    private (DateTimeOffset At, string? Showing)? opened;
+    private bool linkSentAgain;
+    private (string Title, DateTimeOffset Since)? stranger;
+    private bool underWay;
+    private (AppReading Reading, DateTimeOffset At)? last;
 
     /// <summary>The place in the queue of the song Score wants.</summary>
     public int Wanted { get; private set; }
@@ -85,14 +100,25 @@ public sealed class YouTubeMusicRun
         songs = queued;
         handed = null;
         heard = null;
+        namedByTheApp.Clear();
     }
 
     public void Want(int index)
     {
         Wanted = index;
-        Started = false;
         skipDue = null;
+        opened = null;
+        linkSentAgain = false;
+        stranger = null;
+        Rest();
+    }
+
+    /// <summary>Score moved the place in the song, so a jump back to the start is no repeat.</summary>
+    public void Sought()
+    {
         last = null;
+        againSince = null;
+        overSince = null;
     }
 
     /// <summary>How to bring the wanted song.</summary>
@@ -107,25 +133,30 @@ public sealed class YouTubeMusicRun
         return AppStep.Open;
     }
 
-    /// <summary>The songs a link can hand over at once, from the wanted one on.</summary>
+    /// <summary>The songs a link can hand over at once, from the wanted one on. A link sent again carries its song alone.</summary>
     public IReadOnlyList<StreamSong> ToHand() =>
-        [.. songs.Skip(Wanted).TakeWhile(song => YouTubeMusicLinks.IsId(song.Id)).Take(YouTubeMusicLinks.MostInAList)];
+        [.. songs.Skip(Wanted).TakeWhile(song => YouTubeMusicLinks.IsId(song.Id)).Take(linkSentAgain ? 1 : YouTubeMusicLinks.MostInAList)];
 
     /// <summary>The app was opened on the wanted song with this many songs, itself included.</summary>
-    public void Opened(int count)
+    /// <param name="showing">The title the app showed just before.</param>
+    public void Opened(int count, DateTimeOffset now, string? showing)
     {
         handed = (Wanted, Wanted + count - 1);
         heard = null;
         skipDue = null;
+        stranger = null;
+        opened = (now, showing);
+        Rest();
     }
 
     /// <param name="playing">Whether Score wants sound.</param>
     public AppWord Observe(AppReading? reading, bool playing, DateTimeOffset now)
     {
         var word = Read(reading, playing, now);
-        if (reading?.Title is not null)
+        if (reading?.Title is not null && word is not (AppWord.Finished or AppWord.Strayed or AppWord.TakenOver))
         {
-            last = reading;
+            last = (reading, now);
+            underWay |= Started && !NearEnd(reading);
         }
 
         return word;
@@ -135,66 +166,146 @@ public sealed class YouTubeMusicRun
     {
         if (reading?.Title is not { Length: > 0 } title)
         {
-            return Started && playing && last is { } gone && NearEnd(gone) ? Over(now) : LateSkip(now);
+            return Started && playing && WasEnding(now) ? Over(now) : NotYet(now);
         }
 
         var shown = Which(title);
         if (!Started)
         {
-            if (shown != Wanted)
-            {
-                return LateSkip(now);
-            }
-
-            if (!reading.Playing)
-            {
-                return playing ? AppWord.Nudge : AppWord.Nothing;
-            }
-
-            Started = true;
-            heard = Wanted;
-            skipDue = null;
-            return AppWord.Started;
+            return shown == Wanted ? Arrived(reading, playing, now) : Waiting(reading, title, shown, now);
         }
 
         if (shown == Wanted)
         {
-            // Back at the start of the same song: the app has its repeat on.
-            var again = last is { } before && NearEnd(before) && reading.PositionSeconds < NearEndSeconds
-                && before.LengthSeconds > NearEndSeconds * 2;
-            return !playing ? AppWord.Nothing
-                : again ? Finish(AppWord.Strayed)
-                : !reading.Playing && NearEnd(reading) ? Over(now)
-                : Going();
+            return playing ? Along(reading, now) : AppWord.Nothing;
         }
 
         if (shown is { } other)
         {
-            Wanted = other;
-            heard = other;
-            overSince = null;
-            return AppWord.Moved;
+            return MoveTo(other);
+        }
+
+        var ending = WasEnding(now);
+        if (playing && ending && handed is { } run && Wanted < run.To)
+        {
+            // The app went on to the next song and calls it something else.
+            namedByTheApp[Wanted + 1] = title;
+            return MoveTo(Wanted + 1);
         }
 
         handed = null;
-        return Finish(playing && last is { } ending && NearEnd(ending) ? AppWord.Strayed : AppWord.TakenOver);
+        return Finish(playing && ending ? AppWord.Strayed : AppWord.TakenOver);
     }
 
-    private AppWord LateSkip(DateTimeOffset now)
+    private AppWord Arrived(AppReading reading, bool playing, DateTimeOffset now)
     {
-        if (Started || skipDue is not { } due || now < due)
+        // Further in than the link could have brought it: the same song from before, until the link lands or the app just goes on.
+        if (opened is { } link && now - link.At < Settling && !CouldBeFrom(link.At, reading, now))
         {
             return AppWord.Nothing;
         }
 
-        skipDue = null;
-        handed = null;
-        return AppWord.Reopen;
+        if (reading.Loading)
+        {
+            return NotYet(now);
+        }
+
+        if (!reading.Playing)
+        {
+            return playing ? AppWord.Nudge : AppWord.Nothing;
+        }
+
+        return Start();
     }
 
-    private AppWord Going()
+    // Something else shows. One that began after the link and holds is the wanted song under the app's own name for it.
+    private AppWord Waiting(AppReading reading, string title, int? shown, DateTimeOffset now)
     {
+        if (shown is null && opened is { } link && title != link.Showing && reading.Playing && CouldBeFrom(link.At, reading, now))
+        {
+            if (stranger is not { } seen || seen.Title != title)
+            {
+                stranger = (title, now);
+            }
+            else if (now - seen.Since >= Settling)
+            {
+                namedByTheApp[Wanted] = title;
+                return Start();
+            }
+
+            return AppWord.Nothing;
+        }
+
+        stranger = null;
+        return NotYet(now);
+    }
+
+    private static bool CouldBeFrom(DateTimeOffset from, AppReading reading, DateTimeOffset now) =>
+        reading.PositionSeconds <= (now - from).TotalSeconds + 1;
+
+    private AppWord Along(AppReading reading, DateTimeOffset now)
+    {
+        // Back at the start of the same song: the app has its repeat on, unless the next title is only a moment behind.
+        if (againSince is null && WasEnding(now) && reading.PositionSeconds < NearEndSeconds
+            && reading.LengthSeconds > NearEndSeconds * 2)
+        {
+            againSince = now;
+        }
+
+        if (againSince is { } since)
+        {
+            return now - since >= Settling ? Finish(AppWord.Strayed) : AppWord.Nothing;
+        }
+
+        if (underWay && !reading.Playing && NearEnd(reading))
+        {
+            return Over(now);
+        }
+
         overSince = null;
+        return AppWord.Nothing;
+    }
+
+    private AppWord Start()
+    {
+        Rest();
+        Started = true;
+        heard = Wanted;
+        skipDue = null;
+        opened = null;
+        return AppWord.Started;
+    }
+
+    private AppWord MoveTo(int index)
+    {
+        Wanted = index;
+        heard = index;
+        Rest();
+        Started = true;
+        return AppWord.Moved;
+    }
+
+    private AppWord NotYet(DateTimeOffset now)
+    {
+        if (Started)
+        {
+            return AppWord.Nothing;
+        }
+
+        if (skipDue is { } due && now >= due)
+        {
+            skipDue = null;
+            handed = null;
+            return AppWord.Reopen;
+        }
+
+        if (opened is { } link && !linkSentAgain && now - link.At >= LinkPatience)
+        {
+            opened = null;
+            linkSentAgain = true;
+            return AppWord.Reopen;
+        }
+
         return AppWord.Nothing;
     }
 
@@ -207,38 +318,48 @@ public sealed class YouTubeMusicRun
 
     private AppWord Finish(AppWord word)
     {
-        overSince = null;
-        Started = false;
-        last = null;
+        Rest();
         return word;
     }
 
-    // Which song of the run a title is: the wanted one, or a neighbour the app was handed. A title that agrees exactly wins,
-    // since "Harbour" is also inside "Harbour Light".
+    private void Rest()
+    {
+        Started = false;
+        underWay = false;
+        overSince = null;
+        againSince = null;
+        last = null;
+    }
+
+    // Which song of the run a title is: the wanted one, a neighbour, or one further on when the app steps over a song it
+    // can't play. A title that agrees exactly wins, since "Harbour" is also inside "Harbour Light".
     private int? Which(string title)
     {
-        int[] near = handed is { } run
-            ? [Wanted, .. new[] { Wanted + 1, Wanted - 1 }.Where(index => index >= run.From && index <= run.To)]
-            : [Wanted];
-        var known = near.Where(index => At(index) is not null).ToList();
-        foreach (var same in new Func<string, string, bool>[] { FilterMatch.Equals, Alike })
-        {
-            if (known.FindIndex(index => same(title, At(index)!.Title)) is var found and >= 0)
-            {
-                return known[found];
-            }
-        }
-
-        return null;
+        int[] near = [Wanted, .. Handed(Wanted + 1, 1), .. Handed(Wanted - 1, 1)];
+        return Find(near, index => namedByTheApp.GetValueOrDefault(index) == title)
+            ?? Find(near, index => FilterMatch.Equals(title, At(index)!.Title))
+            ?? Find(near, index => Alike(title, At(index)!.Title))
+            ?? (Started ? Find(Handed(Wanted + 2, YouTubeMusicLinks.MostInAList), index => FilterMatch.Equals(title, At(index)!.Title)) : null);
     }
+
+    private IEnumerable<int> Handed(int from, int count) =>
+        handed is { } run ? Enumerable.Range(from, count).Where(index => index >= run.From && index <= run.To) : [];
+
+    private int? Find(IEnumerable<int> places, Func<int, bool> same) =>
+        places.Where(index => At(index) is not null && same(index)).Select(index => (int?)index).FirstOrDefault();
 
     // The app shows a video's whole title, "Mara Lind - Harbour Light (Official Video)", where Score keeps the song's.
     private static bool Alike(string shown, string wanted) =>
         FilterMatch.Equals(TrackIdentity.Simplify(shown), TrackIdentity.Simplify(wanted))
         || (wanted.Trim().Length > 0 && FilterMatch.Matches(shown, wanted));
 
-    private static bool NearEnd(AppReading reading) =>
-        reading.LengthSeconds is { } length && reading.PositionSeconds >= length - NearEndSeconds;
+    private static bool NearEnd(AppReading reading, double since = 0) =>
+        reading.LengthSeconds is { } length && reading.PositionSeconds + since >= length - NearEndSeconds;
+
+    // Whether the song should be at its end by now, from the last look at it. Before it has been seen under way, its place may
+    // still be the last song's.
+    private bool WasEnding(DateTimeOffset now) =>
+        underWay && last is { } seen && NearEnd(seen.Reading, seen.Reading.Playing ? (now - seen.At).TotalSeconds : 0);
 
     private StreamSong? At(int index) => index >= 0 && index < songs.Count ? songs[index] : null;
 }
