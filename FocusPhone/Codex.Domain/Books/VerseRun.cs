@@ -14,6 +14,7 @@ public static class VerseRun
     private const double Missing = 1.6;
     private const double PagesNotTaken = 14;
     private const double HeadSaysSo = 3;
+    private const double LandsNearItsHead = 0.3;
     private const int OnThePage = 40;
     private const double Beginning = 1;
     private const double OneFigureLost = 1.2;
@@ -80,7 +81,9 @@ public static class VerseRun
                     continue;
                 }
                 var far = head is not { } near ? 0 : Math.Abs(at - near) is var away && away > NearItsHead ? FarFromItsHead : away * EachVerseAway;
-                var (on, leap) = (goingOn + before[at], leaping + (head is { } top && Math.Abs(at - top) <= OnThePage ? HeadSaysSo : PagesNotTaken));
+                // A page's head can vouch for where the page begins, and not for a leap from one line of it to another.
+                var vouched = head is { } top && Math.Abs(at - top) <= OnThePage && (steps[leapingFrom] is not { } last || heads[last.Mark] != heads[m]);
+                var (on, leap) = (goingOn + before[at], leaping + (vouched ? HeadSaysSo + Math.Abs(at - head!.Value) * LandsNearItsHead : PagesNotTaken));
                 var (cost, from) = on <= leap ? (on, goingOnFrom) : (leap, leapingFrom);
                 // The first verse found may be any at all, since the pages may start anywhere.
                 (cost, from) = none + Beginning < cost ? (none + Beginning, 0) : (cost, from);

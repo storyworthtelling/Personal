@@ -17,6 +17,10 @@ internal sealed partial record BibleZones(
     // How wide a letter is against the height of the text's type. A line's own height can be misread; its width can't.
     private const double SmallPitch = 0.42;
     private const double SmallType = 0.74;
+
+    // Against the page's own text, which settles it better than the book's does: a page can be taken nearer or farther.
+    private const double SmallToUsual = 0.76;
+    private const int WideEnough = 10;
     private const double BigNumber = 1.35;
     private const double SplitHole = 0.7;
     private const double Step = 1.35;
@@ -30,13 +34,16 @@ internal sealed partial record BibleZones(
     public static BibleZones Of(ReadPage page, double body)
     {
         var lines = page.Lines.Select(Tidied).OfType<ReadLine>().ToList();
-        var numbers = new List<(Box Box, int Number)>();
-        lines = lines.Select(line => WithoutBigNumber(line, body, numbers)).OfType<ReadLine>().ToList();
+        var big = new List<ReadWord>();
+        lines = lines.Select(line => WithoutBigNumber(line, body, big)).OfType<ReadLine>().ToList();
+        var numbers = BigNumbers(big, body);
 
         var foot = FootOfText(page, lines, body);
         var (above, below) = (lines.Where(line => !foot(line)).ToList(), lines.Where(foot).ToList());
         (above, var beside) = WithoutReferences(above, page.Width, body);
-        var main = above.Where(line => !IsSmall(line, body)).ToList();
+        var pitches = above.Where(line => line.Text.Length >= WideEnough).Select(Pitch).ToList();
+        var usual = pitches.Count >= EnoughLines ? LineReader.Median(pitches) : 0;
+        var main = above.Where(line => !IsSmall(line, body, usual)).ToList();
         var small = above.Except(main).ToList();
 
         main = WithMarginNumbers(main, body);
@@ -65,7 +72,7 @@ internal sealed partial record BibleZones(
 
         // What the reference column couldn't hold runs on at the foot of the text, under a heading of its own.
         translators = translators.OrderBy(line => line.Box.Left > page.Width / 2 ? 1 : 0).ThenBy(line => line.Foot).ToList();
-        if (translators.FindIndex(line => ChapterHeading().IsMatch(line.Text)) is >= 0 and var spill)
+        if (translators.FindIndex(line => ChapterHeading().IsMatch(line.Text) || IsReferences(line)) is >= 0 and var spill)
         {
             references.AddRange(translators.Skip(spill));
             translators = translators.Take(spill).ToList();
@@ -103,21 +110,43 @@ internal sealed partial record BibleZones(
         return words is [{ Text.Length: 1 } only] && !char.IsAsciiDigit(only.Text[0]) ? null : line with { Words = words };
     }
 
+    // "rch. 2:1, 3; See 1 Cor. 4:21": places and hardly a word, where a translators' note opens with its figure and a word.
+    private static bool IsReferences(ReadLine line) =>
+        Place().Count(line.Text) > 1 && line.Words.Count(word => word.Text.Count(char.IsLetter) > 4) < 2 && !(line.Words[0].Lead + line.Words[0].Text).Any(letter => char.IsAsciiDigit(letter));
+
+    [GeneratedRegex(@"\d{1,3}:\d")]
+    private static partial Regex Place();
+
     private static double Pitch(ReadLine line) => line.Box.Width / Math.Max(1, line.Words.Sum(word => word.Lead.Length + word.Text.Length + word.Trail.Length + 1) - 1);
 
-    private static bool IsSmall(ReadLine line, double body) =>
-        line.Text.Length >= 3 ? Pitch(line) < body * SmallPitch : line.Size < body * SmallType;
+    private static bool IsSmall(ReadLine line, double body, double usual) =>
+        line.Text.Length >= 3 ? Pitch(line) < Math.Max(body * SmallPitch, line.Text.Length >= WideEnough ? usual * SmallToUsual : 0) : line.Size < body * SmallType;
 
-    // Takes a chapter's big number off the front of a line, noting where it stood.
-    private static ReadLine? WithoutBigNumber(ReadLine line, double body, List<(Box, int)> numbers)
+    // Takes the figures of a chapter's big number off the front of a line.
+    private static ReadLine? WithoutBigNumber(ReadLine line, double body, List<ReadWord> big)
     {
-        var big = line.Words.TakeWhile(word => word.Text.Length is > 0 and <= 3 && word.Text.All(char.IsAsciiDigit) && word.Box.Height > body * BigNumber).ToList();
-        if (big.Count == 0 || !int.TryParse(string.Concat(big.Select(word => word.Text)), out var number) || number > 150)
+        var figures = line.Words.TakeWhile(word => word.Text.Length is > 0 and <= 3 && word.Text.All(char.IsAsciiDigit) && word.Box.Height > body * BigNumber).ToList();
+        big.AddRange(figures);
+        return figures.Count == 0 ? line : figures.Count == line.Words.Count ? null : line with { Words = line.Words.Skip(figures.Count).ToList(), CapitalFoot = 0 };
+    }
+
+    // The big numbers and where they stand. One two lines tall can have its figures read into two lines.
+    private static List<(Box Box, int Number)> BigNumbers(List<ReadWord> big, double body)
+    {
+        var joined = new List<(Box Box, string Figures)>();
+        foreach (var word in big.OrderBy(word => word.Box.Left))
         {
-            return line;
+            var at = joined.FindIndex(held => word.Box.Left - held.Box.Right < body && Math.Min(held.Box.Bottom, word.Box.Bottom) - Math.Max(held.Box.Top, word.Box.Top) > body * 0.5);
+            if (at < 0)
+            {
+                joined.Add((word.Box, word.Text));
+            }
+            else
+            {
+                joined[at] = (joined[at].Box.With(word.Box), joined[at].Figures + word.Text);
+            }
         }
-        numbers.Add((big.Select(word => word.Box).Aggregate((all, next) => all.With(next)), number));
-        return big.Count == line.Words.Count ? null : line with { Words = line.Words.Skip(big.Count).ToList(), CapitalFoot = 0 };
+        return joined.Select(held => (held.Box, Number: int.TryParse(held.Figures, out var number) ? number : 0)).Where(held => held.Number is > 0 and <= 150).ToList();
     }
 
     // Which lines stand below the text: under the rule, or where there is none, from the first study note's opening up to

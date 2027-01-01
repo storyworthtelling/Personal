@@ -59,6 +59,34 @@ public sealed class PageReadingTests
     }
 
     [Fact]
+    public void AMarkWhoseThinStrokesAreLostIsStillOneMark()
+    {
+        Assert.Equal($"{LineReader.Unread}", Around(null, new Box(158, 42, 170, 50), new Box(159, 53, 171, 63)).Words[0].Trail);
+    }
+
+    [Fact]
+    public void AFigureInALongStringOfReferencesIsNoMark()
+    {
+        // Old figures: 1 and 2 are as low as an x, and 3 and 9 hang under the line.
+        var words = new List<IReadOnlyList<ReadSymbol>> { new[] { Letter("L", 0, 40, 25, Foot), Letter("o", 28, 53, 45, Foot), Letter("g", 48, 53, 65, 90) } };
+        var left = 80.0;
+        foreach (var word in "8:1, 3; 9:1, 13, 21; 22:3, 19; 26:10; 31:1, 13, 21; 32:3, 9; 33:1, 12, 23".Split(' '))
+        {
+            words.Add(word.Select(letter =>
+            {
+                left += 15;
+                return letter is '3' or '9' ? Letter($"{letter}", left, 53, left + 12, 92) : Letter($"{letter}", left, letter is '6' or '8' ? 40 : 53, left + 12, letter is ',' or ';' ? 88 : Foot);
+            }).ToList());
+            left += 15;
+        }
+
+        var line = LineReader.From(words)!;
+
+        Assert.Equal("Log 8:1, 3; 9:1, 13, 21; 22:3, 19; 26:10; 31:1, 13, 21; 32:3, 9; 33:1, 12, 23", line.Text);
+        Assert.All(line.Words, word => Assert.Equal("", word.Lead + word.Trail));
+    }
+
+    [Fact]
     public void AQuotationMarkStaysOneAndPlainPaperHoldsNothing()
     {
         var quoted = Around("”", new Box(158, 38, 163, 50), new Box(166, 38, 171, 50));

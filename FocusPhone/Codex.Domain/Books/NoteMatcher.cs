@@ -70,7 +70,7 @@ internal static partial class NoteMatcher
             if (place.Mark.Length > 0)
             {
                 return note != Unread && place.Mark == note ? ReadPlainly
-                    : note == Unread || !place.Mark.All(char.IsDigit) ? NobodyCouldRead
+                    : note == Unread || !place.Mark.All(char.IsDigit) ? NobodyCouldRead + (EndsSentence().IsMatch(words[place.At].Text) ? WhiteAfterSentence : 0)
                     : ReadAsAnother;
             }
             return note != Unread && FlatMark(words[place.At].Text) == note ? ReadIntoTheWord
@@ -264,6 +264,10 @@ internal static partial class NoteMatcher
 
     [GeneratedRegex(@"\p{L}[.,;:!?][”’""')]?$")]
     private static partial Regex AfterSentence();
+
+    // Of two marks nobody could read, the one that closes a sentence is likelier a note's.
+    [GeneratedRegex(@"\p{L}[.!?][”’""')]?$")]
+    private static partial Regex EndsSentence();
 
     // The signs a tiny figure is taken for, straight after a word's own stop.
     [GeneratedRegex(@"\p{L}[.,;:!?][”’""'?!*«»°®©¢™“‘`]$")]

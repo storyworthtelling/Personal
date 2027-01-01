@@ -67,10 +67,11 @@ public static partial class BookMaker
             endnotes.FindIndex(held => held.Note.Id == note.Id) is >= 0 and var at ? EndnotePages(endnotes, at, cites, chapters)
                 : footnotes.First(held => held.Page == note.Page) == note && note.Page > 0 ? [note.Page - 1, note.Page] : [note.Page])).ToList();
         var notes = footnotes.Concat(endnotes.Select(note => note.Note)).ToDictionary(note => note.Id);
+        var awaited = Awaited(chapters, footnotes, endnotes, placeless);
         var made = new List<BookChapter>();
         foreach (var chapter in chapters)
         {
-            doubts.AddRange(LooseMarks(chapter, footnotes.Count + endnotes.Count > 0));
+            doubts.AddRange(LooseMarks(chapter, awaited));
             foreach (var (word, doubt) in UnsureWords(chapter, vocabulary).ToList())
             {
                 word.Cut = asItIs;
@@ -161,7 +162,7 @@ public static partial class BookMaker
         return placed;
     }
 
-    private static string Unread(string mark) => mark == $"{LineReader.Unread}" ? "" : mark;
+    private static string Unread(string mark) => mark.Replace($"{LineReader.Unread}", "");
 
     private static List<HeldNote> Footnotes(List<HeldChapter> chapters)
     {
@@ -309,25 +310,161 @@ public static partial class BookMaker
         return last >= first && last - first < MostToLookOn ? [.. Enumerable.Range(first, last - first + 1)] : [];
     }
 
-    // Marks left standing with no note: in a book with notes each is a doubt, and it stays in the text as the book prints it.
-    private static List<PageDoubt> LooseMarks(HeldChapter chapter, bool hasNotes)
+    /// <summary>A mark left beside a word once every note has its place.</summary>
+    private sealed record LooseMark(FlowLine Line, int At)
+    {
+        public FlowWord Word => Line.Words[At];
+
+        public string Read => NoteMatcher.MarkOf(Word);
+
+        public int? Number => int.TryParse(Read.Replace($"{LineReader.Unread}", ""), out var number) ? number : null;
+    }
+
+    // Marks left standing with no note. One is a doubt only when a note is missing for it; the rest are the verse numbers of
+    // a passage, which are raised just as a note's are, and specks.
+    private static List<PageDoubt> LooseMarks(HeldChapter chapter, Func<LooseMark, bool> awaited)
     {
         var doubts = new List<PageDoubt>();
-        foreach (var line in chapter.Text)
+        var loose = chapter.Text.SelectMany(line => Enumerable.Range(0, line.Words.Count).Select(i => new LooseMark(line, i))).Where(mark => mark.Read.Length > 0).ToList();
+        var verses = Verses(loose);
+        var opens = new Dictionary<FlowWord, string>();
+        foreach (var mark in loose)
         {
-            for (var i = 0; i < line.Words.Count; i++)
+            var word = mark.Word;
+            var read = mark.Read;
+            if (verses.TryGetValue(word, out var verse))
             {
-                var word = line.Words[i];
-                var mark = NoteMatcher.MarkOf(word);
-                if (mark.Length > 0 && hasNotes && !mark.Any(char.IsLetter))
+                // It opens the word after it, whichever it was read against.
+                var after = word.Lead.Length == 0 && mark.At + 1 < mark.Line.Words.Count ? mark.Line.Words[mark.At + 1] : null;
+                (word.Lead, word.Trail) = (after is null ? verse : "", "");
+                if (after is { Lead.Length: 0 })
                 {
-                    doubts.Add(new PageDoubt(line.Page, DoubtKind.PlaceWithoutNote, mark, Around(line, i), word.Read.Box, [line.Page]));
+                    opens[after] = verse;
                 }
-                word.Text = Shown(word.Lead, mark) + word.Text + Shown(word.Trail, mark);
-                (word.Lead, word.Trail) = ("", "");
+            }
+            else if (!read.Any(char.IsLetter) && word.Text.Any(char.IsLetter))
+            {
+                if (awaited(mark))
+                {
+                    doubts.Add(new PageDoubt(mark.Line.Page, DoubtKind.PlaceWithoutNote, read, Around(mark.Line, mark.At), word.Read.Box, [mark.Line.Page]));
+                }
+                else
+                {
+                    (word.Lead, word.Trail) = (Figures(word.Lead), Figures(word.Trail));
+                }
             }
         }
+
+        foreach (var (word, verse) in opens)
+        {
+            word.Lead = verse;
+        }
+        foreach (var word in chapter.Text.SelectMany(line => line.Words))
+        {
+            var mark = NoteMatcher.MarkOf(word);
+            // Beside a figure, a figure is one more of its own: "9:1" with its 1 read a little high.
+            string Own(string beside) => word.Text.Any(char.IsLetter) ? Shown(beside, mark) : Figures(beside);
+            word.Text = Own(word.Lead) + word.Text + Own(word.Trail);
+            (word.Lead, word.Trail) = ("", "");
+        }
         return doubts;
+    }
+
+    private static string Figures(string mark) => string.Concat(mark.Where(char.IsAsciiDigit));
+
+    // What to print for the marks that stand in a passage of scripture. Its verse numbers go up by one, so three that do
+    // say what the ones between them are, and what breaks the count was misread and is left out.
+    private static Dictionary<FlowWord, string> Verses(List<LooseMark> loose)
+    {
+        // Where a word ends with a mark and the next begins with one, the two are one.
+        var run = new List<List<LooseMark>>();
+        foreach (var mark in loose)
+        {
+            if (run.Count > 0 && run[^1][^1] is var last && last.Line == mark.Line && last.At == mark.At - 1 && mark.Word.Lead.Length > 0)
+            {
+                run[^1].Add(mark);
+            }
+            else
+            {
+                run.Add([mark]);
+            }
+        }
+
+        var said = new Dictionary<FlowWord, string>();
+        for (var from = 0; from < run.Count;)
+        {
+            var to = from + 1;
+            while (to < run.Count && run[to][0].Line.Page - run[to - 1][0].Line.Page <= 1)
+            {
+                to++;
+            }
+            var passage = run[from..to];
+            from = to;
+            var read = passage.Select(marks => marks.Select(mark => mark.Number).FirstOrDefault(number => number is not null)).ToList();
+            // 24 is often read as 4, which still bears out a 28 four marks on.
+            bool Bears(int count, int at) => read[at] is { } number && (at + count == number || (at + count > 9 && $"{at + count}".EndsWith($"{number}", StringComparison.Ordinal)));
+            var bearing = read.Select((number, i) => number - i).Where(count => count is not null).Select(count => count!.Value).Distinct()
+                .Select(count => (Count: count, At: Enumerable.Range(0, read.Count).Where(i => Bears(count, i)).ToList())).Where(counted => counted.At.Count >= CountedOn || counted.At.Count(i => read[i] == counted.Count + i && read[i] > 9) > 1).ToList();
+            // A verse's number stands against the word it opens. Marks that mostly follow a word cite notes that weren't scanned.
+            if (bearing.Count == 0 || passage.Count(marks => marks[^1].Word.Lead.Length > 0) * 2 <= passage.Count)
+            {
+                continue;
+            }
+            for (var i = 0; i < passage.Count; i++)
+            {
+                var counted = bearing.Where(held => i >= held.At[0] && i <= held.At[^1]).OrderByDescending(held => held.At.Count).Select(held => (int?)(held.Count + i)).FirstOrDefault();
+                // 42 after a run that reaches 28 is the passage going on after a gap.
+                if (counted is null && read[i] is > 9 and var far && !bearing.Exists(held => held.At[^1] < i ? held.Count + held.At[^1] >= far : held.Count + held.At[0] <= far))
+                {
+                    counted = far;
+                }
+                foreach (var mark in passage[i].Where(mark => !mark.Read.Any(char.IsLetter)))
+                {
+                    said[mark.Word] = counted is not null && mark == passage[i][^1] ? $"{counted}" : "";
+                }
+            }
+        }
+        return said;
+    }
+
+    private const int CountedOn = 3;
+
+    /// <summary>
+    /// Whether a mark still wants its note: one on its page has no place, or the notes cited on either side of it skip a
+    /// number that the mark could be.
+    /// </summary>
+    private static Func<LooseMark, bool> Awaited(List<HeldChapter> chapters, List<HeldNote> footnotes, List<Endnote> endnotes, List<HeldNote> placeless)
+    {
+        var homeless = placeless.Select(note => note.Id).ToHashSet();
+        var numbers = footnotes.Concat(endnotes.Select(note => note.Note)).ToDictionary(note => note.Id, note => int.TryParse(note.Mark, out var number) ? number : 0);
+        var words = chapters.SelectMany(chapter => chapter.Text).SelectMany(line => line.Words).ToList();
+        var (before, after) = (new Dictionary<FlowWord, int>(), new Dictionary<FlowWord, int>());
+        var near = 0;
+        foreach (var word in words)
+        {
+            before[word] = near;
+            near = word.NoteId is { } id ? numbers[id] : near;
+        }
+        near = 0;
+        foreach (var word in Enumerable.Reverse(words))
+        {
+            after[word] = near;
+            near = word.NoteId is { } id ? numbers[id] : near;
+        }
+        var noted = footnotes.Select(note => note.Page).ToHashSet();
+        return mark =>
+        {
+            if (footnotes.Any(note => homeless.Contains(note.Id) && (note.Page - mark.Line.Page is 0 or 1)))
+            {
+                return true;
+            }
+            var (last, next) = (before[mark.Word], after[mark.Word]);
+            var again = next <= last;
+            var skipped = again ? next > 1 : next - last > 1;
+            // A figure read plainly over a page's notes is asked about even when it breaks their count.
+            return noted.Contains(mark.Line.Page) ? skipped || mark.Number is not null
+                : numbers.Count > 0 && skipped && (mark.Number is { } number ? number < next && (again || number > last) : endnotes.Count > 0);
+        };
     }
 
     private static string Shown(string mark, string cites) =>

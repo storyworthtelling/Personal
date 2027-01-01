@@ -106,6 +106,22 @@ public sealed class BibleMakerTests
     }
 
     [Fact]
+    public void ReferencesThatRunOnUnderTheTranslatorsNotesAreNoneOfThem()
+    {
+        var page = Page("1 KINGS 18:7");
+        Left(page).Paragraph("^7^And as the miller was on the shore road, the keeper met him there^1^ and knew him. ^8^And he said, “It is I. Go and tell the men.”^2^ ^9^And the miller said, “How have I done wrong in this?”", 24, Body)
+            .Paragraph("^10^And the keeper would not answer him, and they went on together as far as the wall and sat down there to rest a while in the sun.", 24, Body)
+            .Sink(20).Line("^1^Or by the wall ^2^Or the crew", size: Small).Line("^k^ch. 2:1, 3; See 1 Chr. 4:21; Judg. 5:3", size: Small, above: 6);
+        Right(page).Paragraph("^11^And now you say, “Go and tell the men.” ^12^And as soon as I am gone from you the wind will turn, and I shall not know where to look for you.", 24, Body)
+            .Paragraph("^13^Has nobody told you what I did when the water rose, and how I carried bread to a hundred men in the caves above the ford?", 24, Body);
+        Foot(page).Paragraph("18:7 The shore road. This road ran under the cliff, and it was open only when the tide was out and the ice had gone.", 24, Notes);
+
+        var notes = Made(page.Page(), Shore(14)).Chapters[0].Notes;
+
+        Assert.Equal([("1", "Or by the wall"), ("2", "Or the crew")], notes.Select(note => (note.Mark, note.Text)));
+    }
+
+    [Fact]
     public void StudyNotesFollowTheirOwnChapter()
     {
         var book = Made(Lamps(), Shore());
