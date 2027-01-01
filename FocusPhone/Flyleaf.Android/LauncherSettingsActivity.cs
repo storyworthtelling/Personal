@@ -1,3 +1,4 @@
+using Codex.Domain.Policy;
 using Watch.Domain.Updates;
 using Storyworthtelling.Updates;
 using Codex.Domain.Diagnostics;
@@ -298,7 +299,7 @@ public class LauncherSettingsActivity : Activity
         // Fully-editable hotspot SSID/password is system-privileged; the tether panel is the reachable
         // path (confirm on-device — it may show a read-only SSID under the lockdown). The line under it
         // says why the hotspot is unavailable while it is (HotspotGate), and nothing while it is not.
-        AddNavRow(card, "Set up a hotspot (name + password)…", HotspotWatch.Words(this),
+        AddNavRow(card, "Set up a hotspot (name + password)…", HotspotWords(),
             () => OpenSystemPanel("android.settings.TETHER_SETTINGS", "hotspot settings",
                 fallback: Android.Provider.Settings.ActionWirelessSettings));
     }
@@ -621,20 +622,46 @@ public class LauncherSettingsActivity : Activity
         card.AddView(block, MatchWrap());
     }
 
+    // The hotspot's reason is whoever holds the lockdown's: Hardcover's words once it does (release 3).
+    private string? HotspotWords()
+    {
+        if (PolicyManager.IsDeviceOwner(this) || !HardcoverLink.HoldsTheLockdown(this))
+        {
+            return HotspotWatch.Words(this);
+        }
+        return HardcoverLink.Read(this)?.HotspotReason is { Length: > 0 } words ? words : null;
+    }
+
     // ---- Advanced: the gated admin escape hatch -------------------------------
 
     private void RenderAdvanced()
     {
         var card = StartGroup();
+        // Once Hardcover holds the lockdown (release 3), Admin is its screen (H30); with neither app the owner, Flyleaf
+        // is a plain launcher and draws no Admin row (H31).
+        switch (LockdownRole.Admin(HardcoverLink.Role(this)))
+        {
+            case AdminRow.Hardcovers:
+                AddNavRow(card, "Admin (device-owner controls)…", null, OpenHardcoverAdmin);
+                return;
+            case AdminRow.None:
+                return;
+        }
         AddNavRow(card, "Admin (device-owner controls)…", null,
             () => StartActivity(new Intent(this, typeof(UnlockActivity))));
-        // Hardcover, once installed (release 2): its read-only screen shows the passphrase arrived and what it read
-        // from the lockdown file, before it takes the lockdown over in release 3.
+        // Hardcover, once installed (release 2): its screen shows the passphrase arrived and what it read from the
+        // lockdown file, until it takes the lockdown over (release 3).
         if (HardcoverInstalled())
         {
             AddNavRow(card, "Hardcover…", null, () => StartActivity(new Intent().SetComponent(
                 new ComponentName(HardcoverContract.Package, HardcoverContract.AdminActivity))));
         }
+    }
+
+    private void OpenHardcoverAdmin()
+    {
+        HardcoverNotices.Seen(this);
+        StartActivity(new Intent().SetComponent(new ComponentName(HardcoverContract.Package, HardcoverContract.AdminActivity)));
     }
 
     private bool HardcoverInstalled()

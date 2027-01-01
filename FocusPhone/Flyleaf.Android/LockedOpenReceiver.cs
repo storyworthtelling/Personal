@@ -41,6 +41,11 @@ public class LockedOpenReceiver : BroadcastReceiver
             return;
         }
 
+        if (PulpForward.Forward(this, context, intent, PulpHandoff.LockedOpen))
+        {
+            return;
+        }
+
         var package = intent.GetStringExtra(LockedOpenHandoff.PackageExtra);
         var link = intent.GetStringExtra(LockedOpenHandoff.LinkExtra);
         if (!LockedOpenCodec.TryRead(package, link, out var request))

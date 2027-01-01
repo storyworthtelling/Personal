@@ -240,8 +240,32 @@ internal static class HiddenForNowWatch
         {
             PolicyManager.ApplyCurrentPolicy(context);
         }
+        else if (HardcoverLink.HoldsTheLockdown(context))
+        {
+            // The suspend is the lockdown's (release 3): Hardcover gets the whole list and applies it.
+            TellHardcover(context, book, now);
+        }
 
         Changed?.Invoke();
+    }
+
+    /// <summary>Right after the transfer: Hardcover gets the list at once, not at the next change.</summary>
+    public static void TellHardcoverNow(Context context)
+    {
+        lock (Gate)
+        {
+            TellHardcover(context, Load(context), DateTimeOffset.UtcNow);
+        }
+    }
+
+    // What is blocked now, each with when it comes back; Hardcover holds it until then.
+    private static void TellHardcover(Context context, HiddenForNow book, DateTimeOffset now)
+    {
+        var blocked = book.Blocked(now, MustRun(context));
+        var until = book.At(now).Where(app => blocked.Contains(app.Package))
+            .GroupBy(app => app.Package)
+            .ToDictionary(group => group.Key, group => group.Max(app => app.BackAt), StringComparer.Ordinal);
+        HardcoverLink.HiddenForNow(context, until);
     }
 
     private static ISharedPreferences Preferences(Context context) =>

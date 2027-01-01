@@ -220,10 +220,20 @@ public class HomeActivity : Activity
         base.OnResume();
         // Home coming to the front while a locked hand-off runs is Home pressed: the way out (D288).
         LockedSessionController.OnHome(this);
+        if (!PolicyManager.IsDeviceOwner(this) && HardcoverLink.HoldsTheLockdown(this))
+        {
+            HardcoverLink.Home(this); // the locked session is Hardcover's once it holds the lockdown
+        }
         // Before the scene is drawn: what was left within ten seconds is worked out behind it and redraws the shelf.
         HiddenForNowWatch.Changed += OnHiddenForNowChanged;
         HiddenForNowWatch.Look(this);
         UpdateUsageAccessNotice();
+        HardcoverNotices.Show(this, root!, () =>
+        {
+            HardcoverNotices.Seen(this);
+            StartActivity(new Intent().SetComponent(new ComponentName(
+                Storyworthtelling.Updates.HardcoverContract.Package, Storyworthtelling.Updates.HardcoverContract.AdminActivity)));
+        });
         ReloadScene();
         UpdateClock();
         // Google turned the background sign-in away: say so behind the fold (audit 11 §4).
@@ -434,6 +444,11 @@ public class HomeActivity : Activity
         }
         actions.Add(("Feature on home", () => ShowFeaturePicker(package, label)));
         actions.Add(("Unshelf", () => UnshelveWithUndo(package, label)));
+        // Suspend too (H12): drawn only while Hardcover holds the lockdown, and never for an app it would refuse.
+        if (LockdownRole.OffersSuspendToo(HardcoverLink.Role(this)) && !HardBlock.IsFirstParty(package))
+        {
+            actions.Add(("Unshelf and suspend", () => UnshelveAndSuspendWithUndo(package, label)));
+        }
         if (package != PackageName)
         {
             // Every app can be removed except Flyleaf itself, the device owner holding the lockdown.
@@ -577,13 +592,43 @@ public class HomeActivity : Activity
         DogEar.Show(this, root!, $"Undo unshelving {label}", onUndo: () => SetUnshelved(package, unshelved: false));
     }
 
-    // Unshelf takes the book off the shelf and, until Hardcover holds the suspend (Hardcover plan, release 3),
-    // still blocks it as Block did, so the lockdown is unchanged by the rename.
+    // Unshelf, then Hardcover suspends it (H12). The undo puts the book back and asks Hardcover to let go, which it
+    // does only inside the undo window (H13); later, the suspend is Admin mode's to lift.
+    private void UnshelveAndSuspendWithUndo(string package, string label)
+    {
+        KeyActs.Run(TapWatch.Action(FlyleafKeyActions.SuspendToo, KeyActs.Local), () =>
+        {
+            SetUnshelved(package, unshelved: true);
+            HardcoverLink.Suspend(this, package, undo: false, kept => RunOnUiThread(() =>
+            {
+                if (!kept)
+                {
+                    DogEar.SetNotice(this, root!, SuspendNoticeKey,
+                        new DogEar.Notice("Hardcover didn’t suspend it.", label + " is off the shelf but can still open.", DogEar.Hues.Problem));
+                }
+            }));
+        });
+        DogEar.Show(this, root!, $"Undo unshelving {label}", onUndo: () =>
+        {
+            SetUnshelved(package, unshelved: false);
+            HardcoverLink.Suspend(this, package, undo: true);
+        });
+    }
+
+    private const string SuspendNoticeKey = "suspend-too";
+
+    // Unshelf takes the book off the shelf. Until Hardcover holds the lockdown it still blocks it as Block did, so
+    // the lockdown is unchanged by the rename; after that, the shelf is Flyleaf's and the suspend Hardcover's.
     private void SetUnshelved(string package, bool unshelved)
     {
         var shelf = new UnshelvedStore(this);
         var list = shelf.Load();
         shelf.Save(unshelved ? list.Unshelve(package) : list.PutBack(package));
+        if (!PolicyManager.IsDeviceOwner(this))
+        {
+            ReloadScene();
+            return;
+        }
         var store = new BlocklistStore(this);
         var categorizer = new AppCategorizer(store.Load());
         if (unshelved)
