@@ -135,6 +135,7 @@ public class FrozenInvariantsTests
     public void OwnerPrefixMatchesTheSharedUpdateLibrary()
     {
         Assert.Equal(Storyworthtelling.Updates.SuiteApps.OwnerPackagePrefix, PolicyContext.OwnerPackagePrefix);
+        Assert.Equal(Storyworthtelling.Updates.SuiteApps.HardcoverPackage, PolicyContext.HardcoverPackage);
     }
 
     /// <summary>

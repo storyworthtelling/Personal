@@ -69,6 +69,9 @@ public static class PolicyPlanBuilder
         // that window only: it leaves the suspend set here, and the release pass un-suspends it.
         suspended.ExceptWith(context.TimedReleasedPackages ?? new HashSet<string>(StringComparer.Ordinal));
         suspended.ExceptWith(context.OwnPackages);
+        // Nothing of the owner's own suite is ever suspended, whatever it registers: Hardcover answers links, so it
+        // looks like a browser, and was suspended with the browsers while only the four FocusPhone heads were exempt.
+        suspended.RemoveWhere(package => package.StartsWith(PolicyContext.OwnerPackagePrefix, StringComparison.Ordinal));
         // Suspending the Play Store would break background auto-updates, and the owner installs and
         // updates apps from it, so it is neither suspended nor hidden. An earlier build hid it
         // (setApplicationHidden) and that persists on the device, so it is un-hidden on every pass.
@@ -84,6 +87,8 @@ public static class PolicyPlanBuilder
         // by the install watcher is actively released on the next policy pass —
         // omitting it from the suspend set alone would not un-suspend it.
         var runnable = new HashSet<string>(PolicyProfiles.For(context.Profile).AllowlistedPackages);
+        // Hardcover has no launcher entry, so nothing else would lift a suspension an earlier pass left on it.
+        runnable.Add(PolicyContext.HardcoverPackage);
         // ...except one the owner has blocked: the allowlist keeps an app from being quarantined by default,
         // it is not a promise against the owner's own explicit block.
         runnable.ExceptWith(ownerBlocked);
