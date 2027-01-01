@@ -54,7 +54,15 @@ public class ShelfSceneBuilder(Context context)
         {
             return false; // the launcher is the shelf itself, never one of its books
         }
-        if (blocked.Contains(package) || browsers.Contains(package))
+        if (blocked.Contains(package))
+        {
+            return false;
+        }
+        if (PolicyContext.AllowlistedPackages.Contains(package))
+        {
+            return true; // kept by name, whatever links it opens or category it declares
+        }
+        if (browsers.Contains(package))
         {
             return false;
         }
