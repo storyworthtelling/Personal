@@ -603,6 +603,16 @@ public class DashCodecTests
     }
 
     [Fact]
+    public void AnArrivalInTheCarSaysSoAndNoOtherDoes()
+    {
+        // A wrist a release behind refuses a field it doesn't know, so only a text in the car carries this one.
+        var driving = new DashArrived(LeeKey, T0, Favourite: false, Driving: true);
+
+        Assert.Equal(driving, DashCodec.Decode(driving.Path, DashCodec.Encode(driving)).Message);
+        Assert.DoesNotContain("driving", System.Text.Encoding.UTF8.GetString(DashCodec.Encode(driving with { Driving = false })), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnArrivalTravelsOnItsOwnPath()
     {
         Assert.Equal(WatchIdentity.DashArrivedPath, Messages["arrived"].Path);
@@ -649,14 +659,14 @@ public class DashCodecTests
             DashCodec.ToField, DashCodec.OutcomeField, DashCodec.IdsField, DashCodec.WindowField, DashCodec.ActField,
             DashCodec.ThroughField, DashCodec.CallField, DashCodec.NumberField, DashCodec.MailField, DashCodec.SubjectField,
             DashCodec.JpegField, DashCodec.PageField, DashCodec.PagesField, DashCodec.EditionField, DashCodec.ContactsField,
-            DashCodec.ContactField, DashCodec.EndedField, DashCodec.LengthField, DashCodec.FavouriteField,
+            DashCodec.ContactField, DashCodec.EndedField, DashCodec.LengthField, DashCodec.FavouriteField, DashCodec.DrivingField,
         ];
 
         Assert.Equal(["v", "kind", "ask", "people", "thread", "send", "result", "file", "delete", "undo", "read", "note", "mail", "photo", "rolodex", "call", "arrived"], envelope);
         Assert.Equal(
             ["people", "key", "name", "line", "at", "unread", "group", "title", "members", "messages", "id", "incoming", "type", "text",
                 "from", "attachments", "to", "outcome", "ids", "window", "act", "through", "call", "number", "mail", "subject", "jpeg",
-                "page", "pages", "edition", "contacts", "contact", "ended", "length", "favourite"],
+                "page", "pages", "edition", "contacts", "contact", "ended", "length", "favourite", "driving"],
             fields);
     }
 

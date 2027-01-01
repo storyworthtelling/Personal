@@ -336,6 +336,10 @@ public sealed partial class DashRelay
         return waiting.SelectMany(thread => thread.Items).Where(item => named.Contains(DashIds.Message(item.SourceId))).ToList();
     }
 
+    /// <summary>The correspondence a text's own key lands in, for a reply spoken in the car: a merged person by any of their keys.</summary>
+    public ContactThread? Holding(string key) =>
+        waiting.FirstOrDefault(thread => thread.ContactKey == key) ?? waiting.FirstOrDefault(thread => !thread.IsGroup && thread.MemberKeys.Contains(key));
+
     private ContactThread? Find(string key) => waiting.FirstOrDefault(thread => DashIds.Correspondence(thread.ContactKey) == key);
 
     // What Dash shows of a correspondence: everything but its mail.

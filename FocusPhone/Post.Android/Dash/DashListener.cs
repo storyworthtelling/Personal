@@ -337,7 +337,7 @@ internal static class DashCarrier
     }
 
     // A paired bridge given a moment to come up, never past the turn.
-    private static async Task BridgeUpAsync(GmBridgeClient bridge, RunDeadline deadline)
+    internal static async Task BridgeUpAsync(GmBridgeClient bridge, RunDeadline deadline)
     {
         var until = DateTimeOffset.UtcNow + deadline.Cut(DateTimeOffset.UtcNow, DashReplies.BridgeWait);
         while (!bridge.IsConnected && DateTimeOffset.UtcNow < until)

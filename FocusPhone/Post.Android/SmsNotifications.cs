@@ -43,7 +43,7 @@ internal static class SmsNotifications
         var displayName = contactKey is null
             ? "Unknown"
             : ContactNameResolver.DisplayName(context, contactKey);
-        Post(context, contactKey ?? address ?? "sms", displayName, message.Body ?? string.Empty, arriving);
+        Post(context, contactKey ?? address ?? "sms", displayName, message.Body ?? string.Empty, displayName, arriving);
     }
 
     /// <summary>A text Google Messages announced, decided by <see cref="TextAlerts"/>.</summary>
@@ -53,7 +53,7 @@ internal static class SmsNotifications
         {
             return;
         }
-        Post(context, alert.ThreadKey, alert.Title, alert.Line, latest);
+        Post(context, alert.ThreadKey, alert.Title, alert.Line, alert.Sender, latest);
     }
 
     // A text the owner judged spam is still kept (the record is the phone's, not Post's to
@@ -72,14 +72,16 @@ internal static class SmsNotifications
         }
     }
 
-    private static void Post(Context context, string threadKey, string title, string line, Codex.Domain.Timeline.TimelineItem arriving)
+    private static void Post(Context context, string threadKey, string title, string line, string sender, Codex.Domain.Timeline.TimelineItem arriving)
     {
         // A one-time access code is deleted ten minutes after it arrives (owner's ruling): its alarm is armed here,
         // where every route that brings a text alerts.
         AccessCodeSweep.Arrived(context, arriving);
 
-        // The wrist's two short taps (P14 B8): told where the phone alerts, after the spam check, and only that.
-        WristArrivals.Tell(context, arriving);
+        // The wrist's two short taps (P14 B8): told where the phone alerts, after the spam check, and only that. In the car
+        // it keeps the notice and stays still, since the car reads the text aloud (owner's ruling).
+        var driving = InTheCar.Now(context);
+        WristArrivals.Tell(context, arriving, driving);
 
         var manager = NotificationManagerCompat.From(context)!;
         EnsureChannel(manager);
@@ -91,7 +93,7 @@ internal static class SmsNotifications
             var pending = PendingIntent.GetActivity(context, threadKey.GetHashCode(), thread,
                 PendingIntentFlags.UpdateCurrent | PendingIntentFlags.Immutable);
 
-            var notification = new NotificationCompat.Builder(context, ChannelId)
+            var builder = new NotificationCompat.Builder(context, ChannelId)
                 .SetSmallIcon(Resource.Drawable.glyph_mailbox)!
                 .SetContentTitle(title)!
                 .SetContentText(line)!
@@ -103,8 +105,12 @@ internal static class SmsNotifications
                 .SetGroup(GroupKey)!
                 // Kept off the watch (Phase 2, release 1): Dash posts the wrist's own notice for a text, one that can
                 // be answered there, so a mirrored copy would only sit beside it.
-                .SetLocalOnly(true)!
-                .Build();
+                .SetLocalOnly(true)!;
+            if (driving)
+            {
+                CarNotices.Speak(context, builder, threadKey, title, sender, arriving);
+            }
+            var notification = builder.Build();
             // Tagged by thread, under one id, so a thread's notification is replaced rather than
             // stacked, and the Mailbox can find and cancel it when the thread leaves the desk.
             manager.Notify(threadKey, Codex.Domain.Post.TextNotices.ThreadNotificationId, notification);
@@ -181,6 +187,22 @@ internal static class SmsNotifications
         {
             PostDiagnostics.LogWarning(Source, "Could not clear the text notifications for threads no longer on the desk", e);
         }
+    }
+
+    /// <summary>
+    /// A builder for the quiet channel with Post's mark, for the one notice posted outside an arrival: what the car reads
+    /// when a spoken reply didn't go (<see cref="CarNotices"/>).
+    /// </summary>
+    public static NotificationCompat.Builder Quiet(Context context)
+    {
+        EnsureChannel(NotificationManagerCompat.From(context)!);
+        return new NotificationCompat.Builder(context, ChannelId)
+            .SetSmallIcon(Resource.Drawable.glyph_mailbox)!
+            .SetPriority(NotificationCompat.PriorityHigh)!
+            .SetCategory(NotificationCompat.CategoryMessage)!
+            .SetGroup(GroupKey)!
+            .SetAutoCancel(true)!
+            .SetLocalOnly(true)!;
     }
 
     private static void EnsureChannel(NotificationManagerCompat manager)
