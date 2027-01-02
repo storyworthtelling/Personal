@@ -18,11 +18,16 @@ public sealed class ThingDesk
     private readonly ThingBookFile file;
     private readonly TimeProvider clock;
     private readonly Action<string> log;
+    private readonly Func<CancellationToken, Task<bool>>? newKeys;
     private readonly Lock gate = new();
     private ThingBook book;
 
-    public ThingDesk(IThingRoads roads, ThingBookFile file, TimeProvider? clock = null, Action<string>? log = null)
+    /// <param name="newKeys">Looks for keys to things none of the known ones open; true when there may be some.</param>
+    public ThingDesk(
+        IThingRoads roads, ThingBookFile file, TimeProvider? clock = null, Action<string>? log = null,
+        Func<CancellationToken, Task<bool>>? newKeys = null)
     {
+        this.newKeys = newKeys;
         this.roads = roads;
         this.file = file;
         this.clock = clock ?? TimeProvider.System;
@@ -65,10 +70,17 @@ public sealed class ThingDesk
 
     /// <summary>
     /// Looks over the Wi-Fi. What Binding can ask joins the book as it is heard; the rest is only told, since a thing it can't ask
-    /// would sit on the list doing nothing.
+    /// would sit on the list doing nothing. When something needs a key Binding hasn't got, it looks for one and then looks again,
+    /// so what is found can hold one thing twice, the later being what is now known of it.
     /// </summary>
-    public async Task<IReadOnlyList<FoundThing>> FindAsync(Action<FoundThing>? heard, CancellationToken cancel) =>
-        await LookAsync(LookFor, heard, cancel);
+    public async Task<IReadOnlyList<FoundThing>> FindAsync(Action<FoundThing>? heard, CancellationToken cancel)
+    {
+        var found = await LookAsync(LookFor, heard, cancel);
+        return newKeys is not null && found.Any(one => one.Road == ThingRoad.Tuya && Book.For($"{one.Road}:{one.Id}") is null)
+            && await newKeys(cancel)
+                ? [.. found, .. await LookAsync(LookAgainFor, heard, cancel)]
+                : found;
+    }
 
     /// <summary>Asks every thing how it is, a few at a time. One that says nothing is asked once more, since one lost message is ordinary.</summary>
     public async Task AskAllAsync(CancellationToken cancel)
@@ -135,6 +147,13 @@ public sealed class ThingDesk
     public async Task<TriedAlready?> TryMendAsync(string key, CancellationToken cancel)
     {
         if (await MendStepAsync(key, "asked again", cancel))
+        {
+            return null;
+        }
+
+        // Setting a thing up again in Smart Life gives it a new key, and it turns the old one away.
+        if (newKeys is not null && Book.For(key) is { Thing.Road: ThingRoad.Tuya, Record.Asks: [.., { Outcome: ThingOutcome.Refused }] }
+            && await newKeys(cancel) && await MendStepAsync(key, "asked with a new key", cancel))
         {
             return null;
         }

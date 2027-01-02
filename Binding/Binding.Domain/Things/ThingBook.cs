@@ -11,13 +11,13 @@ public sealed record ThingBook(IReadOnlyList<ThingEntry> Entries)
 
     public ThingEntry? For(string key) => Entries.FirstOrDefault(entry => entry.Thing.Key == key);
 
-    /// <summary>A thing heard on the Wi-Fi: a new one is added under a plain name, and a known one keeps its name and its record.</summary>
+    /// <summary>A thing heard on the Wi-Fi: a new one is added under its maker's name for it, or a plain one, and a known one keeps its name and its record.</summary>
     public ThingBook Found(FoundThing found)
     {
         var heard = new HouseThing(found.Id, found.Road, found.Kind, found.Host, found.Model, found.Version, string.Empty);
         return For(heard.Key) is { } known
             ? Change(heard.Key, _ => known with { Thing = heard with { Name = known.Thing.Name } })
-            : new ThingBook([.. Entries, new ThingEntry(heard with { Name = NewName(found.Kind) }, ThingRecord.Empty, [])]);
+            : new ThingBook([.. Entries, new ThingEntry(heard with { Name = NewName(found) }, ThingRecord.Empty, [])]);
     }
 
     public ThingBook Asked(string key, DateTimeOffset at, ThingAnswer answer) =>
@@ -48,10 +48,10 @@ public sealed record ThingBook(IReadOnlyList<ThingEntry> Entries)
     private ThingBook Change(string key, Func<ThingEntry, ThingEntry> change) =>
         new(Entries.Select(entry => entry.Thing.Key == key ? change(entry) : entry).ToList());
 
-    // The makers' lights don't say on the Wi-Fi what they were named, so a new one waits for a name.
-    private string NewName(ThingKind kind)
+    // WiZ doesn't say on the Wi-Fi what its lights were named, so a new one waits for a name.
+    private string NewName(FoundThing found)
     {
-        var plain = ThingWords.Kind(kind);
+        var plain = found.Name.Trim() is { Length: > 0 } said ? said : ThingWords.Kind(found.Kind);
         var name = plain;
         for (var next = 2; Entries.Any(entry => string.Equals(entry.Thing.Name, name, StringComparison.OrdinalIgnoreCase)); next++)
         {

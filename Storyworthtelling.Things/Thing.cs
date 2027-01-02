@@ -27,8 +27,9 @@ public enum ThingRoad
     Cast,
 }
 
-/// <summary>Something that announced itself on the Wi-Fi. <paramref name="Id"/> is the thing's own and outlives its address.</summary>
-public sealed record FoundThing(string Id, ThingRoad Road, ThingKind Kind, string Host, string Model = "", string Version = "")
+/// <summary>Something that announced itself on the Wi-Fi. <paramref name="Id"/> is the thing's own and outlives its address.
+/// <paramref name="Name"/> is what its maker's app calls it, when the account has said.</summary>
+public sealed record FoundThing(string Id, ThingRoad Road, ThingKind Kind, string Host, string Model = "", string Version = "", string Name = "")
 {
     /// <summary>The kind and the road alone, so a thing that reaches a log says nothing about the house.</summary>
     public override string ToString() => $"{Kind} over {Road}";

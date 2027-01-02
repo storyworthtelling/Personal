@@ -10,5 +10,10 @@
   <ItemGroup>
     <ProjectReference Include="..\Binding.Domain\Binding.Domain.csproj" />
     <ProjectReference Include="..\..\Storyworthtelling.Things\Storyworthtelling.Things.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Voice\Storyworthtelling.Voice.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Binding.Tests" />
   </ItemGroup>
 </Project>

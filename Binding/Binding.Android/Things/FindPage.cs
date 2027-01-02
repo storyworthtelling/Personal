@@ -11,7 +11,7 @@ using Storyworthtelling.Things;
 namespace Binding.Things;
 
 /// <summary>Find my things (the approved screen 3): one note for each maker, filling in as its things are heard on the Wi-Fi.</summary>
-public sealed class FindPage(MainActivity host, FrameLayout overlay, Action redraw, Action seeAll) : ThingPage(host, overlay, redraw)
+public sealed class FindPage(MainActivity host, FrameLayout overlay, Action redraw, Action seeAll, Action signIn) : ThingPage(host, overlay, redraw)
 {
     private readonly List<FoundThing> found = [];
     private CancellationTokenSource? looking;
@@ -44,9 +44,16 @@ public sealed class FindPage(MainActivity host, FrameLayout overlay, Action redr
         }
 
         var place = 0;
-        foreach (var maker in FindWords.Makers(found))
+        foreach (var maker in FindWords.Makers(found, BindingApplication.SmartLife.SignedIn))
         {
-            ThingNote.AddTo(column, ThingNote.Build(Host, maker.Kind, maker.Name, maker.Line, place++, mark: maker.Ready ? "Found" : null));
+            ThingNote.AddTo(column, ThingNote.Build(Host, maker.Kind, maker.Name, maker.Line, place++,
+                mark: maker.Act is null ? "Found" : null, act: maker.Act is null ? null : (maker.Act, signIn)));
+        }
+
+        if (looking is null && found.Any(one => one is { Road: ThingRoad.Tuya, Kind: ThingKind.Other })
+            && BindingApplication.SmartLife is { SignedIn: true, LastAsk: { } last } && SmartLifeWords.Problem(last) is { } why)
+        {
+            column.AddView(PaperUi.ProblemLine(Host, why));
         }
 
         var note = PaperUi.Secondary(Host,
@@ -73,7 +80,7 @@ public sealed class FindPage(MainActivity host, FrameLayout overlay, Action redr
         found.Clear();
         problem = null;
         Redraw();
-        var watched = TapWatch.Action(BindingKeyActions.Find, Infrastructure.Things.ThingDesk.LookFor + TimeSpan.FromSeconds(10));
+        var watched = TapWatch.Action(BindingKeyActions.Find, Infrastructure.Things.ThingDesk.LookFor + TimeSpan.FromMinutes(1));
         var ears = (Host.ApplicationContext?.GetSystemService(Context.WifiService) as WifiManager)?.CreateMulticastLock("binding-find");
         try
         {
@@ -83,6 +90,8 @@ public sealed class FindPage(MainActivity host, FrameLayout overlay, Action redr
             {
                 if (ReferenceEquals(looking, mine))
                 {
+                    // Heard again with its key, it takes the place of what was heard first.
+                    found.RemoveAll(before => before.Road == one.Road && before.Id == one.Id);
                     found.Add(one);
                     Redraw();
                 }

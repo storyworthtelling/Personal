@@ -12,7 +12,9 @@ public sealed class ThingDeskTests : IDisposable
 
     private string FilePath => Path.Combine(folder, "things.json");
 
-    private ThingDesk Desk() => new(house, new ThingBookFile(FilePath, Log), new QuickClock(), Log);
+    private Func<CancellationToken, Task<bool>>? newKeys;
+
+    private ThingDesk Desk() => new(house, new ThingBookFile(FilePath, Log), new QuickClock(), Log, newKeys);
 
     private void Log(string line)
     {
@@ -47,6 +49,36 @@ public sealed class ThingDeskTests : IDisposable
         Assert.Equal(2, found.Count);
         Assert.Equal("Wiz:a", Assert.Single(desk.Book.Entries).Thing.Key);
         Assert.Contains("FOUND 1 over Wiz, 1 over Tuya", log);
+    }
+
+    [Fact]
+    public async Task AThingWithNoKeyJoinsOnceItsKeyIsFound()
+    {
+        house.Announce(new FoundThing("t", ThingRoad.Tuya, ThingKind.Other, "192.0.2.5"));
+        newKeys = _ =>
+        {
+            house.Keyed = true;
+            return Task.FromResult(true);
+        };
+        var desk = Desk();
+        await desk.FindAsync(null, CancellationToken.None);
+        Assert.Equal("Tuya:t", Assert.Single(desk.Book.Entries).Thing.Key);
+    }
+
+    [Fact]
+    public async Task AThingSetUpAgainIsAskedWithItsNewKey()
+    {
+        house.Announce(new FoundThing("t", ThingRoad.Tuya, ThingKind.Plug, "192.0.2.5"));
+        (house.Keyed, house.OldKey) = (true, true);
+        newKeys = _ =>
+        {
+            house.OldKey = false;
+            return Task.FromResult(true);
+        };
+        var desk = Desk();
+        await desk.FindAsync(null, CancellationToken.None);
+        Assert.Null(await desk.TryMendAsync("Tuya:t", CancellationToken.None));
+        Assert.Contains("MEND Plug over Tuya: asked with a new key, answers", log);
     }
 
     [Fact]
@@ -161,7 +193,12 @@ public sealed class ThingDeskTests : IDisposable
 
         public void Announce(FoundThing thing) => others.Add(thing);
 
-        public IThing? Open(HouseThing thing) => thing.Road == ThingRoad.Wiz
+        /// <summary>Whether Binding holds the Smart Life things' keys, and whether they are the ones from before a new set-up.</summary>
+        public bool Keyed { get; set; }
+
+        public bool OldKey { get; set; }
+
+        public IThing? Open(HouseThing thing) => thing.Road == ThingRoad.Tuya ? Keyed ? new Plug(OldKey) : null : thing.Road == ThingRoad.Wiz
             ? new Line(lights.FirstOrDefault(light => light.Id == thing.Id && light.Host == thing.Host))
             : null;
 
@@ -170,6 +207,15 @@ public sealed class ThingDeskTests : IDisposable
             lights.ForEach(light => found(new FoundThing(light.Id, ThingRoad.Wiz, ThingKind.Light, light.Host)));
             others.ForEach(found);
             return Task.CompletedTask;
+        }
+
+        private sealed class Plug(bool oldKey) : IThing
+        {
+            public Task<ThingAnswer> ReadAsync(CancellationToken cancel) => Task.FromResult(oldKey
+                ? new ThingAnswer(ThingOutcome.Refused, TimeSpan.Zero)
+                : new ThingAnswer(ThingOutcome.Answered, TimeSpan.Zero, new ThingState(false)));
+
+            public Task<ThingAnswer> SetAsync(ThingChange change, CancellationToken cancel) => ReadAsync(cancel);
         }
 
         private sealed class Line(FakeLight? light) : IThing

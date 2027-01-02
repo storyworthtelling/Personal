@@ -14,7 +14,10 @@ public static class BindingKeyActions
 
     public const string SignIn = "binding.sign-in";
 
+    /// <summary>Connecting Smart Life: answered once Tuya has said yes or no.</summary>
+    public const string SmartLife = "binding.smart-life";
+
     public const string SendLogsNow = "binding.send-logs-now";
 
-    public static IReadOnlyList<string> All { get; } = [Find, Mend, Switch, SignIn, SendLogsNow];
+    public static IReadOnlyList<string> All { get; } = [Find, Mend, Switch, SignIn, SmartLife, SendLogsNow];
 }

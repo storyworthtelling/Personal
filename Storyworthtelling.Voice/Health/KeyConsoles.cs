@@ -31,6 +31,7 @@ public static class KeyConsoles
         Entry("gmail-app-password", "Make an app password in your Google Account", "https://myaccount.google.com/apppasswords"),
         Entry("tidal", "Open the TIDAL developer dashboard", "https://developer.tidal.com/dashboard"),
         Entry("apple-music", "Open your keys on Apple Developer", "https://developer.apple.com/account/resources/authkeys/list"),
+        Entry("smart-life", "Get the codes from Tuya, who make Smart Life", "https://iot.tuya.com/"),
         Entry(SharedCredentialIds.Remarkable, "Get a code from my.remarkable.com", "https://my.remarkable.com/device/mobile/connect"),
     ];
 

@@ -76,6 +76,11 @@ public sealed record SecretsVault
     [JsonPropertyName("Constitution")]
     public ConstitutionSecrets Constitution { get; init; } = new();
 
+    // Binding's way to the house's things: what its makers' accounts hand over once. The household's, so both phones work the
+    // same house. The WIRE KEY is "Binding" and is frozen, pinned for the same reason as the sections above.
+    [JsonPropertyName("Binding")]
+    public BindingSecrets Binding { get; init; } = new();
+
     // Stable Drive file ids for the suite's well-known JSON files (voice profile/config, this vault, taste
     // profile, audio library), keyed by file name. Lets those files be MOVED in Drive without breaking the
     // apps (thread #13): the app resolves by remembered id first, falling back to a name search. Cross-app,
@@ -332,6 +337,25 @@ public sealed record PulpSecrets(
 public sealed record ConstitutionSecrets(
     string SleepNumberLogin = "",
     string SleepNumberPassword = "")
+{
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; init; }
+}
+
+// Binding's Smart Life half: the household's own Tuya developer project, the data center it turned out to be in, and the key
+// each thing answers to. The keys are kept as well as the codes, since Tuya's trial ends and the keys don't.
+public sealed record BindingSecrets(string TuyaAccessId = "", string TuyaAccessSecret = "", string TuyaCenter = "")
+{
+    public IReadOnlyList<TuyaThingSecret> TuyaThings { get; init; } = [];
+
+    /// <summary>When Tuya was last asked, so a phone takes the later of its own copy and this one.</summary>
+    public DateTimeOffset TuyaAskedAt { get; init; }
+
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? ExtensionData { get; init; }
+}
+
+public sealed record TuyaThingSecret(string Id = "", string Key = "", string Name = "", string Kind = "")
 {
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? ExtensionData { get; init; }

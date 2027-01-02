@@ -24,6 +24,7 @@ public class KeyConsolesAreLinkedTests
         { "FocusPhone/Score.Android/AppleMusicActivity.cs", "CredentialIds.AppleMusic" },
         { "FocusPhone/Score.Android/Tidal/TidalPairingActivity.cs", "CredentialIds.Tidal" },
         { "FocusPhone/Codex.Tablet.Android/TabletPairingRows.cs", "SharedCredentialIds.Remarkable" },
+        { "Binding/Binding.Android/Shell/SettingsArea.cs", "SmartLifeWords.CredentialId" },
         { "Constitution/Constitution.Android/SettingsArea.cs", "SharedCredentialIds.Remarkable" },
     };
 
