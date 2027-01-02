@@ -22,7 +22,7 @@ public class BookClothPaletteTests
         {
             DesignTokens.Identity.Flyleaf.Warm, DesignTokens.Identity.Flyleaf.Mark, DesignTokens.Identity.Flyleaf.Deep,
             DesignTokens.ActionDeep, DesignTokens.ReferenceDeep, DesignTokens.CautionDeep,
-            DesignTokens.ProblemDeep, DesignTokens.ProgressDeep, DesignTokens.InkBlue,
+            DesignTokens.ProblemDeep, DesignTokens.ProgressDeep, DesignTokens.ProgressText, DesignTokens.InkBlue,
             DesignTokens.Shelf.WalnutLight,
         };
 
@@ -243,6 +243,17 @@ public class BookClothPaletteTests
         Assert.Equal(
             DesignTokens.Identity.Constitution.Cloth,
             BookClothPalette.ForPackage(PolicyContext.ConstitutionPackage));
+    }
+
+    [Fact]
+    public void BindingIsGoldWithInkMarksAndMapsIsTealBesideIt()
+    {
+        var gold = BookClothPalette.ForPackage(PolicyContext.BindingPackage);
+
+        Assert.Equal(DesignTokens.Identity.Binding.Cloth, gold);
+        Assert.True(BookClothPalette.MarksInvertToInk(gold));
+        Assert.Equal(DesignTokens.ProgressText, BookClothPalette.ForPackage(HomeFeatureSet.MapsPackage));
+        Assert.False(BookClothPalette.MarksInvertToInk(DesignTokens.ProgressText));
     }
 
     private static IEnumerable<string> SuitePackagesNamedInPolicy() =>

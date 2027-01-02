@@ -66,6 +66,15 @@ public class HexLiteralLeakTests
             string.Join("\n", offenders));
     }
 
+    // Binding's post-it colors are registered in DesignTokens.ThingNotes, and it has no token file of its own.
+    [Fact]
+    public void NoColorHexLiteralsInBinding()
+    {
+        var root = Path.Combine(Path.GetDirectoryName(DesignTestHelpers.FocusPhoneRoot())!, "Binding");
+        Assert.True(Directory.Exists(root), "Binding/ not found beside FocusPhone/");
+        Assert.Empty(HexLiteralScan.Offenders(root, "*.cs", "*.xaml"));
+    }
+
     [Fact]
     public void AColorLiteralPlantedInConstitutionSourceIsCaught()
     {

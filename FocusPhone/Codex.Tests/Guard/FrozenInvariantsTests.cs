@@ -1004,6 +1004,7 @@ public class FrozenInvariantsTests
             HomeFeatureSet.AudioPackage => "AudioPackage",
             HomeFeatureSet.DrivePackage => "DrivePackage",
             HomeFeatureSet.GoogleHomePackage => "GoogleHomePackage",
+            HomeFeatureSet.BindingPackage => "BindingPackage",
             HomeFeatureSet.MapsPackage => "MapsPackage",
             _ => package,
         };

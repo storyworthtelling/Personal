@@ -13,7 +13,7 @@ public partial class MaterialsAreOneEngineTests
     private static readonly string[] Heads =
     [
         "FocusPhone/Codex.Ui.Android", "FocusPhone/Flyleaf.Android", "FocusPhone/Score.Android", "FocusPhone/Post.Android",
-        "FocusPhone/Plate.Android", "Pulp/Pulp.Android", "Constitution/Constitution.Android", "Ledger/Ledger.Android",
+        "FocusPhone/Plate.Android", "Pulp/Pulp.Android", "Constitution/Constitution.Android", "Binding/Binding.Android", "Ledger/Ledger.Android",
         "Storyboarder/Folio.Android", "Foreword/Foreword.Android", "Storyworthtelling.Maui",
     ];
 
@@ -65,7 +65,7 @@ public partial class MaterialsAreOneEngineTests
     private static readonly string[] NativeHeads =
     [
         "FocusPhone/Flyleaf.Android", "FocusPhone/Score.Android", "FocusPhone/Post.Android", "FocusPhone/Plate.Android",
-        "Pulp/Pulp.Android", "Constitution/Constitution.Android",
+        "Pulp/Pulp.Android", "Constitution/Constitution.Android", "Binding/Binding.Android",
     ];
 
     /// <summary>The native kit's components draw in the approved media (W8.8 PR 2a).</summary>

@@ -224,6 +224,22 @@ public static class DesignTokens
             public const string Deep = "#143B4C";
             public const string Cloth = "#82ACC1";
         }
+
+        /// <summary>
+        /// Binding, the home app: wine, OKLCH 351.5 degrees, the last window on the wheel that clears every role and every
+        /// sibling by 20 degrees, so no departure is recorded. The cloth is gold (owner's choice), a light binding with the
+        /// rule, flourishes and title in ink; it contrasts the painting it wraps rather than matching the identity. Held
+        /// identical to Tools/IconStudio/Tokens.cs and Storyworthtelling.Paper/AppIdentityTokens.cs by TokenParityTests.
+        /// </summary>
+        public static class Binding
+        {
+            public const string Fill = "#D6B2C1";
+            public const string Ground = "#BF8EA3";
+            public const string Mark = "#844161";
+            public const string Text = "#6B314D";
+            public const string Deep = "#461F31";
+            public const string Cloth = "#D2A647";
+        }
     }
 
     // ---- Binder-tab cloths for apps that choose theirs by colour (DESIGN.md §9, D84) ----
@@ -306,6 +322,28 @@ public static class DesignTokens
 
         /// <summary>An up-next clipping.</summary>
         public const int UpNextDp = 74;
+    }
+
+    /// <summary>
+    /// Binding's post-its, one color for each type of thing (the owner's approved screens 2 to 4): lights and plugs yellow, sound
+    /// and screens blue, appliances and the bed apricot, heating pink, alarms green, the door lilac, anything else plain.
+    /// </summary>
+    public static class ThingNotes
+    {
+        public const string Light = "#FFF0A3";
+        public const string Sound = "#C4E1F4";
+        public const string Appliance = "#FBD7B2";
+        public const string Heating = "#F8CBD1";
+        public const string Safety = "#CDE9C3";
+        public const string Door = "#E1D5F1";
+        public const string Plain = "#FFFEF8";
+
+        public const int RadiusDp = 2;
+        public const int DrawingDp = 48;
+        public const int LiftDp = 3;
+
+        /// <summary>A note is stuck on by hand, so it is never quite square; neighbors lean opposite ways.</summary>
+        public const float TiltDegrees = 0.35f;
     }
 
     public static class Stationery

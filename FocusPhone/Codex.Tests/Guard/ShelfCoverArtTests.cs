@@ -37,6 +37,7 @@ public class ShelfCoverArtTests
         (PolicyContext.FolioPackage, "Folio"),
         (PolicyContext.PulpPackage, "Pulp"),
         (PolicyContext.ConstitutionPackage, "Constitution"),
+        (PolicyContext.BindingPackage, "Binding"),
     ];
 
     /// <summary>
@@ -130,6 +131,7 @@ public class ShelfCoverArtTests
             _ when package == PolicyContext.FolioPackage => "FolioPackage",
             _ when package == PolicyContext.PulpPackage => "PulpPackage",
             _ when package == PolicyContext.ConstitutionPackage => "ConstitutionPackage",
+            _ when package == PolicyContext.BindingPackage => "BindingPackage",
             _ => null,
         };
 

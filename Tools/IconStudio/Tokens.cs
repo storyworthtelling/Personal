@@ -173,4 +173,20 @@ public static class Tokens
     public static readonly SKColor ConstitutionText = SKColor.Parse(ConstitutionTextHex);
     public static readonly SKColor ConstitutionDeep = SKColor.Parse(ConstitutionDeepHex);
     public static readonly SKColor ConstitutionCloth = SKColor.Parse(ConstitutionClothHex);
+
+    // Binding, the home app: wine, OKLCH hue 351.5°, the last window that clears every role and every sibling by 20°.
+    // The cloth is gold, the owner's choice: a light binding, marks in ink.
+    public const string BindingFillHex = "#D6B2C1";
+    public const string BindingGroundHex = "#BF8EA3";
+    public const string BindingMarkHex = "#844161";
+    public const string BindingTextHex = "#6B314D";
+    public const string BindingDeepHex = "#461F31";
+    public const string BindingClothHex = "#D2A647";
+
+    public static readonly SKColor BindingFill = SKColor.Parse(BindingFillHex);
+    public static readonly SKColor BindingGround = SKColor.Parse(BindingGroundHex);
+    public static readonly SKColor BindingMark = SKColor.Parse(BindingMarkHex);
+    public static readonly SKColor BindingText = SKColor.Parse(BindingTextHex);
+    public static readonly SKColor BindingDeep = SKColor.Parse(BindingDeepHex);
+    public static readonly SKColor BindingCloth = SKColor.Parse(BindingClothHex);
 }

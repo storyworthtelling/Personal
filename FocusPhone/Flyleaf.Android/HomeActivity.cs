@@ -790,6 +790,7 @@ public class HomeActivity : Activity
             [PolicyContext.FolioPackage] = Resource.Drawable.cover_folio,
             [PolicyContext.PulpPackage] = Resource.Drawable.cover_pulp,
             [PolicyContext.ConstitutionPackage] = Resource.Drawable.cover_constitution,
+            [HomeFeatureSet.BindingPackage] = Resource.Drawable.cover_binding,
             [HomeFeatureSet.DrivePackage] = Resource.Drawable.cover_drive,
             [HomeFeatureSet.GoogleHomePackage] = Resource.Drawable.cover_googlehome,
         };

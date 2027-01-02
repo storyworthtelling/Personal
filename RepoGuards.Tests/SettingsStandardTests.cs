@@ -125,7 +125,7 @@ public partial class SettingsStandardTests
     private static partial Regex WorkingOrReplace();
 
     private static IEnumerable<string> Ui() =>
-        new[] { "FocusPhone", "Pulp", "Constitution", "Ledger", "Storyboarder", "Foreword" }
+        new[] { "FocusPhone", "Pulp", "Constitution", "Binding", "Ledger", "Storyboarder", "Foreword" }
             .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(GuardScan.RepoRoot(), folder), "*.*", SearchOption.AllDirectories))
             .Where(path => path.EndsWith(".cs", StringComparison.Ordinal) || path.EndsWith(".xaml", StringComparison.Ordinal))
             .Where(path => !path.Split(Path.DirectorySeparatorChar).Any(part => part is "bin" or "obj" || part.EndsWith(".Tests", StringComparison.Ordinal)));

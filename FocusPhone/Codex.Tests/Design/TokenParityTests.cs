@@ -80,6 +80,39 @@ public class TokenParityTests
         }
     }
 
+    // The same four copies of Binding's ladder, held to the same six.
+    [Fact]
+    public void BindingLadderIsIdenticalInEveryFile()
+    {
+        var repo = Path.GetFullPath(Path.Combine(DesignTestHelpers.FocusPhoneRoot(), ".."));
+        string[] tiers = ["Fill", "Ground", "Mark", "Text", "Deep", "Cloth"];
+
+        var domain = new[]
+        {
+            DesignTokens.Identity.Binding.Fill, DesignTokens.Identity.Binding.Ground,
+            DesignTokens.Identity.Binding.Mark, DesignTokens.Identity.Binding.Text,
+            DesignTokens.Identity.Binding.Deep, DesignTokens.Identity.Binding.Cloth,
+        };
+
+        var iconStudio = File.ReadAllText(Path.Combine(repo, "Tools", "IconStudio", "Tokens.cs"));
+        var paper = File.ReadAllText(Path.Combine(repo, "Storyworthtelling.Paper", "AppIdentityTokens.cs"));
+        var design = File.ReadAllLines(Path.Combine(repo, "DESIGN.md"))
+            .FirstOrDefault(line => line.StartsWith("| Binding |", StringComparison.Ordinal));
+        Assert.True(design is not null, "DESIGN.md §3's ladder table has no Binding row.");
+        var table = Regex.Matches(design!, "`(#[0-9A-Fa-f]{6})`").Select(m => m.Groups[1].Value).ToArray();
+        Assert.Equal(6, table.Length);
+
+        for (var i = 0; i < tiers.Length; i++)
+        {
+            var name = $"Binding{tiers[i]}Hex";
+            // The Domain ladder is the reference; its values are pinned as literals in
+            // DesignTokensTests.BindingIdentityIsTheApprovedLadder (a registered token file).
+            Assert.Equal(domain[i], ReadConst(iconStudio, name, "Tools/IconStudio/Tokens.cs"), ignoreCase: true);
+            Assert.Equal(domain[i], ReadConst(paper, name, "Storyworthtelling.Paper/AppIdentityTokens.cs"), ignoreCase: true);
+            Assert.Equal(domain[i], table[i], ignoreCase: true);
+        }
+    }
+
     private static string ReadConst(string source, string name, string file)
     {
         var match = Regex.Match(source, $@"{name}\s*=\s*""(#[0-9A-Fa-f]{{6}})""");

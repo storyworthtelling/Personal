@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Binding</RootNamespace>
+    <!-- Frozen: must equal BindingIdentity.ApplicationId (guarded by BindingInvariantsTests). -->
+    <ApplicationId>com.storyworthtelling.binding</ApplicationId>
+    <ApplicationTitle>Binding</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
+    <SupportedOSPlatformVersion>34</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Binding.Domain\Binding.Domain.csproj" />
+    <ProjectReference Include="..\Binding.Infrastructure\Binding.Infrastructure.csproj" />
+    <!-- The Paper & Ink theme, PaperUi, the eight shared fonts, the Google account and the log loop. -->
+    <ProjectReference Include="..\..\FocusPhone\Codex.Ui.Android\Codex.Ui.Android.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Things\Storyworthtelling.Things.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Updates\Storyworthtelling.Updates.csproj" />
+  </ItemGroup>
+</Project>

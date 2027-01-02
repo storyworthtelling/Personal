@@ -72,13 +72,13 @@ public partial class NoDialogsOrRedTests
             .ToList();
 
     private static IEnumerable<string> Native() =>
-        Sources("FocusPhone", "Pulp", "Constitution");
+        Sources("FocusPhone", "Pulp", "Constitution", "Binding");
 
     private static IEnumerable<string> Maui() =>
         Sources("Ledger", "Storyboarder", "Foreword", "Storyworthtelling.Maui");
 
     private static IEnumerable<string> AllUi() =>
-        Sources("FocusPhone", "Pulp", "Constitution", "Ledger", "Storyboarder", "Foreword", "Storyworthtelling.Maui");
+        Sources("FocusPhone", "Pulp", "Constitution", "Binding", "Ledger", "Storyboarder", "Foreword", "Storyworthtelling.Maui");
 
     private static IEnumerable<string> Sources(params string[] folders) =>
         folders.SelectMany(folder => Directory.EnumerateFiles(

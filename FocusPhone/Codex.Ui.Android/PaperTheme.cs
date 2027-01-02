@@ -55,6 +55,10 @@ public static class PaperTheme
     public static readonly Color PostMark = Color.ParseColor(DesignTokens.Identity.Post.Mark);
     public static readonly Color PostText = Color.ParseColor(DesignTokens.Identity.Post.Text);
     public static readonly Color PostDeep = Color.ParseColor(DesignTokens.Identity.Post.Deep);
+    /// <summary>Binding's House tab: the home app's own wine.</summary>
+    public static readonly Color BindingFill = Color.ParseColor(DesignTokens.Identity.Binding.Fill);
+    public static readonly Color BindingMark = Color.ParseColor(DesignTokens.Identity.Binding.Mark);
+
     public static readonly Color PlateFill = Color.ParseColor(DesignTokens.Identity.Plate.Fill);
     public static readonly Color PlateGround = Color.ParseColor(DesignTokens.Identity.Plate.Ground);
     public static readonly Color PlateMark = Color.ParseColor(DesignTokens.Identity.Plate.Mark);

@@ -16,7 +16,7 @@ public class HomeFeatureSetTests
                 HomeFeatureSet.CameraPackage,
                 HomeFeatureSet.AudioPackage,
                 HomeFeatureSet.DrivePackage,
-                HomeFeatureSet.GoogleHomePackage,
+                HomeFeatureSet.BindingPackage,
                 HomeFeatureSet.MapsPackage,
             },
             HomeFeatureSet.Default.Packages);
@@ -67,4 +67,32 @@ public class HomeFeatureSetTests
 
         Assert.Contains("com.example.other", swapped.Packages);
     }
+
+    private static readonly HomeFeatureSet BeforeBinding = new(
+    [
+        HomeFeatureSet.CommunicationPackage, HomeFeatureSet.CameraPackage, HomeFeatureSet.AudioPackage,
+        HomeFeatureSet.DrivePackage, HomeFeatureSet.GoogleHomePackage, HomeFeatureSet.MapsPackage,
+    ]);
+
+    [Fact]
+    public void BindingTakesGoogleHomesPlaceOnceItIsOnThePhone()
+    {
+        var (home, seated) = BeforeBinding.SeatBinding(installed: true, seated: false);
+
+        Assert.Equal(HomeFeatureSet.Default.Packages, home.Packages);
+        Assert.True(seated);
+    }
+
+    [Fact]
+    public void GoogleHomeKeepsItsPlaceUntilBindingIsOnThePhone()
+    {
+        Assert.Equal(BeforeBinding.Packages, BeforeBinding.SeatBinding(installed: false, seated: false).Home.Packages);
+        var (home, seated) = HomeFeatureSet.Default.SeatBinding(installed: false, seated: false);
+        Assert.Equal(BeforeBinding.Packages, home.Packages);
+        Assert.False(seated);
+    }
+
+    [Fact]
+    public void AnOwnerWhoPutGoogleHomeBackKeepsIt() =>
+        Assert.Same(BeforeBinding, BeforeBinding.SeatBinding(installed: true, seated: true).Home);
 }

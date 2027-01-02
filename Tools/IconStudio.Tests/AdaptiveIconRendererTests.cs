@@ -39,7 +39,7 @@ public class AdaptiveIconRendererTests : IDisposable
     [Fact]
     public void SpecsCoverAllApps()
     {
-        Assert.Equal(10, IconSpecs.All.Count);
+        Assert.Equal(11, IconSpecs.All.Count);
 
         // Counted by where the resources land, not by what the app is called. The
         // phase renames rebrand one head at a time — Launcher became Flyleaf, Audio
@@ -393,7 +393,7 @@ public class AdaptiveIconRendererTests : IDisposable
         // way: its keyline and flourish are cream, not ink, and carry no terracotta at all. Pulp
         // draws nothing over its painting, so it has no line at all.
         foreach (var spec in IconSpecs.All.Where(
-            s => s.App is not ("Score" or "Post" or "Plate" or "Foreword" or "Folio" or "Index" or "Pulp" or "Constitution" or "Hardcover")))
+            s => s.App is not ("Score" or "Post" or "Plate" or "Foreword" or "Folio" or "Index" or "Pulp" or "Constitution" or "Hardcover" or "Binding")))
         {
             using var bitmap = Foreground(spec);
             var (ink, accent) = CountPalettePixels(bitmap);

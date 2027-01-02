@@ -217,6 +217,28 @@ public class DesignTokensTests
         Assert.Equal("#82ACC1", DesignTokens.Identity.Constitution.Cloth);
     }
 
+    // Binding's identity ladder and its gold cloth, as the owner approved them.
+    [Fact]
+    public void BindingIdentityIsTheApprovedLadder()
+    {
+        Assert.Equal("#D6B2C1", DesignTokens.Identity.Binding.Fill);
+        Assert.Equal("#BF8EA3", DesignTokens.Identity.Binding.Ground);
+        Assert.Equal("#844161", DesignTokens.Identity.Binding.Mark);
+        Assert.Equal("#6B314D", DesignTokens.Identity.Binding.Text);
+        Assert.Equal("#461F31", DesignTokens.Identity.Binding.Deep);
+        Assert.Equal("#D2A647", DesignTokens.Identity.Binding.Cloth);
+    }
+
+    [Theory]
+    [InlineData("#844161", 3.0)]
+    [InlineData("#6B314D", 4.5)]
+    [InlineData("#461F31", 7.0)]
+    public void BindingIdentityTextTiersClearContrastOnPaper(string tier, double minimum)
+    {
+        var ratio = DesignTestHelpers.ContrastRatio(tier, DesignTokens.Paper);
+        Assert.True(ratio >= minimum, $"{tier} on Paper is {ratio:F2}:1, below {minimum}:1");
+    }
+
     // Constitution's tab cloths, as the owner approved them on book p.11 strip B (D40, D45).
     // Pinned as literals because they are a decision. Meals' steel is registered nowhere else.
     [Fact]
@@ -291,6 +313,8 @@ public class DesignTokensTests
     [InlineData("Pulp", "#684414")] [InlineData("Pulp", "#493113")]
     [InlineData("Constitution", "#A4C1D0")] [InlineData("Constitution", "#82ACC1")] [InlineData("Constitution", "#1B6A89")]
     [InlineData("Constitution", "#15546E")] [InlineData("Constitution", "#143B4C")]
+    [InlineData("Binding", "#D6B2C1")] [InlineData("Binding", "#BF8EA3")] [InlineData("Binding", "#844161")]
+    [InlineData("Binding", "#6B314D")] [InlineData("Binding", "#461F31")]
     public void IdentityTiersStayClearOfEverySemanticRole(string app, string identityTier)
     {
         var (_, _, hue) = Oklch.FromHex(identityTier);
@@ -359,6 +383,7 @@ public class DesignTokensTests
     [InlineData("#AFC0BC")] [InlineData("#B9B9D4")]                            // Score, Post
     [InlineData("#CCB8A2")]                                                    // Pulp
     [InlineData("#A4C1D0")]                                                    // Constitution
+    [InlineData("#D6B2C1")]                                                    // Binding
     public void InkIsLegibleOnEveryBinderTabCloth(string cloth)
     {
         var ratio = DesignTestHelpers.ContrastRatio(DesignTokens.Ink, cloth);

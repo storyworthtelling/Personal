@@ -43,8 +43,8 @@ Screen 10, the Nest Hub pages, is **parked and not approved**; it comes back wit
 
 ## Order
 
-1. `Storyworthtelling.Things`: finding things and switching them over the Wi-Fi (WiZ; Tuya, which is Smart Life and many others).
-2. The app, with Settings, Things and mending. Then the other roads: Hue over Bluetooth, and the accounts (Eufy, LG, Nest, Ring).
+1. `Storyworthtelling.Things`: finding things and switching them over the Wi-Fi (WiZ; Tuya, which is Smart Life and many others). **Done.**
+2. The app, with Settings, Things and mending: **done**, with WiZ working. Next Smart Life's sign-in and the speakers, then the replacement page and its shopping list, then the other roads: Hue over Bluetooth, and the accounts (Eufy, LG, Nest, Ring).
 3. The map and rooms.
 4. Routines and the morning.
 5. Heating, the door, appliances, alerts.

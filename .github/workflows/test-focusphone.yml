@@ -36,6 +36,8 @@ on:
       - 'Pulp/Pulp.Domain/**'
       - 'Hardcover/Hardcover.Android/**'
       - 'Hardcover/Hardcover.Domain/Diagnostics/**'
+      - 'Binding/Binding.Android/**'
+      - 'Binding/Binding.Domain/**'
       - 'Constitution/Constitution.Android/**'
       - 'Constitution/Constitution.Domain/**'
       - 'Constitution/Constitution.Infrastructure/SleepNumber/SleepIqClient.cs'

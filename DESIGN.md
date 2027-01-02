@@ -132,6 +132,7 @@ Registered ladders (per-app `Design/DesignTokens.cs`, §19):
 | Foreword | `#E8B99A` | `#DFA277` | `#CA662D` | — | `#6E3512` | — | 47° | caution, 29° |
 | Pulp | `#CCB8A2` | `#BCA080` | `#835618` | `#684414` | `#493113` | `#F7AC4D` | 70° | caution, 14° (recorded) |
 | Constitution | `#A4C1D0` | `#82ACC1` | `#1B6A89` | `#15546E` | `#143B4C` | `#82ACC1` | 230° | progress and reference, 23° |
+| Binding | `#D6B2C1` | `#BF8EA3` | `#844161` | `#6B314D` | `#461F31` | `#D2A647` | 351.5° | problem, 25° |
 
 Flyleaf's three tiers predate the five-tier ladder and are **provisional** pending a resample.
 
@@ -180,6 +181,8 @@ in `Tools/IconStudio/Tokens.cs`, `Storyworthtelling.Paper/AppIdentityTokens.cs` 
 that tier between apps, so it is noted rather than recorded.
 
 *Constitution* is cerulean at **230°**, taken from the binding cloth rather than the poster cover (Post's route), because the cover's own sky is an aged green-blue with no usable hue. 230° is the centre of one of the two windows left on the wheel that clear every role and every sibling by 20°: 23.0° from In-progress teal and Reference slate, 51.9° from Score, so **no departure is recorded**. The binding is the light ground tier (`#82ACC1`, Rec. 601 luma 0.635 against the 0.6 threshold, so the shelf draws rule and title in ink; a thin margin, pinned by `BookClothPaletteTests.ConstitutionClothInvertsToInk`). Its Document profile colour is the muted cerulean `#476F83`, the only identity colour its documents carry, so a greyscale rM2 loses nothing. The ladder is held identical in `Tools/IconStudio/Tokens.cs`, `Storyworthtelling.Paper/AppIdentityTokens.cs`, `Codex.Domain` `DesignTokens.Identity.Constitution` and this table, by `TokenParityTests.ConstitutionLadderIsIdenticalInEveryFile`.
+
+*Binding*, the home app, is wine at **351.5°**, the centre of the last window that clears every role and every sibling by 20°, so **no departure is recorded**. Its binding is **gold** (`#D2A647`), the owner's choice: a light cloth with the rule, flourishes and title in ink, against the stitched house and circuit board of its cover. It stands in Google Home's place on Flyleaf's home shelf, beside Maps, whose cloth is teal (the In-progress text tier) so that the two are told apart.
 
 ### Contrast (binding)
 

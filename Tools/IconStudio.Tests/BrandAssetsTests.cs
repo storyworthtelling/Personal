@@ -178,4 +178,19 @@ public class BrandAssetsTests : IDisposable
         }
         Assert.All(bitmap.Pixels, pixel => Assert.Equal(0, pixel.Alpha));
     }
+
+    // Binding's icon is its approved cover, the stitched house on its circuit board, full bleed on the gold cloth.
+    [Fact]
+    public void BindingResourcesAreGenerated()
+    {
+        var spec = Assert.Single(IconSpecs.All, s => s.App == "Binding");
+        Assert.Equal(Tokens.BindingClothHex, spec.BackgroundHex);
+        Assert.Null(spec.Crop);
+
+        var repo = RepoRoot();
+        using var codec = SKCodec.Create(Path.Combine(repo, spec.PlateImage!));
+        Assert.Equal((1024, 1024), (codec.Info.Width, codec.Info.Height));
+        Assert.True(File.Exists(Path.Combine(repo, spec.ResourceRoot, "mipmap-anydpi-v26", "appicon.xml")));
+        Assert.True(File.Exists(Path.Combine(repo, spec.CoverImage!)));
+    }
 }
