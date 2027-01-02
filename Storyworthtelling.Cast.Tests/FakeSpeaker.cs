@@ -23,7 +23,12 @@ internal sealed class FakeSpeaker : IDisposable
         _ = Task.Run(AcceptAsync);
     }
 
+    public const string YouTube = "urn:x-cast:com.google.youtube.mdx";
+
     public bool Refuses { get; set; }
+
+    /// <summary>An app it hasn't got.</summary>
+    public string? Lacks { get; set; }
 
     public bool Deaf { get; set; }
 
@@ -137,6 +142,15 @@ internal sealed class FakeSpeaker : IDisposable
         heard.Writer.TryWrite(words);
         switch (type)
         {
+            case "LAUNCH" when (string?)words["appId"] == Lacks:
+                await SayAsync("receiver-0", Receiver, new JsonObject { ["type"] = "LAUNCH_ERROR", ["reason"] = "NOT_FOUND", ["requestId"] = request });
+                break;
+            case "getMdxSessionStatus":
+                await SayAsync(Transport, YouTube, new JsonObject
+                {
+                    ["type"] = "mdxSessionStatus", ["data"] = new JsonObject { ["screenId"] = $"screen-{launched}" },
+                });
+                break;
             case "LAUNCH":
                 App = (string?)words["appId"];
                 launched++;

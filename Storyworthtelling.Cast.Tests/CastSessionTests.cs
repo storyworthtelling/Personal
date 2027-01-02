@@ -185,4 +185,31 @@ public sealed class CastSessionTests : IDisposable
         Assert.Null(speaker.App);
         Assert.False(ended);
     }
+
+    [Fact]
+    public async Task YouTubesPlayerIsOpenedAndSaysWhichScreenItIs()
+    {
+        await using var session = await speaker.ConnectAsync();
+        await session.PlayAsync([Song(1)], TimeSpan.Zero);
+        Assert.False(session.ShowsYouTube);
+
+        Assert.Equal(new("screen-2", Music: true), await session.OpenYouTubeAsync(CancellationToken.None));
+        Assert.Equal(CastSession.YouTubeMusicApp, speaker.App);
+        Assert.True(session.ShowsYouTube);
+        Assert.Equal(new("screen-2", Music: true), await session.OpenYouTubeAsync(CancellationToken.None)); // the same one, open already
+
+        await session.PlayAsync([Song(1)], TimeSpan.Zero);
+        Assert.Equal(CastSession.PlayerApp, speaker.App);
+        Assert.Equal(new("screen-4", Music: true), await session.OpenYouTubeAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task WithoutYouTubeMusicYouTubeItselfIsOpened()
+    {
+        speaker.Lacks = CastSession.YouTubeMusicApp;
+        await using var session = await speaker.ConnectAsync();
+
+        Assert.Equal(new("screen-1", Music: false), await session.OpenYouTubeAsync(CancellationToken.None));
+        Assert.Equal(CastSession.YouTubeApp, speaker.App);
+    }
 }
