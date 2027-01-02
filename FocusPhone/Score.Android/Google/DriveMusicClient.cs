@@ -95,6 +95,18 @@ public sealed class DriveMusicClient
         return found;
     }
 
+    /// <summary>Everything in Drive that may be part of a Google Takeout export: its zips, and the lists taken out of one.</summary>
+    public async Task<IReadOnlyList<TakeoutFile>> ListTakeoutAsync(CancellationToken cancellationToken)
+    {
+        using var service = await CreateServiceAsync();
+        var named = string.Join(" or ", new[] { "takeout", "music library songs", "playlists", "videos" }.Select(DriveQuery.NameContains)); // not copy: a query
+        var files = await DrivePaging.ListFilesAsync(
+            service, $"({named}) and not {DriveQuery.FoldersOnly} and trashed=false", "id,name,size", 1000, cancellationToken);
+        return [.. files
+            .Where(file => !string.IsNullOrEmpty(file.Id) && file.Name is not null && file.Size > 0)
+            .Select(file => new TakeoutFile(file.Id, file.Name, file.Size!.Value))];
+    }
+
     private static DateTimeOffset ParseTime(string? raw) =>
         DateTimeOffset.TryParse(raw, out var parsed) ? parsed.ToUniversalTime() : DateTimeOffset.MinValue;
 }

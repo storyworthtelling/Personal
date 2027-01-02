@@ -43,7 +43,7 @@ public sealed class SavedStreamTracksStore(Context context, string preferencesNa
 
     public void Remove(IReadOnlyList<string> trackIds) => Do(songs => songs.Remove(preferencesName, trackIds));
 
-    public void SetArt(string trackId, string artRef) => Do(songs => songs.SetArt(preferencesName, trackId, artRef));
+    public void SetArt(IReadOnlyList<string> trackIds, string artRef) => Do(songs => songs.SetArt(preferencesName, trackIds, artRef));
 
     public void SetAvailability(IReadOnlyList<(string Id, TrackAvailability Availability)> changes) =>
         Do(songs => songs.SetAvailability(preferencesName, changes));

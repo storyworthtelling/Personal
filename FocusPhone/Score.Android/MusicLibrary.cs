@@ -217,52 +217,93 @@ public sealed class MusicLibrary(
         Changed?.Invoke();
     }
 
-    // One track at a time, not in parallel: each is a couple of calls to the service, and a
-    // whole album's worth at once would be a burst the rate limits do not need.
-    private async Task EnrichSavedTracksAsync(IReadOnlyList<Track> tracks)
+    private const int CoversTogether = 12;
+    private const int CoversALaunch = 300;
+
+    /// <summary>
+    /// Fills in the covers a search result or an export doesn't carry, an album at a time and never in parallel, so a whole
+    /// library's worth isn't a burst the services' limits refuse. Run after the save, never before, so Saved shows at once;
+    /// a song with no cover is still a perfectly usable one. The tempo is <see cref="TempoWorker"/>'s.
+    /// </summary>
+    private async Task EnrichSavedTracksAsync(IReadOnlyList<Track> tracks, int most = int.MaxValue)
     {
-        // Put on the screens a few at a time: putting the library together again for every cover is the work of the
-        // whole library each time.
-        var waiting = 0;
-        foreach (var (track, at) in tracks.Select((track, at) => (track, at + 1)))
+        var runs = CoverRuns.Of(tracks);
+        if (runs.Count > most)
         {
-            waiting += await EnrichSavedTrackAsync(track) ? 1 : 0;
-            if (waiting > 0 && (waiting >= CoversTogether || at == tracks.Count))
+            // Not always the same ones first, or those that have no cover would keep the rest waiting.
+            runs = [.. runs.OrderBy(_ => random.Next()).Take(most)];
+        }
+
+        // Put on the screens a few at a time, and further apart as they go on: each time puts the whole library together again.
+        var waiting = 0;
+        var together = CoversTogether;
+        foreach (var (run, at) in runs.Select((run, at) => (run, at + 1)))
+        {
+            waiting += await EnrichSavedRunAsync(run) ? 1 : 0;
+            if (waiting > 0 && (waiting >= together || at == runs.Count))
             {
                 waiting = 0;
-                Remerge();
+                together *= 2;
+                await Task.Run(Remerge);
                 Changed?.Invoke();
             }
         }
     }
 
-    private const int CoversTogether = 12;
-
-    /// <summary>
-    /// Fills in the cover art a search result doesn't carry. The tempo is <see cref="TempoWorker"/>'s. Run after
-    /// the save completes, not before, so the inline Saved state change (§7) never
-    /// waits on extra network calls; best-effort throughout, since a track with
-    /// no artwork is still a perfectly usable saved track.
-    /// </summary>
-    private async Task<bool> EnrichSavedTrackAsync(Track track)
+    private async Task<bool> EnrichSavedRunAsync(IReadOnlyList<Track> run)
     {
         try
         {
             if (await StreamingService.Current.CatalogAsync(host, CancellationToken.None) is not { } catalog
-                || await catalog.ArtworkUrlAsync(track.Id, CancellationToken.None) is not { } artworkUrl
-                || await new StreamArtworkCache(host).DownloadAsync(track.Id, artworkUrl, CancellationToken.None) is not { } artPath)
+                || await catalog.CoverUrlAsync(run[0], CancellationToken.None) is not { } artworkUrl
+                || await new StreamArtworkCache(host).DownloadAsync(run[0].Id, artworkUrl, CancellationToken.None) is not { } artPath)
             {
                 return false; // Nothing learned — no point rewriting the record.
             }
 
-            savedStreams.SetArt(track.Id, artPath);
+            savedStreams.SetArt([.. run.Select(track => track.Id)], artPath);
             return true;
         }
         catch (Exception e)
         {
-            AudioDiagnostics.LogWarning("MusicLibrary", $"EnrichSavedTrackAsync threw: {e}");
+            AudioDiagnostics.LogWarning("MusicLibrary", $"EnrichSavedRunAsync threw: {e}");
             return false;
         }
+    }
+
+    private bool fillingCovers;
+
+    /// <summary>Goes on with the covers saved songs still lack; a library brought over is more than one sitting's worth.</summary>
+    private async Task FillCoversAsync(int most)
+    {
+        if (fillingCovers)
+        {
+            return;
+        }
+
+        fillingCovers = true;
+        try
+        {
+            var lacking = await Task.Run(() => savedStreams.LoadCurrent().Where(track => track.ArtRef is null && track.IsPlayable).ToList());
+            await EnrichSavedTracksAsync(lacking, most);
+        }
+        catch (Exception e)
+        {
+            AudioDiagnostics.LogWarning("MusicLibrary", $"FillCoversAsync threw: {e}");
+        }
+        finally
+        {
+            fillingCovers = false;
+        }
+    }
+
+    /// <summary>A YouTube Music library was brought over, or taken back out: the songs and their covers come in.</summary>
+    public async Task TakeImportAsync()
+    {
+        await Task.Run(Remerge);
+        Changed?.Invoke();
+        TempoWorker.Enqueue(host);
+        await FillCoversAsync(int.MaxValue);
     }
 
     /// <summary>The undo side of <see cref="SaveTrack"/> — a saved track leaving the
@@ -283,6 +324,15 @@ public sealed class MusicLibrary(
     /// Silently skipped with nobody signed in, since nothing could play anyway.
     /// </summary>
     public async Task CatchUpOnSavedTracksAsync()
+    {
+        await CheckSavedTracksAsync();
+        if (StreamingService.Current.IsSignedIn(host))
+        {
+            await FillCoversAsync(CoversALaunch);
+        }
+    }
+
+    private async Task CheckSavedTracksAsync()
     {
         try
         {
@@ -308,7 +358,6 @@ public sealed class MusicLibrary(
                 changed = true;
             }
 
-            var before = savedStreams.LoadCurrent().Select(track => track.Id).ToHashSet();
             if (await savedStreams.FindAgainAsync(catalog, CancellationToken.None) is { } moved)
             {
                 changed = true;
@@ -322,12 +371,10 @@ public sealed class MusicLibrary(
                 Changed?.Invoke();
                 TempoWorker.Enqueue(host);
             }
-
-            await EnrichSavedTracksAsync([.. savedStreams.LoadCurrent().Where(track => track.ArtRef is null && !before.Contains(track.Id))]);
         }
         catch (Exception e)
         {
-            AudioDiagnostics.LogWarning("MusicLibrary", $"CatchUpOnSavedTracksAsync threw: {e}");
+            AudioDiagnostics.LogWarning("MusicLibrary", $"CheckSavedTracksAsync threw: {e}");
         }
     }
 

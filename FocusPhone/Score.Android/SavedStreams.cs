@@ -67,7 +67,7 @@ public sealed class SavedStreams(Context context)
         saved.Remove(trackIds);
     }
 
-    public void SetArt(string trackId, string artRef) => saved.SetArt(trackId, artRef);
+    public void SetArt(IReadOnlyList<string> trackIds, string artRef) => saved.SetArt(trackIds, artRef);
 
     public void SetAvailability(IReadOnlyList<(string Id, TrackAvailability Availability)> changes) => saved.SetAvailability(changes);
 

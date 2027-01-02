@@ -30,6 +30,11 @@ public abstract class StreamingService
     /// <summary>Raised on the main thread once <see cref="Current"/> has changed.</summary>
     public static event Action? Changed;
 
+    /// <summary>A library was brought over from the service, or taken back out, by a screen that isn't Music's.</summary>
+    public static event Action? LibraryBrought;
+
+    public static void SayLibraryBrought() => LibraryBrought?.Invoke();
+
     /// <summary>The switch's words, and whether it is on.</summary>
     public static (string Title, string Note, bool On) Switch =>
         ($"Play streamed songs with {Other.Name}", $"Off, they play with {Usual.Name}", Current == Other);

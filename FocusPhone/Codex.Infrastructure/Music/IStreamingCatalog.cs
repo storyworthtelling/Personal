@@ -42,6 +42,9 @@ public interface IStreamingCatalog
     /// <summary>The address of a song's cover, or null with none.</summary>
     Task<string?> ArtworkUrlAsync(string trackId, CancellationToken cancellationToken);
 
+    /// <summary>The address of the cover of a song whose names are already known, for a service that can find it by those.</summary>
+    Task<string?> CoverUrlAsync(Track track, CancellationToken cancellationToken) => ArtworkUrlAsync(track.Id, cancellationToken);
+
     /// <summary>Every song on the album the given one belongs to, in the album's order.</summary>
     Task<IReadOnlyList<Track>> AlbumTracksAsync(string trackId, CancellationToken cancellationToken);
 

@@ -38,7 +38,7 @@ public sealed class SavedStreamStoreTests : IDisposable
     public void ACoverAndBeingCarriedChangeNothingElse()
     {
         store.AddAll("one", [Song("a"), Song("b")]);
-        store.SetArt("one", "a", "/art/2.art");
+        store.SetArt("one", ["a"], "/art/2.art");
         store.SetAvailability("one", [("a", TrackAvailability.Unavailable)]);
 
         Assert.Equal([Song("a") with { ArtRef = "/art/2.art", Availability = TrackAvailability.Unavailable }, Song("b")], store.Load("one"));

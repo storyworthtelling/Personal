@@ -90,9 +90,13 @@ public sealed class YouTubeMusicCatalogClient(
             return null;
         }
 
-        return (await albums.FindAsync(FirstArtist(track), track.AlbumName, cancellationToken))?.CoverUrl
-            ?? $"https://i.ytimg.com/vi/{RawId(trackId)}/hqdefault.jpg";
+        return await CoverUrlAsync(track, cancellationToken);
     }
+
+    /// <summary>Asks YouTube nothing, so covers for thousands of saved songs leave the day's allowance alone.</summary>
+    public async Task<string?> CoverUrlAsync(Track track, CancellationToken cancellationToken) =>
+        (await albums.FindAsync(FirstArtist(track), track.AlbumName, cancellationToken))?.CoverUrl
+            ?? $"https://i.ytimg.com/vi/{RawId(track.Id)}/hqdefault.jpg";
 
     public async Task<IReadOnlyList<Track>> AlbumTracksAsync(string trackId, CancellationToken cancellationToken)
     {

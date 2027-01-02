@@ -27,7 +27,7 @@ internal static class LogLoopHeads
         ]),
         new("score", "FocusPhone/Score.Android", "FocusPhone/Codex.Domain/Diagnostics/ScoreKeyActions.cs", "ScoreKeyActions",
         [
-            "score.tidal-sign-in", "score.apple-music-connect", "score.apple-music-sign-in", "score.youtube-key",
+            "score.tidal-sign-in", "score.apple-music-connect", "score.apple-music-sign-in", "score.youtube-key", "score.youtube-import",
             "score.rescan", "score.send-chart", "score.play", "score.mark-played", "score.discovery-playlist",
             "score.send-logs-now", "score.tidal-app-test",
         ]),

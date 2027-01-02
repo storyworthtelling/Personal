@@ -113,8 +113,9 @@ public sealed class SavedStreamStore
         transaction.Commit();
     }
 
-    /// <summary>A song's cover, once it has one. Nothing else of the row moves, so what changed meanwhile stands.</summary>
-    public void SetArt(string service, string id, string artRef) => Set(service, [(id, artRef)], "artRef");
+    /// <summary>The cover of a song, or of an album's songs, once there is one. Nothing else of a row moves, so what changed
+    /// meanwhile stands.</summary>
+    public void SetArt(string service, IEnumerable<string> ids, string artRef) => Set(service, ids.Select(id => (id, artRef)), "artRef");
 
     public void SetAvailability(string service, IEnumerable<(string Id, TrackAvailability Availability)> changes) =>
         Set(service, changes.Select(change => (change.Id, change.Availability.ToString())), "availability");

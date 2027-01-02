@@ -40,7 +40,14 @@ public class YouTubeMusicActivity : Activity
         root.AddView(framed, new LinearLayout.LayoutParams(
             Android.Views.ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
         SetContentView(root);
+        YouTubeMusicImportJob.Changed += Render;
         _ = LookInTheVaultAsync();
+    }
+
+    protected override void OnDestroy()
+    {
+        YouTubeMusicImportJob.Changed -= Render;
+        base.OnDestroy();
     }
 
     // Back from Android's own settings, where two of the steps are done.
@@ -129,9 +136,48 @@ public class YouTubeMusicActivity : Activity
         }
 
         var close = PaperUi.QuietButton(this, "Close", Finish);
-        BinderFrame.SetBar(framed, needsKey
-            ? PaperUi.BottomBar(this, close, PaperUi.PrimaryButton(this, "Check the key", () => _ = CheckKeyAsync()))
-            : PaperUi.BottomBar(this, close));
+        var lead = needsKey ? PaperUi.PrimaryButton(this, "Check the key", () => _ = CheckKeyAsync())
+            : setup.HasKey ? BuildImport() : null;
+        BinderFrame.SetBar(framed, lead is null ? PaperUi.BottomBar(this, close) : PaperUi.BottomBar(this, close, lead));
+    }
+
+    // Bringing the library over: found and counted first, added only when asked. Returns the bar's button, if there is one.
+    private Android.Views.View? BuildImport()
+    {
+        Add(PaperUi.Heading(this, "Bring your library over"));
+        var job = YouTubeMusicImportJob.Current;
+        if (job.Working.Length > 0)
+        {
+            Add(PaperUi.StatusLine(this, job.Working));
+            return null;
+        }
+
+        if (job.Problem.Length > 0)
+        {
+            Add(PaperUi.ProblemLine(this, job.Problem));
+        }
+
+        if (job.Added is { } added)
+        {
+            Add(PaperUi.StatusLine(this, added.Import.Done()));
+            Add(PaperUi.SecondaryButton(this, "Undo", () => YouTubeMusicImportJob.Undo(this)));
+            return null;
+        }
+
+        if (job.Found is { } found)
+        {
+            Add(PaperUi.StatusLine(this, found.Found()));
+            if (!found.IsEmpty)
+            {
+                return PaperUi.PrimaryButton(this, "Add to Music", () => YouTubeMusicImportJob.Add(this));
+            }
+        }
+
+        Add(PaperUi.Secondary(this,
+            "Score reads the songs and playlists in your newest Google Takeout export from Drive. It can stay zipped. " +
+            "You see the count before anything is added."));
+        Add(PaperUi.SecondaryButton(this, "Find my export", () => YouTubeMusicImportJob.Find(this)));
+        return null;
     }
 
     private void Step(string title, string why, string? act, Action? onAct)

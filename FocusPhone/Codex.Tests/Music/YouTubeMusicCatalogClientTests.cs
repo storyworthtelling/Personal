@@ -53,6 +53,15 @@ public class YouTubeMusicCatalogClientTests
     }
 
     [Fact]
+    public async Task ASongWhoseNamesAreKnownHasItsCoverWithoutAskingYouTube()
+    {
+        var song = new Track("ytm:aaaaaaaaaaa", "Harbour Light", "Mara Lind", "Low Tide", "Mara Lind", 0, 1, "", TimeSpan.Zero);
+
+        Assert.Equal("https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg", await Client().CoverUrlAsync(song, CancellationToken.None));
+        Assert.DoesNotContain(handler.Requests, asked => asked.RequestUri!.ToString().StartsWith(Api, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task TheKeyIsNeverInAnAddress()
     {
         await Client().SearchAsync("harbour light", CancellationToken.None);

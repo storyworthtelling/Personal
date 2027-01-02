@@ -28,17 +28,25 @@ public static class LibraryMerge
 
         var library = new List<Track>(owned);
         var held = new SongIndex(owned);
+        var places = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var place = 0; place < owned.Count; place++)
+        {
+            places.TryAdd(owned[place].Id, place);
+        }
 
         foreach (var track in streamed)
         {
             // Compared against what is already in — owned files first, then whatever
             // the stream has already contributed — so a catalogue listing the same
             // song twice (a single and an album cut) adds it once.
-            if (held.Holds(track))
+            if (held.SameSongs(track).FirstOrDefault() is { } same)
             {
+                var place = places[same.Id];
+                library[place] = library[place] with { AlsoIds = [.. library[place].AlsoIds ?? [], track.Id] };
                 continue;
             }
 
+            places.TryAdd(track.Id, library.Count);
             library.Add(track);
             held.Add(track);
         }

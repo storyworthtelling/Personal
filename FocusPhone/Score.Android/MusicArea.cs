@@ -248,8 +248,8 @@ public sealed class MusicArea : ScoreArea
         layout.AddView(PaperUi.Body(Host, "No music in this folder yet. Here’s how to add some."));
         layout.AddView(PaperUi.Secondary(Host,
             "Put audio files in your Drive music folder — rip your CDs to tagged FLAC or MP3, copy the " +
-            "files iTunes already made, or buy real downloads (Bandcamp, Qobuz, Amazon Music). Streaming " +
-            "apps like YouTube Music can’t be saved here."));
+            "files iTunes already made, or buy real downloads (Bandcamp, Qobuz, Amazon Music). A " +
+            "YouTube Music library comes over from Settings, under YouTube Music."));
         layout.AddView(PaperUi.Secondary(Host,
             "What organizes the library is each file’s embedded tags — title, artist, album artist, album, " +
             "track number, genre. Folder names and structure don’t matter; the tags do."));
