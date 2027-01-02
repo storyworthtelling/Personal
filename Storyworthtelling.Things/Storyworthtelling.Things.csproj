@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Finds the household's lights, plugs and appliances on its own Wi-Fi and switches them there, with no cloud in between.
+    BCL only and no Android, so the home server can run the same code when it takes over from the phone.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Storyworthtelling.Things</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Storyworthtelling.Things.Tests" />
+  </ItemGroup>
+
+</Project>
