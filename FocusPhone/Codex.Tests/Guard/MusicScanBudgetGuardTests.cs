@@ -15,6 +15,18 @@ public class MusicScanBudgetGuardTests
         Assert.Contains("ForNextBatch(", scanner, StringComparison.Ordinal);
     }
 
+    // Either one alone kept a large library's scan from ever finishing.
+    [Fact]
+    public void AnUnreadableFileIsLetBeAndALongOneHoldsNothingUp()
+    {
+        var scanner = LogLoopSource.File("FocusPhone/Score.Android/MusicScanner.cs");
+
+        Assert.Contains("SaveTrouble(", scanner, StringComparison.Ordinal);
+        Assert.Contains(", letBe)", scanner, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(scanner, @"hiddenTrackPass\.Value\.RunAsync\("));
+        Assert.True(scanner.IndexOf("BeginLook(", StringComparison.Ordinal) < scanner.IndexOf("hiddenTrackPass.Value.RunAsync(", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ALostNetworkIsARetry() =>
         Assert.Contains("ScanBudget.IsWorthRetrying(", LogLoopSource.File("FocusPhone/Score.Android/MusicScanWorker.cs"), StringComparison.Ordinal);

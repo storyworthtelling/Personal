@@ -41,7 +41,8 @@ public sealed class SavedStreams(Context context)
     /// <summary>The songs saved from the service in use now.</summary>
     public IReadOnlyList<Track> LoadCurrent() => saved.Load();
 
-    public bool Contains(string trackId) => Load().Any(track => track.Id == trackId);
+    public bool Contains(string trackId) =>
+        saved.Contains(trackId) || (IsFromElsewhere(trackId) && Waiting().Any(track => track.Id == trackId));
 
     public void Add(Track track)
     {
@@ -56,18 +57,19 @@ public sealed class SavedStreams(Context context)
 
     public IReadOnlyList<string> AddAll(IEnumerable<Track> tracks) => saved.AddAll(tracks);
 
-    public void Remove(string trackId)
+    public void Remove(IReadOnlyList<string> trackIds)
     {
-        if (IsFromElsewhere(trackId))
+        foreach (var trackId in trackIds.Where(IsFromElsewhere).ToList())
         {
             Move = SameElsewhere(trackId).Aggregate(Move, (move, id) => move.LetGo(id));
-            return;
         }
 
-        saved.Remove(trackId);
+        saved.Remove(trackIds);
     }
 
-    public void Replace(Track track) => saved.Replace(track);
+    public void SetArt(string trackId, string artRef) => saved.SetArt(trackId, artRef);
+
+    public void SetAvailability(IReadOnlyList<(string Id, TrackAvailability Availability)> changes) => saved.SetAvailability(changes);
 
     /// <summary>
     /// Looks for each waiting song on the service in use now, one at a time. Returns what the old ids became, or null when
@@ -112,7 +114,7 @@ public sealed class SavedStreams(Context context)
     /// </summary>
     public StreamMove? SettleKnown()
     {
-        var here = saved.Load();
+        var here = new SongIndex(saved.Load());
         var before = Move;
         var pairs = AllElsewhere().Where(track => before.Waits(track.Id))
             .Select(track => (Old: track.Id, New: StreamMove.Match(track, here)?.Id))
@@ -131,11 +133,13 @@ public sealed class SavedStreams(Context context)
     {
         var move = Move;
         var waiting = new List<Track>();
+        var seen = new SongIndex([]);
         foreach (var track in AllElsewhere().Where(track => move.Waits(track.Id)))
         {
-            if (StreamMove.Match(track, waiting) is null)
+            if (StreamMove.Match(track, seen) is null)
             {
                 waiting.Add(track);
+                seen.Add(track);
             }
         }
 

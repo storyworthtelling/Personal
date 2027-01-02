@@ -125,7 +125,42 @@ public class MusicScanWorker : Worker
 
     public override Result DoWork() => HeadDiagnostics.Worker(nameof(MusicScanWorker), Work);
 
+    // The nightly pass and a Rescan are separate work and could run side by side, each reading the same files.
+    private static readonly SemaphoreSlim OneAtATime = new(1, 1);
+
+    private bool IsNightly => Tags?.Contains(NightlyWorkName) == true;
+
     private Result Work()
+    {
+        if (!OneAtATime.Wait(0))
+        {
+            return IsNightly ? Result.InvokeSuccess() : Result.InvokeRetry();
+        }
+
+        try
+        {
+            return Scan();
+        }
+        finally
+        {
+            OneAtATime.Release();
+        }
+    }
+
+    // What is left goes on as the on-demand scan does, whose waits between runs stay short; the nightly request's own
+    // double each time, and a large library would be days in them.
+    private Result GoOn()
+    {
+        if (!IsNightly)
+        {
+            return Result.InvokeRetry();
+        }
+
+        Enqueue(ApplicationContext!);
+        return Result.InvokeSuccess();
+    }
+
+    private Result Scan()
     {
         var folderId = MusicSettingsStore.MusicFolderId;
         if (string.IsNullOrEmpty(folderId))
@@ -148,20 +183,20 @@ public class MusicScanWorker : Worker
             // read so far; retrying resumes from exactly where the incremental plan left
             // off. Success here would tell MusicLibrary's observer — and the owner — the
             // scan finished when most of a 7,000-file library might still be unread.
-            return result.FullyDrained ? Result.InvokeSuccess() : Result.InvokeRetry();
+            return result.FullyDrained ? Result.InvokeSuccess() : GoOn();
         }
         catch (OperationCanceledException)
         {
             // Stopped before our own budget check caught it (lost network, the system
             // reclaiming the window early). Retry, not Success, for the same reason as
             // above — this run may have made little or no progress.
-            return Result.InvokeRetry();
+            return GoOn();
         }
         catch (Exception e) when (ScanBudget.IsWorthRetrying(e))
         {
             // The network went part-way, which the constraint can't promise against. What was read is kept.
             HeadLog.Warn(Tag, $"Library scan stopped, will try again: {Storyworthtelling.Diagnostics.ExceptionShape.TypeChain(e)}");
-            return Result.InvokeRetry();
+            return GoOn();
         }
         catch (Exception e)
         {

@@ -28,6 +28,10 @@ public static class DriveQuery
     /// <summary>Direct children of a folder, not in the trash.</summary>
     public static string InFolder(string folderId) => $"{ParentIs(folderId)} and trashed=false";
 
+    /// <summary>Direct children of any of these folders, not in the trash: one listing for many folders.</summary>
+    public static string InFolders(IEnumerable<string> folderIds) =>
+        $"({string.Join(" or ", folderIds.Select(ParentIs))}) and trashed=false";
+
     /// <summary>The parent clause alone, for joining onto a query that already leaves the trash out.</summary>
     public static string ParentIs(string folderId) => $"{Literal(folderId)} in parents";
 

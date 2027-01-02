@@ -38,7 +38,6 @@ public sealed class StreamArtworkCache(Context context)
         }
     }
 
-    // Mirrors MusicTagReader.SafeName exactly — same cache directory, same filename rule.
     private static string SafeName(string trackId) =>
         string.Concat(trackId.Select(character => char.IsLetterOrDigit(character) ? character : '_'));
 }

@@ -99,6 +99,12 @@ public static class FilterMatch
             return string.Empty;
         }
 
+        // Most titles are plain letters, with no accents to take off.
+        if (System.Text.Ascii.IsValid(value))
+        {
+            return value.Trim().ToLowerInvariant();
+        }
+
         var decomposed = value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD);
         var builder = new StringBuilder(decomposed.Length);
 

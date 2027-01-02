@@ -28,6 +28,7 @@ public sealed class YouTubeMusicCatalogClient(
     private const string Api = "https://www.googleapis.com/youtube/v3/"; // not copy: an address
     private const int ForASearch = 25;
     private const int ForAnAlbum = 50;
+    private const int MostIds = 50;
 
     private readonly DeezerAlbumFinder albums = new(httpClient);
 
@@ -59,6 +60,28 @@ public sealed class YouTubeMusicCatalogClient(
         await VideosAsync([RawId(trackId)], cancellationToken) is not { } videos ? StreamLookup.Unanswered
             : videos.FirstOrDefault() is { } video ? new(true, YouTubeSongs.Read(video, IdPrefix))
             : StreamLookup.NotCarried;
+
+    public async Task<IReadOnlyDictionary<string, StreamLookup>> LookUpManyAsync(
+        IReadOnlyList<string> trackIds, CancellationToken cancellationToken)
+    {
+        var answers = new Dictionary<string, StreamLookup>(StringComparer.Ordinal);
+        foreach (var batch in trackIds.Chunk(MostIds))
+        {
+            if (await VideosAsync([.. batch.Select(RawId)], cancellationToken) is not { } videos)
+            {
+                break; // a used-up day or no network: the rest would be refused too
+            }
+
+            var found = videos.ToDictionary(video => video.Id, StringComparer.Ordinal);
+            foreach (var id in batch)
+            {
+                answers[id] = found.TryGetValue(RawId(id), out var video)
+                    ? new(true, YouTubeSongs.Read(video, IdPrefix)) : StreamLookup.NotCarried;
+            }
+        }
+
+        return answers;
+    }
 
     public async Task<string?> ArtworkUrlAsync(string trackId, CancellationToken cancellationToken)
     {

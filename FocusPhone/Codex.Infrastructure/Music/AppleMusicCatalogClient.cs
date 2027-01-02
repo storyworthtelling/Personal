@@ -36,6 +36,9 @@ public sealed class AppleMusicCatalogClient(HttpClient httpClient, string develo
     private const int CoverPx = 600;
     private const int ArtistPx = 1000;
 
+    // Apple takes 300; fewer keeps the address short.
+    private const int MostIds = 100;
+
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
     private string Catalog => $"{Api}catalog/{Uri.EscapeDataString(storefront)}/";
@@ -134,6 +137,30 @@ public sealed class AppleMusicCatalogClient(HttpClient httpClient, string develo
         {
             return StreamLookup.Unanswered;
         }
+    }
+
+    public async Task<IReadOnlyDictionary<string, StreamLookup>> LookUpManyAsync(
+        IReadOnlyList<string> trackIds, CancellationToken cancellationToken)
+    {
+        var answers = new Dictionary<string, StreamLookup>(StringComparer.Ordinal);
+        foreach (var batch in trackIds.Chunk(MostIds))
+        {
+            // Apple leaves out the ones it doesn't carry, so only a reply that came says anything of those.
+            var ids = string.Join(',', batch.Select(id => Uri.EscapeDataString(RawId(id))));
+            if ((await TryAsync<Reply>($"{Catalog}songs?ids={ids}", cancellationToken))?.Data is not { } songs)
+            {
+                break;
+            }
+
+            var found = songs.Where(Playable).Select(song => TrackOf(song, null)).DistinctBy(track => track.Id)
+                .ToDictionary(track => track.Id, StringComparer.Ordinal);
+            foreach (var id in batch)
+            {
+                answers[id] = found.TryGetValue(IdPrefix + RawId(id), out var track) ? new(true, track) : StreamLookup.NotCarried;
+            }
+        }
+
+        return answers;
     }
 
     public async Task<string?> ArtworkUrlAsync(string trackId, CancellationToken cancellationToken)

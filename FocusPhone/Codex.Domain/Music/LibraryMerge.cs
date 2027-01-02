@@ -21,20 +21,26 @@ public static class LibraryMerge
     public static IReadOnlyList<Track> Merge(
         IReadOnlyList<Track> owned, IReadOnlyList<Track> streamed)
     {
+        if (streamed.Count == 0)
+        {
+            return owned;
+        }
+
         var library = new List<Track>(owned);
+        var held = new SongIndex(owned);
 
         foreach (var track in streamed)
         {
             // Compared against what is already in — owned files first, then whatever
             // the stream has already contributed — so a catalogue listing the same
             // song twice (a single and an album cut) adds it once.
-            if (library.Any(held => TrackIdentity.SameSong(
-                held.Title, held.ArtistName, track.Title, track.ArtistName)))
+            if (held.Holds(track))
             {
                 continue;
             }
 
             library.Add(track);
+            held.Add(track);
         }
 
         return library;

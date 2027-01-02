@@ -20,6 +20,12 @@ public class MusicCatalogCache
     /// <summary>The charts Score has made, over the same connection.</summary>
     public ChartStore Charts { get; }
 
+    /// <summary>What the scan remembers between runs, over the same connection.</summary>
+    public ScanBook Scan { get; }
+
+    /// <summary>The songs saved from streaming services, over the same connection.</summary>
+    public SavedStreamStore Saved { get; }
+
     public MusicCatalogCache(SqliteConnection connection)
     {
         this.connection = connection;
@@ -109,6 +115,20 @@ public class MusicCatalogCache
         // tell one from a tag's. They are taken across before the next scan reads those files again.
         Tempos = new TempoStore(connection);
         Charts = new ChartStore(connection);
+        Scan = new ScanBook(connection);
+        Saved = new SavedStreamStore(connection);
+
+        // A file's rows are replaced by its file id each time it is read: without these, every replacement walked the
+        // whole table.
+        using (var index = connection.CreateCommand())
+        {
+            index.CommandText = """
+                CREATE INDEX IF NOT EXISTS tracksBySource ON tracks (sourceId);
+                CREATE INDEX IF NOT EXISTS setAsideByWinner ON setAside (winnerId);
+                """;
+            index.ExecuteNonQuery();
+        }
+
         using var across = connection.CreateCommand();
         across.CommandText = """
             INSERT OR IGNORE INTO tempos (id, bpm, origin)
@@ -348,16 +368,27 @@ public class MusicCatalogCache
     /// well, so the next scan reads one back in as the song; a scan that is only replacing
     /// the file's rows with a fresh read passes false and keeps them set aside.
     /// </summary>
-    public void Delete(string id, bool releaseSetAside = true)
+    public void Delete(string id, bool releaseSetAside = true) => Delete([id], releaseSetAside);
+
+    /// <summary>Several files at once, in one write.</summary>
+    public void Delete(IEnumerable<string> ids, bool releaseSetAside)
     {
+        using var transaction = connection.BeginTransaction();
         using var delete = connection.CreateCommand();
+        delete.Transaction = transaction;
         delete.CommandText = """
             DELETE FROM tracks WHERE id = $id OR sourceId = $id;
             DELETE FROM setAside WHERE id = $id OR ($release AND winnerId = $id);
             """;
-        delete.Parameters.AddWithValue("$id", id);
+        var id = delete.Parameters.Add("$id", SqliteType.Text);
         delete.Parameters.AddWithValue("$release", releaseSetAside ? 1 : 0);
-        delete.ExecuteNonQuery();
+        foreach (var gone in ids)
+        {
+            id.Value = gone;
+            delete.ExecuteNonQuery();
+        }
+
+        transaction.Commit();
     }
 
     public void Clear()

@@ -72,13 +72,26 @@ public sealed class MusicScanner
             .DistinctBy(file => file.Id)
             .ToList();
         var filesById = files.ToDictionary(file => file.Id);
-        var current = files.ToDictionary(
-            file => file.Id, file => new MusicFileVersion(file.ModifiedTime.UtcTicks, file.Size));
+        var current = files.ToDictionary(file => file.Id, VersionOf);
+        AudioDiagnostics.LogInfo("MusicScanner", $"SCAN listed {files.Count} files in {clock.Elapsed.TotalSeconds:0} s");
+
+        // Files that wouldn't read and aren't due another try are left out, or they lead every run.
+        var book = cache.Scan;
+        var troubles = book.Troubles();
+        foreach (var gone in troubles.Keys.Where(id => !current.ContainsKey(id)))
+        {
+            book.ForgetTrouble(gone);
+        }
+
+        var letBe = troubles
+            .Where(trouble => current.TryGetValue(trouble.Key, out var version) && !trouble.Value.IsDue(version, DateTimeOffset.UtcNow))
+            .Select(trouble => trouble.Key)
+            .ToHashSet(StringComparer.Ordinal);
 
         // A row filled by an older reader is missing whatever this one learned to read
         // since; nothing about the files says so, so the scan is told directly — file by
         // file, so what one run re-reads stays done when the next run starts.
-        var plan = MusicScanPlan.Compute(current, cache.LoadVersions(), cache.StaleFiles(MusicTagReader.Version));
+        var plan = MusicScanPlan.Compute(current, cache.LoadVersions(), cache.StaleFiles(MusicTagReader.Version), letBe);
 
         // Named apart from ToRead so a successfully-processed id can be classified back
         // into "added" or "changed" for the RescanOutcome the greeting reads.
@@ -89,10 +102,7 @@ public sealed class MusicScanner
         // Availability first, and unconditionally: a file gone from Drive is dropped
         // whether or not there's time left to read anything new this run (replaces the
         // old clear-and-rebuild).
-        foreach (var id in plan.ToDelete)
-        {
-            cache.Delete(id);
-        }
+        cache.Delete(plan.ToDelete, releaseSetAside: true);
 
         var toRead = plan.ToRead.Select(id => filesById[id]).ToList();
         var total = toRead.Count;
@@ -103,6 +113,7 @@ public sealed class MusicScanner
             // pass runs on a scan with nothing to read too.
             SetAsideDuplicates(cache);
             cache.ReaderVersion = MusicTagReader.Version;
+            await TakeLongLooksAsync(cache, filesById, clock, timeBudget, cancellationToken);
             // nothing new or changed — the cached catalog already matches Drive
             return new MusicScanRunResult(true, new RescanOutcome(0, 0, removed));
         }
@@ -126,16 +137,15 @@ public sealed class MusicScanner
                 break;
             }
 
-            // Read this batch's tags (and, for a long track, run the hidden-track pass) concurrently...
-            // A long track is decoded from Drive, so a batch is waited for only as long as the run has left. One cut
-            // off is not a failure of its files: nothing of it is written, and the next run reads it.
+            // Read this batch's tags concurrently, waited for only as long as the run has left. One cut off is not a
+            // failure of its files: nothing of it is written, and the next run reads it.
             using var batchEnds = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             if (budget is not null)
             {
                 batchEnds.CancelAfter(budget.ForNextBatch(batches));
             }
 
-            (IReadOnlyList<Track> Tracks, MusicFileVersion Version, ReadFailure? Failure)[] results;
+            (Track? Track, ReadFailure? Failure)[] results;
             try
             {
                 results = await Task.WhenAll(batch.Select(file => ReadFileAsync(file, http, batchEnds.Token))).WaitAsync(batchEnds.Token);
@@ -154,20 +164,24 @@ public sealed class MusicScanner
             // failed read leaves whatever was cached for it alone.
             // Duplicates set aside in this file's favour stay set aside: it is being re-read,
             // not leaving Drive.
-            foreach (var (file, result) in batch.Zip(results))
-            {
-                if (result.Tracks.Count > 0)
-                {
-                    cache.Delete(file.Id, releaseSetAside: false);
-                }
-            }
+            var read = batch.Zip(results).Where(pair => pair.Second.Track is not null)
+                .Select(pair => (File: pair.First, Track: pair.Second.Track!)).ToList();
+            cache.Delete(read.Select(pair => pair.File.Id), releaseSetAside: false);
 
             // ...then write them in one serialized transaction (SQLite single-writer).
-            cache.Upsert(
-                results
-                    .Where(result => result.Tracks.Count > 0)
-                    .SelectMany(result => result.Tracks.Select(track => (track, result.Version))),
-                MusicTagReader.Version);
+            cache.Upsert(read.Select(pair => (pair.Track, VersionOf(pair.File))), MusicTagReader.Version);
+            foreach (var (file, track) in read)
+            {
+                if (troubles.ContainsKey(file.Id))
+                {
+                    book.ForgetTrouble(file.Id);
+                }
+
+                if (track.Duration >= HiddenTrackPass.LongTrackThreshold)
+                {
+                    book.OweLook(file.Id);
+                }
+            }
 
             // Only a file that actually succeeded counts toward the outcome — a read
             // exhausted after every retry (see ReadFileAsync) left the cache untouched
@@ -176,10 +190,18 @@ public sealed class MusicScanner
             foreach (var (file, result) in batch.Zip(results))
             {
                 fileNumber++;
-                if (result.Tracks.Count == 0)
+                if (result.Track is null)
                 {
+                    // Drive's or the network's trouble is asked about again next run; the file's own waits its turn.
+                    var fault = result.Failure?.Fault ?? ScanFault.Unclear;
+                    if (fault != ScanFault.Drives)
+                    {
+                        book.SaveTrouble(file.Id, FileTrouble.Next(troubles.GetValueOrDefault(file.Id), VersionOf(file), DateTimeOffset.UtcNow));
+                    }
+
                     // One short line for each of the first few, then only counted (the summary below).
-                    var line = failures.Failed(fileNumber, result.Failure?.Status, result.Failure?.Kind ?? "Unknown", ReadAttempts);
+                    var line = failures.Failed(
+                        fileNumber, result.Failure?.Status, result.Failure?.Kind ?? "Unknown", ReadAttempts, fault == ScanFault.TheFiles);
                     if (line is not null)
                     {
                         AudioDiagnostics.LogWarning("MusicScanner", line);
@@ -236,7 +258,83 @@ public sealed class MusicScanner
         // Only once the pass finished. A partial scan has read part of the library, and
         // marking it done would leave the rest missing the new field for good.
         cache.ReaderVersion = MusicTagReader.Version;
+        await TakeLongLooksAsync(cache, filesById, clock, timeBudget, cancellationToken);
         return new MusicScanRunResult(true, new RescanOutcome(added, changed, removed));
+    }
+
+    private static MusicFileVersion VersionOf(DriveAudioFile file) => new(file.ModifiedTime.UtcTicks, file.Size);
+
+    // The second look at long files (LongLook), one at a time, once every file's tags are in. The library is already whole
+    // without it, so what a run has no time for waits for the next one and the scan still counts as finished.
+    private async Task TakeLongLooksAsync(
+        MusicCatalogCache cache, IReadOnlyDictionary<string, DriveAudioFile> files, Stopwatch clock, TimeSpan? budget,
+        CancellationToken cancellationToken)
+    {
+        var owed = cache.Scan.Looks();
+        if (owed.Count == 0)
+        {
+            return;
+        }
+
+        var songs = cache.LoadAll().DistinctBy(track => track.Id).ToDictionary(track => track.Id, StringComparer.Ordinal);
+        var looked = 0;
+        var split = 0;
+        var put = 0;
+        foreach (var look in owed)
+        {
+            // Gone from Drive, set aside as a duplicate, split already, or tried enough.
+            if (!files.TryGetValue(look.FileId, out var file) || !songs.TryGetValue(look.FileId, out var track)
+                || look.Tries >= LongLook.MostTries)
+            {
+                cache.Scan.EndLook(look.FileId);
+                put++;
+                continue;
+            }
+
+            var left = budget is { } allowed ? allowed - clock.Elapsed : Timeout.InfiniteTimeSpan;
+            if (budget is not null && left < LongLook.Needs)
+            {
+                break;
+            }
+
+            cache.Scan.BeginLook(look.FileId);
+            using var ends = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            if (budget is not null)
+            {
+                ends.CancelAfter(left);
+            }
+
+            try
+            {
+                using var stream = new BlockStream(Open(file, HeadHttp.Shared));
+                var tracks = await hiddenTrackPass.Value.RunAsync(track, stream, ends.Token).WaitAsync(ends.Token);
+                if (stream.Failure is not null)
+                {
+                    continue; // the decoder takes a dropped connection for the end of the song
+                }
+
+                if (tracks.Count > 1)
+                {
+                    cache.Delete([file.Id], releaseSetAside: false);
+                    cache.Upsert(tracks.Select(part => (part, VersionOf(file))), MusicTagReader.Version);
+                    split++;
+                }
+
+                cache.Scan.EndLook(look.FileId);
+                looked++;
+            }
+            catch (System.OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception e) when (e is not System.OperationCanceledException)
+            {
+                // Its tags are in; only the look for a hidden song is missed, and it is tried again.
+                AudioDiagnostics.LogWarning("MusicScanner", $"SCAN long look failed ({e.GetType().Name})");
+            }
+        }
+
+        AudioDiagnostics.LogInfo("MusicScanner", $"SCAN long files: {looked} looked through, {split} split, {owed.Count - looked - put} still to do");
     }
 
     // Counts only, never a title: how many copies this pass took out of the catalog.
@@ -257,14 +355,15 @@ public sealed class MusicScanner
     // thousands of files) costs the file its place in THIS run.
     private const int ReadAttempts = 2;
 
-    // Empty Tracks means the file could not be read at all after every retry (skipped; the rest
-    // of the library still scans), and Failure says how: the HTTP status Drive refused it with when
-    // there was one, else the failure's type name. One Track is the ordinary case. More than one
-    // means the hidden-track pass found — and split off — a bonus track.
+    // The tag reader asks for a few bytes here and there, and each ask of Drive is a request of its own.
+    private const int TagBlock = 32 * 1024;
+
+    // A null Track means the file could not be read at all after every retry (skipped; the rest of the library still
+    // scans), and Failure says how: the HTTP status Drive refused it with when there was one, else the failure's type name.
     //
     // A failure is counted by the caller's ScanFailureTally, never logged here: one warning per file,
     // with its name, its Drive id and a stack, filled the log when every read started failing.
-    private async Task<(IReadOnlyList<Track> Tracks, MusicFileVersion Version, ReadFailure? Failure)> ReadFileAsync(
+    private async Task<(Track? Track, ReadFailure? Failure)> ReadFileAsync(
         DriveAudioFile file, HttpClient http, CancellationToken cancellationToken)
     {
         ReadFailure? failure = null;
@@ -275,54 +374,41 @@ public sealed class MusicScanner
                 await Task.Delay(TimeSpan.FromMilliseconds(500), cancellationToken);
             }
 
-            DriveSeekableStream? stream = null;
-            DriveSeekableStream? decodeStream = null;
+            BlockStream? stream = null;
             try
             {
-                Track track;
-                using (stream = Open(file, http))
+                using (stream = new BlockStream(Open(file, http), TagBlock))
                 {
                     var tagStream = stream;
-                    track = await Task.Run(() => tagReader.Read(file.Id, file.Name, tagStream), cancellationToken);
-                }
-
-                var version = new MusicFileVersion(file.ModifiedTime.UtcTicks, file.Size);
-                if (!hiddenTrackPass.Value.IsWorthScanning(track))
-                {
-                    return ([track], version, null);
-                }
-
-                using (decodeStream = Open(file, http))
-                {
-                    var tracks = await hiddenTrackPass.Value.RunAsync(track, decodeStream, cancellationToken);
-                    return (tracks, version, null);
+                    return (await Task.Run(() => tagReader.Read(file.Id, file.Name, tagStream), cancellationToken), null);
                 }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                failure = ReadFailure.From(e, decodeStream?.LastFailure ?? stream?.LastFailure);
+                failure = ReadFailure.From(e, stream?.Failure);
             }
         }
 
-        return ([], default, failure);
+        return (null, failure);
     }
 
     private DriveSeekableStream Open(DriveAudioFile file, HttpClient http) =>
         new(file.Id, file.Size, tokens.GetAccessToken, DeviceAccountTokens.ForgetEverywhere, http);
 
     /// <summary>How a file's read failed: Drive's status when it refused, else the innermost exception's type name.</summary>
-    private sealed record ReadFailure(int? Status, string Kind)
+    private sealed record ReadFailure(int? Status, string Kind, ScanFault Fault)
     {
-        public static ReadFailure From(Exception thrown, DriveReadException? refusal)
+        public static ReadFailure From(Exception thrown, Exception? streams)
         {
-            refusal ??= Find(thrown);
+            // TagLib may wrap what the stream threw or swallow it and complain of something else.
+            var refusal = Find(streams) ?? Find(thrown);
             var innermost = thrown;
             while (innermost.InnerException is not null)
             {
                 innermost = innermost.InnerException;
             }
 
-            return new ReadFailure(refusal?.Status, innermost.GetType().Name);
+            return new ReadFailure(refusal?.Status, innermost.GetType().Name, FileTrouble.FaultOf(streams ?? thrown, refusal?.Status));
         }
 
         private static DriveReadException? Find(Exception? thrown)

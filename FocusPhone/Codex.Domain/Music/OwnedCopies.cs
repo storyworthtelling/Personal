@@ -11,12 +11,11 @@ public static class OwnedCopies
 {
     public static IReadOnlyList<Track> Instead(IReadOnlyList<Track> asked, IReadOnlyList<Track> library)
     {
-        var files = library.Where(track => track.Availability == TrackAvailability.Local).ToList();
+        var files = new SongIndex(library.Where(track => track.Availability == TrackAvailability.Local));
         var mine = asked
             .Select(track => track.Availability == TrackAvailability.Local
                 ? track
-                : files.FirstOrDefault(file => FilterMatch.Equals(file.Title, track.Title)
-                    && TrackIdentity.SameArtist(file.ArtistName, track.ArtistName)))
+                : files.SameSongs(track).FirstOrDefault(file => FilterMatch.Equals(file.Title, track.Title)))
             .OfType<Track>()
             .ToList();
         return mine.Count == asked.Count ? mine : asked;

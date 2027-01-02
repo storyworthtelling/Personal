@@ -72,6 +72,20 @@ public class YouTubeMusicCatalogClientTests
     }
 
     [Fact]
+    public async Task ManySongsAreAskedAboutFiftyAtATime()
+    {
+        var ids = Enumerable.Range(0, 60).Select(n => $"song{n:0000000}").ToList();
+        Knows([.. ids.Take(49).Select(id => Video(id, "Harbour Light", "Mara Lind - Topic", Label))], ids.Take(50));
+
+        var answers = await Client().LookUpManyAsync([.. ids.Select(id => "ytm:" + id)], CancellationToken.None);
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(50, answers.Count); // the second ask wasn't answered, which says nothing of its songs
+        Assert.Equal("Harbour Light", answers["ytm:song0000000"].Track!.Title);
+        Assert.Equal(StreamLookup.NotCarried, answers["ytm:song0000049"]);
+    }
+
+    [Fact]
     public async Task AnAlbumIsItsOwnRecordingsInTheRecordsOrder()
     {
         var song = Video("bbbbbbbbbbb", "Harbour Light", "Mara Lind - Topic", Label);

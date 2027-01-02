@@ -14,6 +14,7 @@ namespace Score.Google;
 public sealed class DriveMusicClient
 {
     private const string FolderMime = DriveQuery.FolderMimeType;
+    private const int FoldersTogether = 40;
 
     private readonly DeviceAccountTokenProvider tokens;
 
@@ -49,12 +50,19 @@ public sealed class DriveMusicClient
         var found = new List<DriveAudioFile>();
         var folders = new Queue<string>();
         folders.Enqueue(rootFolderId);
+        var known = new HashSet<string>(StringComparer.Ordinal) { rootFolderId };
 
+        // Many folders to a listing: one each was a request an album, and a library filed that way was minutes of asking.
         while (folders.Count > 0)
         {
-            var folderId = folders.Dequeue();
+            var together = new List<string>();
+            while (together.Count < FoldersTogether && folders.TryDequeue(out var folderId))
+            {
+                together.Add(folderId);
+            }
+
             var children = await DrivePaging.ListFilesAsync(
-                service, DriveQuery.InFolder(folderId), "id,name,mimeType,size,modifiedTime,parents", 1000,
+                service, DriveQuery.InFolders(together), "id,name,mimeType,size,modifiedTime,parents", 1000,
                 cancellationToken);
             foreach (var file in children)
             {
@@ -65,7 +73,11 @@ public sealed class DriveMusicClient
 
                 if (file.MimeType == FolderMime)
                 {
-                    folders.Enqueue(file.Id);
+                    if (known.Add(file.Id))
+                    {
+                        folders.Enqueue(file.Id);
+                    }
+
                     continue;
                 }
 
