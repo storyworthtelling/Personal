@@ -22,6 +22,9 @@ public static class ScoreKeyActions
     /// <summary>YouTube Music: Find my export, answered by the count of what it holds.</summary>
     public const string YouTubeImport = "score.youtube-import";
 
+    /// <summary>YouTube Music: Test the app’s library, answered by what the app listed or that it turned Score away.</summary>
+    public const string YouTubeLibraryTest = "score.youtube-library-test";
+
     /// <summary>Music: Rescan the library.</summary>
     public const string Rescan = "score.rescan";
 
@@ -44,5 +47,5 @@ public static class ScoreKeyActions
     public const string SendChart = "score.send-chart";
 
     public static IReadOnlyList<string> All { get; } =
-        [TidalSignIn, AppleMusicConnect, AppleMusicSignIn, YouTubeKey, YouTubeImport, Rescan, Play, MarkPlayed, DiscoveryPlaylist, SendLogsNow, TidalAppTest, SendChart];
+        [TidalSignIn, AppleMusicConnect, AppleMusicSignIn, YouTubeKey, YouTubeImport, YouTubeLibraryTest, Rescan, Play, MarkPlayed, DiscoveryPlaylist, SendLogsNow, TidalAppTest, SendChart];
 }

@@ -25,6 +25,13 @@ public class YouTubeMusicActivity : Activity
     private string typed = string.Empty;
     private bool working;
 
+    // Google's page for making an export, with only YouTube on it.
+    private const string TakeoutPage = "https://takeout.google.com/settings/takeout/custom/youtube"; // not copy: an address
+
+    private string shelf = string.Empty;
+    private string shelfProblem = string.Empty;
+    private bool lookingAtShelf;
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
@@ -138,6 +145,11 @@ public class YouTubeMusicActivity : Activity
         var close = PaperUi.QuietButton(this, "Close", Finish);
         var lead = needsKey ? PaperUi.PrimaryButton(this, "Check the key", () => _ = CheckKeyAsync())
             : setup.HasKey ? BuildImport() : null;
+        if (setup.Installed && !setup.Blocked)
+        {
+            BuildShelfTest();
+        }
+
         BinderFrame.SetBar(framed, lead is null ? PaperUi.BottomBar(this, close) : PaperUi.BottomBar(this, close, lead));
     }
 
@@ -177,7 +189,64 @@ public class YouTubeMusicActivity : Activity
             "Score reads the songs and playlists in your newest Google Takeout export from Drive. It can stay zipped. " +
             "You see the count before anything is added."));
         Add(PaperUi.SecondaryButton(this, "Find my export", () => YouTubeMusicImportJob.Find(this)));
+        Add(PaperUi.Secondary(this,
+            "No export yet? Make one with the account you use for YouTube Music. Choose music library songs and playlists, " +
+            "and send it to Drive. A computer is easiest: takeout.google.com."));
+        Add(PaperUi.SecondaryButton(this, "Open Google Takeout", () =>
+        {
+            if (!ScoreLinks.Open(this, TakeoutPage))
+            {
+                Say(string.Empty, "Nothing on this phone opened Google Takeout.");
+            }
+        }));
         return null;
+    }
+
+    // Whether the app itself would list the library, which would spare a person the export. It changes nothing.
+    private void BuildShelfTest()
+    {
+        Add(PaperUi.Heading(this, "Test the app’s own library"));
+        if (shelfProblem.Length > 0)
+        {
+            Add(PaperUi.ProblemLine(this, shelfProblem));
+        }
+
+        if (shelf.Length > 0)
+        {
+            Add(PaperUi.StatusLine(this, shelf));
+        }
+
+        if (lookingAtShelf)
+        {
+            return;
+        }
+
+        Add(PaperUi.Secondary(this,
+            "See whether YouTube Music’s app shows Score your library, as it does a car. If it does, a later Score could bring " +
+            "it over with no export. Nothing is added."));
+        Add(PaperUi.SecondaryButton(this, "Test the library", () => _ = TestShelfAsync()));
+    }
+
+    private async Task TestShelfAsync()
+    {
+        var action = TapWatch.Action(ScoreKeyActions.YouTubeLibraryTest, TimeSpan.FromMinutes(3));
+        (shelf, shelfProblem, lookingAtShelf) = ("Asking YouTube Music’s app…", string.Empty, true);
+        Render();
+        try
+        {
+            var (found, why) = await YouTubeMusicShelf.LookAsync(ApplicationContext!);
+            (shelf, shelfProblem) = (found?.Words() ?? string.Empty, why);
+            action.Succeeded();
+        }
+        catch (Exception e)
+        {
+            HeadLog.Quiet("YouTubeMusic", "YOUTUBE LIBRARY TEST failed", e); // not copy: a log line
+            action.Failed(e.GetType().Name);
+            (shelf, shelfProblem) = (string.Empty, "The test didn’t finish: " + PlainError.Describe(e, "YouTube Music"));
+        }
+
+        lookingAtShelf = false;
+        Render();
     }
 
     private void Step(string title, string why, string? act, Action? onAct)
