@@ -9,6 +9,7 @@ public class TabGlyphsTests
         "Mailbox", "Rolodex", "Note", "Microphone", "PlayCircle", "Compass", "Metronome", "CardStack", "List",
         "Baseball", "Television", "Bank", "Staircase", "Ledger", "MoneyBag", "OpenBook", "BookShelf", "Sunrise", "Checklist",
         "Postcard", "Letter", "Envelope", "Parcel", "House",
+        "Phone", "Loudspeaker", "Loudspeakers", "Display",
     ];
 
     [Fact]

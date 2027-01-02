@@ -82,6 +82,13 @@ public sealed class MixedEngine : IStreamEngine
                 PlayingChanged?.Invoke(false);
             }
         };
+        files.GivenBack += () =>
+        {
+            if (!onStream)
+            {
+                StreamTurned(sounding: true);
+            }
+        };
     }
 
     /// <summary>The code a failure carries when it was the owner's own file that wouldn't play.</summary>

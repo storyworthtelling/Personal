@@ -16,6 +16,7 @@ on:
       - 'FocusPhone/Codex.Tests/**'
       - 'Storyworthtelling.Updates/**'
       - 'Storyworthtelling.Lockdown/**'
+      - 'Storyworthtelling.Cast/**'
       - 'Storyworthtelling.Voice/**'
       - 'Storyworthtelling.Diagnostics/**'
       - 'Storyworthtelling.Time/**'

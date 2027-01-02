@@ -152,6 +152,22 @@ public static class TabGlyphs
     public const string House =
         "M4 11L12 4L20 11V20H4Z";
 
+    /// <summary>Score's "Play on": this phone (the owner's approved mock-ups, Jan 2027).</summary>
+    public const string Phone =
+        "M7 2.5H17V21.5H7ZM11 18.5H13";
+
+    /// <summary>Score's "Play on": a speaker.</summary>
+    public const string Loudspeaker =
+        "M7 3H17V21H7ZM11.5 7H12.5M12 12A3 3 0 1 0 12 18A3 3 0 0 0 12 12";
+
+    /// <summary>Score's "Play on": a group of speakers.</summary>
+    public const string Loudspeakers =
+        "M3 6H11V20H3ZM13 3H21V20H13ZM7 12A2 2 0 1 0 7 16A2 2 0 0 0 7 12M17 11A2.6 2.6 0 1 0 17 16.2A2.6 2.6 0 0 0 17 11";
+
+    /// <summary>Score's "Play on": a screen on a stand.</summary>
+    public const string Display =
+        "M3 5H21V16H3ZM7 20H17M12 16V20";
+
     /// <summary>Every glyph by name.</summary>
     public static IReadOnlyDictionary<string, string> All { get; } = new Dictionary<string, string>
     {
@@ -189,5 +205,9 @@ public static class TabGlyphs
         [nameof(Envelope)] = Envelope,
         [nameof(Parcel)] = Parcel,
         [nameof(House)] = House,
+        [nameof(Phone)] = Phone,
+        [nameof(Loudspeaker)] = Loudspeaker,
+        [nameof(Loudspeakers)] = Loudspeakers,
+        [nameof(Display)] = Display,
     };
 }
