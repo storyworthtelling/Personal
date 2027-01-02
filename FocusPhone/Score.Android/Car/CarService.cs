@@ -111,6 +111,12 @@ public class CarService : MediaBrowserServiceCompat
             HeadLog.Info(Tag, CarLog.Connected(clientPackageName));
         }
 
+        // Getting in the car: what was on a speaker at home waits on the phone for the car to play it.
+        if (clientPackageName == CarGuests.AndroidAuto && Speakers.Current is not null)
+        {
+            handler!.Post(() => Speakers.ComeHome(play: false));
+        }
+
         var extras = new Bundle();
         extras.PutBoolean(CarKeys.BrowserServiceExtrasKeySearchSupported, true);
         extras.PutInt(CarKeys.DescriptionExtrasKeyContentStyleBrowsable, CarKeys.DescriptionExtrasValueContentStyleGridItem);

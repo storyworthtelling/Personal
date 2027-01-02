@@ -42,6 +42,8 @@ public sealed class PlayingArea : ScoreArea
 
     private ArtworkWindow? artwork;
     private TextView? fromView;
+    private WhereChip? where;
+    private string? builtOn; // the speaker the page was drawn for
     private TextView? titleView;
     private TextView? subtitleView;
     private TextView? whereView;
@@ -118,12 +120,15 @@ public sealed class PlayingArea : ScoreArea
     public override void Resume()
     {
         chart.Resume(Overlay);
+        Speakers.Changed += FollowTheSound;
+        FollowTheSound();
         clock.Go();
     }
 
     public override void Pause()
     {
         chart.Pause();
+        Speakers.Changed -= FollowTheSound;
         clock.Hold();
     }
 
@@ -163,9 +168,7 @@ public sealed class PlayingArea : ScoreArea
         column.SetPadding(0, 0, 0, PaperTheme.Dp(Host, DesignTokens.Space.X4));
 
         column.AddView(BuildSides());
-        fromView = PaperUi.Secondary(Host, string.Empty);
-        fromView.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X2), 0, 0);
-        column.AddView(fromView);
+        column.AddView(BuildFrom());
 
         column.AddView(BuildCover(), new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
@@ -204,10 +207,45 @@ public sealed class PlayingArea : ScoreArea
     {
         artwork = null;
         panel = null;
+        where = null;
         fromView = titleView = subtitleView = whereView = null;
         scrubber = null;
         lyricsScroll = null;
         lyricViews.Clear();
+    }
+
+    /// <summary>Where the song is from, and at its right where the sound is (the approved board 1), on every side of the clipping.</summary>
+    private View BuildFrom()
+    {
+        var row = new LinearLayout(Host) { Orientation = Orientation.Horizontal };
+        row.SetGravity(GravityFlags.CenterVertical);
+        row.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X1), 0, 0);
+        fromView = PaperUi.Secondary(Host, string.Empty);
+        row.AddView(fromView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
+        where = new WhereChip(Host, Tab.Hue, () => SpeakerCards.Open(Host, Overlay, Tab.Hue));
+        builtOn = Speakers.Current?.Id;
+        row.AddView(where, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+        {
+            MarginStart = PaperTheme.Dp(Host, DesignTokens.Space.X2),
+        });
+        return row;
+    }
+
+    // What the page offers differs on a speaker, so moving draws it again; anything else is the chip's alone.
+    private void FollowTheSound()
+    {
+        if (where is null)
+        {
+            return;
+        }
+
+        if (builtOn != Speakers.Current?.Id)
+        {
+            Invalidate();
+            return;
+        }
+
+        where.Show();
     }
 
     /// <summary>
@@ -343,9 +381,7 @@ public sealed class PlayingArea : ScoreArea
         var gap = PaperTheme.Dp(Host, DesignTokens.Space.X1);
         column.SetPadding(gap, 0, gap, PaperTheme.Dp(Host, DesignTokens.Space.X4));
         column.AddView(BuildSides());
-        fromView = PaperUi.Secondary(Host, string.Empty);
-        fromView.SetPadding(0, PaperTheme.Dp(Host, DesignTokens.Space.X2), 0, 0);
-        column.AddView(fromView);
+        column.AddView(BuildFrom());
 
         panel = new FollowPanel(Host, set.Follow, Tab, GoToLine, TurnOver, ShowMore);
         column.AddView(panel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0) { Weight = 1 });
@@ -525,12 +561,12 @@ public sealed class PlayingArea : ScoreArea
             actions.Add(new CardAction("The whole queue", ShowQueue));
         }
 
-        if (!playback.IsStream) // a streaming player has neither
+        if (playback.Shuffles)
         {
             actions.Add(new CardAction(controller.ShuffleModeEnabled ? "Shuffle: on" : "Shuffle: off", ToggleShuffle));
             actions.Add(new CardAction(RepeatLabel(FromPlayerRepeat(controller.RepeatMode)), CycleRepeat));
         }
-        if (AudioEffects.HasEqualizer)
+        if (AudioEffects.HasEqualizer && !playback.OnSpeaker) // it can't reach a speaker
         {
             actions.Add(new CardAction("Equalizer",
                 () => Host.StartActivity(new Android.Content.Intent(Host, typeof(EqualizerActivity)))));
@@ -575,7 +611,11 @@ public sealed class PlayingArea : ScoreArea
             Apply(current with { SkipSilence = !current.SkipSilence });
             trim!.Text = TrimLabel(current.SkipSilence);
         });
-        row.AddView(trim);
+        if (!playback.OnSpeaker) // a speaker can't trim
+        {
+            row.AddView(trim);
+        }
+
         return row;
 
         void Apply(PlaybackSettings updated)
@@ -768,7 +808,7 @@ public sealed class PlayingArea : ScoreArea
 
         var metadata = controller.MediaMetadata;
         fromView.Text = PlayingWords.From(metadata?.AlbumTitle?.ToString()) ?? string.Empty;
-        fromView.Visibility = fromView.Text!.Length > 0 ? ViewStates.Visible : ViewStates.Gone;
+        // Kept in the line when it is empty, since it holds the chip to the right.
         if (titleView is not null)
         {
             titleView.Text = metadata?.Title?.ToString() ?? string.Empty;

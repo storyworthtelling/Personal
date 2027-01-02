@@ -40,6 +40,8 @@ public class ScoreActivity : Activity
 
     // The fold that says a streaming start was given up (ScorePlayback.StreamReachable).
     private const string StreamNoticeKey = "stream-unavailable"; // not copy: a notice key
+    private const string SpeakerNoticeKey = "speaker"; // not copy: a notice key
+    private const string PassedNoticeKey = "speaker-passed"; // not copy: a notice key
 
     private ScorePlayback playback = null!;
     private ListeningLog listening = null!;
@@ -147,6 +149,8 @@ public class ScoreActivity : Activity
         StreamSessionPlayer.SteppedOver += SayStreamFailed;
         StreamSessionPlayer.PreviewPlayed += SayPreview;
         StreamingService.Changed += ChangeStream;
+        Speakers.Changed += SaySpeakers;
+        SaySpeakers();
         playback.Connect();
         ShowGreetingAsync();
         musicLibrary.RestoreFolderFromVault();
@@ -354,6 +358,7 @@ public class ScoreActivity : Activity
         StreamSessionPlayer.PreviewPlayed -= SayPreview;
         StreamSessionPlayer.SteppedOver -= SayStreamFailed;
         StreamingService.Changed -= ChangeStream;
+        Speakers.Changed -= SaySpeakers;
         playback.Release();
         base.OnDestroy();
     }
@@ -362,6 +367,12 @@ public class ScoreActivity : Activity
     {
         var (title, body) = StreamFailures.Notice(failure, StreamingService.Current.Name);
         DogEar.SetNotice(this, pageOverlay, StreamNoticeKey, new DogEar.Notice(title, body, DogEar.Hues.Problem));
+    }
+
+    private void SaySpeakers()
+    {
+        DogEar.SetNotice(this, pageOverlay, SpeakerNoticeKey, SpeakerCards.Trouble(this, () => playback.Controller?.Play()));
+        DogEar.SetNotice(this, pageOverlay, PassedNoticeKey, SpeakerCards.PassedOver(this, pageOverlay));
     }
 
     // Settings switched the streaming service.

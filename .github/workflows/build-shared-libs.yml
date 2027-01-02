@@ -1,6 +1,6 @@
 name: Build shared libraries
 
-# The repo-root shared libraries (Storyworthtelling.Voice / .Remarkable / .Paper / .Google / .Updates / .Household / .People / .Handwriting / .Diagnostics / .Lockdown) are pure
+# The repo-root shared libraries (Storyworthtelling.Voice / .Remarkable / .Paper / .Google / .Updates / .Household / .People / .Handwriting / .Diagnostics / .Lockdown / .Cast) are pure
 # net10.0 and belong to no app .sln — before this, only build-storyboarder exercised Voice/Remarkable, so a
 # shared-lib change that no app workflow's path filter covered went untested. This builds and tests them on
 # their own, on any shared-lib change, as the single source of truth for the shared foundations.
@@ -36,6 +36,8 @@ on:
       - 'Storyworthtelling.Folds/**'
       - 'Storyworthtelling.Lockdown/**'
       - 'Storyworthtelling.Lockdown.Tests/**'
+      - 'Storyworthtelling.Cast/**'
+      - 'Storyworthtelling.Cast.Tests/**'
       - 'Storyworthtelling.Pipeline/**'
       - 'Storyworthtelling.Pipeline.Tests/**'
       - 'Storyworthtelling.Maui/**'
@@ -102,7 +104,7 @@ jobs:
   # Storyworthtelling.Time.Tests.csproj, Storyworthtelling.Pipeline.Tests.csproj,
   # Storyworthtelling.Maui.Tests.csproj, Storyworthtelling.Materials.Tests.csproj,
   # Storyworthtelling.CallSheet.Tests.csproj, Storyworthtelling.People.Tests.csproj,
-  # Storyworthtelling.Lockdown.Tests.csproj
+  # Storyworthtelling.Lockdown.Tests.csproj, Storyworthtelling.Cast.Tests.csproj
   test:
     needs: plan
     if: needs.plan.outputs.projects != '[]'
