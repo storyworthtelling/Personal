@@ -14,4 +14,7 @@ public static class BindingIdentity
 
     /// <summary>The things Binding knows and how each has been answering, in the app's own files. Never leaves the phone.</summary>
     public const string ThingsFile = "things.json";
+
+    /// <summary>Smart Life's codes and keys, in the app's own files, so the house works with no network. The vault has a copy.</summary>
+    public const string SmartLifeFile = "smart-life.json";
 }

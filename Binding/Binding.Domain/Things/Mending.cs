@@ -51,7 +51,9 @@ public static class Mending
     }
 
     private static (string Cause, string Why) Cause(HouseThing thing, bool refused, bool noWifi, int others) =>
-        refused ? ("Most likely: it’s locked to its maker’s app", "It answers, and then turns Binding away.")
+        refused && thing.Road == ThingRoad.Tuya ? ("Most likely: it was set up again in Smart Life",
+            "That gives a thing a new key, and it turns the old one away. Binding asked for the new one and didn’t get it.")
+        : refused ? ("Most likely: it’s locked to its maker’s app", "It answers, and then turns Binding away.")
         : noWifi ? ("Most likely: this phone isn’t on your house’s Wi-Fi", "Nothing else in the house answers this phone either.")
         : ("Most likely: it has no power", others > 0
             ? $"Other things in the house answer, so it isn’t your Wi-Fi or your phone.{(thing.Kind == ThingKind.Light ? " A wall switch is the usual reason." : string.Empty)}"
@@ -59,6 +61,12 @@ public static class Mending
 
     private static IEnumerable<MendStep> Hands(HouseThing thing, bool refused, bool noWifi)
     {
+        if (refused && thing.Road == ThingRoad.Tuya)
+        {
+            yield return Step("Does Smart Life still work it?", "If not, set it up there again, and Binding will ask for its new key.", "Try again");
+            yield break;
+        }
+
         if (refused)
         {
             yield return Step("Let Binding in", "In the WiZ app, open Settings, then Security, and turn on Allow local communication.", "It’s on now");

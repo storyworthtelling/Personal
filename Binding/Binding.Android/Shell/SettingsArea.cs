@@ -8,7 +8,9 @@ using Codex.Ui;
 using Codex.Ui.Voice;
 using Storyworthtelling.Google.Android;
 using Storyworthtelling.Materials;
+using Storyworthtelling.Things;
 using Storyworthtelling.Updates;
+using Storyworthtelling.Voice.Health;
 
 namespace Binding.Shell;
 
@@ -25,6 +27,10 @@ public sealed class SettingsArea(MainActivity host) : BindingArea(host)
     private SettingsAccordion? accordion;
     private string? problem;
     private bool showing;
+    private (string Id, string Secret)? typed;
+    private bool asking;
+    private string? smartLifeDone;
+    private string? smartLifeProblem;
 
     public override BinderArea Tab => new("Settings", TabGlyphs.Settings, PaperTheme.ResolvedMark, PaperTheme.ResolvedFill);
 
@@ -62,6 +68,7 @@ public sealed class SettingsArea(MainActivity host) : BindingArea(host)
         else
         {
             Page?.Hide();
+            smartLifeDone = null;
         }
     }
 
@@ -74,7 +81,17 @@ public sealed class SettingsArea(MainActivity host) : BindingArea(host)
         Open(new ThingsPage(Host, Overlay, Refresh, OpenFind, OpenMend), "Settings");
     }
 
-    public void OpenFind() => Open(new FindPage(Host, Overlay, Refresh, OpenThings), Page?.Title ?? "Settings");
+    public void OpenFind() => Open(new FindPage(Host, Overlay, Refresh, OpenThings, OpenConnections), Page?.Title ?? "Settings");
+
+    private void OpenConnections()
+    {
+        while (GoBack())
+        {
+        }
+
+        accordion = new SettingsAccordion(Host, Invalidate, SettingsAnatomy.Connections);
+        Invalidate();
+    }
 
     private void OpenMend(string key) => Open(new MendPageView(Host, Overlay, Refresh, key, Back), Page?.Title ?? "Settings");
 
@@ -149,7 +166,7 @@ public sealed class SettingsArea(MainActivity host) : BindingArea(host)
         body.AddView(PaperUi.Label(Host, "Vault passphrase"));
         var passphrase = PaperUi.MonoField(Host, "the same words in every app");
         passphrase.Text = VaultPassphraseStore.Passphrase;
-        PaperUi.CommitsAsTyped(passphrase, text => VaultPassphraseStore.Passphrase = text);
+        PaperUi.CommitsAsTyped(passphrase, text => VaultPassphraseStore.Passphrase = text, BindingApplication.MeetVault);
         body.AddView(passphrase);
         body.AddView(PaperUi.Secondary(Host, "Shown in the clear on purpose: it’s the one secret the vault can’t hold."));
     }
@@ -175,6 +192,96 @@ public sealed class SettingsArea(MainActivity host) : BindingArea(host)
         {
             body.AddView(PaperUi.ProblemLine(Host, problem));
         }
+
+        SmartLife(body);
+    }
+
+    // On the screen only while there is something to do, as every key is.
+    private void SmartLife(LinearLayout body)
+    {
+        var smartLife = BindingApplication.SmartLife;
+        if (smartLifeDone is not null)
+        {
+            body.AddView(PaperUi.Label(Host, "Smart Life"));
+            body.AddView(PaperUi.StatusLine(Host, smartLifeDone));
+            body.AddView(PaperUi.SecondaryButton(Host, "Find my things", OpenFind));
+            return;
+        }
+
+        var refused = smartLife.LastAsk == TuyaKeysOutcome.WrongCodes;
+        if (!CredentialFieldState.Decide(smartLife.SignedIn, refused
+            ? CredentialHealth.Failing(string.Empty, DateTimeOffset.Now) : CredentialHealth.Unknown).Appears)
+        {
+            return;
+        }
+
+        var (id, secret) = typed ??= smartLife.Codes;
+        body.AddView(PaperUi.Label(Host, "Smart Life"));
+        body.AddView(PaperUi.Secondary(Host, SmartLifeWords.Hint));
+        body.AddView(Code("Access ID", id, text => typed = (text, typed!.Value.Secret)));
+        body.AddView(Code("Access Secret", secret, text => typed = (typed!.Value.Id, text)));
+        KeyConsoleLink.AddTo(body, SmartLifeWords.CredentialId);
+        if (asking)
+        {
+            body.AddView(PaperUi.StatusLine(Host, "Asking Tuya for your things."));
+        }
+        else
+        {
+            body.AddView(PaperUi.SecondaryButton(Host, "Connect", ConnectSmartLife));
+        }
+
+        if (smartLifeProblem is not null)
+        {
+            body.AddView(PaperUi.ProblemLine(Host, smartLifeProblem));
+        }
+    }
+
+    private EditText Code(string name, string text, Action<string> store)
+    {
+        var field = PaperUi.MonoField(Host, name);
+        field.InputType = Android.Text.InputTypes.ClassText | Android.Text.InputTypes.TextFlagNoSuggestions;
+        field.ContentDescription = name;
+        field.Text = text;
+        PaperUi.CommitsAsTyped(field, one => store(one.Trim()));
+        return field;
+    }
+
+    private async void ConnectSmartLife()
+    {
+        var (id, secret) = typed ?? default;
+        if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(secret))
+        {
+            smartLifeProblem = "Binding needs both codes.";
+            Refresh();
+            return;
+        }
+
+        var watched = TapWatch.Action(BindingKeyActions.SmartLife, SignInWithin);
+        (asking, smartLifeProblem) = (true, null);
+        Refresh();
+        try
+        {
+            var answer = await Task.Run(() => BindingApplication.SmartLife.AskAsync(id, secret, CancellationToken.None));
+            smartLifeProblem = SmartLifeWords.Problem(answer.Outcome);
+            smartLifeDone = smartLifeProblem is null ? SmartLifeWords.Done(answer.Keys.Count) : null;
+            if (smartLifeProblem is null)
+            {
+                watched.Succeeded();
+            }
+            else
+            {
+                watched.Failed(answer.Outcome.ToString());
+            }
+        }
+        catch (Exception e)
+        {
+            watched.Failed(e.GetType().Name);
+            HeadLog.Quiet(BindingApplication.ThingsTag, "SMART LIFE connecting stopped", e);
+            smartLifeProblem = Storyworthtelling.Diagnostics.PlainError.Describe(e, "Tuya");
+        }
+
+        asking = false;
+        Refresh();
     }
 
     private async void SignIn()
@@ -185,6 +292,7 @@ public sealed class SettingsArea(MainActivity host) : BindingArea(host)
             await Host.Account.SignIn(Host);
             problem = null;
             watched.Succeeded();
+            BindingApplication.MeetVault();
         }
         catch (Exception e)
         {

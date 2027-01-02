@@ -13,6 +13,7 @@ public class BindingInvariantsTests
         Assert.Equal("com.storyworthtelling.binding.MainActivity", BindingIdentity.MainActivityName);
         Assert.Equal("com.storyworthtelling.binding.BindingApplication", BindingIdentity.ApplicationName);
         Assert.Equal("things.json", BindingIdentity.ThingsFile);
+        Assert.Equal("smart-life.json", BindingIdentity.SmartLifeFile);
     }
 
     [Fact]

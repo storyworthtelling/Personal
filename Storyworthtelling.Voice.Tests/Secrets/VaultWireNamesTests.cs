@@ -97,6 +97,22 @@ public class VaultWireNamesTests
     }
 
     [Fact]
+    public void BindingIsWrittenUnderExactlyItsFrozenNames()
+    {
+        var vault = new SecretsVault
+        {
+            Binding = new BindingSecrets("id", "word", "center") { TuyaThings = [new TuyaThingSecret("a", "b", "Tree plug", "Plug")] },
+        };
+
+        using var written = JsonDocument.Parse(JsonSerializer.Serialize(vault, VaultEnvelope.SerializerOptions));
+        var section = written.RootElement.GetProperty("Binding");
+        Assert.Equal(
+            ["TuyaAccessId", "TuyaAccessSecret", "TuyaAskedAt", "TuyaCenter", "TuyaThings"],
+            section.EnumerateObject().Select(one => one.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["Id", "Key", "Name", "Kind"], section.GetProperty("TuyaThings")[0].EnumerateObject().Select(one => one.Name));
+    }
+
+    [Fact]
     public void ConstitutionIsWrittenUnderExactlyItsFrozenNames()
     {
         var vault = new SecretsVault

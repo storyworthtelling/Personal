@@ -50,6 +50,16 @@ public class MendingTests
     }
 
     [Fact]
+    public void ASmartLifeThingThatTurnsBindingAwayWasSetUpAgain()
+    {
+        var entry = Broken(ThingKind.Plug, ThingOutcome.Refused);
+        var page = Mending.For(entry with { Thing = entry.Thing with { Road = ThingRoad.Tuya } }, 5, 5, new TriedAlready(true), 0);
+
+        Assert.Equal("Most likely: it was set up again in Smart Life", page.Cause);
+        Assert.DoesNotContain("WiZ", Assert.Single(page.Steps).Detail);
+    }
+
+    [Fact]
     public void APlugIsNotAskedAboutALamp() =>
         Assert.DoesNotContain(Mending.For(Broken(ThingKind.Plug), 5, 5, null, 0).Steps, step => step.Title.Contains("lamp", StringComparison.Ordinal));
 }

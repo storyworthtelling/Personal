@@ -53,7 +53,7 @@ internal static class LogLoopHeads
         ]),
         new("binding", "Binding/Binding.Android", "Binding/Binding.Domain/Diagnostics/BindingKeyActions.cs", "BindingKeyActions",
         [
-            "binding.find", "binding.mend", "binding.switch", "binding.sign-in", "binding.send-logs-now",
+            "binding.find", "binding.mend", "binding.switch", "binding.sign-in", "binding.smart-life", "binding.send-logs-now",
         ]),
     ];
 

@@ -117,11 +117,11 @@ public class ThingBookTests
     public void FindingSaysWhatItHeardAndWhatItCannotWork()
     {
         FoundThing[] found = [Light("a"), Light("b"), Light("c") with { Kind = ThingKind.Plug }, new("t", ThingRoad.Tuya, ThingKind.Other, "192.0.2.5")];
-        var makers = FindWords.Makers(found);
+        var makers = FindWords.Makers(found, signedIn: false);
 
         Assert.Equal("2 lights and 1 plug, on your Wi-Fi", makers[0].Line);
-        Assert.True(makers[0].Ready);
-        Assert.False(makers[1].Ready);
+        Assert.Null(makers[0].Act);
+        Assert.Equal(FindWords.SignIn, makers[1].Act);
         Assert.Equal("4 found so far, still looking", FindWords.Header(4, looking: true));
         Assert.Equal("Nothing found. Is this phone on your house’s Wi-Fi?", FindWords.Header(0, looking: false));
     }
