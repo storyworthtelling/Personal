@@ -13,7 +13,8 @@ namespace Score;
 /// lockscreen, and Bluetooth all talk to a <c>MediaController</c>, which only ever
 /// talks to a real Player.
 ///
-/// It also plays the owner's files that share a queue with streamed songs (<see cref="MixedEngine"/>).
+/// It also plays the owner's files that share a queue with streamed songs (<see cref="MixedEngine"/>), and stands for a
+/// speaker in the house when the queue is on one (<see cref="SpeakerStage"/>), whose speed and volume it then works too.
 ///
 /// A service plays through its own engine and exposes no <c>IPlayer</c> to hand the session, so this builds one.
 /// Built on Media3's <c>SimpleBasePlayer</c> rather than implementing the ~100-member
@@ -58,8 +59,23 @@ internal sealed class StreamSessionPlayer : SimpleBasePlayer
         BasePlayer.InterfaceConsts.CommandGetTracks,
     ];
 
+    private static readonly int[] SpeakerCommands =
+    [
+        BasePlayer.InterfaceConsts.CommandSetSpeedAndPitch,
+        BasePlayer.InterfaceConsts.CommandGetDeviceVolume,
+        BasePlayer.InterfaceConsts.CommandSetDeviceVolume,
+        BasePlayer.InterfaceConsts.CommandSetDeviceVolumeWithFlags,
+        BasePlayer.InterfaceConsts.CommandAdjustDeviceVolume,
+        BasePlayer.InterfaceConsts.CommandAdjustDeviceVolumeWithFlags,
+    ];
+
+    private static readonly DeviceInfo Elsewhere = new DeviceInfo.Builder(DeviceInfo.PlaybackTypeRemote)
+        .SetMaxVolume(SpeakerStage.VolumeSteps)!
+        .Build()!;
+
     private readonly MixedEngine engine;
-    private readonly FilePlayer files;
+    private readonly Action<IReadOnlyList<MediaItem>> queued;
+    private readonly ISpeakerSound? sound;
     private IList<MediaItem> items = [];
     private int current;
     private bool playWhenReady;
@@ -81,10 +97,14 @@ internal sealed class StreamSessionPlayer : SimpleBasePlayer
     private StreamStartWatch? watch;
     private PlaybackException? playerError;
 
-    internal StreamSessionPlayer(Looper applicationLooper, MixedEngine engine, FilePlayer files) : base(applicationLooper)
+    /// <param name="queued">Told the whole queue each time it changes, for whatever plays the files.</param>
+    /// <param name="sound">The speaker this stands for, or null on the phone.</param>
+    internal StreamSessionPlayer(
+        Looper applicationLooper, MixedEngine engine, Action<IReadOnlyList<MediaItem>> queued, ISpeakerSound? sound = null) : base(applicationLooper)
     {
         this.engine = engine;
-        this.files = files;
+        this.queued = queued;
+        this.sound = sound;
         watchHandler = new Handler(applicationLooper);
         // An engine may tell these on a thread of its own and Media3 refuses a player touched off its looper. A handler apart from
         // the watch's, which StopWatching empties.
@@ -125,9 +145,16 @@ internal sealed class StreamSessionPlayer : SimpleBasePlayer
     protected override State GetState()
     {
         var builder = new State.Builder()
-            .SetAvailableCommands(new PlayerCommands.Builder().AddAll(Commands)!.Build()!)!
+            .SetAvailableCommands(new PlayerCommands.Builder().AddAll(sound is null ? Commands : [.. Commands, .. SpeakerCommands])!.Build()!)!
             .SetPlayWhenReady(playWhenReady, BasePlayer.InterfaceConsts.PlayWhenReadyChangeReasonUserRequest)!
             .SetContentPositionMs((long)(engine.PositionSeconds * 1000))!;
+        if (sound is not null)
+        {
+            builder.SetDeviceInfo(Elsewhere)!
+                .SetDeviceVolume(sound.Volume)!
+                .SetIsDeviceMuted(sound.Muted)!
+                .SetPlaybackParameters(new PlaybackParameters(sound.Speed));
+        }
 
         if (Item is null)
         {
@@ -217,6 +244,35 @@ internal sealed class StreamSessionPlayer : SimpleBasePlayer
         return ImmediateFuture.Instance;
     }
 
+    /// <summary>Something the speaker says about itself changed.</summary>
+    internal void Refresh() => InvalidateState();
+
+    protected override IListenableFuture HandleSetPlaybackParameters(PlaybackParameters playbackParameters) =>
+        Sound(speaker => speaker.SetSpeed(playbackParameters.Speed));
+
+    protected override IListenableFuture HandleSetDeviceVolume(int deviceVolume, int flags) =>
+        Sound(speaker => speaker.SetVolume(deviceVolume));
+
+    protected override IListenableFuture HandleIncreaseDeviceVolume(int flags) =>
+        Sound(speaker => speaker.SetVolume(speaker.Volume + 1));
+
+    protected override IListenableFuture HandleDecreaseDeviceVolume(int flags) =>
+        Sound(speaker => speaker.SetVolume(speaker.Volume - 1));
+
+    protected override IListenableFuture HandleSetDeviceMuted(bool muted, int flags) =>
+        Sound(speaker => speaker.SetMuted(muted));
+
+    private ImmediateFuture Sound(Action<ISpeakerSound> act)
+    {
+        if (sound is not null)
+        {
+            act(sound);
+            InvalidateState();
+        }
+
+        return ImmediateFuture.Instance;
+    }
+
     protected override IListenableFuture HandleSeek(int mediaItemIndex, long positionMs, int seekCommand)
     {
         Android.Util.Log.Debug(LogTag, $"HandleSeek({positionMs}ms)");
@@ -285,7 +341,7 @@ internal sealed class StreamSessionPlayer : SimpleBasePlayer
     // The queue as the engine takes it: a file has no id of the service's.
     private IReadOnlyList<StreamSong> Songs()
     {
-        files.Queue = [.. items];
+        queued([.. items]);
         var service = StreamingService.Current;
         return [.. items.Select(item => new StreamSong(
             service.Owns(item.MediaId) ? service.RawId(item.MediaId!) : string.Empty, item.MediaMetadata?.Title?.ToString() ?? string.Empty))];
@@ -495,6 +551,27 @@ internal sealed class StreamSessionPlayer : SimpleBasePlayer
     // One song that won't play doesn't end a playlist.
     private void Trouble(StreamFailure failure, bool file)
     {
+        if (sound is not null && !file)
+        {
+            // What a speaker can't play is stepped past however many there are, and counted once behind the dog-ear.
+            sound.PassedOver(Item?.MediaMetadata?.Title?.ToString() ?? string.Empty);
+            if (StreamSeek.AfterEnd(current, items.Count) is { } after)
+            {
+                playWhenReady = true;
+                GoTo(after);
+            }
+            else
+            {
+                engine.Pause();
+                loadedProductId = null;
+                ended = true;
+                playWhenReady = false;
+            }
+
+            InvalidateState();
+            return;
+        }
+
         troubles++;
         var queue = new MixedQueue([.. items.Select(item => StreamingService.Current.Owns(item.MediaId))]);
         if (queue.PastTrouble(current, troubles) is not { } next)

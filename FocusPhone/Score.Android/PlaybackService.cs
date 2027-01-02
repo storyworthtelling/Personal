@@ -39,7 +39,7 @@ namespace Score;
     Exported = true,
     ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
 [IntentFilter(["androidx.media3.session.MediaLibraryService"])]
-public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
+public partial class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
 {
     private const long RecordIntervalMs = 10_000;
 
@@ -88,6 +88,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
     private FilePlayer? mixedFiles;
     private Crossfader? mixedFader;
     private DefaultMediaSourceFactory? sources;
+    private IDataSourceFactory? readFactory;
 
     // The volume sound check set for the song playing, before the crossfade's own fade on top of it.
     private float loudnessVolume = 1f;
@@ -114,7 +115,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
         // needs no network, and everything else streams exactly as before. It is
         // read-only, so streaming a track can never quietly fill the download budget
         // with something nobody asked to keep.
-        var readFactory = Downloads.ReadFactory(this, resolvingFactory);
+        readFactory = Downloads.ReadFactory(this, resolvingFactory);
         // Hand audio focus to ExoPlayer so playback ducks/pauses for a call or nav prompt and resumes after,
         // and pauses when headphones unplug (Phase 8 — none of this was configured before).
         var audioAttributes = new AudioAttributes.Builder()
@@ -148,6 +149,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
         // Wave on the watch reaches the player through the listener (P14 C2), on this service's own thread.
         ScorePlayers.Attach(this, handler);
         CarLink.Attach(this);
+        Speakers.Attach(this);
         deviceAudio = new DeviceAudioWatch(this, equalizerStore, ApplyAudioEffects);
         deviceAudio.Start(handler);
         handler.PostDelayed(recorder, RecordIntervalMs);
@@ -187,7 +189,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
         mixedFiles.HoldFocus(true);
         mixedFader = new Crossfader(this, mixed, sources!, FadeSideOf, ApplyVolume, handler!);
         var engine = new MixedEngine(stream, mixedFiles, new QueueClock(this), OnMain, line => HeadLog.Info("MixedQueue", line)); // not copy: a log source
-        return new StreamSessionPlayer(Looper.MainLooper!, engine, mixedFiles);
+        return new StreamSessionPlayer(Looper.MainLooper!, engine, items => mixedFiles.Queue = items);
     }
 
     private void OnMain(Action act)
@@ -467,6 +469,13 @@ public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
         ScorePlayers.Detach(this);
         CarLink.Detach(this);
         RecordCurrentPosition();
+        if (stage is not null)
+        {
+            stage = null;
+            driveMediaSession!.Player = player!; // the speaker's own is let go with it
+        }
+
+        Speakers.Detach(this);
         if (handler is not null && recorder is not null)
         {
             handler.RemoveCallbacks(recorder);
@@ -490,7 +499,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
     // ---- Wave on the watch (P14 C2): what the wrist asks of the player, on this service's own thread ----
 
     // The session external surfaces are handed: the streaming one while it is active and built, else the Drive session's.
-    private IPlayer? ActivePlayer() => activeSessionId == StreamSessionId ? streamMediaSession?.Player ?? player : player;
+    private IPlayer? ActivePlayer() => stage?.Player ?? (activeSessionId == StreamSessionId ? streamMediaSession?.Player ?? player : player);
 
     PlayerState IWavePlayer.State()
     {
@@ -510,6 +519,12 @@ public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
     {
         if (act.Act == PlayerAct.Volume)
         {
+            if (stage is not null)
+            {
+                stage.Player.SetDeviceVolume((int)Math.Round(act.Level * SpeakerStage.VolumeSteps / 100.0), 0);
+                return true;
+            }
+
             // The phone's music volume, as the wave's height on the watch draws it (A72).
             if (audio is null || audio.GetStreamMaxVolume(Android.Media.Stream.Music) is not (> 0 and var max))
             {
@@ -553,7 +568,8 @@ public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
             return false;
         }
 
-        var streamed = start.Items.Any(item => StreamingService.Current.Owns(item.MediaId));
+        // A speaker takes whatever is started, and steps past what it can't play.
+        var streamed = stage is null && start.Items.Any(item => StreamingService.Current.Owns(item.MediaId));
         var (items, index, from) = (start.Items.ToList(), start.Index, start.From);
         if (streamed && streamMediaSession is null)
         {
@@ -568,7 +584,7 @@ public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
             streamed = false;
         }
 
-        IPlayer? chosen = streamed ? streamMediaSession?.Player : player;
+        IPlayer? chosen = stage is not null ? stage.Player : streamed ? streamMediaSession?.Player : player;
         if (chosen is null)
         {
             return false;
@@ -595,6 +611,11 @@ public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
         }
 
         (streamed ? player : streamMediaSession?.Player)?.Pause();
+        if (stage is not null)
+        {
+            player?.Pause();
+        }
+
         activeSessionId = streamed ? StreamSessionId : DriveSessionId;
         CarLink.Tell();
         return true;
@@ -649,6 +670,11 @@ public class PlaybackService : MediaLibraryService, IWavePlayer, ICarPlayer
 
     private int MusicVolume()
     {
+        if (stage is not null)
+        {
+            return stage.Volume * 100 / SpeakerStage.VolumeSteps;
+        }
+
         if (audio is null || audio.GetStreamMaxVolume(Android.Media.Stream.Music) is not (> 0 and var max))
         {
             return 0;

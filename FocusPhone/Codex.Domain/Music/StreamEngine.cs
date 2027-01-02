@@ -97,6 +97,13 @@ public interface IFileRun
     /// <summary>A call or pulled headphones stopped it, with nobody asking.</summary>
     event Action? TakenAway;
 
+    /// <summary>It was started again where it plays, with nobody asking here. Only a speaker elsewhere in the house can be.</summary>
+    event Action GivenBack
+    {
+        add { }
+        remove { }
+    }
+
     StreamEngineState State { get; }
 
     double PositionSeconds { get; }

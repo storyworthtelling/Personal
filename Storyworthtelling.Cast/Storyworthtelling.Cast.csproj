@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Plays sound on the household's speakers, displays and TVs over Google Cast, and serves them the songs. BCL only and no
+    Android, so the home server planned for big bet 4 can run the same code when it takes over from the phone.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Storyworthtelling.Cast</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Storyworthtelling.Cast.Tests" />
+  </ItemGroup>
+
+</Project>

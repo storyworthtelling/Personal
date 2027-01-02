@@ -113,6 +113,7 @@ internal sealed class ChartListening
             return;
         }
 
+        Speakers.ComeHome(play: false); // it is this phone that is heard
         playback.Controller?.Pause();
         try
         {

@@ -118,6 +118,11 @@ public class ScoreCrashGuardTests
             ["CommandSetMediaItem"] = ["HandleSetMediaItems"],
             ["CommandChangeMediaItems"] =
                 ["HandleSetMediaItems", "HandleAddMediaItems", "HandleMoveMediaItems", "HandleReplaceMediaItems", "HandleRemoveMediaItems"],
+            ["CommandSetSpeedAndPitch"] = ["HandleSetPlaybackParameters"],
+            ["CommandSetDeviceVolume"] = ["HandleSetDeviceVolume"],
+            ["CommandSetDeviceVolumeWithFlags"] = ["HandleSetDeviceVolume"],
+            ["CommandAdjustDeviceVolume"] = ["HandleIncreaseDeviceVolume", "HandleDecreaseDeviceVolume", "HandleSetDeviceMuted"],
+            ["CommandAdjustDeviceVolumeWithFlags"] = ["HandleIncreaseDeviceVolume", "HandleDecreaseDeviceVolume", "HandleSetDeviceMuted"],
         };
         var taken = System.Text.RegularExpressions.Regex.Matches(source, @"InterfaceConsts\.(Command\w+)").Select(match => match.Groups[1].Value).ToList();
 

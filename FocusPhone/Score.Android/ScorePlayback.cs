@@ -99,6 +99,12 @@ public sealed class ScorePlayback(Activity host)
     /// <summary>Whether what is currently active is a streamed song rather than Drive/podcast content.</summary>
     public bool IsStream => active is not null && active == streamController;
 
+    /// <summary>Whether the sound is on a speaker in the house, which the Drive session then stands for.</summary>
+    public bool OnSpeaker => Speakers.Current is not null;
+
+    /// <summary>Whether what plays can shuffle and repeat: only the phone's own player has either.</summary>
+    public bool Shuffles => !IsStream && !OnSpeaker;
+
     /// <summary>
     /// What the current item's playback settings are filed under — a podcast's feed
     /// id, null for music. It travels with the start rather than being looked up,
@@ -129,6 +135,7 @@ public sealed class ScorePlayback(Activity host)
     /// </summary>
     public void Connect()
     {
+        Speakers.Moved += Follow;
         var token = Token();
         var executor = AndroidX.Core.Content.ContextCompat.GetMainExecutor(host);
 
@@ -142,6 +149,25 @@ public sealed class ScorePlayback(Activity host)
         }), executor);
 
         ConnectStream();
+    }
+
+    // The queue went to a speaker or came back, and another session may have it now.
+    private void Follow(string sessionId)
+    {
+        if (sessionId != PlaybackService.StreamSessionId)
+        {
+            active = driveController;
+        }
+        else if (streamController is { IsConnected: true })
+        {
+            active = streamController;
+        }
+        else
+        {
+            pendingOnStream.Clear();
+            pendingOnStream.Add(() => active = streamController);
+            ConnectStream();
+        }
     }
 
     private SessionToken Token() =>
@@ -284,6 +310,7 @@ public sealed class ScorePlayback(Activity host)
     public void Release()
     {
         released = true;
+        Speakers.Moved -= Follow;
         pendingOnStream.Clear();
         driveController?.Release();
         streamController?.Release();
@@ -308,7 +335,7 @@ public sealed class ScorePlayback(Activity host)
             return;
         }
 
-        var startingStream = items.Any(item => StreamingService.Current.Owns(item.MediaId));
+        var startingStream = !OnSpeaker && items.Any(item => StreamingService.Current.Owns(item.MediaId));
 
         // Nothing can stream, so the files play without the songs between them, and the screen says why.
         if (startingStream && !StreamingService.Current.IsSignedIn(host) && StartFiles())
@@ -381,7 +408,7 @@ public sealed class ScorePlayback(Activity host)
     }
 
     /// <summary>Whether a song can join what is playing where it is: a streamed one needs the session that streams.</summary>
-    public bool Takes(IEnumerable<string> mediaIds) => IsStream || !mediaIds.Any(StreamingService.Current.Owns);
+    public bool Takes(IEnumerable<string> mediaIds) => OnSpeaker || IsStream || !mediaIds.Any(StreamingService.Current.Owns);
 
     // Tells PlaybackService which session external surfaces (lockscreen, Bluetooth, Android Auto)
     // should be handed by default — see AudioPlaybackCommands.ActionSetActiveSession's own remarks
