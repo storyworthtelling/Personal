@@ -28,6 +28,10 @@ public static class DriveQuery
     /// <summary>Direct children of a folder, not in the trash.</summary>
     public static string InFolder(string folderId) => $"{ParentIs(folderId)} and trashed=false";
 
+    /// <summary>Direct children of any of these folders, not in the trash: one listing for many folders.</summary>
+    public static string InFolders(IEnumerable<string> folderIds) =>
+        $"({string.Join(" or ", folderIds.Select(ParentIs))}) and trashed=false";
+
     /// <summary>The parent clause alone, for joining onto a query that already leaves the trash out.</summary>
     public static string ParentIs(string folderId) => $"{Literal(folderId)} in parents";
 
@@ -38,6 +42,13 @@ public static class DriveQuery
     /// <summary>Files carrying this app property, both quoted (Plate finds a scan it already uploaded by its mark).</summary>
     public static string AppPropertyIs(string key, string value) =>
         $"appProperties has {{ key={Literal(key)} and value={Literal(value)} }}";
+
+    /// <summary>Files carrying this property, which every app can see (an app property is its own app's alone).</summary>
+    public static string PropertyIs(string key, string value) =>
+        $"properties has {{ key={Literal(key)} and value={Literal(value)} }}";
+
+    /// <summary>Only what this account owns, leaving out what is shared with it.</summary>
+    public static string Mine => "'me' in owners";
 
     public static string And(params string[] clauses) => string.Join(" and ", clauses);
 }

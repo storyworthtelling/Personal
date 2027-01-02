@@ -25,6 +25,12 @@ public sealed class BlockStream(Stream inner, int blockSize = 256 * 1024, int ke
 
     public override int Read(byte[] buffer, int offset, int count)
     {
+        // An ask bigger than a block, such as a cover inside a file's tags, is one read of its own rather than several blocks.
+        if (count > blockSize && position < Length)
+        {
+            return Straight(buffer, offset, (int)Math.Min(count, Length - position));
+        }
+
         var total = 0;
         while (total < count && position < Length)
         {
@@ -40,6 +46,23 @@ public sealed class BlockStream(Stream inner, int blockSize = 256 * 1024, int ke
             position += take;
         }
         return total;
+    }
+
+    private int Straight(byte[] buffer, int offset, int count)
+    {
+        try
+        {
+            inner.Seek(position, SeekOrigin.Begin);
+            inner.ReadExactly(buffer, offset, count);
+        }
+        catch (Exception e)
+        {
+            Failure = e;
+            throw;
+        }
+
+        position += count;
+        return count;
     }
 
     private byte[] Block(long index)

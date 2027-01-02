@@ -95,24 +95,19 @@ internal static class MonthPictures
         return vault.Status == SecretsVaultStatus.Loaded ? vault.Vault.Gemini.ApiKey : null;
     }
 
-    /// <summary>Each month's picture in a plain "Foreword calendar pictures" folder in My Drive, marked with its month.</summary>
+    /// <summary>Each month's picture in a plain "Foreword calendar pictures" folder in My Drive, marked with its month and so found
+    /// wherever the owner keeps it.</summary>
     private sealed class DriveBackup(IServiceProvider services) : IMonthPictureBackup
     {
-        private const string FolderName = "Foreword calendar pictures";
+        private static readonly DriveFolder Home = new("Foreword calendar pictures", "foreword.calendar-pictures", NameIsOurs: true); // not copy: a Drive folder and its mark
         private const string MonthMark = "forewordMonth"; // not copy: a Drive app property
         private const string PngType = "image/png"; // not copy: a MIME type
 
         public async Task<byte[]?> Find(string month, CancellationToken cancellationToken)
         {
             var drive = await ServiceAsync();
-            var folder = await FolderAsync(drive, create: false, cancellationToken);
-            if (folder is null)
-            {
-                return null;
-            }
-
             var found = await DrivePaging.ListFilesAsync(
-                drive, DriveQuery.And(DriveQuery.InFolder(folder), DriveQuery.AppPropertyIs(MonthMark, month)), "id", 1, cancellationToken);
+                drive, DriveQuery.And(DriveQuery.AppPropertyIs(MonthMark, month), "trashed=false"), "id", 1, cancellationToken);
             if (found.Count == 0)
             {
                 return null;
@@ -126,10 +121,10 @@ internal static class MonthPictures
         public async Task Keep(string month, byte[] picture, CancellationToken cancellationToken)
         {
             var drive = await ServiceAsync();
-            var folder = await FolderAsync(drive, create: true, cancellationToken);
+            var folder = await DriveFolders.EnsureAsync(drive, Home, cancellationToken);
             using var content = new MemoryStream(picture);
             var upload = drive.Files.Create(
-                new DriveFile { Name = month + ".png", Parents = [folder!], AppProperties = new Dictionary<string, string> { [MonthMark] = month } },
+                new DriveFile { Name = month + ".png", Parents = [folder], AppProperties = new Dictionary<string, string> { [MonthMark] = month } },
                 content,
                 PngType);
             upload.Fields = "id";
@@ -143,23 +138,5 @@ internal static class MonthPictures
         private async Task<DriveService> ServiceAsync() =>
             Storyworthtelling.Google.Android.GoogleDrive.Service(
                 await services.GetRequiredService<Foreword.Infrastructure.Google.IGoogleAccessTokenProvider>().GetAccessToken(), "Foreword");
-
-        private static async Task<string?> FolderAsync(DriveService drive, bool create, CancellationToken cancellationToken)
-        {
-            var found = await DrivePaging.ListFilesAsync(
-                drive,
-                DriveQuery.And(DriveQuery.InFolder("root"), DriveQuery.FoldersOnly, DriveQuery.NameIs(FolderName)),
-                "id",
-                1,
-                cancellationToken);
-            if (found.Count > 0 || !create)
-            {
-                return found.Count > 0 ? found[0].Id : null;
-            }
-
-            var make = drive.Files.Create(new DriveFile { Name = FolderName, MimeType = DriveQuery.FolderMimeType, Parents = ["root"] });
-            make.Fields = "id";
-            return (await make.ExecuteAsync(cancellationToken)).Id;
-        }
     }
 }

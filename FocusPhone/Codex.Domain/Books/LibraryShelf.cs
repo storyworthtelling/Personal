@@ -16,6 +16,16 @@ public sealed record LibraryRow(int Depth, string Text, bool JustIn);
 public static class LibraryShelf
 {
     public const string Folder = "Library";
+
+    // What the folder and each book in it are known by, wherever the owner moves them. Properties every app can read, since
+    // Foreword looks for the books too. Frozen.
+    // not copy: Drive properties
+    public const string FolderMark = "plate.library";
+    public const string BookKey = "swtLibrary";
+    public const string BookMark = "book";
+    public const string GenreKey = "swtGenre";
+    public const string ShelfKey = "swtShelf";
+
     public const string Unsorted = "Unsorted";
 
     /// <summary>The folders from the top of My Drive down.</summary>

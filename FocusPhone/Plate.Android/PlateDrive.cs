@@ -22,8 +22,8 @@ internal sealed record DrivePdf(string Id, string Name, DateTimeOffset Changed, 
 /// </summary>
 public sealed class PlateDrive(VoiceGoogleAccount account)
 {
-    /// <summary>The folder at the top of My Drive every scan goes into.</summary>
-    public const string FolderName = "Scans";
+    /// <summary>The folder every scan goes into, wherever in Drive the owner keeps it.</summary>
+    private static readonly DriveFolder Home = new("Scans", "plate.scans", NameIsOurs: false); // not copy: a Drive folder and its mark
 
     // not copy: an app property key on the Drive file
     private const string ScanKey = "plateScan";
@@ -44,7 +44,7 @@ public sealed class PlateDrive(VoiceGoogleAccount account)
             return;
         }
 
-        var folderId = await FolderAsync(service, cancellationToken);
+        var folderId = await DriveFolders.EnsureAsync(service, Home, cancellationToken);
         var file = new DriveFile
         {
             Name = fileName,
@@ -84,26 +84,4 @@ public sealed class PlateDrive(VoiceGoogleAccount account)
     /// <summary>Brings a file down, going on with whatever part of it is here. What is at <paramref name="to"/> is only ever the whole of it.</summary>
     public Task DownloadAsync(string id, string to, Action<TransferState> told, CancellationToken cancellationToken) =>
         Transfer().DownloadAsync(id, to, told, cancellationToken);
-
-    private static async Task<string> FolderAsync(Google.Apis.Drive.v3.DriveService service, CancellationToken cancellationToken)
-    {
-        var list = service.Files.List();
-        list.Q = DriveQuery.And(DriveQuery.InFolder("root"), DriveQuery.FoldersOnly, DriveQuery.NameIs(FolderName));
-        list.Fields = "files(id)";
-        list.PageSize = 1;
-        var existing = await list.ExecuteAsync(cancellationToken);
-        if (existing.Files is { Count: > 0 })
-        {
-            return existing.Files[0].Id;
-        }
-
-        var create = service.Files.Create(new DriveFile
-        {
-            Name = FolderName,
-            MimeType = DriveQuery.FolderMimeType,
-            Parents = ["root"],
-        });
-        create.Fields = "id";
-        return (await create.ExecuteAsync(cancellationToken)).Id;
-    }
 }

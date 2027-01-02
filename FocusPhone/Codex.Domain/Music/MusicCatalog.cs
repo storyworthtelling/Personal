@@ -12,6 +12,12 @@ public class MusicCatalog
 
     private readonly List<Track> tracks;
 
+    // A catalog never changes, and a page asks for these several times each time it is drawn.
+    private IReadOnlyList<Track>? songs;
+    private IReadOnlyList<Album>? albums;
+    private IReadOnlyList<Artist>? artists;
+    private IReadOnlyList<string>? genres;
+    private Dictionary<string, Track>? byId;
     private Dictionary<string, string>? artById;
 
     public MusicCatalog(IEnumerable<Track> tracks) => this.tracks = [.. tracks];
@@ -35,10 +41,14 @@ public class MusicCatalog
         return artById.GetValueOrDefault(id);
     }
 
-    public IReadOnlyList<Track> Songs() =>
+    /// <summary>The song with this id, or null.</summary>
+    public Track? Song(string id) =>
+        (byId ??= tracks.DistinctBy(track => track.Id).ToDictionary(track => track.Id, StringComparer.Ordinal)).GetValueOrDefault(id);
+
+    public IReadOnlyList<Track> Songs() => songs ??=
         [.. tracks.OrderBy(track => track.DisplayTitle, Name)];
 
-    public IReadOnlyList<Album> Albums() =>
+    public IReadOnlyList<Album> Albums() => albums ??=
         [.. tracks
             .GroupBy(track => (Artist: track.DisplayAlbumArtist, Album: track.DisplayAlbum))
             .Select(group => new Album(
@@ -49,13 +59,13 @@ public class MusicCatalog
             .OrderBy(album => album.AlbumArtist, Name)
             .ThenBy(album => album.Name, Name)];
 
-    public IReadOnlyList<Artist> Artists() =>
+    public IReadOnlyList<Artist> Artists() => artists ??=
         [.. tracks
             .GroupBy(track => track.DisplayArtist)
             .Select(group => new Artist(group.Key, InAlbumOrder(group)))
             .OrderBy(artist => artist.Name, Name)];
 
-    public IReadOnlyList<string> Genres() =>
+    public IReadOnlyList<string> Genres() => genres ??=
         [.. tracks.Select(track => track.DisplayGenre).Distinct(Name).OrderBy(genre => genre, Name)];
 
     // ---- Scoped selections (feed the shuffle planner) ----

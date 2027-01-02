@@ -73,7 +73,7 @@ public sealed class PodcastArtworkCache(Context context)
         return System.IO.File.Exists(path) ? path : null;
     }
 
-    // Mirrors MusicTagReader.SafeName and StreamArtworkCache.SafeName exactly — same
+    // Mirrors StreamArtworkCache.SafeName exactly — same
     // cache directory, so the same filename rule or two of them collide.
     private static string SafeName(string feedId) =>
         string.Concat(feedId.Select(character => char.IsLetterOrDigit(character) ? character : '_'));
