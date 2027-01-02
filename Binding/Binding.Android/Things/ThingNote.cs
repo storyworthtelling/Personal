@@ -20,11 +20,11 @@ public static class ThingNote
         var (side, foot) = (PaperTheme.Dp(context, DesignTokens.Space.X3), PaperTheme.Dp(context, DesignTokens.Space.X2));
         note.SetPadding(side, foot, side, foot);
         note.SetMinimumHeight(PaperTheme.Dp(context, DesignTokens.Shape.ListRowMinHeightDp));
-        note.Background = PaperUi.Fill(context, Paper(kind), DesignTokens.ThingNotes.RadiusDp);
-        note.Elevation = PaperTheme.Dp(context, DesignTokens.ThingNotes.LiftDp);
+        note.Background = PaperUi.Fill(context, Paper(kind), DesignTokens.ThingNotes.NoteRadiusDp);
+        note.Elevation = PaperTheme.Dp(context, DesignTokens.ThingNotes.NoteLiftDp);
         note.Rotation = place % 2 == 0 ? -DesignTokens.ThingNotes.TiltDegrees : DesignTokens.ThingNotes.TiltDegrees;
 
-        var size = PaperTheme.Dp(context, DesignTokens.ThingNotes.DrawingDp);
+        var size = PaperTheme.Dp(context, DesignTokens.ThingNotes.NoteDrawingDp);
         var drawing = new ImageView(context) { ImportantForAccessibility = ImportantForAccessibility.No };
         drawing.SetImageResource(Drawing(kind));
         note.AddView(drawing, new LinearLayout.LayoutParams(size, size) { MarginEnd = side });

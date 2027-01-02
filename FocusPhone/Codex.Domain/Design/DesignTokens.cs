@@ -338,9 +338,9 @@ public static class DesignTokens
         public const string Door = "#E1D5F1";
         public const string Plain = "#FFFEF8";
 
-        public const int RadiusDp = 2;
-        public const int DrawingDp = 48;
-        public const int LiftDp = 3;
+        public const int NoteRadiusDp = 2;
+        public const int NoteDrawingDp = 48;
+        public const int NoteLiftDp = 3;
 
         /// <summary>A note is stuck on by hand, so it is never quite square; neighbors lean opposite ways.</summary>
         public const float TiltDegrees = 0.35f;

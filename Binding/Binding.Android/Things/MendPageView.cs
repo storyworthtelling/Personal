@@ -190,8 +190,8 @@ public sealed class MendPageView(MainActivity host, FrameLayout overlay, Action 
         row.SetPadding(pad, pad, pad, pad);
         if (step.State == StepState.Now)
         {
-            row.Background = PaperUi.Fill(Host, PaperTheme.PaperBright, DesignTokens.ThingNotes.RadiusDp);
-            row.Elevation = PaperTheme.Dp(Host, DesignTokens.ThingNotes.LiftDp);
+            row.Background = PaperUi.Fill(Host, PaperTheme.PaperBright, DesignTokens.ThingNotes.NoteRadiusDp);
+            row.Elevation = PaperTheme.Dp(Host, DesignTokens.ThingNotes.NoteLiftDp);
         }
 
         var size = PaperTheme.Dp(Host, DesignTokens.Space.X6);
