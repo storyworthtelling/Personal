@@ -4,7 +4,7 @@ using Storyworthtelling.Cast;
 namespace Codex.Infrastructure.Casting;
 
 /// <summary>
-/// The owner's songs and episodes played on a speaker, where <see cref="MixedEngine"/> has the phone's own player. The
+/// Songs and episodes played on a speaker, where <see cref="MixedEngine"/> has the phone's own player. The
 /// speaker holds the next stretch of the queue and goes on by itself, so the songs run together and it can be told "next" or
 /// "pause" out loud. Main thread only.
 ///
@@ -307,7 +307,12 @@ public sealed class SpeakerFiles : IFileRun
         }
     }
 
-    private static string Word(Exception e) => e is CastRefusedException no ? no.Word : e.GetType().Name;
+    private static string Word(Exception e) => e switch
+    {
+        CastRefusedException no => no.Word,
+        HttpRequestException { StatusCode: { } code } => $"HTTP {(int)code}",
+        _ => e.GetType().Name,
+    };
 
     private void Heard()
     {
