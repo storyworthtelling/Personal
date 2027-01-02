@@ -6,11 +6,23 @@ namespace Storyworthtelling.Remarkable;
 /// </summary>
 public static class RemarkableLimits
 {
-    /// <summary>reMarkable's documented upper bound for one document.</summary>
-    public const long MaxBytes = 100_000_000;
+    /// <summary>The most any app sends (owner's request, Jan 2027; it was the documented figure below).</summary>
+    public const long MaxBytes = 300_000_000;
+
+    /// <summary>
+    /// What reMarkable documents for its web app and USB. Its own phone and desktop apps take more, and nothing says what the
+    /// route used here does, so a larger file is tried and the cloud's own refusal is final.
+    /// </summary>
+    public const long DocumentedBytes = 100_000_000;
 
     /// <summary>The client timeout for every head: a large document over a phone's radio outlasts the 100-second default.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromMinutes(5);
+
+    /// <summary>The client timeout for one file: the whole of it is one request.</summary>
+    public static TimeSpan TimeoutFor(long bytes) => bytes > DocumentedBytes ? TimeSpan.FromMinutes(30) : Timeout;
+
+    /// <summary>Whether to send a file again after this many failures. Each try of a very large one costs all of it in data.</summary>
+    public static bool WorthAnotherTry(long bytes, int failures) => bytes <= DocumentedBytes || failures < 2;
 
     /// <summary>The refusal for a file of this size, or null when the tablet takes it. Call it before reading the file.</summary>
     public static RemarkableRefusedException? TooLarge(long bytes) =>
@@ -22,6 +34,9 @@ public enum RemarkableRefusal
 {
     TooLarge,
     OutOfMemory,
+
+    /// <summary>The cloud itself said the file is too large (HTTP 413).</summary>
+    CloudTooLarge,
 }
 
 /// <summary>
@@ -42,6 +57,7 @@ public sealed class RemarkableRefusedException(RemarkableRefusal reason, long by
     {
         RemarkableRefusal.TooLarge =>
             $"the PDF is {bytes / 1_000_000.0:0} MB, over the tablet’s {RemarkableLimits.MaxBytes / 1_000_000.0:0} MB limit",
+        RemarkableRefusal.CloudTooLarge => $"the reMarkable’s cloud won’t take a PDF this large ({bytes / 1_000_000.0:0} MB)",
         _ => $"the phone ran out of memory sending it ({bytes / 1_000_000.0:0} MB)",
     };
 }

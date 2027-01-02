@@ -1,7 +1,9 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using Android.Graphics;
 using Codex.Domain.Books;
 using Codex.Domain.Diagnostics;
+using Codex.Infrastructure.Plate;
 using Codex.Ui;
 using Codex.Ui.Voice;
 using Storyworthtelling.Diagnostics;
@@ -26,9 +28,22 @@ internal static class BookReading
     private const int MostFailures = 3;
 
     private static readonly SemaphoreSlim One = new(1, 1);
+    private static readonly ConcurrentDictionary<string, byte> Queued = new();
+    private static readonly ConcurrentDictionary<string, TransferState> Arriving = new();
 
     /// <summary>Told off the UI thread.</summary>
     public static Action<PageTold>? Told { get; set; }
+
+    /// <summary>Told off the UI thread that more of a book's scan is here, or that its connection dropped.</summary>
+    public static Action<string>? Arrived { get; set; }
+
+    /// <summary>How the scan is coming on, in words, and how much of it is done.</summary>
+    public static (string Words, double? Share) Progress(string book, DriveScan scan)
+    {
+        var coming = Arriving.TryGetValue(book, out var state) ? ((long Done, long Total, bool Waiting)?)(state.Done, state.Total, state.Waiting) : null;
+        return (BookWords.Reading(scan, coming), scan.Pages is { } all ? scan.Done / (double)all
+            : coming is { Total: > 0 } here ? here.Done / (double)here.Total : null);
+    }
 
     /// <summary>Whether any page of this book still waits to be read.</summary>
     public static bool IsWaiting(string book) => BookStore.Waiting(book).Count > 0 || BookStore.Shared.Find(book)?.Scan is { Finished: false };
@@ -36,7 +51,14 @@ internal static class BookReading
     /// <summary>Reads whatever waits for this book, in order.</summary>
     public static async Task RunAsync(string book, VoiceGoogleAccount account)
     {
+        // One more run after the one that is going is enough: it reads whatever is waiting by then.
+        if (!IsWaiting(book) || !Queued.TryAdd(book, 0))
+        {
+            return;
+        }
+        using var awake = TransferService.Hold();
         await One.WaitAsync();
+        Queued.TryRemove(book, out _);
         try
         {
             await Task.Run(() => ReadScanned(book));
@@ -78,7 +100,29 @@ internal static class BookReading
         var file = BookStore.Pdf(book);
         if (!File.Exists(file))
         {
-            await new PlateDrive(account).DownloadAsync(scan.File, file, CancellationToken.None);
+            using var stop = new CancellationTokenSource();
+            try
+            {
+                await new PlateDrive(account).DownloadAsync(scan.File, file, state =>
+                {
+                    Arriving[book] = state;
+                    // A book deleted meanwhile isn't worth the rest of its scan.
+                    if (BookStore.Shared.Find(book) is null)
+                    {
+                        stop.Cancel();
+                    }
+                    Arrived?.Invoke(book);
+                }, stop.Token);
+            }
+            catch (System.OperationCanceledException) when (stop.IsCancellationRequested)
+            {
+                HeadLog.Info("Plate", "BOOK scan from Drive: stopped, the book was deleted");
+                return;
+            }
+            finally
+            {
+                Arriving.TryRemove(book, out _);
+            }
         }
         await Task.Run(() =>
         {

@@ -549,6 +549,13 @@ public sealed class ScanArea(PlateActivity host) : PlateArea(host)
     // that sent a scan succeeds once the place the owner picked took it.
     private async void SendOwed(KeyAction? delivering = null, ScanDestination? sent = null)
     {
+        ScanCourier.Sending = state => Host.RunOnUiThread(() =>
+        {
+            if (!Host.IsDestroyed)
+            {
+                ShowStatus(ScanSendWords.Sending(state.Done, state.Total, state.Waiting));
+            }
+        });
         var landed = await Task.Run(() => ScanCourier.RunAsync(shell.Account, shell.Remarkable));
         var picked = sent is ScanDestination.Remarkable ? ScanLeg.Remarkable : ScanLeg.Drive;
         var quiet = sent is null or ScanDestination.Post;

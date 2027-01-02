@@ -1,6 +1,7 @@
 using Android.Content;
 using Codex.Domain.Music;
 using Codex.Infrastructure.Music;
+using Storyworthtelling.Cast;
 
 namespace Score;
 
@@ -99,6 +100,14 @@ public abstract class StreamingService
 
     /// <summary>Whether a player can be built at all in this process; one that can't fails the same way every time.</summary>
     public virtual bool CanPlay => true;
+
+    /// <summary>
+    /// Plays its songs on a speaker through the service's own player there. By default it can't, and they are stepped past.
+    /// </summary>
+    /// <param name="patience">How long the speaker may take to its first sound.</param>
+    /// <param name="later">Runs an act on the main thread after a wait, which may be none, and never at once.</param>
+    public virtual IStreamEngine OnSpeaker(CastSession session, TimeSpan patience, Action<TimeSpan, Action> later, Action<string> log) =>
+        new NoStreamEngine("SPEAKER", patience); // not copy: a log word
 
     public bool Owns(string? trackId) => trackId?.StartsWith(IdPrefix, StringComparison.Ordinal) == true;
 

@@ -11,11 +11,21 @@ namespace Storyworthtelling.Google.Android;
 /// <c>DriveService</c>, and each used to bring a handler of its own. They now share one, behind a wrapper that a
 /// disposed service cannot dispose, so connections are reused across operations.</para>
 /// </summary>
-public sealed class GoogleHttpClientFactory : HttpClientFactory
+/// <param name="largeFiles">
+/// For a file that takes minutes. Android's own wait for the next byte is 24 hours, and HttpClient's timeout ends once the
+/// reply has begun, so a download whose connection died waited a day and said nothing.
+/// </param>
+public sealed class GoogleHttpClientFactory(bool largeFiles = false) : HttpClientFactory
 {
     private static readonly Xamarin.Android.Net.AndroidMessageHandler Transport = new();
 
-    protected override HttpMessageHandler CreateHandler(CreateHttpClientArgs args) => new KeptOpen(Transport);
+    private static readonly Xamarin.Android.Net.AndroidMessageHandler LargeFiles = new()
+    {
+        ConnectTimeout = TimeSpan.FromSeconds(30),
+        ReadTimeout = TimeSpan.FromSeconds(60),
+    };
+
+    protected override HttpMessageHandler CreateHandler(CreateHttpClientArgs args) => new KeptOpen(largeFiles ? LargeFiles : Transport);
 
     /// <summary>Passes every request to the shared transport and leaves it open when the service is disposed.</summary>
     private sealed class KeptOpen(HttpMessageHandler transport) : DelegatingHandler(transport)

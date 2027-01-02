@@ -1,3 +1,5 @@
+using Codex.Infrastructure.Plate;
+using Codex.Ui;
 using Codex.Ui.Voice;
 using Storyworthtelling.Google.Android;
 using Storyworthtelling.Voice;
@@ -26,9 +28,10 @@ public sealed class PlateDrive(VoiceGoogleAccount account)
     // not copy: an app property key on the Drive file
     private const string ScanKey = "plateScan";
 
+    /// <param name="pdf">Has to seek: an upload goes on from wherever Drive has got to.</param>
     /// <summary>Uploads the scan unless a copy carrying its id is already there. Throws on any failure.</summary>
     public async Task UploadAsync(
-        string scanId, string fileName, Stream pdf, string? searchText, CancellationToken cancellationToken)
+        string scanId, string fileName, Stream pdf, string? searchText, UploadSession session, Action<TransferState> told, CancellationToken cancellationToken)
     {
         using var service = GoogleDrive.Service(await account.GetAccessToken(), "Plate");
 
@@ -53,14 +56,12 @@ public sealed class PlateDrive(VoiceGoogleAccount account)
             file.ContentHints = new DriveFile.ContentHintsData { IndexableText = searchText };
         }
 
-        var upload = service.Files.Create(file, pdf, "application/pdf");
-        upload.Fields = "id";
-        var result = await upload.UploadAsync(cancellationToken);
-        if (result.Exception is not null)
-        {
-            throw result.Exception;
-        }
+        await Transfer().UploadAsync(service.Serializer.Serialize(file), pdf, session, told, cancellationToken);
     }
+
+    // The client is the service's own, so a token Drive turns away is forgotten and the next try takes a fresh one.
+    private DriveTransfer Transfer() => new(
+        async _ => GoogleDrive.Service(await account.GetAccessToken(), "Plate", largeFiles: true).HttpClient, HeadLog.Trail("Plate"));
 
     private const string Pdf = "application/pdf";
 
@@ -80,25 +81,9 @@ public sealed class PlateDrive(VoiceGoogleAccount account)
             .Select(file => new DrivePdf(file.Id, file.Name, file.ModifiedTimeDateTimeOffset ?? default, file.Size ?? 0))];
     }
 
-    /// <summary>Brings a file down. What is there is only ever the whole of it.</summary>
-    public async Task DownloadAsync(string id, string to, CancellationToken cancellationToken)
-    {
-        using var service = GoogleDrive.Service(await account.GetAccessToken(), "Plate");
-        var part = to + ".part"; // not copy: a file ending
-        await using (var into = File.Create(part))
-        {
-            var result = await service.Files.Get(id).DownloadAsync(into, cancellationToken);
-            if (result.Exception is not null)
-            {
-                throw result.Exception;
-            }
-            if (result.Status != Google.Apis.Download.DownloadStatus.Completed)
-            {
-                throw new IOException("Drive stopped sending the scan.");
-            }
-        }
-        File.Move(part, to, overwrite: true);
-    }
+    /// <summary>Brings a file down, going on with whatever part of it is here. What is at <paramref name="to"/> is only ever the whole of it.</summary>
+    public Task DownloadAsync(string id, string to, Action<TransferState> told, CancellationToken cancellationToken) =>
+        Transfer().DownloadAsync(id, to, told, cancellationToken);
 
     private static async Task<string> FolderAsync(Google.Apis.Drive.v3.DriveService service, CancellationToken cancellationToken)
     {

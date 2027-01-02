@@ -76,10 +76,10 @@ public class MorningRunTests
         var outcome = await Run().Deliver(Today,
         [
             new(MorningDocument.Brief, () => throw new Storyworthtelling.Remarkable.RemarkableRefusedException(
-                Storyworthtelling.Remarkable.RemarkableRefusal.TooLarge, 173_000_000)),
+                Storyworthtelling.Remarkable.RemarkableRefusal.TooLarge, 373_000_000)),
         ]);
 
-        Assert.Contains("over the tablet’s 100 MB limit", outcome.Summary(), StringComparison.Ordinal);
+        Assert.Contains("over the tablet’s 300 MB limit", outcome.Summary(), StringComparison.Ordinal);
     }
 
     [Fact]

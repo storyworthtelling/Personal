@@ -48,11 +48,18 @@ public interface ICastPlayer
 /// One speaker, or a group, playing what Score hands it through Google's own player, which every cast device carries. The
 /// speaker plays and keeps the time; this asks and is told. Its events come on any thread.
 /// </summary>
-public sealed class CastSession : ICastPlayer, IAsyncDisposable
+public sealed class CastSession : ICastPlayer, IYouTubeSpeaker, IAsyncDisposable
 {
     /// <summary>Google's Default Media Receiver, open to any app without registering.</summary>
     public const string PlayerApp = "CC1AD845";
 
+    /// <summary>YouTube Music's player, which a speaker with no screen has too.</summary>
+    public const string YouTubeMusicApp = "2DB7CC49";
+
+    /// <summary>YouTube's, which needs a screen.</summary>
+    public const string YouTubeApp = "233637DE";
+
+    private const string YouTubeWords = "urn:x-cast:com.google.youtube.mdx";
     private const string ReceiverWords = "urn:x-cast:com.google.cast.receiver";
     private const string MediaWords = "urn:x-cast:com.google.cast.media";
     private const string GroupWords = "urn:x-cast:com.google.cast.multizone";
@@ -69,6 +76,7 @@ public sealed class CastSession : ICastPlayer, IAsyncDisposable
     private double wantedRate = 1;
     private string? rateSetFor;
     private string? launching;
+    private string? screen;
     private int loads;
     private int ended;
 
@@ -87,6 +95,8 @@ public sealed class CastSession : ICastPlayer, IAsyncDisposable
     public double Volume { get; private set; }
 
     public bool Muted { get; private set; }
+
+    public bool ShowsYouTube => app is { Id: YouTubeMusicApp or YouTubeApp };
 
     /// <summary>This device's address as the speaker sees it.</summary>
     public IPAddress? Here => line.Here;
@@ -143,6 +153,49 @@ public sealed class CastSession : ICastPlayer, IAsyncDisposable
                 ["startIndex"] = 0,
                 ["repeatMode"] = "REPEAT_OFF",
             }, cancellation);
+        }
+        finally
+        {
+            turn.Release();
+        }
+    }
+
+    public async Task<YouTubeScreen?> OpenYouTubeAsync(CancellationToken cancellation)
+    {
+        var mine = Interlocked.Increment(ref loads);
+        await turn.WaitAsync(cancellation);
+        try
+        {
+            if (mine != Volatile.Read(ref loads))
+            {
+                return null;
+            }
+
+            if (!ShowsYouTube)
+            {
+                try
+                {
+                    await LaunchAsync(YouTubeMusicApp, cancellation);
+                }
+                catch (CastRefusedException)
+                {
+                    await LaunchAsync(YouTubeApp, cancellation);
+                }
+            }
+
+            // It has a screen id once it has reached YouTube, and may not answer before.
+            for (var waited = 0; screen is null && waited < 100; waited++)
+            {
+                if (waited % 20 == 0 && app is { } player)
+                {
+                    line.Say(player.Transport, YouTubeWords, new JsonObject { ["type"] = "getMdxSessionStatus" });
+                    line.Tell(player.Transport, MediaWords, new JsonObject { ["type"] = "GET_STATUS" });
+                }
+
+                await Task.Delay(100, cancellation);
+            }
+
+            return screen is { } id ? new(id, app is { Id: YouTubeMusicApp }) : throw new CastRefusedException("NO_SCREEN");
         }
         finally
         {
@@ -352,6 +405,7 @@ public sealed class CastSession : ICastPlayer, IAsyncDisposable
     {
         Status = CastStatus.Nothing;
         launching = id;
+        screen = null;
         try
         {
             await line.AskAsync(CastConnection.Platform, ReceiverWords, new JsonObject { ["type"] = "LAUNCH", ["appId"] = id }, cancellation);
@@ -376,6 +430,10 @@ public sealed class CastSession : ICastPlayer, IAsyncDisposable
         {
             HearVolume(status["volume"] as JsonObject);
             HearApps(status["applications"] as JsonArray);
+        }
+        else if (about == YouTubeWords && type == "mdxSessionStatus" && from == app?.Transport)
+        {
+            screen = CastStatus.Word((words["data"] as JsonObject)?["screenId"]) ?? screen;
         }
         else if (about == MediaWords && type == "MEDIA_STATUS" && from == app?.Transport
             && CastStatus.Read(words, Status, clock.GetUtcNow()) is { } said)
@@ -430,7 +488,7 @@ public sealed class CastSession : ICastPlayer, IAsyncDisposable
     // Each song starts at the usual speed, so a podcast's own is asked for again with every episode.
     private void KeepRate()
     {
-        if (Status is { State: CastState.Playing, Address: { } playing } && playing != rateSetFor && Math.Abs(Status.Rate - wantedRate) > 0.01)
+        if (app is { Id: PlayerApp } && Status is { State: CastState.Playing, Address: { } playing } && playing != rateSetFor && Math.Abs(Status.Rate - wantedRate) > 0.01)
         {
             rateSetFor = playing;
             Tell("SET_PLAYBACK_RATE", ("playbackRate", wantedRate));
