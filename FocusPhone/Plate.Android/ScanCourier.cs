@@ -2,9 +2,11 @@ using Codex.Tablet;
 using Android.App;
 using Codex.Domain.Diagnostics;
 using Codex.Domain.Plate;
+using Codex.Infrastructure.Plate;
 using Codex.Ui;
 using Codex.Ui.Voice;
 using Storyworthtelling.Remarkable;
+using Storyworthtelling.Time;
 using Storyworthtelling.Voice.Health;
 
 namespace Plate;
@@ -27,6 +29,12 @@ public static class ScanCourier
     private static string Folder => Application.Context.FilesDir!.AbsolutePath;
 
     private static string BookPath => Path.Combine(Folder, "scan-errands.json");
+
+    /// <summary>Told off the UI thread how far a scan has come on its way to Drive.</summary>
+    public static Action<TransferState>? Sending { get; set; }
+
+    // Where Drive is taking each scan, so an upload Android cut short goes on.
+    private static string SessionPath(string id) => Path.Combine(Folder, "scan-upload", id + ".txt");
 
     private static string TextPath(string id) => Path.Combine(Folder, "scan-text", id + ".txt");
 
@@ -116,6 +124,7 @@ public static class ScanCourier
 
         try
         {
+            using var awake = Load().Due(DateTime.Now).Count > 0 ? TransferService.Hold() : null;
             var landed = new List<ScanLeg>();
             int notYet = 0, letGo = 0;
             foreach (var owed in Load().Due(DateTime.Now))
@@ -141,6 +150,7 @@ public static class ScanCourier
                 if (!book.Waiting.Any(o => o.Id == owed.Id && o.Leg == ScanLeg.Drive))
                 {
                     File.Delete(TextPath(owed.Id));
+                    new UploadSession(SessionPath(owed.Id)).Forget();
                 }
             }
 
@@ -187,8 +197,7 @@ public static class ScanCourier
 
         try
         {
-            using var pdf = Application.Context.ContentResolver!.OpenInputStream(document)
-                ?? throw new FileNotFoundException("The scan could not be opened.");
+            using var pdf = Open(document);
             if (owed.Leg == ScanLeg.Remarkable)
             {
                 await remarkable.DeliverToRoot(ScanDelivery.TabletTitle(owed.Title), pdf, length);
@@ -196,7 +205,8 @@ public static class ScanCourier
             else
             {
                 var text = File.Exists(TextPath(owed.Id)) ? await File.ReadAllTextAsync(TextPath(owed.Id)) : null;
-                await new PlateDrive(account).UploadAsync(owed.Id, owed.Title, pdf, text, CancellationToken.None);
+                await new PlateDrive(account).UploadAsync(owed.Id, owed.Title, pdf, text, new UploadSession(SessionPath(owed.Id)),
+                    state => Sending?.Invoke(state), CancellationToken.None);
             }
             return (null, null);
         }
@@ -207,12 +217,25 @@ public static class ScanCourier
                 FileNotFoundException or Java.IO.FileNotFoundException => ScanSendProblem.Gone,
                 _ when NetworkFailure.IsOffline(e) => ScanSendProblem.NoNetwork,
                 RemarkableRefusedException => ScanSendProblem.TabletRefused,
+                DriveRefusedException { IsFull: true } => ScanSendProblem.DriveFull,
                 Storyworthtelling.Google.GoogleSignInRequiredException => ScanSendProblem.NotSignedIn,
                 _ => ScanSendProblem.Failed,
             };
-            HeadLog.Warn("Plate", $"A scan didn’t reach {owed.Leg} ({problem})", e);
+            HeadLog.Warn("Plate", $"A scan of {length / 1024} KB didn’t reach {owed.Leg} ({problem}), try {owed.Failures + 1}", e);
+            if (owed.Leg == ScanLeg.Remarkable && problem == ScanSendProblem.Failed && !RemarkableLimits.WorthAnotherTry(length, owed.Failures + 1))
+            {
+                return (ScanSendProblem.TabletRefused, $"{Quantities.Size(length)} didn’t go through in two tries");
+            }
             return (problem, (e as RemarkableRefusedException)?.Sentence);
         }
+    }
+
+    // By its descriptor, because an upload that goes on has to seek and a resolver's own stream may not.
+    private static Stream Open(Android.Net.Uri document)
+    {
+        var file = Application.Context.ContentResolver!.OpenFileDescriptor(document, "r")
+            ?? throw new FileNotFoundException("The scan could not be opened.");
+        return new FileStream(new Microsoft.Win32.SafeHandles.SafeFileHandle((IntPtr)file.DetachFd(), ownsHandle: true), FileAccess.Read);
     }
 
     // OpenableColumns.SIZE, by its value.

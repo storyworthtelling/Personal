@@ -37,8 +37,21 @@ public static class BookWords
     public static string StillReading(int waiting) => $"Reading {Quantities.Count(waiting, "page")}…";
 
     /// <summary>How a finished scan is coming on.</summary>
-    public static string Reading(DriveScan scan) => scan.Pages is not { } all ? "Bringing the scan from Drive…"
+    /// <param name="coming">How much of the file is here, of how much, and whether the connection is down.</param>
+    public static string Reading(DriveScan scan, (long Done, long Total, bool Waiting)? coming = null) => scan.Pages is not { } all
+        ? OnItsWay("Bringing the scan from Drive", coming?.Done ?? 0, coming?.Total ?? 0, coming?.Waiting ?? false)
         : $"Reading page {Number(Math.Min(scan.Done + 1, all))} of {Number(all)}";
+
+    /// <summary>How far a large file has come either way.</summary>
+    /// <param name="total">0 until Drive has said how much there is.</param>
+    public static string OnItsWay(string doing, long done, long total, bool waiting) =>
+        (total > 0, waiting) switch
+        {
+            (true, false) => $"{doing}: {Quantities.Size(done)} of {Quantities.Size(total)}",
+            (true, true) => $"The connection dropped at {Quantities.Size(done)} of {Quantities.Size(total)}. Trying again…",
+            (false, true) => "Waiting for a connection to Drive…",
+            _ => $"{doing}…",
+        };
 
     public const string AtNoCost = "The phone reads each page itself, at no cost.";
 

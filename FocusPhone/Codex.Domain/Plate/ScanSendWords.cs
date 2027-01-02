@@ -1,3 +1,4 @@
+using Codex.Domain.Books;
 using Storyworthtelling.Time;
 
 namespace Codex.Domain.Plate;
@@ -25,6 +26,9 @@ public enum ScanSendProblem
 
     /// <summary>The scan's file is no longer under Documents.</summary>
     Gone,
+
+    /// <summary>The owner's Drive has no room left. Tried again, since room can be made.</summary>
+    DriveFull,
 }
 
 /// <summary>What a Try again on the scan dog-ear does.</summary>
@@ -51,6 +55,9 @@ public static class ScanSendWords
     /// <summary>Problems trying again can't mend, so the place is let go at once.</summary>
     public static bool IsFinal(ScanSendProblem problem) =>
         problem is ScanSendProblem.TooLarge or ScanSendProblem.TabletRefused or ScanSendProblem.Gone;
+
+    /// <summary>The line while a scan is going to Drive.</summary>
+    public static string Sending(long done, long total, bool waiting) => BookWords.OnItsWay("Sending to Drive", done, total, waiting);
 
     /// <summary>The line when a place took it.</summary>
     public static string Landed(ScanLeg leg) => leg == ScanLeg.Remarkable ? "On the reMarkable" : "In Drive";
@@ -104,6 +111,7 @@ public static class ScanSendWords
         ScanSendProblem.TabletRefused => $"the reMarkable didn’t take it ({owed.Reason ?? "no reason given"})",
         ScanSendProblem.NotPaired => "the reMarkable isn’t paired — pair it in Settings",
         ScanSendProblem.NotSignedIn => "Plate isn’t signed in to Google — sign in from Settings",
+        ScanSendProblem.DriveFull => "your Drive is out of space",
         ScanSendProblem.Gone when owed.IsBook => "its tablet copy is no longer on this phone",
         ScanSendProblem.Gone => "it’s no longer in Documents",
         _ when owed.LetGo => "it didn’t go through in a week of trying",

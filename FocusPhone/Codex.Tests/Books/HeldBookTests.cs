@@ -100,6 +100,9 @@ public class HeldBookTests
         var scan = new DriveScan("f1", "Harbour.pdf");
 
         Assert.Equal("Bringing the scan from Drive…", BookWords.Reading(scan));
+        Assert.Equal("Bringing the scan from Drive: 80.0 MB of 204.2 MB", BookWords.Reading(scan, (83_886_080, 214_137_544, false)));
+        Assert.Equal("The connection dropped at 80.0 MB of 204.2 MB. Trying again…", BookWords.Reading(scan, (83_886_080, 214_137_544, true)));
+        Assert.Equal("Waiting for a connection to Drive…", BookWords.Reading(scan, (0, 0, true)));
         Assert.Equal("Reading page 143 of 318", BookWords.Reading(scan with { Pages = 318, Done = 142 }));
         Assert.False(scan.Finished);
         Assert.True((scan with { Pages = 318, Done = 318 }).Finished);
