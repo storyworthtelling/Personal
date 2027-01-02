@@ -881,6 +881,16 @@ The household's two Pixel Watches (Wear OS 6): **Point**, the polygon watch face
 - **The device test plan (release F, W-10.1.1)** is `Watch/P14-DEVICE-TEST-PLAN.md`: groups A–L (setup, the first `build-watch.yml` main run, Point, the installer, Dash, Wave, Beat, Body's day, her watch, the weekly loop, un-evidenced constants, battery), each check naming its PBIs. The owner records results in their own copy in Drive, not the repository; a failure reopens its PBI in `P14-PROGRESS.md`. `Watch.Tests/Guard/DeviceTestPlanCoversPlanTests` fails on a Device-flagged PBI with no check, a device-pending chunk not in its coverage table, or an un-evidenced constant it doesn't name.
 - **Not verified on a device — all of it:** the face on the watch, the installer's Data Layer and installs, Flyleaf's sending, Wave's sign-in check and Score's answer to it, Score's answers on every Wave path and its playback service driven from the wrist, Wave's Now playing and its player (Media3 on Wear OS, the media session, a Drive stream with the watch's token, the look-ahead over LTE, the crown), all of Dash and Post's listener (the Data Layer both ways, the tile, the buzz, the call screening and its role, dictation, the layouts on the 41 mm and 45 mm screens, TalkBack), and the first `build-watch.yml` run (signing, the SDK install and the upload have never run in CI).
 
+### Binding, the home app (project folder `Binding/`, in progress)
+
+The app that replaces Google Home (big bet 2). **Read `Binding/BINDING-PLAN.md` first:** it holds the approved screens, the owner's rulings and the build order. The household's real rooms, things, names and keys never go in the repository.
+
+- **`Storyworthtelling.Things`** (BCL only, so the home server can take it over; tests `dotnet test Storyworthtelling.Things.Tests/Storyworthtelling.Things.Tests.csproj`) finds things and switches them over the house's own Wi-Fi, with no cloud in between. `WizFinder`/`WizLight` are WiZ; `TuyaFinder`/`TuyaThing` are Tuya (Smart Life and many others) in versions 3.3, 3.4 and 3.5.
+  - **An ask is answered, silent or refused** (`ThingAnswer`), never an exception, and says how long it took. `ThingRecord` keeps a week of them and judges a thing steady, slow or not answering.
+  - **`FoundThing.ToString` names the kind and the road only,** so nothing about the house reaches a log.
+  - The Tuya tests hold checksums of what another project's packer makes (tinytuya 1.22.1), so the wire isn't checked against itself and no test byte is shaped like a key.
+  - Not verified on a real light or plug.
+
 ### Score refit (scheduled, from P7)
 
 P7's shared-kit work carried Score along where it had to — a component cannot be retired
@@ -937,6 +947,7 @@ same hue.
   - `Storyworthtelling.Updates` (the update channel's rules and the Settings anatomy).
   - `Storyworthtelling.Lockdown` (the device owner's sealed lockdown file, shared by Flyleaf and Hardcover).
   - `Storyworthtelling.Cast` (playing on the speakers in the house).
+  - `Storyworthtelling.Things` (finding and switching the house's lights, plugs and appliances).
   - `Storyworthtelling.Maui` (the MAUI kit).
 - **Bindings:** `FocusPhone/Codex.GmBridge.Binding` (Post's Messages bridge) and `FocusPhone/Codex.Tidal.Binding` (Score's TIDAL player). Both are Android binding projects, compiled only by the heads that reference them.
 - **Tools:**

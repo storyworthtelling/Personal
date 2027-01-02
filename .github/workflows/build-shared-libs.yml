@@ -38,6 +38,8 @@ on:
       - 'Storyworthtelling.Lockdown.Tests/**'
       - 'Storyworthtelling.Cast/**'
       - 'Storyworthtelling.Cast.Tests/**'
+      - 'Storyworthtelling.Things/**'
+      - 'Storyworthtelling.Things.Tests/**'
       - 'Storyworthtelling.Pipeline/**'
       - 'Storyworthtelling.Pipeline.Tests/**'
       - 'Storyworthtelling.Maui/**'
@@ -104,7 +106,8 @@ jobs:
   # Storyworthtelling.Time.Tests.csproj, Storyworthtelling.Pipeline.Tests.csproj,
   # Storyworthtelling.Maui.Tests.csproj, Storyworthtelling.Materials.Tests.csproj,
   # Storyworthtelling.CallSheet.Tests.csproj, Storyworthtelling.People.Tests.csproj,
-  # Storyworthtelling.Lockdown.Tests.csproj, Storyworthtelling.Cast.Tests.csproj
+  # Storyworthtelling.Lockdown.Tests.csproj, Storyworthtelling.Cast.Tests.csproj,
+  # Storyworthtelling.Things.Tests.csproj
   test:
     needs: plan
     if: needs.plan.outputs.projects != '[]'
