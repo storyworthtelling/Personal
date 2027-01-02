@@ -42,8 +42,8 @@ internal sealed class SpeakerStage : Java.Lang.Object, ISpeakerSound, IPlayerLis
 
     private const string Tag = "Speakers"; // not copy: a log tag
 
-    // A speaker opens Google's player before it can sound, which takes an old one a while. Not evidenced.
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(25);
+    // A speaker opens a player before it can sound, which takes an old one a while. Not evidenced.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
 
     // Paused this long, it goes back to the phone, still paused, rather than keep the phone awake all night.
     private static readonly TimeSpan IdleFor = TimeSpan.FromMinutes(20);
@@ -72,10 +72,12 @@ internal sealed class SpeakerStage : Java.Lang.Object, ISpeakerSound, IPlayerLis
         server = new SongServer(session.Here ?? throw new IOException("The line to the speaker has no address here."),
             failure => HeadLog.Quiet(Tag, "SPEAKER a song couldn’t be passed along", failure));
 
-        var files = new SpeakerFiles(session, Song, (wait, act) => main.PostDelayed(act, (long)wait.TotalMilliseconds), TimeProvider.System,
-            line => HeadLog.Warn(Tag, line));
-        var engine = new MixedEngine(new NoStreamEngine("SPEAKER", Patience), files, new QueueClock(context), // not copy: a log word
-            act => act(), line => HeadLog.Info(Tag, line));
+        void Later(TimeSpan wait, Action act) => main.PostDelayed(act, (long)wait.TotalMilliseconds);
+        void Log(string line) => HeadLog.Warn(Tag, line);
+        var engine = new MixedEngine(
+            StreamingService.Current.OnSpeaker(session, Patience, Later, Log),
+            new SpeakerFiles(session, Song, Later, TimeProvider.System, Log),
+            new QueueClock(context), act => act(), line => HeadLog.Info(Tag, line));
         Player = new StreamSessionPlayer(Looper.MainLooper!, engine, items => queue = items, this);
         Player.AddListener(this);
 

@@ -2,10 +2,12 @@ using Android.App;
 using Android.Content;
 using Android.Content.PM;
 using Codex.Domain.Music;
+using Codex.Infrastructure.Casting;
 using Codex.Infrastructure.Music;
 using Codex.Ui;
 using Codex.Ui.Http;
 using Codex.Ui.Voice;
+using Storyworthtelling.Cast;
 using Storyworthtelling.Voice.Secrets;
 
 namespace Score;
@@ -17,6 +19,9 @@ namespace Score;
 public sealed class YouTubeMusicStreaming : StreamingService
 {
     public const string ServiceName = "YouTube Music";
+
+    // Between two songs the speaker may say it is idle. Not evidenced.
+    private static readonly TimeSpan QuietBetweenSongs = TimeSpan.FromSeconds(6);
 
     public const string Saved = "savedYouTubeTracks"; // not copy: a preferences file
 
@@ -55,6 +60,11 @@ public sealed class YouTubeMusicStreaming : StreamingService
 
     public override Task<Func<IStreamEngine>?> PrepareAsync(Application application, CancellationToken cancellationToken) =>
         Task.FromResult<Func<IStreamEngine>?>(() => new YouTubeMusicEngine(application));
+
+    /// <summary>The way YouTube's own apps do it, which Google publishes nothing about (the owner's ruling, Jan 2027: try it).</summary>
+    public override IStreamEngine OnSpeaker(CastSession session, TimeSpan patience, Action<TimeSpan, Action> later, Action<string> log) =>
+        new SpeakerStream(new YouTubePlayer(session, new YouTubeLounge(HeadHttp.Shared), QuietBetweenSongs),
+            "YOUTUBE SPEAKER", patience, YouTubePlayer.Address, later, TimeProvider.System, log); // not copy: a log word
 }
 
 /// <summary>What Score needs before it can work YouTube Music's app, and where the YouTube key is kept.</summary>

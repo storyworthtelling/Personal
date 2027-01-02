@@ -108,4 +108,24 @@ public class ScanSendWordsTests
         Assert.Equal("A book didn’t reach the reMarkable", gone.Headline);
         Assert.Equal("Plate stopped trying: its tablet copy is no longer on this phone.", gone.Detail);
     }
+
+    [Fact]
+    public void AScanOnItsWayToDriveSaysHowFarItHasCome()
+    {
+        Assert.Equal("Sending to Drive…", ScanSendWords.Sending(0, 0, waiting: false));
+        Assert.Equal("Sending to Drive: 80.0 MB of 204.2 MB", ScanSendWords.Sending(83_886_080, 214_137_544, waiting: false));
+        Assert.Equal("The connection dropped at 80.0 MB of 204.2 MB. Trying again…", ScanSendWords.Sending(83_886_080, 214_137_544, waiting: true));
+        Assert.Equal("Waiting for a connection to Drive…", ScanSendWords.Sending(0, 0, waiting: true));
+    }
+
+    [Fact]
+    public void AFullDriveIsSaidAndKeepsTrying()
+    {
+        var now = new DateTime(2026, 12, 30, 9, 0, 0);
+        var errands = ScanErrands.Empty.Owe("one", "content://one", "Scan.pdf", [ScanLeg.Drive], now)
+            .Settle("one", ScanLeg.Drive, now, ScanSendProblem.DriveFull);
+
+        Assert.False(ScanSendWords.IsFinal(ScanSendProblem.DriveFull));
+        Assert.Contains("your Drive is out of space", ScanSendWords.Notice(errands)!.Detail);
+    }
 }

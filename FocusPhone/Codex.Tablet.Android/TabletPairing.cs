@@ -67,7 +67,7 @@ public sealed class TabletPairing(Func<Task<string>> accessToken, Func<bool> sig
         // The shared factory: one client for the auth exchange and the storage calls, the token read live,
         // and a rejected pairing reported to the health store (the auth service here used to have no sink).
         var tablet = RemarkableConnection.Create(
-            HeadHttp.WithTimeout(RemarkableLimits.Timeout),
+            HeadHttp.WithTimeout(RemarkableLimits.TimeoutFor(length)),
             new LiveOptions<RemarkableOptions>(() => new RemarkableOptions { DeviceToken = DeviceToken }),
             HeadCredentialHealth.Store(),
             HeadLog.Trail(LogSources.Remarkable));
