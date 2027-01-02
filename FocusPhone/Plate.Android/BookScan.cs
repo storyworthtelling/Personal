@@ -60,6 +60,13 @@ internal sealed partial class BookScan
     {
         (this.host, this.overlay, this.changed) = (host, overlay, changed);
         BookReading.Told = told => host.RunOnUiThread(() => PageRead(told));
+        BookReading.Arrived = book => host.RunOnUiThread(() =>
+        {
+            if (book == open && step is Step.Card or Step.Scanning or Step.Pages)
+            {
+                renew?.Invoke();
+            }
+        });
         BookMakingJob.OnTablet = () => host.RunOnUiThread(() =>
         {
             tabletTried();
@@ -124,7 +131,7 @@ internal sealed partial class BookScan
                 new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent));
         }
         var on = PaperUi.Label(host, BookMakingJob.For(book.Id)?.Doing ?? (store.Making(book.Id).Made ? BookMakingWords.Waiting
-            : book.Scan is { Finished: false } scan ? BookWords.Reading(scan) : BookWords.CarryOn(book)));
+            : book.Scan is { Finished: false } scan ? BookReading.Progress(book.Id, scan).Words : BookWords.CarryOn(book)));
         on.SetTextColor(PaperTheme.Accent);
         words.AddView(on);
         row.AddView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WrapContent) { Weight = 1 });
@@ -525,7 +532,8 @@ internal sealed partial class BookScan
         {
             if (Book?.Scan is { } scan)
             {
-                coming(BookWords.Reading(scan), scan.Pages is { } all ? scan.Done / (double)all : null);
+                var (words, share) = BookReading.Progress(open!, scan);
+                coming(words, share);
                 column.KeepScreenOn = problem is null;
             }
         };
@@ -568,8 +576,11 @@ internal sealed partial class BookScan
         var book = Book!;
         var card = book.Card;
         var column = new LinearLayout(host) { Orientation = Orientation.Vertical };
-        column.AddView(PaperUi.StatusLine(host, asking || arriving > 0 || book.Card.Title.Length == 0 && problem is null && asked is null
-            ? book.Scan is { Pages: null } scan ? BookWords.Reading(scan) : BookWords.FirstPages : problem ?? BookWords.ReadFromFirst));
+        string Status() => asking || arriving > 0 || book.Card.Title.Length == 0 && problem is null && asked is null
+            ? Book?.Scan is { Pages: null } scan ? BookReading.Progress(book.Id, scan).Words : BookWords.FirstPages : problem ?? BookWords.ReadFromFirst;
+        var status = PaperUi.StatusLine(host, Status());
+        renew = () => status.Text = Status();
+        column.AddView(status);
 
         var pictures = new LinearLayout(host) { Orientation = Orientation.Horizontal };
         foreach (var file in FrontPictures(book))
@@ -699,7 +710,7 @@ internal sealed partial class BookScan
             {
                 return;
             }
-            progress.Text = now.Scan is { Finished: false } scan ? BookWords.Reading(scan)
+            progress.Text = now.Scan is { Finished: false } scan ? BookReading.Progress(now.Id, scan).Words
                 : arriving + BookStore.Waiting(now.Id).Count is > 0 and var waiting ? BookWords.StillReading(waiting)
                 : now.Whole ? "Every page is here" : BookWords.Pages(now);
             adapter.Show(PageGrid.Of(now));

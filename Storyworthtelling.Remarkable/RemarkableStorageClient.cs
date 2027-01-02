@@ -60,6 +60,10 @@ public class RemarkableStorageClient : IRemarkableClient
             using var response = await httpClient.SendAsync(request, cancellationToken);
             await EnsureSuccess(response, "document-route", "upload", trail, cancellationToken);
         }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.RequestEntityTooLarge)
+        {
+            throw new RemarkableRefusedException(RemarkableRefusal.CloudTooLarge, length, ex);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException && MemoryFailure.IsOutOfMemory(ex))
         {
             throw new RemarkableRefusedException(RemarkableRefusal.OutOfMemory, length, ex);

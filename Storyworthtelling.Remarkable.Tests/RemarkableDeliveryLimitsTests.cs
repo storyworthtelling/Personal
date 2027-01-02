@@ -13,13 +13,13 @@ public class RemarkableDeliveryLimitsTests
     [Fact]
     public void TheLimitsAreTheTabletsAndOneTimeoutForEveryHead()
     {
-        Assert.Equal(100_000_000, RemarkableLimits.MaxBytes);
+        Assert.Equal(300_000_000, RemarkableLimits.MaxBytes);
         Assert.Equal(TimeSpan.FromMinutes(5), RemarkableLimits.Timeout);
     }
 
     [Theory]
-    [InlineData(100_000_000, false)]
-    [InlineData(100_000_001, true)]
+    [InlineData(300_000_000, false)]
+    [InlineData(300_000_001, true)]
     public void AFileOverTheLimitIsRefusedBeforeItIsRead(long bytes, bool refused) =>
         Assert.Equal(refused, RemarkableLimits.TooLarge(bytes) is not null);
 
@@ -27,8 +27,11 @@ public class RemarkableDeliveryLimitsTests
     public void ARefusalSaysWhyInPlainWords()
     {
         Assert.Equal(
-            "the PDF is 173 MB, over the tablet’s 100 MB limit",
-            RemarkableLimits.TooLarge(173_000_000)!.Sentence);
+            "the PDF is 373 MB, over the tablet’s 300 MB limit",
+            RemarkableLimits.TooLarge(373_000_000)!.Sentence);
+        Assert.Equal(
+            "the reMarkable’s cloud won’t take a PDF this large (214 MB)",
+            new RemarkableRefusedException(RemarkableRefusal.CloudTooLarge, 214_000_000).Sentence);
         Assert.Equal(
             "the phone ran out of memory sending it (173 MB)",
             new RemarkableRefusedException(RemarkableRefusal.OutOfMemory, 173_000_000).Sentence);
@@ -41,10 +44,33 @@ public class RemarkableDeliveryLimitsTests
         var client = new RemarkableStorageClient(new HttpClient(handler), new StubAuthProvider());
 
         var refused = await Assert.ThrowsAsync<RemarkableRefusedException>(
-            () => client.Upload("Big", new byte[100_000_001], null, CancellationToken.None));
+            () => client.Upload("Big", Stream.Null, RemarkableLimits.MaxBytes + 1, null, CancellationToken.None));
 
         Assert.Equal(RemarkableRefusal.TooLarge, refused.Reason);
         Assert.Empty(handler.Requests);
+    }
+
+    // Over 100 MB is past what the web app is documented to take, so the cloud may say no itself.
+    [Fact]
+    public async Task TheCloudsOwnSizeRefusalIsFinal()
+    {
+        var client = new RemarkableStorageClient(
+            new HttpClient(new RecordingHandler(new HttpResponseMessage(HttpStatusCode.RequestEntityTooLarge))), new StubAuthProvider());
+
+        var refused = await Assert.ThrowsAsync<RemarkableRefusedException>(
+            () => client.Upload("Report", [1, 2, 3], null, CancellationToken.None));
+
+        Assert.Equal(RemarkableRefusal.CloudTooLarge, refused.Reason);
+    }
+
+    [Theory]
+    [InlineData(100_000_000, 5, 5, true)]
+    [InlineData(214_000_000, 30, 1, true)]
+    [InlineData(214_000_000, 30, 2, false)]
+    public void AVeryLargePdfIsGivenLongerAndFewerTries(long bytes, int minutes, int failures, bool again)
+    {
+        Assert.Equal(TimeSpan.FromMinutes(minutes), RemarkableLimits.TimeoutFor(bytes));
+        Assert.Equal(again, RemarkableLimits.WorthAnotherTry(bytes, failures));
     }
 
     [Fact]

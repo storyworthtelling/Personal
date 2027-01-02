@@ -64,6 +64,30 @@ public static class PlateLogLines
         string.Create(CultureInfo.InvariantCulture,
             $"BOOK page from {from}: {words} words, letters {letters:0} dots, crisp {crisp:0.00}, {(numbered ? "numbered" : "no number")}, {(flattened ? "flattened" : "flat")}, {took.TotalSeconds:0.0} s");
 
+    /// <summary>A large file starting on its way, or going on with what an earlier run left.</summary>
+    /// <param name="way">"to Drive" or "from Drive".</param>
+    public static string TransferBegins(string way, long done, long total) =>
+        string.Create(CultureInfo.InvariantCulture, $"TRANSFER {way} begins: {Kb(total)} KB, {Kb(done)} KB already {(way == "to Drive" ? "there" : "here")}");
+
+    /// <summary>A quarter of the way further, so a run Android ended shows how far it had come and how fast.</summary>
+    public static string TransferReached(string way, long done, long total, TimeSpan took) =>
+        string.Create(CultureInfo.InvariantCulture, $"TRANSFER {way} at {Kb(done)} of {Kb(total)} KB after {took.TotalSeconds:0} s");
+
+    /// <param name="why">Exception types, or Drive's own status and reason: never a message.</param>
+    public static string TransferStopped(string way, long done, long total, string why, TimeSpan wait) =>
+        string.Create(CultureInfo.InvariantCulture, $"TRANSFER {way} stopped at {Kb(done)} of {Kb(total)} KB ({why}); trying again in {wait.TotalSeconds:0} s");
+
+    public static string TransferGaveUp(string way, long done, long total, string why, int drops, TimeSpan took) =>
+        string.Create(CultureInfo.InvariantCulture, $"TRANSFER {way} gave up at {Kb(done)} KB of {Kb(total)} KB ({why}) after {took.TotalSeconds:0} s, {Drops(drops)}");
+
+    /// <param name="before">How much an earlier run had already brought.</param>
+    public static string TransferDone(string way, long total, long before, TimeSpan took, int drops) =>
+        string.Create(CultureInfo.InvariantCulture, $"TRANSFER {way} done: {Kb(total)} KB in {took.TotalSeconds:0} s, {Kb(before)} KB from before, {Drops(drops)}");
+
+    private static long Kb(long bytes) => (long)Math.Round(bytes / 1024.0, MidpointRounding.AwayFromZero);
+
+    private static string Drops(int drops) => drops == 1 ? "1 interruption" : string.Create(CultureInfo.InvariantCulture, $"{drops} interruptions");
+
     /// <summary>A scan of a book that is on the phone and about to be read.</summary>
     public static string BookScanHere(int pages, long bytes, TimeSpan took) =>
         string.Create(CultureInfo.InvariantCulture, $"BOOK scan from Drive: {pages} pages, {bytes / 1024} KB, {took.TotalSeconds:0} s");

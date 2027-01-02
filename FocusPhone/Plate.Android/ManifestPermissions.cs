@@ -19,6 +19,11 @@ using Android.Content.PM;
 // by this route without the owner choosing a destination first.
 [assembly: UsesPermission(Manifest.Permission.Internet)]
 
+// A scan of a whole book takes minutes to or from Drive, and longer to read (TransferService).
+[assembly: UsesPermission(Manifest.Permission.ForegroundService)]
+[assembly: UsesPermission(Manifest.Permission.ForegroundServiceDataSync)]
+[assembly: UsesPermission(Manifest.Permission.WakeLock)]
+
 // Sound on a video. A sensor permission, so it is asked for at the runtime dialog like
 // CAMERA; refused, a recording still runs, silently, rather than refusing to start.
 [assembly: UsesPermission(Manifest.Permission.RecordAudio)]

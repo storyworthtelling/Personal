@@ -9,13 +9,14 @@ public static class GoogleDrive
 {
     /// <param name="onRejected">Told the token when Drive answers 401, so the token source forgets it (audit 11 §4);
     /// by default whichever <see cref="DeviceAccountTokens"/> handed it out.</param>
-    public static DriveService Service(string accessToken, string applicationName, Action<string>? onRejected = null) =>
+    /// <param name="largeFiles">A stalled connection fails after a minute instead of waiting a day.</param>
+    public static DriveService Service(string accessToken, string applicationName, Action<string>? onRejected = null, bool largeFiles = false) =>
         new(new BaseClientService.Initializer
         {
             HttpClientInitializer = new RejectedTokenWatch(
                 GoogleCredential.FromAccessToken(accessToken), accessToken, onRejected ?? DeviceAccountTokens.ForgetEverywhere),
             ApplicationName = applicationName,
-            HttpClientFactory = new GoogleHttpClientFactory(),
+            HttpClientFactory = new GoogleHttpClientFactory(largeFiles),
         });
 
     public static Func<CancellationToken, Task<DriveService>> Factory(
