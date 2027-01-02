@@ -12,7 +12,12 @@ public enum SpeakerKind
 /// <param name="Id">Its own id, which outlives a new name or address.</param>
 public sealed record Speaker(string Id, string Name, SpeakerKind Kind, string Host, int Port)
 {
-    private const int SinglePort = 8009;
+    /// <summary>The kind of thing a speaker announces itself as on the network.</summary>
+    public const string Announced = "_googlecast._tcp";
+
+    /// <summary>Where every speaker, screen and TV listens. A group has a port of its own.</summary>
+    public const int SinglePort = 8009;
+
     private const int ShowsVideo = 1;
     private const int IsGroup = 32;
 

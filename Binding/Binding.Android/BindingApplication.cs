@@ -6,6 +6,8 @@ using Binding.Infrastructure.Things;
 using Codex.Ui;
 using Codex.Ui.Http;
 using Codex.Ui.Voice;
+using Storyworthtelling.Cast;
+using Storyworthtelling.Things;
 
 namespace Binding;
 
@@ -38,7 +40,7 @@ public class BindingApplication : Application
         SmartLife = new SmartLife(
             Path.Combine(FilesDir!.AbsolutePath, BindingIdentity.SmartLifeFile), () => vault, HeadHttp.Shared, log: HeadLog.Trail(ThingsTag));
         Things = new ThingDesk(
-            new WifiRoads(SmartLife.KeyFor, line => HeadLog.Warn(ThingsTag, line)),
+            new WifiRoads(SmartLife.KeyFor, HearSpeakersAsync, line => HeadLog.Warn(ThingsTag, line)),
             new ThingBookFile(Path.Combine(FilesDir!.AbsolutePath, BindingIdentity.ThingsFile), line => HeadLog.Warn(ThingsTag, line)),
             log: Say, newKeys: SmartLife.LookForKeysAsync);
         MeetVault();
@@ -50,6 +52,25 @@ public class BindingApplication : Application
         if (VoiceGoogleAccount.IsSignedIn && !string.IsNullOrEmpty(VaultPassphraseStore.Passphrase))
         {
             _ = Task.Run(() => SmartLife.MeetVaultAsync(CancellationToken.None));
+        }
+    }
+
+    private async Task HearSpeakersAsync(Action<Speaker> found, TimeSpan time, CancellationToken cancel)
+    {
+        var ears = new WifiAnnouncements(this, Speaker.Announced, (said, host, port) =>
+        {
+            if (Speaker.Read(said, host, port) is { } speaker)
+            {
+                _ = Task.Run(() => found(speaker), CancellationToken.None); // it writes the book, which the main thread shouldn't
+            }
+        }, why => HeadLog.Warn(ThingsTag, $"FIND {ThingRoad.Cast} stopped: {why}"));
+        try
+        {
+            await Task.Delay(time, cancel);
+        }
+        finally
+        {
+            ears.Stop();
         }
     }
 

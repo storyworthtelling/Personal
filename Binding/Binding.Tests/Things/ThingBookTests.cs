@@ -126,6 +126,19 @@ public class ThingBookTests
         Assert.Equal("Nothing found. Is this phone on your house’s Wi-Fi?", FindWords.Header(0, looking: false));
     }
 
+    [Fact]
+    public void GooglesSpeakersShareOneNote()
+    {
+        FoundThing One(string id, ThingKind kind) => new(id, ThingRoad.Cast, kind, "192.0.2.9");
+        FoundThing[] found = [One("a", ThingKind.Speaker), One("b", ThingKind.Speaker), One("c", ThingKind.Display), One("d", ThingKind.Television)];
+        var note = Assert.Single(FindWords.Makers(found, signedIn: true));
+
+        Assert.Equal("Google speakers", note.Name);
+        Assert.Equal("2 speakers, 1 display and 1 television, on your Wi-Fi", note.Line);
+        Assert.Null(note.Act);
+        Assert.Equal("FOUND 4 over Cast", ThingLogLines.Found([.. found, found[0] with { Host = "192.0.2.10" }]));
+    }
+
     internal static ThingAnswer Answer(int milliseconds) =>
         new(ThingOutcome.Answered, TimeSpan.FromMilliseconds(milliseconds), new ThingState(true));
 

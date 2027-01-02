@@ -1,31 +1,31 @@
 using Android.Content;
 using Android.Net.Nsd;
-using Codex.Ui;
-using Storyworthtelling.Cast;
 
-namespace Score;
+namespace Codex.Ui;
 
 /// <summary>
-/// Listens on the Wi-Fi for the speakers and screens announcing themselves, while somebody is choosing one. Android does the
-/// listening, so this needs no permission. What it finds is told on the main thread.
+/// Listens on the Wi-Fi for things of one kind announcing themselves, until it is stopped. Android does the listening, so this needs
+/// no permission. What it finds is told on the main thread: what the thing says about itself, its address and its port.
 /// </summary>
-internal sealed class SpeakerFinder : Java.Lang.Object, NsdManager.IDiscoveryListener
+public sealed class WifiAnnouncements : Java.Lang.Object, NsdManager.IDiscoveryListener
 {
-    private const string Announced = "_googlecast._tcp"; // not copy: a network name
-    private const string Tag = "Speakers";               // not copy: a log tag
-
     private readonly NsdManager network;
     private readonly Java.Util.Concurrent.IExecutor main;
-    private readonly Action<Speaker> found;
+    private readonly Action<IReadOnlyDictionary<string, string>, string, int> found;
     private readonly List<Answer> asked = [];
-    private bool stopped;
+    private readonly Action<string> trouble;
+    private volatile bool stopped;
 
-    public SpeakerFinder(Context context, Action<Speaker> found)
+    /// <param name="service">The kind, as the network names it: <c>_googlecast._tcp</c>.</param>
+    /// <param name="trouble">Told Android's own word for it when the listening can't start.</param>
+    public WifiAnnouncements(
+        Context context, string service, Action<IReadOnlyDictionary<string, string>, string, int> found, Action<string> trouble)
     {
         this.found = found;
+        this.trouble = trouble;
         network = (NsdManager)context.GetSystemService(Context.NsdService)!;
         main = context.MainExecutor!;
-        network.DiscoverServices(Announced, NsdProtocol.DnsSd, this);
+        network.DiscoverServices(service, NsdProtocol.DnsSd, this);
     }
 
     public void Stop()
@@ -36,6 +36,11 @@ internal sealed class SpeakerFinder : Java.Lang.Object, NsdManager.IDiscoveryLis
         }
 
         stopped = true;
+        main.Execute(new Java.Lang.Runnable(StopHere));
+    }
+
+    private void StopHere()
+    {
         try
         {
             network.StopServiceDiscovery(this);
@@ -75,7 +80,7 @@ internal sealed class SpeakerFinder : Java.Lang.Object, NsdManager.IDiscoveryLis
     }
 
     public void OnStartDiscoveryFailed(string? serviceType, NsdFailure errorCode) =>
-        HeadLog.Warn(Tag, $"SPEAKERS can’t be looked for: {errorCode}");
+        trouble(errorCode.ToString());
 
     public void OnStopDiscoveryFailed(string? serviceType, NsdFailure errorCode)
     {
@@ -115,13 +120,10 @@ internal sealed class SpeakerFinder : Java.Lang.Object, NsdManager.IDiscoveryLis
 
         var said = (service.Attributes ?? new Dictionary<string, byte[]>())
             .ToDictionary(one => one.Key, one => one.Value is { } bytes ? System.Text.Encoding.UTF8.GetString(bytes) : string.Empty);
-        if (Speaker.Read(said, host, service.Port) is { } speaker)
-        {
-            found(speaker);
-        }
+        found(said, host, service.Port);
     }
 
-    private sealed class Answer(SpeakerFinder finder) : Java.Lang.Object, NsdManager.IServiceInfoCallback
+    private sealed class Answer(WifiAnnouncements finder) : Java.Lang.Object, NsdManager.IServiceInfoCallback
     {
         public void OnServiceUpdated(NsdServiceInfo serviceInfo) => finder.Read(serviceInfo);
 

@@ -114,14 +114,19 @@ public sealed class ThingsPage(MainActivity host, FrameLayout overlay, Action re
             return;
         }
 
-        ActionCard.Show(Host, Overlay, entry.Thing.Name, ThingWords.Kind(entry.Thing.Kind),
-            new CardAction("Blink it", () => Act(key, desk => desk.BlinkAsync(key, CancellationToken.None)), Lead: true,
-                Detail: "To see which one it is. It ends as it was."),
-            new CardAction("Turn it on", () => Act(key, desk => Turn(desk, key, true))),
-            new CardAction("Turn it off", () => Act(key, desk => Turn(desk, key, false))),
-            new CardAction("Name it", () => Name(entry)),
-            new CardAction("Mend it", () => mend(key)),
-            new CardAction("Take it off the list", () => TakeOff(key), Detail: "Looking for your things again brings it back."));
+        var acts = new List<CardAction>();
+        if (entry.Thing.Switches)
+        {
+            acts.Add(new CardAction("Blink it", () => Act(key, desk => desk.BlinkAsync(key, CancellationToken.None)), Lead: true,
+                Detail: "To see which one it is. It ends as it was."));
+            acts.Add(new CardAction("Turn it on", () => Act(key, desk => Turn(desk, key, true))));
+            acts.Add(new CardAction("Turn it off", () => Act(key, desk => Turn(desk, key, false))));
+        }
+
+        acts.Add(new CardAction("Name it", () => Name(entry)));
+        acts.Add(new CardAction("Mend it", () => mend(key)));
+        acts.Add(new CardAction("Take it off the list", () => TakeOff(key), Detail: "Looking for your things again brings it back."));
+        ActionCard.Show(Host, Overlay, entry.Thing.Name, ThingWords.Kind(entry.Thing.Kind), [.. acts]);
     }
 
     private static async Task<bool> Turn(Infrastructure.Things.ThingDesk desk, string key, bool on) =>

@@ -55,6 +55,7 @@ public static class Mending
             "That gives a thing a new key, and it turns the old one away. Binding asked for the new one and didn’t get it.")
         : refused ? ("Most likely: it’s locked to its maker’s app", "It answers, and then turns Binding away.")
         : noWifi ? ("Most likely: this phone isn’t on your house’s Wi-Fi", "Nothing else in the house answers this phone either.")
+        : thing.Kind == ThingKind.Television ? ("Most likely: it’s off, or has no power", "Some televisions can’t be heard while they’re off.")
         : ("Most likely: it has no power", others > 0
             ? $"Other things in the house answer, so it isn’t your Wi-Fi or your phone.{(thing.Kind == ThingKind.Light ? " A wall switch is the usual reason." : string.Empty)}"
             : "Nothing was heard from it at all.");

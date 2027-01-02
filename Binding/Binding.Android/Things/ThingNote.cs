@@ -91,6 +91,9 @@ public static class ThingNote
     {
         ThingKind.Light => Resource.Drawable.thing_light,
         ThingKind.Plug or ThingKind.Switch => Resource.Drawable.thing_plug,
+        ThingKind.Speaker => Resource.Drawable.thing_speaker,
+        ThingKind.Display => Resource.Drawable.thing_display,
+        ThingKind.Television => Resource.Drawable.thing_television,
         _ => Resource.Drawable.thing_other,
     };
 }

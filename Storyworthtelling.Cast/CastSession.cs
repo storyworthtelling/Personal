@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Text.Json.Nodes;
 
@@ -306,6 +307,22 @@ public sealed class CastSession : ICastPlayer, IYouTubeSpeaker, IAsyncDisposable
                 Speaker.SameId(CastStatus.Word(device["deviceId"])!),
                 CastStatus.Word(device["name"]) ?? string.Empty,
                 CastStatus.Number((device["volume"] as JsonObject)?["level"]) ?? 0))];
+    }
+
+    /// <summary>
+    /// Asks a speaker how it is, touching nothing it is playing, and says how long it took to answer once the line was open.
+    /// One that can't be reached throws as opening a line to it does.
+    /// </summary>
+    public static Task<TimeSpan> AnswersInAsync(Speaker speaker, CancellationToken cancellation) =>
+        AnswersInAsync(wait => CastConnection.OpenAsync(speaker.Host, speaker.Port, wait), cancellation);
+
+    internal static async Task<TimeSpan> AnswersInAsync(Func<CancellationToken, Task<CastConnection>> open, CancellationToken cancellation)
+    {
+        await using var line = await open(cancellation);
+        line.Start();
+        var asked = Stopwatch.GetTimestamp();
+        await line.AskAsync(CastConnection.Platform, ReceiverWords, new JsonObject { ["type"] = "GET_STATUS" }, cancellation);
+        return Stopwatch.GetElapsedTime(asked);
     }
 
     /// <summary>Sets one speaker's own volume, in a group or not.</summary>

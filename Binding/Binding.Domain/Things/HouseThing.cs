@@ -8,6 +8,9 @@ public sealed record HouseThing(string Id, ThingRoad Road, ThingKind Kind, strin
     /// <summary>Its own number, which outlives its address. Two makers could use one number, so the road is part of it.</summary>
     public string Key => $"{Road}:{Id}";
 
+    /// <summary>Whether it can be turned on and off, which a speaker or a screen can't.</summary>
+    public bool Switches => Kind is ThingKind.Light or ThingKind.Plug or ThingKind.Switch;
+
     /// <summary>The kind and the road alone, so a thing that reaches a log says nothing about the house.</summary>
     public override string ToString() => $"{Kind} over {Road}";
 }
