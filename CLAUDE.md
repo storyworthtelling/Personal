@@ -885,6 +885,15 @@ The household's two Pixel Watches (Wear OS 6): **Point**, the polygon watch face
 
 The app that replaces Google Home (big bet 2). **Read `Binding/BINDING-PLAN.md` first:** it holds the approved screens, the owner's rulings and the build order. The household's real rooms, things, names and keys never go in the repository.
 
+- Tests: `dotnet test Binding/Binding.Tests/Binding.Tests.csproj`. Head: `dotnet build Binding/Binding.Android/Binding.Android.csproj -p:AndroidSdkDirectory=/opt/android-sdk-min -p:AndroidUseApkSigner=false`. CI `build-binding.yml`, band 12, app id `com.storyworthtelling.binding` (frozen in `BindingIdentity` with its other names).
+- **What is built:** the app with its three tabs, and Settings → Things. House and Routines only say they're coming.
+  - **`ThingDesk`** (Infrastructure, no Android) is the one door to the things: finding, asking, switching, blinking, mending. It keeps one `ThingBook` in `things.json` on the phone only, and a file that won't read is set aside, never written over.
+  - **The list** is `ThingWords`: worst first, each thing in one line. Opening it asks every thing.
+  - **Mending** (`Mending`): Binding asks again and looks for a new address by itself, then asks the person for one thing at a time. What the rest of the house answers says where the trouble is. Waiting on an open page is not counted against a thing (`IsBackAsync`).
+  - WiZ works. Smart Life's things are only counted, never listed, until Binding has their keys. A page shows only the roads that are built.
+  - Post-it colors are `DesignTokens.ThingNotes`; the pen drawings are `drawable-nodpi/thing_*`, added as each road is built.
+  - Log lines carry the kind and the road (`ThingLogLines`).
+- **On the shelf** Binding takes Google Home's place in the home six once it is installed, one time (`HomeFeatureSet.SeatBinding`). Its cloth is gold, and Maps is teal.
 - **`Storyworthtelling.Things`** (BCL only, so the home server can take it over; tests `dotnet test Storyworthtelling.Things.Tests/Storyworthtelling.Things.Tests.csproj`) finds things and switches them over the house's own Wi-Fi, with no cloud in between. `WizFinder`/`WizLight` are WiZ; `TuyaFinder`/`TuyaThing` are Tuya (Smart Life and many others) in versions 3.3, 3.4 and 3.5.
   - **An ask is answered, silent or refused** (`ThingAnswer`), never an exception, and says how long it took. `ThingRecord` keeps a week of them and judges a thing steady, slow or not answering.
   - **`FoundThing.ToString` names the kind and the road only,** so nothing about the house reaches a log.

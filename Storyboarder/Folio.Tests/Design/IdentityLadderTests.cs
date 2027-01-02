@@ -58,6 +58,8 @@ public class IdentityLadderTests
         ("Plate", "#613F62"), ("Plate", "#442D44"),
         ("Pulp", "#CCB8A2"), ("Pulp", "#BCA080"), ("Pulp", "#835618"),
         ("Pulp", "#684414"), ("Pulp", "#493113"),
+        ("Binding", "#D6B2C1"), ("Binding", "#BF8EA3"), ("Binding", "#844161"),
+        ("Binding", "#6B314D"), ("Binding", "#461F31"),
     ];
 
     [Theory]

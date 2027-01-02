@@ -143,6 +143,9 @@ public static class SuiteVersionBands
         // Constitution (P13) is a new package with nothing shipped before; band 10 is unused by any other app.
         new("com.storyworthtelling.constitution", 10, 0, ApkForm.Phone),
 
+        // Binding, the home app. Nothing shipped before this formula; 11 is the watch's.
+        new("com.storyworthtelling.binding", 12, 0, ApkForm.Phone),
+
         // The watch (P14), keyed by package and form because each watch app shares its phone app's package. Nothing was
         // published before build-watch.yml: the installer's first copy is installed by hand from that workflow's artifact
         // (A78). Dash, Wave and Beat join here at the watch band when their projects land: Dash (Post's package) in B4, Wave

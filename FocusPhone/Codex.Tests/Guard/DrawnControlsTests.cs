@@ -20,7 +20,7 @@ public class DrawnControlsTests
         ["FocusPhone/Plate.Android/CropOverlayView.cs"] = "crop handles dragged over a photo; a tap does nothing by design",
     };
 
-    private static readonly string[] HeadFolders = ["FocusPhone", "Pulp", "Constitution"];
+    private static readonly string[] HeadFolders = ["FocusPhone", "Pulp", "Constitution", "Binding"];
 
     [Fact]
     public void EveryViewThatHandlesItsOwnTouchesSaysWhereItsControlsAre()

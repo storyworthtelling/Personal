@@ -51,6 +51,10 @@ internal static class LogLoopHeads
             "hardcover.unsuspend", "hardcover.sign-in-sites", "hardcover.reset-protection", "hardcover.export-log",
             "hardcover.install-apk",
         ]),
+        new("binding", "Binding/Binding.Android", "Binding/Binding.Domain/Diagnostics/BindingKeyActions.cs", "BindingKeyActions",
+        [
+            "binding.find", "binding.mend", "binding.switch", "binding.sign-in", "binding.send-logs-now",
+        ]),
     ];
 
     public static TheoryData<string> Folders() => [.. All.Select(h => h.Folder)];

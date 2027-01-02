@@ -15,14 +15,30 @@ public class HomeFeatureStore
     private const string PreferencesName = "homeFeatures";
     private const string SetKey = "featured"; // JSON array of package ids in slot order
 
+    private const string SeatedKey = "bindingSeated"; // Binding was given Google Home's place once
+
+    private readonly Context context;
     private readonly ISharedPreferences preferences;
 
     public HomeFeatureStore(Context context)
     {
+        this.context = context;
         preferences = context.GetSharedPreferences(PreferencesName, FileCreationMode.Private)!;
     }
 
-    public HomeFeatureSet Load() => HomeFeatureSetCodec.Decode(preferences.GetString(SetKey, null));
+    public HomeFeatureSet Load()
+    {
+        var stored = HomeFeatureSetCodec.Decode(preferences.GetString(SetKey, null));
+        var before = preferences.GetBoolean(SeatedKey, false);
+        var (home, seated) = stored.SeatBinding(
+            context.PackageManager?.GetLaunchIntentForPackage(HomeFeatureSet.BindingPackage) is not null, before);
+        if (seated && !before)
+        {
+            preferences.Edit()!.PutString(SetKey, HomeFeatureSetCodec.Encode(home))!.PutBoolean(SeatedKey, true)!.Apply();
+        }
+
+        return home;
+    }
 
     public void Save(HomeFeatureSet featured) =>
         preferences.Edit()!.PutString(SetKey, HomeFeatureSetCodec.Encode(featured))!.Apply();

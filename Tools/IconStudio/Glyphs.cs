@@ -447,6 +447,14 @@ public static class Glyphs
     }
 
     /// <summary>
+    /// Binding's cover, as the launcher icon: nothing over the painting. The stitched house already sits in the middle of its
+    /// circuit board, and a keyline would box a picture that runs to its own edges.
+    /// </summary>
+    public static void BindingPlate(SKCanvas canvas, float s)
+    {
+    }
+
+    /// <summary>
     /// Index's cover (D115, D117, D119): the same keyline-only window every cover ships, plus
     /// the one thing D119 adds — a corner flourish (the mockup's bracket, bulging toward the corner), drawn once for the
     /// top-left and <b>reflected</b>, never rotated, into the other three (an asymmetric mark

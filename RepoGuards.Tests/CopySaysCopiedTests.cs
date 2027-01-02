@@ -53,7 +53,7 @@ public partial class CopySaysCopiedTests
     private static partial Regex XamlCopyButton();
 
     private static IEnumerable<string> Sources() =>
-        new[] { "FocusPhone", "Pulp", "Constitution", "Ledger", "Storyboarder", "Foreword", "Storyworthtelling.Maui", "Watch" }
+        new[] { "FocusPhone", "Pulp", "Constitution", "Binding", "Ledger", "Storyboarder", "Foreword", "Storyworthtelling.Maui", "Watch" }
             .Select(folder => Path.Combine(GuardScan.RepoRoot(), folder))
             .Where(Directory.Exists)
             .SelectMany(folder => Directory.EnumerateFiles(folder, "*.*", SearchOption.AllDirectories))

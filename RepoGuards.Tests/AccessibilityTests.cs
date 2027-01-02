@@ -22,7 +22,7 @@ public partial class AccessibilityTests
     private static readonly string[] Screens =
     [
         "FocusPhone/Codex.Ui.Android", "FocusPhone/Flyleaf.Android", "FocusPhone/Score.Android", "FocusPhone/Post.Android",
-        "FocusPhone/Plate.Android", "Pulp/Pulp.Android", "Constitution/Constitution.Android", "Hardcover/Hardcover.Android", "Ledger/Ledger.Android",
+        "FocusPhone/Plate.Android", "Pulp/Pulp.Android", "Constitution/Constitution.Android", "Hardcover/Hardcover.Android", "Binding/Binding.Android", "Ledger/Ledger.Android",
         "Storyboarder/Folio.Android", "Foreword/Foreword.Android", "Storyworthtelling.Maui",
     ];
 
@@ -86,7 +86,7 @@ public partial class AccessibilityTests
     [Fact]
     public void NothingTimesAnUndoByTheConstant()
     {
-        var found = Lines(["FocusPhone", "Pulp", "Constitution", "Ledger", "Storyboarder", "Foreword", MauiKit], ".cs")
+        var found = Lines(["FocusPhone", "Pulp", "Constitution", "Binding", "Ledger", "Storyboarder", "Foreword", MauiKit], ".cs")
             .Where(hit => hit.line.Contains("UndoWindowMs", StringComparison.Ordinal))
             .Where(hit => !hit.line.Contains("const int UndoWindowMs", StringComparison.Ordinal))
             .Where(hit => !hit.at.Contains("Tests/", StringComparison.Ordinal))

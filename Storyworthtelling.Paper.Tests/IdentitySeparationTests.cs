@@ -39,6 +39,7 @@ public class IdentitySeparationTests
         ("Index", "IndexMarkHex"),
         ("Pulp", "PulpMarkHex"),
         ("Constitution", "ConstitutionMarkHex"),
+        ("Binding", "BindingMarkHex"),
     ];
 
     /// <summary>

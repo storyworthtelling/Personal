@@ -74,6 +74,12 @@ public static class BookClothPalette
 
             // Constitution: its registered light cerulean binding cloth (the Ground tier), marks in ink.
             [PolicyContext.ConstitutionPackage] = DesignTokens.Identity.Constitution.Cloth,
+
+            // Binding, the home app: gold, with its marks in ink (owner's choice).
+            [PolicyContext.BindingPackage] = DesignTokens.Identity.Binding.Cloth,
+
+            // Maps: teal, so it is told from Binding's gold beside it (owner's choice; the hash gave it a brown).
+            [HomeFeatureSet.MapsPackage] = DesignTokens.ProgressText,
         };
 
     /// <summary>Whether the package was given a binding, rather than falling through to the hash.</summary>

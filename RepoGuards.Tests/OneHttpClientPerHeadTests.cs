@@ -13,7 +13,7 @@ public class OneHttpClientPerHeadTests
     private static readonly string[] Heads =
     [
         "FocusPhone/Post.Android", "FocusPhone/Flyleaf.Android", "FocusPhone/Score.Android", "FocusPhone/Plate.Android",
-        "FocusPhone/Codex.Ui.Android", "Pulp/Pulp.Android", "Constitution/Constitution.Android", "Hardcover/Hardcover.Android",
+        "FocusPhone/Codex.Ui.Android", "Pulp/Pulp.Android", "Constitution/Constitution.Android", "Hardcover/Hardcover.Android", "Binding/Binding.Android",
     ];
 
     private const string Helper = "FocusPhone/Codex.Ui.Android/Http/HeadHttp.cs";

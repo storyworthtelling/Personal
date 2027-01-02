@@ -132,6 +132,11 @@ public static class IconSpecs
             Tokens.ConstitutionClothHex, PlateImage: "Branding/constitution-cover.jpg",
             CoverImage: "FocusPhone/Flyleaf.Android/Resources/drawable/cover_constitution.png",
             Crop: new SourceCrop(40, 190, 784, 784)),
+        // Binding's icon IS its cover: the approved stitched house on its circuit board, square already, full bleed on the
+        // gold cloth with no keyline.
+        new("Binding", "Binding/Binding.Android/Resources", "appicon", false, Glyphs.BindingPlate,
+            Tokens.BindingClothHex, PlateImage: "Branding/binding-cover.jpg",
+            CoverImage: "FocusPhone/Flyleaf.Android/Resources/drawable/cover_binding.png"),
         // Hardcover (H27, H29): no identity hue and no painting. Three ink gears on the neutral grey Settings wears,
         // since Hardcover is the suite's infrastructure, with no launcher entry; the icon shows in system lists.
         new("Hardcover", "Hardcover/Hardcover.Android/Resources", "appicon", false, Glyphs.ThreeGears,

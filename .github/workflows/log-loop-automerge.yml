@@ -21,6 +21,7 @@ on:
   workflow_run:
     workflows:
       - Build Android APK
+      - Build Binding APK
       - Build Constitution APK
       - Build Flyleaf APKs
       - Build Hardcover APK

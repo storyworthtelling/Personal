@@ -68,6 +68,14 @@ public static class AppIdentityTokens
     public const string ConstitutionClothHex = "#82ACC1";
     public const string ConstitutionDocumentHex = "#476F83";
 
+    // Binding, the home app: wine, OKLCH hue 351.5°, on a gold cloth.
+    public const string BindingFillHex = "#D6B2C1";
+    public const string BindingGroundHex = "#BF8EA3";
+    public const string BindingMarkHex = "#844161";
+    public const string BindingTextHex = "#6B314D";
+    public const string BindingDeepHex = "#461F31";
+    public const string BindingClothHex = "#D2A647";
+
     // Index: identity green, OKLCH hue 129° (DESIGN.md §3's one departure: it sits on the Positive role's hue, so no Index
     // page draws Positive). The same five tiers as Tools/IconStudio's IndexFillHex.. ladder; the shared tablet frame
     // signs Index's pages with the mark and cuts its tab from the ground.
@@ -127,4 +135,11 @@ public static class AppIdentityTokens
     public static SKColor ConstitutionDeep { get; } = SKColor.Parse(ConstitutionDeepHex);
     public static SKColor ConstitutionCloth { get; } = SKColor.Parse(ConstitutionClothHex);
     public static SKColor ConstitutionDocument { get; } = SKColor.Parse(ConstitutionDocumentHex);
+
+    public static SKColor BindingFill { get; } = SKColor.Parse(BindingFillHex);
+    public static SKColor BindingGround { get; } = SKColor.Parse(BindingGroundHex);
+    public static SKColor BindingMark { get; } = SKColor.Parse(BindingMarkHex);
+    public static SKColor BindingText { get; } = SKColor.Parse(BindingTextHex);
+    public static SKColor BindingDeep { get; } = SKColor.Parse(BindingDeepHex);
+    public static SKColor BindingCloth { get; } = SKColor.Parse(BindingClothHex);
 }

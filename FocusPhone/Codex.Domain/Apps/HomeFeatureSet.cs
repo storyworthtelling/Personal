@@ -9,11 +9,12 @@ namespace Codex.Domain.Apps;
 /// <param name="Packages">The featured packages in slot order.</param>
 public sealed record HomeFeatureSet(IReadOnlyList<string> Packages)
 {
-    // Canonical package ids for the default featured six (Gemini dropped; Google Home added).
+    // Canonical package ids for the default featured six (Binding took Google Home's place, Jan 2027).
     public const string CommunicationPackage = "com.storyworthtelling.focusphone.communication";
     public const string CameraPackage = Policy.PolicyContext.PlatePackage;
     public const string AudioPackage = "com.storyworthtelling.focusphone.audio";
     public const string DrivePackage = "com.google.android.apps.docs";
+    public const string BindingPackage = Policy.PolicyContext.BindingPackage;
     public const string GoogleHomePackage = "com.google.android.apps.chromecast.app";
     public const string MapsPackage = "com.google.android.apps.maps";
 
@@ -23,7 +24,7 @@ public sealed record HomeFeatureSet(IReadOnlyList<string> Packages)
     public static HomeFeatureSet Default { get; } = new(
     [
         CommunicationPackage, CameraPackage, AudioPackage,
-        DrivePackage, GoogleHomePackage, MapsPackage,
+        DrivePackage, BindingPackage, MapsPackage,
     ]);
 
     public bool Contains(string package) => Packages.Contains(package);
@@ -38,6 +39,21 @@ public sealed record HomeFeatureSet(IReadOnlyList<string> Packages)
         ArgumentNullException.ThrowIfNull(hidden);
         // A hidden app is reachable only through Pulp: it never becomes a book on the home shelf.
         return hidden.Contains(newPackage) ? this : Replace(existingPackage, newPackage);
+    }
+
+    /// <summary>
+    /// Binding takes Google Home's place on a home set stored before there was a Binding, once: after that the slot is
+    /// whatever the owner makes it. Until Binding is on the phone Google Home keeps the place, so no slot opens nothing.
+    /// </summary>
+    /// <returns>The set to show, and whether Binding has now been given its place.</returns>
+    public (HomeFeatureSet Home, bool Seated) SeatBinding(bool installed, bool seated)
+    {
+        if (!installed)
+        {
+            return (Contains(BindingPackage) ? Replace(BindingPackage, GoogleHomePackage) : this, seated);
+        }
+
+        return seated || !Contains(GoogleHomePackage) ? (this, true) : (Replace(GoogleHomePackage, BindingPackage), true);
     }
 
     public HomeFeatureSet Replace(string existingPackage, string newPackage)

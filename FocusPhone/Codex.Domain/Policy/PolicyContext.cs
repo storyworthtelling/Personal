@@ -92,6 +92,10 @@ public record PolicyContext(
     // owner prefix above is what clears it; named here so the shelf can recognise it.
     public const string ConstitutionPackage = "com.storyworthtelling.constitution";
 
+    // Binding, the home app that replaces Google Home. Frozen from its first build (BindingIdentity in Binding.Domain
+    // holds the same value). The owner prefix is what clears it; named here so the shelf can bind it.
+    public const string BindingPackage = "com.storyworthtelling.binding";
+
     public const string PlayStorePackage = "com.android.vending";
 
     // A protected system package: DevicePolicyManager.SetPackagesSuspended refuses to suspend

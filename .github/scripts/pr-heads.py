@@ -38,6 +38,8 @@ HEADS = [
      "projects": ["Hardcover/Hardcover.Android/Hardcover.Android.csproj"]},
     {"head": "constitution", "workflow": "build-constitution.yml", "workload": "android",
      "projects": ["Constitution/Constitution.Android/Constitution.Android.csproj"]},
+    {"head": "binding", "workflow": "build-binding.yml", "workload": "android",
+     "projects": ["Binding/Binding.Android/Binding.Android.csproj"]},
     {"head": "index", "workflow": "build-index.yml", "workload": "maui-android",
      "projects": ["Ledger/Ledger.Android/Ledger.Android.csproj"]},
     {"head": "folio", "workflow": "build-storyboarder.yml", "workload": "maui-android",
