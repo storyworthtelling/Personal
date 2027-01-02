@@ -38,7 +38,7 @@ internal static class ChartSync
         {
             using var database = MusicDatabase.Open(global::Android.App.Application.Context);
             var outcome = await new ChartBackupRun(
-                    database.Catalog.Charts, new MarkedDriveFolder(ChartBackup.FolderName, JsonType, "a chart"))
+                    database.Catalog.Charts, new MarkedDriveFolder(new Storyworthtelling.Voice.DriveFolder(ChartBackup.FolderName, ChartBackup.FolderMark, NameIsOurs: true), JsonType, "a chart"))
                 .RunAsync(CancellationToken.None);
             if (outcome.Failed > 0)
             {

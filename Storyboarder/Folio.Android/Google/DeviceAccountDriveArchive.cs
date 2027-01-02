@@ -17,7 +17,8 @@ namespace Folio.Android.Google;
 // would fail with a permission error.
 public sealed class DeviceAccountDriveArchive(DeviceAccountTokenProvider tokens) : IPaperDriveArchive
 {
-    private const string FolderMime = DriveQuery.FolderMimeType;
+    // not copy: an app property key on the Drive file
+    private const string FileKey = "folioFile";
 
     public async Task<string?> FindParentFolder(string fileId, CancellationToken cancellationToken)
     {
@@ -34,25 +35,8 @@ public sealed class DeviceAccountDriveArchive(DeviceAccountTokenProvider tokens)
     {
         using var service = await Service();
 
-        // Reuse an existing folder of this name so a re-archive (or a resumed one) doesn't pile up
-        // duplicates next to the manuscript. DriveQuery escapes the title, which may well hold an apostrophe.
-        var list = service.Files.List();
-        list.Q = DriveQuery.And(DriveQuery.InFolder(parentFolderId), DriveQuery.FoldersOnly, DriveQuery.NameIs(name));
-        list.Fields = "files(id)";
-        list.PageSize = 1;
-        var existing = await list.ExecuteAsync(cancellationToken);
-        if (existing.Files is { Count: > 0 })
-            return existing.Files[0].Id;
-
-        var create = service.Files.Create(new DriveFile
-        {
-            Name = name,
-            MimeType = FolderMime,
-            Parents = [parentFolderId]
-        });
-        create.Fields = "id";
-        var created = await create.ExecuteAsync(cancellationToken);
-        return created.Id;
+        return await DriveFolders.EnsureInsideAsync(
+            service, parentFolderId, name, DriveFolders.MarkOf("folio", parentFolderId, name), cancellationToken);
     }
 
     public async Task<string> UploadFile(
@@ -68,13 +52,22 @@ public sealed class DeviceAccountDriveArchive(DeviceAccountTokenProvider tokens)
         list.PageSize = 1;
         var existing = await list.ExecuteAsync(cancellationToken);
 
+        // One the owner has since moved out of the folder carries a mark naming where it was put.
+        var mark = DriveFolders.MarkOf("folio", folderId, name);
+        if (existing.Files is not { Count: > 0 })
+        {
+            list.Q = DriveQuery.And(DriveQuery.AppPropertyIs(FileKey, mark), "trashed=false");
+            existing = await list.ExecuteAsync(cancellationToken);
+        }
+
+        var marks = new Dictionary<string, string> { [FileKey] = mark };
         using var stream = new MemoryStream(content);
         if (existing.Files is { Count: > 0 })
         {
             var id = existing.Files[0].Id;
-            // Metadata must be a bare object on update: naming the parents again is rejected as an
-            // attempted move rather than treated as a no-op.
-            var update = service.Files.Update(new DriveFile(), id, stream, mimeType);
+            // No parents on an update: naming them again is rejected as an attempted move rather than
+            // treated as a no-op.
+            var update = service.Files.Update(new DriveFile { AppProperties = marks }, id, stream, mimeType);
             update.Fields = "id";
             var updated = await update.UploadAsync(cancellationToken);
             if (updated.Exception is not null)
@@ -83,7 +76,7 @@ public sealed class DeviceAccountDriveArchive(DeviceAccountTokenProvider tokens)
         }
 
         var upload = service.Files.Create(
-            new DriveFile { Name = name, Parents = [folderId] }, stream, mimeType);
+            new DriveFile { Name = name, Parents = [folderId], AppProperties = marks }, stream, mimeType);
         upload.Fields = "id";
         var result = await upload.UploadAsync(cancellationToken);
         if (result.Exception is not null)

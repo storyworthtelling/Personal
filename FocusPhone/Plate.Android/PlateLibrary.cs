@@ -16,6 +16,8 @@ internal sealed class PlateLibrary(VoiceGoogleAccount account)
 {
     private const string Epub = "application/epub+zip";
 
+    private static readonly DriveFolder Home = new(LibraryShelf.Folder, LibraryShelf.FolderMark, NameIsOurs: false);
+
     // not copy: app property keys on the Drive file
     private const string BookKey = "plateBook";
     private const string KindKey = "plateLibrary";
@@ -39,11 +41,14 @@ internal sealed class PlateLibrary(VoiceGoogleAccount account)
             return held[0].Id;
         }
 
-        var folder = "root";
-        foreach (var name in LibraryShelf.Folders(card))
+        var folder = await DriveFolders.EnsureAsync(service, Home, cancellationToken);
+        var path = LibraryShelf.Folders(card);
+        for (var depth = 1; depth < path.Count; depth++)
         {
-            folder = await FolderAsync(service, folder, name, cancellationToken);
+            var mark = DriveFolders.MarkOf(LibraryShelf.FolderMark, [.. path.Take(depth + 1).Skip(1)]);
+            folder = await DriveFolders.EnsureInsideAsync(service, folder, path[depth], mark, cancellationToken);
         }
+        var genre = card.Genre.Length > 0 ? card.Genre : LibraryShelf.Unsorted;
         var upload = service.Files.Create(new DriveFile
         {
             Name = NameOf(card),
@@ -52,8 +57,14 @@ internal sealed class PlateLibrary(VoiceGoogleAccount account)
             {
                 [BookKey] = book,
                 [KindKey] = Kind,
-                [GenreKey] = Fitted(GenreKey, card.Genre.Length > 0 ? card.Genre : LibraryShelf.Unsorted),
+                [GenreKey] = Fitted(GenreKey, genre),
                 [ShelfKey] = Fitted(ShelfKey, LibraryShelf.ShelfOf(card)),
+            },
+            Properties = new Dictionary<string, string>
+            {
+                [LibraryShelf.BookKey] = LibraryShelf.BookMark,
+                [LibraryShelf.GenreKey] = Fitted(LibraryShelf.GenreKey, genre),
+                [LibraryShelf.ShelfKey] = Fitted(LibraryShelf.ShelfKey, LibraryShelf.ShelfOf(card)),
             },
         }, content, Epub);
         upload.Fields = "id";
@@ -84,19 +95,6 @@ internal sealed class PlateLibrary(VoiceGoogleAccount account)
         {
             throw new IOException("Drive did not take the book.", failure);
         }
-    }
-
-    private static async Task<string> FolderAsync(DriveService service, string parent, string name, CancellationToken cancellationToken)
-    {
-        var found = await DrivePaging.ListFilesAsync(service,
-            DriveQuery.And(DriveQuery.InFolder(parent), DriveQuery.FoldersOnly, DriveQuery.NameIs(name)), "id", 1, cancellationToken);
-        if (found.Count > 0)
-        {
-            return found[0].Id;
-        }
-        var create = service.Files.Create(new DriveFile { Name = name, MimeType = DriveQuery.FolderMimeType, Parents = [parent] });
-        create.Fields = "id";
-        return (await create.ExecuteAsync(cancellationToken)).Id;
     }
 
     private static string Fitted(string key, string value)

@@ -21,8 +21,8 @@ public interface ILibraryBooks
 }
 
 /// <summary>
-/// Walks the Library's folders: genre, then shelf, then books. Plate's own marks on the files can't be asked for, since Drive
-/// shows an app's marks to that app alone.
+/// Walks the Library's folders, wherever the owner keeps them: genre, then shelf, then books. Books moved out of them are
+/// found by the property Plate puts on each (<see cref="LibraryShelf.BookKey"/>).
 /// </summary>
 public sealed class DriveLibraryBooks(Func<CancellationToken, Task<DriveService>> service) : ILibraryBooks
 {
@@ -36,8 +36,8 @@ public sealed class DriveLibraryBooks(Func<CancellationToken, Task<DriveService>
     public async Task<IReadOnlyList<LibraryFile>> ListAsync(CancellationToken cancellationToken)
     {
         using var drive = await service(cancellationToken);
-        var top = await DrivePaging.ListFilesAsync(drive, DriveQuery.And(DriveQuery.InFolder("root"), DriveQuery.FoldersOnly, DriveQuery.NameIs(LibraryShelf.Folder)), "id", 10, cancellationToken);
-        var level = top.Select(folder => new Folder(folder.Id, "", "")).ToList();
+        var home = await DriveFolders.FindAsync(drive, new DriveFolder(LibraryShelf.Folder, LibraryShelf.FolderMark, NameIsOurs: false), cancellationToken);
+        var level = home is null ? [] : new List<Folder> { new(home, "", "") };
         var books = new List<LibraryFile>();
         for (var depth = 0; depth < 3 && level.Count > 0; depth++)
         {
@@ -55,7 +55,7 @@ public sealed class DriveLibraryBooks(Func<CancellationToken, Task<DriveService>
 
                     if (file.MimeType == Epub)
                     {
-                        books.Add(new LibraryFile(file.Id, file.Name.EndsWith(Ending, StringComparison.OrdinalIgnoreCase) ? file.Name[..^Ending.Length] : file.Name, parent.Genre, parent.Shelf, file.Md5Checksum ?? ""));
+                        books.Add(Book(file, parent.Genre, parent.Shelf));
                     }
                     else
                     {
@@ -67,8 +67,25 @@ public sealed class DriveLibraryBooks(Func<CancellationToken, Task<DriveService>
             level = next;
         }
 
+        // A book the owner moved out of the Library is still one of its books.
+        var held = books.Select(book => book.Id).ToHashSet(StringComparer.Ordinal);
+        var marked = DriveQuery.And(DriveQuery.PropertyIs(LibraryShelf.BookKey, LibraryShelf.BookMark), DriveQuery.Mine, "trashed=false"); // not copy: a query
+        foreach (var file in await DrivePaging.ListFilesAsync(drive, marked, "id,name,md5Checksum,properties", 200, cancellationToken)) // not copy: a field mask
+        {
+            if (held.Add(file.Id))
+            {
+                books.Add(Book(file, Property(file, LibraryShelf.GenreKey), Property(file, LibraryShelf.ShelfKey)));
+            }
+        }
+
         return books;
     }
+
+    private static LibraryFile Book(global::Google.Apis.Drive.v3.Data.File file, string genre, string shelf) =>
+        new(file.Id, file.Name.EndsWith(Ending, StringComparison.OrdinalIgnoreCase) ? file.Name[..^Ending.Length] : file.Name, genre, shelf, file.Md5Checksum ?? "");
+
+    private static string Property(global::Google.Apis.Drive.v3.Data.File file, string key) =>
+        file.Properties is { } given && given.TryGetValue(key, out var value) ? value : "";
 
     public async Task DownloadAsync(string id, Stream to, CancellationToken cancellationToken)
     {

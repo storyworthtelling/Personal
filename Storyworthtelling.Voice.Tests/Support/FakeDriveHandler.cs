@@ -25,6 +25,11 @@ public sealed class FakeDriveHandler : HttpMessageHandler
             }
         }
 
+        /// <summary>The folder it is in now; null is the top of My Drive.</summary>
+        public string? Parent { get; set; } = Parent;
+        public string Created { get; set; } = "2026-10-31T12:00:00Z";
+        public Dictionary<string, string> Properties { get; } = [];
+        public Dictionary<string, string> AppProperties { get; } = [];
         public bool Trashed { get; set; }
         public int Revision { get; private set; }
     }
@@ -103,8 +108,10 @@ public sealed class FakeDriveHandler : HttpMessageHandler
         if (path == "/drive/v3/files" && request.Method == HttpMethod.Post)
         {
             var metadata = System.Text.Json.JsonDocument.Parse(body).RootElement;
-            var folder = Add(metadata.GetProperty("name").GetString()!, null,
+            var into = metadata.TryGetProperty("parents", out var inside) ? inside[0].GetString() : null;
+            var folder = Add(metadata.GetProperty("name").GetString()!, into == "root" ? null : into,
                 mimeType: metadata.GetProperty("mimeType").GetString()!);
+            Merge(metadata, folder);
             return Json($"{{\"id\":\"{folder.Id}\"}}");
         }
         if (path.StartsWith("/drive/v3/files/", StringComparison.Ordinal))
@@ -123,6 +130,14 @@ public sealed class FakeDriveHandler : HttpMessageHandler
                 if (body.Contains("\"trashed\":true", StringComparison.Ordinal))
                 {
                     file.Trashed = true;
+                }
+                if (body.Length > 0)
+                {
+                    Merge(System.Text.Json.JsonDocument.Parse(body).RootElement, file);
+                }
+                if (query["addParents"] is { } moved && query["removeParents"] == (file.Parent ?? "root"))
+                {
+                    file.Parent = moved;
                 }
                 return Json($"{{\"id\":\"{file.Id}\"}}");
             }
@@ -147,7 +162,8 @@ public sealed class FakeDriveHandler : HttpMessageHandler
     private string List(string q)
     {
         IEnumerable<FakeFile> matches = Files;
-        foreach (var clause in q.Split(" and ", StringSplitOptions.TrimEntries))
+        // An app property's own "and" is inside braces.
+        foreach (var clause in System.Text.RegularExpressions.Regex.Split(q, @" and (?![^{]*\})").Select(part => part.Trim()))
         {
             if (clause.StartsWith("name='", StringComparison.Ordinal))
             {
@@ -162,7 +178,16 @@ public sealed class FakeDriveHandler : HttpMessageHandler
             else if (clause.EndsWith("' in parents", StringComparison.Ordinal))
             {
                 var parent = clause[1..^"' in parents".Length];
-                matches = matches.Where(f => f.Parent == parent);
+                matches = matches.Where(f => (f.Parent ?? "root") == parent);
+            }
+            else if (clause == "'me' in owners")
+            {
+                matches = matches.Where(f => f.OwnedByMe);
+            }
+            else if (System.Text.RegularExpressions.Regex.Match(clause, @"^(properties|appProperties) has \{ key='(.*)' and value='(.*)' \}$") is { Success: true } has)
+            {
+                matches = matches.Where(f => (has.Groups[1].Value == "properties" ? f.Properties : f.AppProperties)
+                    .TryGetValue(has.Groups[2].Value, out var held) && held == has.Groups[3].Value);
             }
             else if (clause == "trashed=false")
             {
@@ -177,7 +202,21 @@ public sealed class FakeDriveHandler : HttpMessageHandler
     }
 
     private static string Describe(FakeFile file) =>
-        $"{{\"id\":\"{file.Id}\",\"name\":\"{file.Name}\",\"ownedByMe\":{(file.OwnedByMe ? "true" : "false")},\"trashed\":{(file.Trashed ? "true" : "false")},\"headRevisionId\":\"r{file.Revision}\",\"modifiedTime\":\"2026-10-31T12:00:00Z\"}}";
+        $"{{\"id\":\"{file.Id}\",\"name\":\"{file.Name}\",\"ownedByMe\":{(file.OwnedByMe ? "true" : "false")},\"trashed\":{(file.Trashed ? "true" : "false")},\"headRevisionId\":\"r{file.Revision}\",\"modifiedTime\":\"2026-10-31T12:00:00Z\",\"createdTime\":\"{file.Created}\",\"md5Checksum\":\"{Convert.ToHexStringLower(System.Security.Cryptography.MD5.HashData(Encoding.UTF8.GetBytes(file.Content)))}\",\"properties\":{System.Text.Json.JsonSerializer.Serialize(file.Properties)},\"appProperties\":{System.Text.Json.JsonSerializer.Serialize(file.AppProperties)}}}";
+
+    private static void Merge(System.Text.Json.JsonElement metadata, FakeFile file)
+    {
+        foreach (var (key, into) in new[] { ("properties", file.Properties), ("appProperties", file.AppProperties) })
+        {
+            if (metadata.TryGetProperty(key, out var given))
+            {
+                foreach (var property in given.EnumerateObject())
+                {
+                    into[property.Name] = property.Value.GetString()!;
+                }
+            }
+        }
+    }
 
     private static HttpResponseMessage Json(string body) =>
         new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };

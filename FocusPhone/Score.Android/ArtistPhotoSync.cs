@@ -40,7 +40,7 @@ internal static class ArtistPhotoSync
         {
             var outcome = await new ArtistPhotoBackupRun(
                     new ArtistPhotoFiles(global::Android.App.Application.Context),
-                    new DriveFolder(new MarkedDriveFolder(ArtistPhotoBackup.FolderName, JpegType, "an artist photo")))
+                    new DriveFolder(new MarkedDriveFolder(new Storyworthtelling.Voice.DriveFolder(ArtistPhotoBackup.FolderName, ArtistPhotoBackup.FolderMark, NameIsOurs: true), JpegType, "an artist photo")))
                 .RunAsync(CancellationToken.None);
             if (outcome.Failed > 0)
             {
