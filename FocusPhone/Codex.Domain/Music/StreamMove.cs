@@ -40,11 +40,13 @@ public sealed class StreamMove
     /// The same recording among what a search found: the same song by the same artist at the same length. One of the same
     /// album first, since a hit is on many compilations. Null when none is; a wrong song is worse than a struck one.
     /// </summary>
-    public static Track? Match(Track saved, IReadOnlyList<Track> found)
+    public static Track? Match(Track saved, IReadOnlyList<Track> found) => Match(saved, new SongIndex(found));
+
+    /// <summary>The same, among songs already indexed, for asking about many.</summary>
+    public static Track? Match(Track saved, SongIndex found)
     {
-        var same = found
-            .Where(track => TrackIdentity.SameSong(saved.Title, saved.ArtistName, track.Title, track.ArtistName)
-                && (saved.Duration <= TimeSpan.Zero || (track.Duration - saved.Duration).Duration() <= SameLength))
+        var same = found.SameSongs(saved)
+            .Where(track => (saved.Duration <= TimeSpan.Zero || (track.Duration - saved.Duration).Duration() <= SameLength))
             .ToList();
         return same.FirstOrDefault(track => FilterMatch.Equals(track.AlbumName, saved.AlbumName)) ?? same.FirstOrDefault();
     }

@@ -55,6 +55,14 @@ public record Playlist(
         }
 
         var byId = catalog.ToDictionary(track => track.Id, StringComparer.Ordinal);
+        foreach (var track in catalog)
+        {
+            foreach (var id in track.AlsoIds ?? [])
+            {
+                byId.TryAdd(id, track);
+            }
+        }
+
         return [.. TrackIds.Where(byId.ContainsKey).Select(id => byId[id])];
     }
 

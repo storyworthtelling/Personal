@@ -105,6 +105,7 @@ public sealed class MusicLibrary(
     // The owned half as last read from the database. A saved or removed streamed track only changes the streamed half,
     // so those re-merge from this rather than reading every owned track again (efficiency audit §15).
     private IReadOnlyList<Track>? owned;
+    private readonly Lock merging = new();
 
     // The tempos in the database, for the streamed half; the owned half is read with them already on.
     private IReadOnlyDictionary<string, TempoEntry> tempos = new Dictionary<string, TempoEntry>();
@@ -122,17 +123,25 @@ public sealed class MusicLibrary(
     /// The first load, off the UI thread (efficiency audit §15): the areas draw the empty library at once and
     /// <see cref="Changed"/> redraws them when it is read.
     /// </summary>
-    public void LoadCatalogInBackground() => Task.Run(() =>
+    /// <param name="then">What to do on the screen's thread once it is in, before the screens are drawn again.</param>
+    public void LoadCatalogInBackground(Action? then = null) => Task.Run(() =>
     {
         try
         {
             LoadCatalog();
-            host.RunOnUiThread(() => Changed?.Invoke());
+            Drawn();
         }
         catch (Exception e)
         {
             AudioDiagnostics.LogWarning("MusicLibrary", $"Loading the library failed: {e}");
+            Drawn();
         }
+
+        void Drawn() => host.RunOnUiThread(() =>
+        {
+            then?.Invoke();
+            Changed?.Invoke();
+        });
     });
 
     // One library out of both sources. The streamed half is empty until the
@@ -146,7 +155,12 @@ public sealed class MusicLibrary(
             LoadCatalog();
             return;
         }
-        Catalog = new MusicCatalog(LibraryMerge.Merge(owned, Streamed()));
+
+        // A load in the background and a save on the screen may meet here; each reads what is saved for itself.
+        lock (merging)
+        {
+            Catalog = new MusicCatalog(LibraryMerge.Merge(owned, Streamed()));
+        }
     }
 
     // What the streaming provider carries: the tracks the owner has explicitly saved
@@ -170,7 +184,7 @@ public sealed class MusicLibrary(
         Remerge();
         Changed?.Invoke();
         TempoWorker.Enqueue(host);
-        _ = EnrichSavedTrackAsync(track);
+        _ = EnrichSavedTracksAsync([track]);
     }
 
     /// <summary>
@@ -197,57 +211,106 @@ public sealed class MusicLibrary(
     /// <summary>The undo side of <see cref="SaveTracks"/>: removes the given ids in one reload.</summary>
     public void RemoveSavedTracks(IReadOnlyList<string> trackIds)
     {
-        foreach (var trackId in trackIds)
-        {
-            savedStreams.Remove(trackId);
-        }
+        savedStreams.Remove(trackIds);
 
         Remerge();
         Changed?.Invoke();
     }
 
-    // One track at a time, not in parallel: each is a couple of calls to the service, and a
-    // whole album's worth at once would be a burst the rate limits do not need.
-    private async Task EnrichSavedTracksAsync(IReadOnlyList<Track> tracks)
+    private const int CoversTogether = 12;
+    private const int CoversALaunch = 300;
+
+    /// <summary>
+    /// Fills in the covers a search result or an export doesn't carry, an album at a time and never in parallel, so a whole
+    /// library's worth isn't a burst the services' limits refuse. Run after the save, never before, so Saved shows at once;
+    /// a song with no cover is still a perfectly usable one. The tempo is <see cref="TempoWorker"/>'s.
+    /// </summary>
+    private async Task EnrichSavedTracksAsync(IReadOnlyList<Track> tracks, int most = int.MaxValue)
     {
-        foreach (var track in tracks)
+        var runs = CoverRuns.Of(tracks);
+        if (runs.Count > most)
         {
-            await EnrichSavedTrackAsync(track);
+            // Not always the same ones first, or those that have no cover would keep the rest waiting.
+            runs = [.. runs.OrderBy(_ => random.Next()).Take(most)];
+        }
+
+        // Put on the screens a few at a time, and further apart as they go on: each time puts the whole library together again.
+        var waiting = 0;
+        var together = CoversTogether;
+        foreach (var (run, at) in runs.Select((run, at) => (run, at + 1)))
+        {
+            waiting += await EnrichSavedRunAsync(run) ? 1 : 0;
+            if (waiting > 0 && (waiting >= together || at == runs.Count))
+            {
+                waiting = 0;
+                together *= 2;
+                await Task.Run(Remerge);
+                Changed?.Invoke();
+            }
         }
     }
 
-    /// <summary>
-    /// Fills in the cover art a search result doesn't carry. The tempo is <see cref="TempoWorker"/>'s. Run after
-    /// the save completes, not before, so the inline Saved state change (§7) never
-    /// waits on extra network calls; best-effort throughout, since a track with
-    /// no artwork is still a perfectly usable saved track.
-    /// </summary>
-    private async Task EnrichSavedTrackAsync(Track track)
+    private async Task<bool> EnrichSavedRunAsync(IReadOnlyList<Track> run)
     {
         try
         {
             if (await StreamingService.Current.CatalogAsync(host, CancellationToken.None) is not { } catalog
-                || await catalog.ArtworkUrlAsync(track.Id, CancellationToken.None) is not { } artworkUrl
-                || await new StreamArtworkCache(host).DownloadAsync(track.Id, artworkUrl, CancellationToken.None) is not { } artPath)
+                || await catalog.CoverUrlAsync(run[0], CancellationToken.None) is not { } artworkUrl
+                || await new StreamArtworkCache(host).DownloadAsync(run[0].Id, artworkUrl, CancellationToken.None) is not { } artPath)
             {
-                return; // Nothing learned — no point rewriting the record.
+                return false; // Nothing learned — no point rewriting the record.
             }
 
-            savedStreams.Replace(track with { ArtRef = artPath });
-            Remerge();
-            Changed?.Invoke();
+            savedStreams.SetArt([.. run.Select(track => track.Id)], artPath);
+            return true;
         }
         catch (Exception e)
         {
-            AudioDiagnostics.LogWarning("MusicLibrary", $"EnrichSavedTrackAsync threw: {e}");
+            AudioDiagnostics.LogWarning("MusicLibrary", $"EnrichSavedRunAsync threw: {e}");
+            return false;
         }
+    }
+
+    private bool fillingCovers;
+
+    /// <summary>Goes on with the covers saved songs still lack; a library brought over is more than one sitting's worth.</summary>
+    private async Task FillCoversAsync(int most)
+    {
+        if (fillingCovers)
+        {
+            return;
+        }
+
+        fillingCovers = true;
+        try
+        {
+            var lacking = await Task.Run(() => savedStreams.LoadCurrent().Where(track => track.ArtRef is null && track.IsPlayable).ToList());
+            await EnrichSavedTracksAsync(lacking, most);
+        }
+        catch (Exception e)
+        {
+            AudioDiagnostics.LogWarning("MusicLibrary", $"FillCoversAsync threw: {e}");
+        }
+        finally
+        {
+            fillingCovers = false;
+        }
+    }
+
+    /// <summary>A YouTube Music library was brought over, or taken back out: the songs and their covers come in.</summary>
+    public async Task TakeImportAsync()
+    {
+        await Task.Run(Remerge);
+        Changed?.Invoke();
+        TempoWorker.Enqueue(host);
+        await FillCoversAsync(int.MaxValue);
     }
 
     /// <summary>The undo side of <see cref="SaveTrack"/> — a saved track leaving the
     /// library the same way a subscription does, immediately and reversibly.</summary>
     public void RemoveSavedTrack(string trackId)
     {
-        savedStreams.Remove(trackId);
+        savedStreams.Remove([trackId]);
         Remerge();
         Changed?.Invoke();
     }
@@ -262,6 +325,15 @@ public sealed class MusicLibrary(
     /// </summary>
     public async Task CatchUpOnSavedTracksAsync()
     {
+        await CheckSavedTracksAsync();
+        if (StreamingService.Current.IsSignedIn(host))
+        {
+            await FillCoversAsync(CoversALaunch);
+        }
+    }
+
+    private async Task CheckSavedTracksAsync()
+    {
         try
         {
             var last = savedStreams.LastValidatedUtc;
@@ -274,23 +346,18 @@ public sealed class MusicLibrary(
             }
 
             var changed = false;
-            foreach (var track in savedStreams.LoadCurrent())
+            var here = savedStreams.LoadCurrent();
+            var answers = await catalog.LookUpManyAsync([.. here.Select(track => track.Id)], CancellationToken.None);
+            var moves = here
+                .Where(track => answers.TryGetValue(track.Id, out var answer) && answer.Answered && answer.Track is not null != track.IsPlayable)
+                .Select(track => (track.Id, track.IsPlayable ? TrackAvailability.Unavailable : TrackAvailability.Streaming))
+                .ToList();
+            if (moves.Count > 0)
             {
-                var found = await catalog.LookUpAsync(track.Id, CancellationToken.None);
-                var isAvailable = found.Track is not null;
-                if (!found.Answered || isAvailable == track.IsPlayable)
-                {
-                    continue;
-                }
-
-                savedStreams.Replace(track with
-                {
-                    Availability = isAvailable ? TrackAvailability.Streaming : TrackAvailability.Unavailable,
-                });
+                savedStreams.SetAvailability(moves);
                 changed = true;
             }
 
-            var before = savedStreams.LoadCurrent().Select(track => track.Id).ToHashSet();
             if (await savedStreams.FindAgainAsync(catalog, CancellationToken.None) is { } moved)
             {
                 changed = true;
@@ -304,12 +371,10 @@ public sealed class MusicLibrary(
                 Changed?.Invoke();
                 TempoWorker.Enqueue(host);
             }
-
-            await EnrichSavedTracksAsync([.. savedStreams.LoadCurrent().Where(track => track.ArtRef is null && !before.Contains(track.Id))]);
         }
         catch (Exception e)
         {
-            AudioDiagnostics.LogWarning("MusicLibrary", $"CatchUpOnSavedTracksAsync threw: {e}");
+            AudioDiagnostics.LogWarning("MusicLibrary", $"CheckSavedTracksAsync threw: {e}");
         }
     }
 
@@ -437,7 +502,7 @@ public sealed class MusicLibrary(
         {
             var done = info.Progress!.GetInt(MusicScanWorker.ProgressDone, 0);
             var total = info.Progress.GetInt(MusicScanWorker.ProgressTotal, 0);
-            Status = total > 0 && done < total ? $"Scanning… {done} of {total}" : "Scanning your library…";
+            Status = total > 0 && done < total ? $"Scanning… {Quantities.Number(done)} of {Quantities.Number(total)}" : "Scanning your library…";
             Changed?.Invoke();
             return;
         }
@@ -447,13 +512,20 @@ public sealed class MusicLibrary(
             || state == WorkInfo.State.Cancelled;
         if (!finished)
         {
-            return; // Enqueued/Blocked: nothing to show yet.
+            // Between two runs of a large library: what the last one read is shown rather than kept back to the end.
+            if (Status is not null && info.RunAttemptCount > 0)
+            {
+                LoadCatalogInBackground();
+            }
+
+            return;
         }
 
         if (state == WorkInfo.State.Succeeded)
         {
-            LoadCatalog();
-            Status = null;
+            StopObservingScan();
+            LoadCatalogInBackground(() => Status = null);
+            return;
         }
         else
         {
@@ -511,7 +583,7 @@ public sealed class MusicLibrary(
             return; // Between two runs of a long library, or waiting for a connection.
         }
 
-        LoadCatalog();
+        LoadCatalogInBackground();
         TempoStatus = state == WorkInfo.State.Succeeded
             ? TempoWords.Finished(info.OutputData.GetInt(TempoWorker.Found, 0), info.OutputData.GetInt(TempoWorker.Waiting, 0))
             : "Finding tempos stopped. It tries again after tonight’s scan.";
@@ -594,6 +666,8 @@ public sealed class MusicLibrary(
         {
             return;
         }
+
+        (tracks, index) = PlayableRun.Around(tracks, index);
 
         // The controller may still be connecting; the play is answered when it actually starts.
         var playing = TapWatch.Action(ScoreKeyActions.Play, TimeSpan.FromSeconds(20));
@@ -888,7 +962,7 @@ public sealed class MusicLibrary(
     }
 
     private Track? RadioSeed() =>
-        queueStore.LoadRadioSeed() is { } id ? Catalog.Songs().FirstOrDefault(track => track.Id == id) : null;
+        queueStore.LoadRadioSeed() is { } id ? Catalog.Song(id) : null;
 
     // The taste profile leans a radio toward what the owner plays (board 4). Read from Drive once a process, in the
     // background: a radio started before it arrives is simply drawn from the library without it.

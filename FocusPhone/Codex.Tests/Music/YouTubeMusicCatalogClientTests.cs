@@ -53,6 +53,15 @@ public class YouTubeMusicCatalogClientTests
     }
 
     [Fact]
+    public async Task ASongWhoseNamesAreKnownHasItsCoverWithoutAskingYouTube()
+    {
+        var song = new Track("ytm:aaaaaaaaaaa", "Harbour Light", "Mara Lind", "Low Tide", "Mara Lind", 0, 1, "", TimeSpan.Zero);
+
+        Assert.Equal("https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg", await Client().CoverUrlAsync(song, CancellationToken.None));
+        Assert.DoesNotContain(handler.Requests, asked => asked.RequestUri!.ToString().StartsWith(Api, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task TheKeyIsNeverInAnAddress()
     {
         await Client().SearchAsync("harbour light", CancellationToken.None);
@@ -69,6 +78,20 @@ public class YouTubeMusicCatalogClientTests
 
         Assert.Equal(StreamLookup.NotCarried, await Client().LookUpAsync("ytm:aaaaaaaaaaa", CancellationToken.None));
         Assert.Equal(StreamLookup.Unanswered, await Client().LookUpAsync("ytm:bbbbbbbbbbb", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ManySongsAreAskedAboutFiftyAtATime()
+    {
+        var ids = Enumerable.Range(0, 60).Select(n => $"song{n:0000000}").ToList();
+        Knows([.. ids.Take(49).Select(id => Video(id, "Harbour Light", "Mara Lind - Topic", Label))], ids.Take(50));
+
+        var answers = await Client().LookUpManyAsync([.. ids.Select(id => "ytm:" + id)], CancellationToken.None);
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal(50, answers.Count); // the second ask wasn't answered, which says nothing of its songs
+        Assert.Equal("Harbour Light", answers["ytm:song0000000"].Track!.Title);
+        Assert.Equal(StreamLookup.NotCarried, answers["ytm:song0000049"]);
     }
 
     [Fact]

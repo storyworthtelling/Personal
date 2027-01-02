@@ -49,12 +49,14 @@ public sealed class ScanFailureTally
     /// <param name="fileNumber">Which of the run's files this was, counting from one.</param>
     /// <param name="status">The HTTP status Drive refused the read with, when there was one.</param>
     /// <param name="kind">The failure's type name, used when there is no status.</param>
+    /// <param name="filesOwn">The file itself won't read, which says nothing of Drive: it is counted and never trips the breaker.</param>
     /// <returns>The line to log for this failure, or null once the first few have been logged.</returns>
-    public string? Failed(int fileNumber, int? status, string kind, int attempts)
+    public string? Failed(int fileNumber, int? status, string kind, int attempts, bool filesOwn = false)
     {
         attempted++;
         failures++;
-        straight++;
+        straight += filesOwn ? 0 : 1;
+        batchMixed |= filesOwn;
 
         var label = Label(status, kind);
         kinds[label] = kinds.GetValueOrDefault(label) + 1;

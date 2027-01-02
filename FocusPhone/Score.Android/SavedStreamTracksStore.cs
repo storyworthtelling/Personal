@@ -1,6 +1,7 @@
 using Android.Content;
 using Codex.Domain.Music;
 using Codex.Infrastructure.Music;
+using Codex.Infrastructure.Storage;
 
 namespace Score;
 
@@ -12,12 +13,10 @@ namespace Score;
 /// on ever lands here — a search result is never added just for having been found or
 /// played (Discover's own Play is an audition, and touches nothing).
 ///
-/// Same SharedPreferences-plus-codec shape as <see cref="SubscriptionStore"/>: no
-/// database needed for a list this small, and Add/Remove read-modify-write the whole
-/// list rather than something more granular, exactly like that store's
-/// <c>SubscriptionList</c>.
+/// The songs are rows in the music database (<see cref="SavedStreamStore"/>). They were one text in this preferences file,
+/// which is moved across the first time it is asked for and then left as it was.
 ///
-/// Each streaming service has a file of its own (<see cref="StreamingService.SavedSongs"/>), so changing service writes over
+/// Each streaming service has a name of its own (<see cref="StreamingService.SavedSongs"/>), so changing service writes over
 /// nothing; <see cref="SavedStreams"/> is what the rest of Score asks.
 /// </summary>
 public sealed class SavedStreamTracksStore(Context context, string preferencesName)
@@ -27,52 +26,39 @@ public sealed class SavedStreamTracksStore(Context context, string preferencesNa
 
     private ISharedPreferences Prefs => context.GetSharedPreferences(preferencesName, FileCreationMode.Private)!;
 
-    public IReadOnlyList<Track> Load() => SavedStreamTracksCodec.Decode(Prefs.GetString(TracksKey, null));
+    public IReadOnlyList<Track> Load() => With(songs => songs.Load(preferencesName));
 
-    private void Save(IReadOnlyList<Track> tracks) =>
-        Prefs.Edit()!.PutString(TracksKey, SavedStreamTracksCodec.Encode(tracks))!.Apply();
-
-    public bool Contains(string trackId) => Load().Any(track => track.Id == trackId);
+    public bool Contains(string trackId) => With(songs => songs.Contains(preferencesName, trackId));
 
     /// <summary>No-ops if the track (by id) is already saved, so tapping Save twice
     /// on the same result can never duplicate it in the catalog.</summary>
-    public void Add(Track track)
-    {
-        var tracks = Load();
-        if (tracks.Any(existing => existing.Id == track.Id))
-        {
-            return;
-        }
-
-        Save([.. tracks, track]);
-    }
+    public void Add(Track track) => AddAll([track]);
 
     /// <summary>
     /// Adds a batch in one write, skipping any already saved (and any repeated within the
     /// batch). Returns the ids actually added, so an undo removes only what this call put in
     /// — a track the owner already had is never taken back out by someone else's undo.
     /// </summary>
-    public IReadOnlyList<string> AddAll(IEnumerable<Track> tracks)
+    public IReadOnlyList<string> AddAll(IEnumerable<Track> tracks) => With(songs => songs.AddAll(preferencesName, tracks));
+
+    public void Remove(IReadOnlyList<string> trackIds) => Do(songs => songs.Remove(preferencesName, trackIds));
+
+    public void SetArt(IReadOnlyList<string> trackIds, string artRef) => Do(songs => songs.SetArt(preferencesName, trackIds, artRef));
+
+    public void SetAvailability(IReadOnlyList<(string Id, TrackAvailability Availability)> changes) =>
+        Do(songs => songs.SetAvailability(preferencesName, changes));
+
+    private void Do(Action<SavedStreamStore> act) => With(songs =>
     {
-        var current = Load();
-        var known = current.Select(track => track.Id).ToHashSet();
-        var added = tracks.Where(track => known.Add(track.Id)).ToList();
-        if (added.Count > 0)
-        {
-            Save([.. current, .. added]);
-        }
+        act(songs);
+        return true;
+    });
 
-        return [.. added.Select(track => track.Id)];
-    }
-
-    public void Remove(string trackId) => Save([.. Load().Where(track => track.Id != trackId)]);
-
-    /// <summary>Replaces a saved track's record in place (by id) — how
-    /// <see cref="MusicLibrary.CatchUpOnSavedTracksAsync"/> updates a track's
-    /// <c>Availability</c> after re-checking it, without disturbing its position or
-    /// any other saved track.</summary>
-    public void Replace(Track track) =>
-        Save([.. Load().Select(existing => existing.Id == track.Id ? track : existing)]);
+    private T With<T>(Func<SavedStreamStore, T> ask) => MusicDatabase.WithSaved(context, songs =>
+    {
+        songs.MoveIn(preferencesName, () => SavedStreamTracksCodec.Decode(Prefs.GetString(TracksKey, null)));
+        return ask(songs);
+    });
 
     /// <summary>When the saved list was last checked against the service's catalogue, or
     /// null if never. Read/written as raw UTC ticks — SharedPreferences has no native

@@ -230,7 +230,7 @@ public class WaveLibraryTests
     {
         var library = Library();
 
-        Assert.Equal(FieldNotes, library.Track(WaveIds.Track(FieldNotesFile)));
+        Assert.Equal(FieldNotes.Id, library.Track(WaveIds.Track(FieldNotesFile))?.Id);
         Assert.Equal(Episode42, library.Episode(WaveIds.Episode("lf-42")));
         Assert.Equal((WaveMedium.Music, WaveIds.Track(FieldNotesFile)), library.Item(FieldNotesFile));
         Assert.Equal((WaveMedium.Podcast, WaveIds.Episode("lf-42")), library.Item("lf-42"));

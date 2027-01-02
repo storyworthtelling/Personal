@@ -50,6 +50,20 @@ public class BlockStreamTests
     }
 
     [Fact]
+    public void AnAskBiggerThanABlockIsOneRead()
+    {
+        var source = new Counting(Song);
+        using var stream = new BlockStream(source, blockSize: 100);
+        stream.Seek(50, SeekOrigin.Begin);
+        var buffer = new byte[2_000];
+
+        Assert.Equal(950, stream.Read(buffer, 0, 2_000));
+        Assert.Equal(Song[50..], buffer[..950]);
+        Assert.Equal(1, source.Seeks);
+        Assert.Equal(1_000, stream.Position);
+    }
+
+    [Fact]
     public void WhatAReadThrewIsKept()
     {
         var refused = new DriveReadException(404);

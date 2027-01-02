@@ -37,6 +37,9 @@ public enum TrackAvailability
 /// <see cref="Bitrate"/> (kbps) is the file's encoded data rate — high for a lossless
 /// rip, low for a heavily-compressed one — and is what a duplicate scan uses to prefer
 /// the better of two copies of the same song. Zero means unmeasured, not "no data".
+///
+/// <see cref="AlsoIds"/> are the ids of copies <see cref="LibraryMerge"/> left out because this one is the same song, so a
+/// playlist that names one of them still finds the song.
 /// </summary>
 public record Track(
     string Id,
@@ -54,7 +57,8 @@ public record Track(
     string? SourceFileId = null,
     TimeSpan? ClipStart = null,
     int Bitrate = 0,
-    double? ReplayGainDb = null)
+    double? ReplayGainDb = null,
+    IReadOnlyList<string>? AlsoIds = null)
 {
     /// <summary>Whether this can actually be started. False only for a track the
     /// provider has stopped carrying.</summary>

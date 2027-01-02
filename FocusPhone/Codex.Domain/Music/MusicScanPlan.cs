@@ -37,15 +37,22 @@ public sealed record MusicScanPlan(
     /// every file on every run and never reached the end ("1,600 to scan, then 5,000").
     /// Named, a file re-read in one run is not stale in the next.
     /// </param>
+    /// <param name="letBe">Files that couldn't be read and aren't due another try (<see cref="FileTrouble"/>).</param>
     public static MusicScanPlan Compute(
         IReadOnlyDictionary<string, MusicFileVersion> current,
         IReadOnlyDictionary<string, MusicFileVersion> cached,
-        IReadOnlySet<string>? reread = null)
+        IReadOnlySet<string>? reread = null,
+        IReadOnlySet<string>? letBe = null)
     {
         var toAdd = new List<string>();
         var toUpdate = new List<string>();
         foreach (var (id, version) in current)
         {
+            if (letBe?.Contains(id) == true)
+            {
+                continue;
+            }
+
             var known = cached.TryGetValue(id, out var cachedVersion);
             if (!known)
             {

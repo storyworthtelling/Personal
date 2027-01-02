@@ -39,13 +39,15 @@ public sealed class MusicTagReader
             tag.Disc,
             tag.Genres,
             file.Properties?.Duration ?? TimeSpan.Zero,
-            SaveArtwork(fileId, tag),
+            SaveArtwork(tag),
             tag.BeatsPerMinute,
             file.Properties?.AudioBitrate ?? 0,
             tag.ReplayGainTrackGain);
     }
 
-    private string? SaveArtwork(string fileId, TagLib.Tag tag)
+    // Named by the picture, not the file: every song of an album carries the same cover, and a copy each would be
+    // gigabytes for a large library.
+    private string? SaveArtwork(TagLib.Tag tag)
     {
         var picture = tag.Pictures?.FirstOrDefault();
         if (picture?.Data?.Data is not { Length: > 0 } bytes)
@@ -54,13 +56,17 @@ public sealed class MusicTagReader
         }
 
         Directory.CreateDirectory(artCacheDirectory);
-        var path = Path.Combine(artCacheDirectory, SafeName(fileId) + ".art");
-        File.WriteAllBytes(path, bytes);
+        var path = Path.Combine(artCacheDirectory, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes))[..32] + ".art");
+        if (!File.Exists(path))
+        {
+            // Eight songs of one album are read at once, so each writes its own and the last one named wins.
+            var partial = $"{path}.{Guid.NewGuid():n}";
+            File.WriteAllBytes(partial, bytes);
+            File.Move(partial, path, overwrite: true);
+        }
+
         return path;
     }
-
-    private static string SafeName(string fileId) =>
-        string.Concat(fileId.Select(character => char.IsLetterOrDigit(character) ? character : '_'));
 
     private sealed class StreamFileAbstraction(string name, Stream stream) : TagLib.File.IFileAbstraction
     {

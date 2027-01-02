@@ -61,6 +61,7 @@ public sealed class HiddenTrackPass
     {
         var (levels, frameDuration) = await Task.Run(
             () => levelReader.ReadLevels(stream, cancellationToken), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested(); // a decode called off hands back what it had, which isn't the song
         var gaps = HiddenTrackDetector.FindGaps(levels, frameDuration, SilenceThreshold, MinGap);
         var segments = HiddenTrackSplitter.Plan(track.Duration, gaps, MinSegment);
         if (segments.Count <= 1)

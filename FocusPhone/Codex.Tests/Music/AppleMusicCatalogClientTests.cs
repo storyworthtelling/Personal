@@ -100,6 +100,18 @@ public class AppleMusicCatalogClientTests
         Assert.Equal(StreamLookup.Unanswered, await Client().LookUpAsync("apple:3", CancellationToken.None));
     }
 
+    [Fact]
+    public async Task ManySongsAreOneAsk()
+    {
+        handler.Respond(Catalog + "songs?ids=101,2", "{\"data\":[" + Song + "]}");
+
+        var answers = await Client().LookUpManyAsync(["apple:101", "apple:2"], CancellationToken.None);
+
+        Assert.Equal("Harbour Light", answers["apple:101"].Track!.Title);
+        Assert.Equal(StreamLookup.NotCarried, answers["apple:2"]);
+        Assert.Empty(await Client().LookUpManyAsync(["apple:3"], CancellationToken.None));
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.OK, AppleKeyCheck.Works)]
     [InlineData(HttpStatusCode.Unauthorized, AppleKeyCheck.Refused)]

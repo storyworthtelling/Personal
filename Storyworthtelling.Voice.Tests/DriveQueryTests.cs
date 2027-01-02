@@ -20,6 +20,10 @@ public class DriveQueryTests
     }
 
     [Fact]
+    public void InFolders_AsksForAllOfThemAtOnce() =>
+        Assert.Equal("('a' in parents or 'b' in parents) and trashed=false", DriveQuery.InFolders(["a", "b"]));
+
+    [Fact]
     public void InFolder_QuotesTheIdAndLeavesTrashOut()
     {
         Assert.Equal("'folder-1' in parents and trashed=false", DriveQuery.InFolder("folder-1"));

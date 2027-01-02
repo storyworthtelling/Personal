@@ -149,6 +149,7 @@ public class ScoreActivity : Activity
         StreamSessionPlayer.SteppedOver += SayStreamFailed;
         StreamSessionPlayer.PreviewPlayed += SayPreview;
         StreamingService.Changed += ChangeStream;
+        StreamingService.LibraryBrought += TakeImport;
         Speakers.Changed += SaySpeakers;
         SaySpeakers();
         playback.Connect();
@@ -358,6 +359,7 @@ public class ScoreActivity : Activity
         StreamSessionPlayer.PreviewPlayed -= SayPreview;
         StreamSessionPlayer.SteppedOver -= SayStreamFailed;
         StreamingService.Changed -= ChangeStream;
+        StreamingService.LibraryBrought -= TakeImport;
         Speakers.Changed -= SaySpeakers;
         playback.Release();
         base.OnDestroy();
@@ -374,6 +376,8 @@ public class ScoreActivity : Activity
         DogEar.SetNotice(this, pageOverlay, SpeakerNoticeKey, SpeakerCards.Trouble(this, () => playback.Controller?.Play()));
         DogEar.SetNotice(this, pageOverlay, PassedNoticeKey, SpeakerCards.PassedOver(this, pageOverlay));
     }
+
+    private void TakeImport() => _ = radioLibrary?.TakeImportAsync();
 
     // Settings switched the streaming service.
     private void ChangeStream()
