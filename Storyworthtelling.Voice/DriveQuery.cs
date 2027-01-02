@@ -39,6 +39,13 @@ public static class DriveQuery
     public static string AppPropertyIs(string key, string value) =>
         $"appProperties has {{ key={Literal(key)} and value={Literal(value)} }}";
 
+    /// <summary>Files carrying this property, which every app can see (an app property is its own app's alone).</summary>
+    public static string PropertyIs(string key, string value) =>
+        $"properties has {{ key={Literal(key)} and value={Literal(value)} }}";
+
+    /// <summary>Only what this account owns, leaving out what is shared with it.</summary>
+    public static string Mine => "'me' in owners";
+
     public static string And(params string[] clauses) => string.Join(" and ", clauses);
 }
 

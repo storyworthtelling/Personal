@@ -35,8 +35,11 @@ public sealed record RestoredChart(string Id, ChartCopy Copy, string? InPlaceOf)
 /// </summary>
 public static class ChartBackup
 {
-    /// <summary>The folder at the top of My Drive.</summary>
+    /// <summary>The folder in My Drive.</summary>
     public const string FolderName = "Score charts";
+
+    /// <summary>What the folder is known by once the owner has moved or renamed it. Frozen.</summary>
+    public const string FolderMark = "score.charts"; // not copy: a Drive property
 
     // not copy: app property keys on the Drive file
     public const string SongKey = "scoreChart";

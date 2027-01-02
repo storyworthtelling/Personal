@@ -31,8 +31,11 @@ public sealed record ArtistPhotoBackupPlan(
 /// </summary>
 public static class ArtistPhotoBackup
 {
-    /// <summary>The folder at the top of My Drive the photos go into.</summary>
+    /// <summary>The folder in My Drive the photos go into.</summary>
     public const string FolderName = "Score artist photos";
+
+    /// <summary>What the folder is known by once the owner has moved or renamed it. Frozen.</summary>
+    public const string FolderMark = "score.artist-photos"; // not copy: a Drive property
 
     // not copy: app property keys on the Drive file
     public const string FileKey = "scoreArtistPhoto";
