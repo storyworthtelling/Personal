@@ -37,6 +37,14 @@ public sealed class CastSessionTests : IDisposable
     }
 
     [Fact]
+    public async Task AskingHowItIsTouchesNothing()
+    {
+        Assert.InRange(await CastSession.AnswersInAsync(speaker.OpenAsync, CancellationToken.None), TimeSpan.Zero, TimeSpan.FromSeconds(5));
+        Assert.Null(speaker.App);
+        Assert.Equal(1, speaker.Lines);
+    }
+
+    [Fact]
     public async Task PartOfAFileStartsAndEndsWhereItShould()
     {
         await using var session = await speaker.ConnectAsync();

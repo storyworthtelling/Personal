@@ -36,7 +36,7 @@ internal static class Speakers
 
     private static ISpeakerHost? host;
     private static SpeakerStage? stage;
-    private static SpeakerFinder? finder;
+    private static WifiAnnouncements? finder;
     private static int asked;
 
     /// <summary>Anything here changed: where the sound is, what was found, how loud, what went wrong.</summary>
@@ -86,12 +86,21 @@ internal static class Speakers
     }
 
     /// <summary>Looks for speakers until <see cref="StopLooking"/>. What was found before stays listed.</summary>
-    public static void Look(Context context) => finder ??= new SpeakerFinder(context.ApplicationContext!, Add);
+    public static void Look(Context context) => finder ??= new WifiAnnouncements(
+        context.ApplicationContext!, Speaker.Announced, Heard, why => HeadLog.Warn(Tag, $"SPEAKERS can’t be looked for: {why}"));
 
     public static void StopLooking()
     {
         finder?.Stop();
         finder = null;
+    }
+
+    private static void Heard(IReadOnlyDictionary<string, string> said, string host, int port)
+    {
+        if (Speaker.Read(said, host, port) is { } speaker)
+        {
+            Add(speaker);
+        }
     }
 
     private static void Add(Speaker speaker)

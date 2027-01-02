@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Binding.Domain\Binding.Domain.csproj" />
+    <ProjectReference Include="..\..\Storyworthtelling.Cast\Storyworthtelling.Cast.csproj" />
     <ProjectReference Include="..\..\Storyworthtelling.Things\Storyworthtelling.Things.csproj" />
     <ProjectReference Include="..\..\Storyworthtelling.Voice\Storyworthtelling.Voice.csproj" />
   </ItemGroup>

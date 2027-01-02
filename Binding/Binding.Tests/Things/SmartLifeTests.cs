@@ -94,7 +94,7 @@ public sealed class SmartLifeTests : IDisposable
         tuya.Things = $$"""{"id":"a","name":"Tree plug","category":"cz","local_key":"{{Key}}"}""";
         var phone = Phone();
         await phone.AskAsync("made-up-id", "made-up-secret", CancellationToken.None);
-        var roads = new WifiRoads(phone.KeyFor);
+        var roads = new WifiRoads(phone.KeyFor, (_, _, _) => Task.CompletedTask);
         var heard = new FoundThing("a", ThingRoad.Tuya, ThingKind.Other, "192.0.2.5", "product", "3.4");
 
         var known = roads.Known(heard);

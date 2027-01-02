@@ -45,12 +45,21 @@ public static class FindWords
             }.Where(part => part.Length > 0))));
         }
 
+        var speakers = found.Where(one => one.Road == ThingRoad.Cast).ToList();
+        if (speakers.Count > 0)
+        {
+            makers.Add(new FoundMaker(ThingKind.Speaker, "Google speakers", $"{Kinds(speakers)}, on your Wi-Fi"));
+        }
+
         return makers;
     }
 
     private static bool Keyed(FoundThing one) => one.Road == ThingRoad.Tuya && one.Kind != ThingKind.Other;
 
-    private static string Kinds(IReadOnlyList<FoundThing> found) => string.Join(" and ", found
-        .GroupBy(one => one.Kind).OrderByDescending(kind => kind.Count())
-        .Select(kind => Quantities.Count(kind.Count(), ThingWords.Kind(kind.Key).ToLowerInvariant())));
+    private static string Kinds(IReadOnlyList<FoundThing> found)
+    {
+        var kinds = found.GroupBy(one => one.Kind).OrderByDescending(kind => kind.Count())
+            .Select(kind => Quantities.Count(kind.Count(), ThingWords.Kind(kind.Key).ToLowerInvariant())).ToList();
+        return kinds.Count > 1 ? $"{string.Join(", ", kinds.SkipLast(1))} and {kinds[^1]}" : kinds[0];
+    }
 }

@@ -10,6 +10,7 @@ on:
       - 'FocusPhone/Codex.Ui.Android/**'
       - 'FocusPhone/Codex.Domain/**'
       - 'Storyworthtelling.Things/**'
+      - 'Storyworthtelling.Cast/**'
       - 'Storyworthtelling.Things.Tests/**'
       - 'Storyworthtelling.Voice/**'
       - 'Storyworthtelling.Diagnostics/**'

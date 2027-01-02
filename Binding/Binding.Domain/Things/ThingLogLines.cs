@@ -15,7 +15,7 @@ public static class ThingLogLines
     };
 
     public static string Found(IEnumerable<FoundThing> found) =>
-        "FOUND " + (string.Join(", ", found.GroupBy(one => one.Road).OrderBy(road => road.Key)
+        "FOUND " + (string.Join(", ", found.DistinctBy(one => (one.Road, one.Id)).GroupBy(one => one.Road).OrderBy(road => road.Key)
             .Select(road => $"{road.Count()} over {road.Key}")) is { Length: > 0 } some ? some : "nothing");
 
     public static string Mend(HouseThing thing, string step, bool answers) => $"MEND {thing}: {step}, {(answers ? "answers" : "no answer")}";

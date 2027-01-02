@@ -44,7 +44,7 @@ Screen 10, the Nest Hub pages, is **parked and not approved**; it comes back wit
 ## Order
 
 1. `Storyworthtelling.Things`: finding things and switching them over the Wi-Fi (WiZ; Tuya, which is Smart Life and many others). **Done.**
-2. The app, with Settings, Things and mending: **done**, with WiZ and Smart Life working. Next the speakers, then the replacement page and its shopping list, then the other roads: Hue over Bluetooth, and the accounts (Eufy, LG, Nest, Ring).
+2. The app, with Settings, Things and mending: **done**, with WiZ, Smart Life and Google's speakers, Hubs and TVs. Next the replacement page and its shopping list, then the other roads: Hue over Bluetooth, and the accounts (Eufy, LG, Nest, Ring).
 3. The map and rooms.
 4. Routines and the morning.
 5. Heating, the door, appliances, alerts.
@@ -54,6 +54,7 @@ Screen 10, the Nest Hub pages, is **parked and not approved**; it comes back wit
 
 - **WiZ:** local, no account. The newest lights take changes only when signed with a key the WiZ app exports.
 - **Tuya:** local with a key for each device, which Tuya's cloud hands over once, through the household's own developer project (iot.tuya.com, with the Smart Life app linked to it). Its free trial ends and the keys don't. Versions 3.3, 3.4 and 3.5.
+- **Google's speakers, Hubs and TVs:** local, no account. They say how they are and take sound and volume; Score's casting already talks to them.
 - **Nest:** Google's device access ($5, once). The thermostat's own schedule can't be read, so the schedule lives here.
 - **Ring, Nest Protect:** no official way in. The app says so, and offers Ring's or Google's own app when it stops working.
 - **Matter:** a phone makes a poor controller, so this may wait for the server.
